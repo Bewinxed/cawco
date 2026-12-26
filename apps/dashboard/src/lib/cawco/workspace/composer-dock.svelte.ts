@@ -65,6 +65,8 @@ export interface ComposerBinding {
   readonly planRing?: Snippet;
   /** The conversation whose sent messages the composer recalls. */
   readonly recallOf: string;
+  /** What of its transcript rides with the tray row on a card's top: its foot fade and its "Jump to latest" (Composer `StackRow`). */
+  readonly riders?: readonly HTMLElement[];
   /** The failed send never reached the hub and its words are back in the field: Send again stands on its line. */
   readonly sendAgain?: boolean;
   /** Why the last send failed, or the last command; empty when nothing did. */

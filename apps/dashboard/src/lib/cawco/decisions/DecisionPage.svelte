@@ -145,9 +145,9 @@
   let dockRoom = $state(0);
   /**
    * What the live page keeps clear at its foot: the dock, and the foot
-   * fade's dissolve over it (FootFade, `32px` above what it holds
-   * solid), so the page's own foot (its Send picks bar) stands above the
-   * fade, never under its gradient.
+   * fade's dissolve over it (FootFade, `sections` here), so the page's own
+   * foot (its Send picks bar) stands above the fade, never under its
+   * gradient. The fade's whole height too (`--composer-clearance`).
    */
   let pageInset = $state(0);
 
@@ -203,7 +203,12 @@
   });
 </script>
 
-<div class="relative flex min-h-0 flex-auto flex-col" data-slot="page-view">
+<div
+  class="relative flex min-h-0 flex-auto flex-col"
+  data-slot="page-view"
+  style:--composer-clearance="{pageInset}px"
+  style:--foot-dissolve="var(--spacing-sections)"
+>
   <!-- Its own stacking (isolate): nothing in it rises over the foot fade. The
        live page scrolls itself and pads for the dock (its inset): it runs
        under the dock to the pane's foot. -->
@@ -335,7 +340,7 @@
     {/if}
   </div>
 
-  <FootFade solid="calc({dockRoom}px)" />
+  <FootFade />
   <!-- The page's note, docked: a composer's width, centred, 14px above the
        foot; the pane's width under 900. -->
   <div

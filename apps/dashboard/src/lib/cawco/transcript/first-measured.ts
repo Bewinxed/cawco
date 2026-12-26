@@ -14,6 +14,7 @@ import type { FirstOffset } from "./first-offset";
 /** The panel, its track and the tray row, and what they stand over the transcript's foot, px (stack-geometry.ts `footOf`). */
 export interface FirstFoot {
   lift: number;
+  over: number;
   panel: number;
   rises: number;
   rows: number;

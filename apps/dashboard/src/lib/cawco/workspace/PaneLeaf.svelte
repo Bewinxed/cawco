@@ -165,6 +165,7 @@
       awayNote: binding.awayNote,
       layers: binding.layers,
       offer: binding.offer,
+      riders: binding.riders,
       trayStands: binding.trayStands,
     };
   }

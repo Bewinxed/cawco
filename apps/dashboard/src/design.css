@@ -4992,6 +4992,19 @@
     }
   }
 }
+/* The foot fade's place and its ground (FootFade.svelte): its top the pane's
+   clearance over the pane's foot, clear there and the ground whole a
+   `--foot-dissolve` down. */
+@utility foot-dissolve {
+  top: calc(
+    100% - var(--composer-clearance, calc(var(--spacing-sections) * 3))
+  );
+  background-image: linear-gradient(
+    to bottom,
+    var(--ground-clear),
+    var(--ground) var(--foot-dissolve, var(--spacing-groups))
+  );
+}
 /* The room a pane's transcript keeps for the composer's tray row
    (`--tray-room`, SessionPane), taken while something stands in it. With
    `data-tray-folds` it opens and shuts on the fold's own clock, as the chip

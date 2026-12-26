@@ -245,6 +245,7 @@ export interface FootParts {
  * dock-foot.svelte.ts `ComposerFoot`): `standing`, all told; `drawn`, how
  * high the highest thing it draws stands over its dock's foot; `rows`, the
  * panel as drawn; `rises`, what reaches past those rows and the tray row;
+ * `over`, what of it nothing riding with the tray row is lifted over;
  * `parked`, what stands higher than the panel and its tray row.
  */
 export function footOf(parts: FootParts) {
@@ -259,10 +260,12 @@ export function footOf(parts: FootParts) {
       : parts.layerRise
   );
   const kept = parts.panel + (parts.trayStands ? parts.lift : 0);
+  const rises = Math.max(0, top - kept) + parts.find;
   return {
     drawn,
+    over: parts.trayRides ? parts.find : rises,
     parked: standing - parts.panel - parts.lift + parts.find,
-    rises: Math.max(0, top - kept) + parts.find,
+    rises,
     rows: parts.panel,
     standing,
   };

@@ -521,6 +521,8 @@ export interface StackRow {
   layers?: readonly StackLayer[];
   /** "Make this a project", or the project its answer joined; none with neither. */
   offer?: StackOffer;
+  /** What of its transcript rides on the pile's top with the tray row (`rideTray`): its foot fade and its "Jump to latest". */
+  riders?: readonly HTMLElement[];
   /** Something stands in the tray row, which the transcript then keeps clear, and which rides on the pile's top; taken so where it is not said. */
   trayStands?: boolean;
 }
@@ -3135,8 +3137,8 @@ export class ComposerStack implements MenuStands {
 export interface TrayRideParts {
   /** How far the tray row's foot stands over the pill's top at rest, px: the lines between them (attachments, a failed send), which the cards stand over. */
   lead: () => number;
-  /** The tray row. */
-  node: () => HTMLElement | undefined;
+  /** The tray row, and what rides with it of the conversation shown (`StackRow.riders`). */
+  nodes: () => HTMLElement[];
   /** It rides: something stands in it, and no keyboard has taken its room. */
   rides: () => boolean;
   stack: ComposerStack;
@@ -3150,50 +3152,61 @@ export interface TrayRideParts {
  * on the card from the lines over the pill up (`lead`), never under it;
  * handed another conversation, it stands on that one's pile at once. Under
  * a hand that holds the card (ComposerStack `drawer`) it goes with the
- * card's top, as far down as its own rest. Its effects run while the
+ * card's top, as far down as its own rest. The transcript's foot fade and
+ * its "Jump to latest" go with it on the same move (`StackRow.riders`), so
+ * nothing is read cut between the chips and the card; a conversation put
+ * away keeps its own where its pile stands. Its effects run while the
  * component that calls this stands.
  */
 export function rideTray(parts: TrayRideParts): void {
   let from = 0;
   let to = 0;
-  let run: Animation | null = null;
+  let riders: HTMLElement[] = [];
+  /** Each rider's flight, all on one clock: the first is read for where they are drawn. */
+  let runs: Animation[] = [];
   /** How far a hand holds it off its ride, px down. */
   let held = 0;
   /** How much taller the pill has just become under it, px (ComposerStack `turnRow`). */
   let turned = 0;
 
   const carry = (at: number): void => {
-    const node = parts.node();
     held = to > 0 ? Math.min(at, to) : 0;
-    if (node) {
+    for (const node of riders) {
       node.style.transform = held === 0 ? "" : `translate3d(0, ${held}px, 0)`;
     }
   };
 
+  const stand = (node: HTMLElement): void => {
+    node.style.translate = to > 0 ? `0 ${-to}px` : "";
+  };
+
+  const land = (): void => {
+    for (const run of runs) {
+      run.cancel();
+    }
+    runs = [];
+  };
+
   /** To where the pile's move lands, on its clock while it runs, from where the row is drawn; at once with no move running. */
-  const go = (
-    node: HTMLElement,
-    move: StackMove | null,
-    lead: number | null
-  ): void => {
+  const go = (move: StackMove | null, lead: number | null): void => {
     const next = move && lead !== null ? trayLift(move.to, lead) : 0;
     if (Math.abs(next - to) < 0.5 && turned === 0) {
       return;
     }
-    const drawn = along(from, to, run) - held - turned;
+    const drawn = along(from, to, runs[0] ?? null) - held - turned;
     turned = 0;
-    run?.cancel();
-    run = null;
+    land();
     carry(0);
     from = drawn;
     to = next;
-    node.style.translate = next > 0 ? `0 ${-next}px` : "";
+    for (const node of riders) {
+      stand(node);
+    }
     const clock = move?.clock;
-    const runs = !!clock && underWay(clock);
     if (!(
       move &&
       clock &&
-      runs &&
+      underWay(clock) &&
       move.ms > 0 &&
       Math.abs(next - drawn) >= 0.5
     )) {
@@ -3201,29 +3214,33 @@ export function rideTray(parts: TrayRideParts): void {
     }
     const riding = hasSetOut(clock);
     from = riding ? alongFrom(drawn, next, clock) : drawn;
-    // CSS can't: it rides the pile's clock, from where it is drawn.
-    const goes = node.animate(
-      [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
-      { duration: move.ms, easing: move.easing }
-    );
-    run = goes;
-    goes.onfinish = () => {
-      if (run === goes) {
-        run = null;
-      }
-      goes.cancel();
-    };
-    goesWith(goes, clock);
+    runs = riders.map((node) => {
+      // CSS can't: it rides the pile's clock, from where it is drawn.
+      const goes = node.animate(
+        [{ translate: `0 ${-from}px` }, { translate: `0 ${-next}px` }],
+        { duration: move.ms, easing: move.easing }
+      );
+      goes.onfinish = () => {
+        runs = runs.filter((run) => run !== goes);
+        goes.cancel();
+      };
+      goesWith(goes, clock);
+      return goes;
+    });
   };
 
   $effect(() => {
-    const node = parts.node();
+    const nodes = parts.nodes();
     const { move } = parts.stack;
     const lead = parts.rides() ? parts.lead() : null;
-    if (!node) {
-      return;
-    }
-    untrack(() => go(node, move, lead));
+    untrack(() => {
+      const came = nodes.filter((node) => !riders.includes(node));
+      riders = nodes;
+      for (const node of came) {
+        stand(node);
+      }
+      go(move, lead);
+    });
   });
   $effect(() => {
     const { stack } = parts;
@@ -3237,7 +3254,7 @@ export function rideTray(parts: TrayRideParts): void {
     return () => {
       stack.carryTray = null;
       stack.turnTray = null;
-      run?.cancel();
+      land();
     };
   });
 }

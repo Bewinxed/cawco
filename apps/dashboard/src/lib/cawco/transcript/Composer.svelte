@@ -1301,7 +1301,10 @@
   }
   rideTray({
     lead: () => trayLead(dockFoot.track, stack.base),
-    node: () => lift,
+    nodes: () => [
+      ...(lift ? [lift] : []),
+      ...(stacks.find((row) => row.id === showing)?.riders ?? []),
+    ],
     rides: () => trayRides,
     stack,
   });

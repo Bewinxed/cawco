@@ -106,6 +106,8 @@
     onshown,
     firstScreen = false,
     parkedHeight = 0,
+    latestOver = 0,
+    latest = $bindable(),
     cardLeaves = false,
     onuncovered,
     footMove,
@@ -157,12 +159,16 @@
     /**
      * How far what rises past the composer lent to this conversation (an
      * ask it grows into, an offer on its tray row) stands over the foot, px.
-     * Set on the two boxes that read it (`.parked-room`, `.dock`), never on
-     * a box around the list: it changes as the composer measures itself and
-     * as it is lent from tab to tab, and written above the list it restyled
-     * every row in the list each time.
+     * Set on the box that reads it (`.parked-room`), never on a box around
+     * the list: it changes as the composer measures itself and as it is lent
+     * from tab to tab, and written above the list it restyled every row in
+     * the list each time.
      */
     parkedHeight?: number;
+    /** What stands over the foot past the composer's clearance that `latest` is not carried over with the tray row (ComposerFoot `over`), in px. */
+    latestOver?: number;
+    /** What stands over the foot (the way back to the tail, the catch-up): the composer's stack carries it with the tray row (composer-stack.svelte.ts `rideTray`). */
+    latest?: HTMLElement;
     /** The card over the foot was put away and stands until `onuncovered`: the rows it uncovers are built first (SendSlides `#hold`). */
     cardLeaves?: boolean;
     /** The card goes now, the rows with it. */
@@ -1218,8 +1224,9 @@
        own place; elsewhere it stands a step (`items`) over the top of the
        composer's clearance (the foot room less the composer's own dock gap,
        where the last row ends at the tail), so it never sits flush on the
-       composer, and over what rises past it (`--parked-room`):
-       never under an ask. A sticky box's inset is measured from the
+       composer, and over what rises past it: carried with the tray row on
+       a card's top (`rideTray`), so it is never under a card nor cut by
+       one on its way, and over what the row does not ride (`--parked-room`). A sticky box's inset is measured from the
        scrollport's foot, so the foot room is counted once. Over the pane's
        foot fade (FootFade), which only the rows pass under. A column hung
        up from the foot: what overflows its zero height goes up, the pills
@@ -1228,8 +1235,9 @@
     data-slot="dock"
     class="sticky z-2 bottom-transcript-dock-bottom h-0 flex flex-col justify-box-end items-center pointer-events-none"
     style:--latest-inset={latestInset}
-    style:--parked-room="{parkedHeight}px"
-    data-parked-of={session.instanceId}
+    style:--parked-room="{latestOver}px"
+    data-latest-of={session.instanceId}
+    bind:this={latest}
   >
     <!-- The lines that stand until something lands, measured for the room
          the foot keeps them (`dockRoom`). The pills under them reserve none:

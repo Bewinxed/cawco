@@ -377,6 +377,12 @@
   let parkedRoom = $state(firstFoot?.rises ?? 0);
   /** The composer's stack's move now, whose clock the rows ride coming down into the room a card leaves (Transcript `footMove`). */
   let footMove = $state.raw<ComposerFoot["move"]>();
+  /** What of `parkedRoom` the tray row's riders are not carried over (ComposerFoot `over`). */
+  let latestOver = $state(firstFoot?.over ?? 0);
+  /** The transcript's foot fade (FootFade) and what stands over it (Transcript `latest`), which the composer's stack carries with the tray row. */
+  let footFade = $state<HTMLElement>();
+  let latest = $state<HTMLElement>();
+  const riders = $derived([footFade, latest].filter((node) => !!node));
   /**
    * The composer's rows over this conversation's foot as last drawn while it
    * was in front (Composer's `rows`: its panel, a minimized question's bar
@@ -2426,6 +2432,9 @@
     get awayNote() {
       return stackNote;
     },
+    get riders() {
+      return riders;
+    },
     get trayStands() {
       return trayStands;
     },
@@ -2437,6 +2446,7 @@
     },
     onfoot: (next) => {
       parkedRoom = next.rises;
+      latestOver = next.over;
       composerRows = next.rows;
       footMove = next.move;
     },
@@ -2667,6 +2677,7 @@
     mentionsFrom={viewId}
     onfoot={(foot) => {
       parkedRoom = foot.rises;
+      latestOver = foot.over;
       composerRows = foot.rows;
       footMove = foot.move;
     }}
@@ -2685,6 +2696,7 @@
         id: viewId,
         awayNote: stackNote,
         offer: stackOffer,
+        riders,
         trayStands,
       },
     ]}
@@ -2773,6 +2785,7 @@
               >
                 <Transcript
                   bind:this={transcript}
+                  bind:latest
                   {agentName}
                   cardLeaves={!noteNow && !!standingNote}
                   {firstScreen}
@@ -2787,6 +2800,7 @@
                     stopped &&= !drawn;
                   }}
                   {footMove}
+                  latestOver={writable ? latestOver : 0}
                   parkedHeight={writable ? parkedRoom : 0}
                   session={held}
                   afterRows={afterRows || connectsUnder.length > 0
@@ -2804,7 +2818,7 @@
         {/if}
       {/if}
       {#if writable}
-        <FootFade />
+        <FootFade bind:el={footFade} />
       {/if}
       <ConnectionWave {wave} />
     </div>

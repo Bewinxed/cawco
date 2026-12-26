@@ -10,7 +10,8 @@
  * - an ask's card's needs, its least, and the height the person gave each
  *   kind of card and the split of a question's, which this device keeps
  *   (stack-floors.ts, theme.css `stack-held`, `--spacing-ask-room`);
- * - the tray row riding on the pile's top (stack-geometry.ts `trayLift`);
+ * - the tray row, and the transcript's foot fade with it, riding on the
+ *   pile's top (stack-geometry.ts `trayLift`);
  * - what the composer stands over its transcript's foot (`footOf`): the
  *   first screen's rows stand clear above the cards, the transcript put at
  *   its end again (first-offset.ts), and the pane keeps the composer's rows.
@@ -277,12 +278,16 @@ function measure(composer: Composer): FirstStack {
     trayRides: trayStands,
     trayStands,
   });
-  if (lift) {
-    const lifted = trayStands ? trayLift(top, trayLead(track, room.base)) : 0;
-    lift.style.translate = lifted > 0 ? `0 ${-lifted}px` : "";
+  const lifted = trayStands ? trayLift(top, trayLead(track, room.base)) : 0;
+  const rides = lifted > 0 ? `0 ${-lifted}px` : null;
+  for (const node of [lift, ...fadesOf(composer.conversation)]) {
+    if (node) {
+      write(node, "translate", rides);
+    }
   }
   const first: FirstFoot = {
     lift: liftHeight,
+    over: foot.over,
     panel: panelHeight,
     rises: foot.rises,
     rows: foot.rows,
@@ -297,6 +302,12 @@ function measure(composer: Composer): FirstStack {
     strip: composer.strip ? heightOf(composer.strip) : 0,
   };
 }
+
+/** The foot fades of `conversation`'s pane, which ride with the tray row (composer-stack.svelte.ts `rideTray`). */
+const fadesOf = (conversation: string) =>
+  document.querySelectorAll<HTMLElement>(
+    `[data-pane-body="${CSS.escape(conversation)}"] [data-slot="foot-fade"]`
+  );
 
 /**
  * What the composer stands over its pane's foot, written where the pane
@@ -314,6 +325,11 @@ function writeFoot(conversation: string, foot: FirstFoot): void {
     `[data-parked-of="${of}"]`
   )) {
     write(node, "--parked-room", px(foot.rises));
+  }
+  for (const node of document.querySelectorAll<HTMLElement>(
+    `[data-latest-of="${of}"]`
+  )) {
+    write(node, "--parked-room", px(foot.over));
   }
   window.cawcoFirstOffset?.put();
 }

@@ -22,7 +22,8 @@ import { footOf, panelOf } from "./stack-geometry";
  * longer draft, its attachments), the rows a transcript's last line rests
  * above; `rises`, what reaches past those rows and the tray row (the
  * composer's stack, find's places), which stands over the transcript's
- * foot and moves no row; `move`, the stack's move
+ * foot and moves no row; `over`, what of that the tray row does not carry,
+ * which "Jump to latest", carried with it, stands over by itself; `move`, the stack's move
  * now, whose clock the rows coming down into a card's room ride
  * (SendSlides `slideFoot`). The transcript keeps the tray
  * row clear only while something stands in it (SessionPane `trayStands`), so
@@ -34,6 +35,7 @@ import { footOf, panelOf } from "./stack-geometry";
  */
 export interface ComposerFoot {
   move: () => StackMove | null;
+  over: number;
   parked: number;
   rises: number;
   rows: number;
@@ -179,6 +181,7 @@ export class DockFoot {
         parked: foot.parked,
         rows: foot.rows,
         rises: foot.rises,
+        over: foot.over,
       });
     });
   }
