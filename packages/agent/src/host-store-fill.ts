@@ -674,7 +674,20 @@ export const fillFromPool = async (
       poolSource(pool, commit),
       `${pool} ${ref} at ${commit.slice(0, 12)}`
     );
+    for (const hear of hearers) {
+      hear(pool);
+    }
   }
+};
+
+const hearers = new Set<(pool: string) => void>();
+
+/** `hear` told of each pool a branch came into, once the stores hold what that branch installs; the answer stops telling it. */
+export const onPoolFilled = (hear: (pool: string) => void): (() => void) => {
+  hearers.add(hear);
+  return () => {
+    hearers.delete(hear);
+  };
 };
 
 /**

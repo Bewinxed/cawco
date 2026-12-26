@@ -73,6 +73,7 @@ import {
   linkedFolder as linkedFolderFrom,
   linkedRebundle,
 } from "@cawco/core/linked-rebundle";
+import { madeKept } from "@cawco/core/made-once";
 import type { SectionPlan } from "@cawco/core/section-plan";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
@@ -344,7 +345,6 @@ interface ViteLogger {
 interface Vite {
   createLogger: (level: "warn") => ViteLogger;
   createServer: (config: object) => Promise<DevServer>;
-  version: string;
 }
 
 /** What Vite's logger says as a config file fails to load, before it throws the load's own error (Vite 8.3 `loadConfigFromFile`). */
@@ -3100,10 +3100,12 @@ const BUILD_CONFIGS: Record<
  * States files `ask.files` ({@link buildFiles}) built ({@link BUILDS_DIR}):
  * the page, every file written, each section's own files and what the
  * build read. Run only in a build's own process ({@link buildInChild}),
- * whose `NODE_ENV` is development.
+ * whose `NODE_ENV` is development. `watching`: plugins that hear it run and
+ * change nothing of it ({@link makeCompiles}).
  */
 async function buildCanvas(
-  ask: CanvasBuildAsk
+  ask: CanvasBuildAsk,
+  watching: object[] = []
 ): Promise<CanvasBuildOutput | PagesBuildOutput> {
   const files = buildFiles(ask);
   if (design) {
@@ -3177,6 +3179,7 @@ async function buildCanvas(
         cawcoStandIns(),
         builtPlugin(ask, { canvas: "/frame.html", page: "/page.html" }, out),
         sheetReader(sheets, storyOfId),
+        ...watching,
       ],
       build: {
         ...config.build,
@@ -3248,6 +3251,47 @@ async function buildCanvas(
       ])
     ),
   };
+}
+
+/** The environment variable that makes this file the process that compiles a project's designs and draws none ({@link makeCompiles}). */
+const COMPILES_ONLY = "CAWCO_STAGE_COMPILES";
+
+/**
+ * Every component states files `files` reach compiled, as a build compiles
+ * it and as a live stage does, whose compiler options differ: what the agent
+ * on the host keeps for every workspace of the project (agent made-store.ts).
+ * Nothing is drawn: a build ends as its graph is whole, and a live stage's
+ * server is asked for its graph and ends. A states file that no
+ * longer builds costs its own compiles, never the rest: the live graph goes
+ * round it.
+ */
+async function makeCompiles(files: string[]): Promise<void> {
+  // First: SvelteKit writes what a build of it reads (the tsconfig its project extends) as its server starts.
+  if (toolchain === "vite") {
+    const dev = await viteServer();
+    // Vite bundles the dependencies its graph waits on once it listens.
+    await dev.listen();
+    await widthClosure(dev, CANVAS_ENTRY, files);
+    await dev.close();
+  }
+  let whole = false;
+  const graphAlone = {
+    name: "cawco:stage-graph-alone",
+    buildEnd(error?: Error) {
+      if (!error) {
+        whole = true;
+        throw new Error("The graph is whole, and no more of it is asked.");
+      }
+    },
+  };
+  await buildCanvas({ base: "/", files, name: "compiles" }, [graphAlone]).catch(
+    (error: unknown) => {
+      if (!whole) {
+        console.error(error instanceof Error ? error.message : String(error));
+      }
+    }
+  );
+  await madeKept();
 }
 
 /** What stands in a design folder and is no part of the design: what its install, its stage and Vite make. */
@@ -3591,7 +3635,8 @@ const buildAsked = (
 function answerBuild(): void {
   process.once("disconnect", () => process.exit(1));
   const answer = (said: BuildAnswer) => {
-    process.send?.(said, () => process.exit(0));
+    // What it compiled is on disk before it ends, for the next build.
+    madeKept().then(() => process.send?.(said, () => process.exit(0)));
   };
   // Its ask's fields and files checked again here, as the stage checked them before it started this process.
   Promise.resolve()
@@ -6760,7 +6805,7 @@ const onPort = (got: number | undefined, name: string): number => {
  * place, whose boundary holds `node_modules` read-only (stage-clone.ts).
  * Vite's own caches stay in {@link CACHE_DIR}.
  */
-async function startVite(): Promise<Started> {
+async function viteServer(): Promise<DevServer> {
   // The project's own Vite (as Svelte's, {@link svelteProps}).
   const vite: Vite = await import(projectPackage("vite").href);
   const configFile = CONFIGS.map((name) => resolve(root, name)).find(
@@ -6776,7 +6821,7 @@ async function startVite(): Promise<Started> {
     unread ||= message.includes(CONFIG_UNREAD);
     said(message, options);
   };
-  const started = await vite
+  return await vite
     .createServer({
       root,
       configFile: configFile ?? false,
@@ -6796,6 +6841,11 @@ async function startVite(): Promise<Started> {
           )
         : error;
     });
+}
+
+/** The project's Vite ({@link viteServer}), listening on the stage's port. */
+async function startVite(): Promise<Started> {
+  const started = await viteServer();
   await started.listen();
   const address = started.httpServer?.address();
   return {
@@ -6804,7 +6854,7 @@ async function startVite(): Promise<Started> {
       "Vite"
     ),
     restartsOn: restartsOn(started.config),
-    version: `vite ${vite.version}`,
+    version: `vite ${projectPackage("vite").version}`,
     close: () => started.close(),
   };
 }
@@ -6927,7 +6977,11 @@ const STARTS: Record<StageToolchain, () => Promise<Started>> = {
 
 // Before any of the project's own code runs, in the stage and each child of it.
 syncPipes();
-if (process.env[BUILD_CHILD] === "1") {
+if (process.env[COMPILES_ONLY] === "1") {
+  await lexerReady();
+  await makeCompiles(process.argv.slice(2));
+  process.exit(0);
+} else if (process.env[BUILD_CHILD] === "1") {
   answerBuild();
 } else if (process.env[DOCGEN_CHILD] === "1") {
   answerDocgen();
