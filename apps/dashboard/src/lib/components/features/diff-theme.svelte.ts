@@ -61,6 +61,12 @@ const CODE_FACE = `:host {
   overflow-x: clip;
 }`;
 
+/** Each line in the direction of its own first letter, from its own side (`start` follows it), as `dir="auto"` has a paragraph. */
+const OWN_DIRECTION = `[data-line] {
+  unicode-bidi: plaintext;
+  text-align: start;
+}`;
+
 /**
  * The scheme a box stands in: the nearest `data-scheme` round it (a pane
  * drawn dark inside a light page says dark, the kit's `dark` variant's own
@@ -130,14 +136,17 @@ function followOptions(
  * length opens at once), on the house theme, in the scheme of the box that
  * scrolls them (`host`), told again on every switch of the app's theme. Call
  * it inside an effect (an attachment). `padding`: the room over its first
- * line and under its last, px.
+ * line and under its last, px. `words`: it holds plain words, each line in
+ * its own direction, where code runs left to right whatever it says.
  */
 export function houseFile(
   host: HTMLElement,
-  padding: { bottom: number; top: number }
+  padding: { bottom: number; top: number },
+  words: boolean
 ): CodeView<undefined, undefined> {
   const dressed = (): CodeViewOptions<undefined, undefined> => ({
     ...houseLook(host),
+    ...(words ? { unsafeCSS: `${CODE_FACE}\n${OWN_DIRECTION}` } : {}),
     disableFileHeader: true,
     layout: { gap: 0, paddingBottom: padding.bottom, paddingTop: padding.top },
     themeType: schemeOf(host, theme.resolved),

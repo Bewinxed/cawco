@@ -43,3 +43,10 @@ export function languageOf(path: string): string | undefined {
 }
 
 export const fileName = (path: string): string => path.split("/").pop() || path;
+
+/** A file of plain words, by its name: a note, a log, or one that says no kind. */
+const PLAIN_WORDS = /^[^.]+$|\.(?:log|text|txt)$/iu;
+
+/** Whether a file holds plain words and no code, so each of its lines runs the way its own words do. */
+export const isPlainWords = (path: string): boolean =>
+  PLAIN_WORDS.test(fileName(path));

@@ -10,6 +10,7 @@
   import { untrack } from "svelte";
   import {
     fileName,
+    isPlainWords,
     languageOf,
   } from "#lib/components/features/diff-language.js";
   import { houseFile } from "#lib/components/features/diff-theme.svelte.js";
@@ -30,10 +31,11 @@
   const lines = $derived(text.split("\n").length);
 
   const draw = (box: HTMLElement) => {
-    const view = houseFile(box, {
-      bottom: 0,
-      top: untrack(() => headRoom?.offsetHeight ?? 0),
-    });
+    const view = houseFile(
+      box,
+      { bottom: 0, top: untrack(() => headRoom?.offsetHeight ?? 0) },
+      isPlainWords(path)
+    );
     view.setup(box);
     view.setItems([
       {
