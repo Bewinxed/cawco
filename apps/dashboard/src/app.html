@@ -133,8 +133,9 @@
           `calc(1px / ${devicePixelRatio})`
         );
       }
-      /* A Mac's scrollbars overlay the page and have no arrows: they stay
-         the platform's own (design.css, "Every scrollbar, said once"). */
+      /* A Mac's scrollbars overlay the page and have no arrows: they are
+         styled by the standard properties, which leave them so (design.css,
+         "Every scrollbar, said once"). */
       if (/Mac/u.test(navigator.platform)) {
         document.documentElement.dataset.overlayBars = "";
       }

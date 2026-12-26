@@ -613,8 +613,10 @@
      Styling, "::-webkit-scrollbar"), so it is styled by that alone and no
      scroller sets `scrollbar-width` or `scrollbar-color` of its own. A Mac's
      overlay bars have no arrows and take no room, which the pseudo-element
-     would end: there (app.html `data-overlay-bars`) the platform's own stand.
-     In Firefox and Safari the standard properties style it. */
+     would end: there (app.html `data-overlay-bars`), as in Firefox and
+     Safari, the standard properties style it. A track's colour is what
+     keeps the Mac's from drawing one under the pointer: a filled strip,
+     16px wide, a line down each side (Chromium's native_theme_mac.mm). */
   @supports not (
     selector(::-webkit-scrollbar-button) and (not (font: -apple-system-body))
   ) {
@@ -624,6 +626,10 @@
     * {
       scrollbar-width: thin;
     }
+  }
+  :where([data-overlay-bars]) * {
+    scrollbar-color: var(--color-ui-2) transparent;
+    scrollbar-width: thin;
   }
   @supports selector(::-webkit-scrollbar-button) and
     (not (font: -apple-system-body)) {
