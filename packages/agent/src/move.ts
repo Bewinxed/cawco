@@ -11,10 +11,18 @@
  * removed first.
  */
 
-import { readdir, readFile, rename, rm, stat } from "node:fs/promises";
+import {
+  lstat,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  unlink,
+} from "node:fs/promises";
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import { freeBytes } from "@cawco/core/free-bytes";
@@ -1266,23 +1274,45 @@ const clonedAgain = async (
   made: (await madeStanding(path).catch(() => "unrecorded")) === "made",
 });
 
+/** What a rename of a folder answers when more than an empty folder is at the new name (rename(2)). */
+const TAKEN: ReadonlySet<string | undefined> = new Set([
+  "EEXIST",
+  "ENOTDIR",
+  "ENOTEMPTY",
+]);
+
+/** The step's refusal of a destination that holds something. */
+const destinationTaken = ({ display, machine }: MoveCloneRequest): StepFailed =>
+  new StepFailed(
+    `${display} on ${machine} is already a different folder. Pick another path.`
+  );
+
 /**
- * The finished clone `scratch` put at `path`: in place of the empty folder
+ * The finished clone `scratch` put at its path: in place of the empty folder
  * that stood there (`stood`), which stays the person's, else where nothing
- * stood, recorded as made. Whether it was.
+ * stood, recorded as made. Whether it was. The rename itself takes the place
+ * of an empty folder and of no other, so what was written there while the
+ * clone was fetched stays, and refuses it. A link to an empty folder goes as
+ * the link.
  */
 const placeClone = async (
   scratch: string,
-  path: string,
+  request: MoveCloneRequest,
   stood: boolean
 ): Promise<boolean> => {
-  if (stood) {
-    await rm(path, { recursive: true, force: true });
-    await rename(scratch, path);
-    return false;
+  const { path } = request;
+  if (
+    stood &&
+    (await lstat(path).catch(unlessGone(undefined)))?.isSymbolicLink()
+  ) {
+    await unlink(path);
   }
-  await rename(scratch, path);
-  return await recordMade(path);
+  try {
+    await rename(scratch, path);
+  } catch (error) {
+    throw TAKEN.has(errnoCode(error)) ? destinationTaken(request) : error;
+  }
+  return stood ? false : await recordMade(path);
 };
 
 export const moveClone = (
@@ -1309,9 +1339,7 @@ const cloneStep = (
     }
     const info = await stat(path).catch(() => undefined);
     if (info && !(info.isDirectory() && (await readdir(path)).length === 0)) {
-      throw new StepFailed(
-        `${request.display} on ${request.machine} is already a different folder. Pick another path.`
-      );
+      throw destinationTaken(request);
     }
     const scratch = cloneScratch(path, jobId);
     await rm(scratch, { recursive: true, force: true });
@@ -1367,7 +1395,7 @@ const cloneStep = (
       await keepBothIn(scratch, { config: true });
       const lfs = await lfsOf(scratch, snapshot.commit);
       await writeStateFile(join(scratch, ".git", MARKER), `${jobId}\n`);
-      const made = await placeClone(scratch, path, info !== undefined);
+      const made = await placeClone(scratch, request, info !== undefined);
       const whole = Math.max(received, request.bytes);
       moveProgress({
         kind: "move_progress",
