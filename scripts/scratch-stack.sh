@@ -28,7 +28,8 @@
 #   the build) on <port> at <host> (default 0.0.0.0, so the tailnet and a
 #   Simulator reach it). Ctrl-C, or a
 #   TERM to this script, stops both, and every process any run of <scratch
-#   dir> started; a start first ends what an earlier run left running.
+#   dir> started; a start first stops the stack that stands there, waits until
+#   it is gone, and ends what an earlier run left running.
 set -euo pipefail
 build() {
   local checkout commit dir tree
@@ -91,6 +92,20 @@ clean=(env -i XDG_RUNTIME_DIR="$dir/run" PATH="$PATH" HOME="$dir/home" TMPDIR="$
 end_marked() {
   (cd "$repo" && bun scripts/scratch-machine.ts end "$dir") || true
 }
+# One stack stands in a scratch dir: an earlier one still up, or still
+# stopping, is told to stop and waited for before this one starts anything or
+# sets its trap, since each ends all the dir marks as it stops, and that took
+# this one with it. It is known by its pid and when that process started, so
+# another process given that pid since is left alone.
+run_of() { ps -o pid=,lstart= -p "$1" 2>/dev/null || true; }
+earlier=$(cat "$dir/serve.run" 2>/dev/null || true)
+read -r earlier_pid _ <<< "$earlier"
+stands() { [ -n "$earlier" ] && [ "$(run_of "$earlier_pid")" = "$earlier" ]; }
+if stands; then
+  echo "Stopping the stack that stands in $dir (pid $earlier_pid)." >&2
+  kill -TERM "$earlier_pid" 2>/dev/null || true
+  while stands; do sleep 1; done
+fi
 first= hub_pid= preview_server_pid= machine_pid= asks_pid= preview_pid=
 # Stops what this script started, by their pids (never `kill 0`, which
 # signals the whole process group of whoever ran it), then whatever of the
@@ -117,6 +132,7 @@ stop() {
 trap stop EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
+run_of $$ > "$dir/serve.run"
 end_marked
 # A fresh database each start: a write-ahead log left by an earlier run, read
 # against a new copy, is a corrupt database (SQLITE_CORRUPT, orphan index).
@@ -144,10 +160,12 @@ preview_server() {
       CAWCO_HUB_PORT=$hub_port CAWCO_PREVIEW_PORTS=$((port + 200))-$((port + 250)) CAWCO_DASHBOARD_PORT=$port HOST=127.0.0.1 \
       bun src/cli.ts preview >> "$dir/preview-server.log" 2>&1
 }
-# The dashboard's build, served as the copy holds it.
+# The dashboard's build, served as the copy holds it. Vite's preview ends when
+# its stdin does unless CI is set (vite `setupSIGTERMListener`), so a stack
+# started with none, in the background, stopped as it came up.
 dashboard() {
   cd "$repo/apps/dashboard"
-  exec "${clean[@]}" CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host"
+  exec "${clean[@]}" CI=true CAWCO_DEV_HUB_URL=http://127.0.0.1:$hub_port bunx vite preview --port "$port" --strictPort --host "$host"
 }
 # Started ahead of the hub, which it needs only once a page is opened: a page
 # opened before the hub is up says it is reconnecting, then draws.
