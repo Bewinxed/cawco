@@ -234,7 +234,7 @@ export interface DocMeta {
   step: string;
   /** Its title, as the session last named it. */
   title: string;
-  /** Why a design graph's code no longer builds, as its session's last work on it left it, while its last build stands; gone once one is made. */
+  /** Why a design graph can't be drawn as its session's last work on it left it, its code not building or its stories throwing, while the last build that drew stands; gone once a newer one takes its place. */
   unbuildable: string;
   /**
    * A design graph not the person's yet, no build of it held (hub

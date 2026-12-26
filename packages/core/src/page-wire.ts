@@ -210,7 +210,8 @@ export interface PageSaysBodies {
   /** A held stroke snapped to the shape `id`. */
   "cawco:snap": { id: string };
   "cawco:undock": Bare;
-  [CANVAS_EMBED_FAILED]: { why: string };
+  /** A view's stories can't be shown as asked, for `why`; `threw`: what one threw, in its own words, which its build's reader keeps (agent in-page/page.ts `hearShapes`). */
+  [CANVAS_EMBED_FAILED]: { threw?: string; why: string };
   /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's, and `floats` whether its window places something of its stories the person meets. */
   [CANVAS_EMBED_SIZE]: {
     floats?: boolean;

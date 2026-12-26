@@ -3186,7 +3186,8 @@ async function buildNow(
  * drawn now in the daemon's Chromium (stage-render.ts `measureBuilt`), and
  * what came of it kept. `fresh` where another build stands here by now. One
  * a browser couldn't read is kept as `unreadable`, and is not read again until
- * its next build; with no browser to read them, none is kept as anything and
+ * its next build; one that threw is kept with why, and read again as it is
+ * named again; with no browser to read them, none is kept as anything and
  * why is answered, so the next view's ask reads them once one is here.
  */
 async function readNow(
@@ -3206,7 +3207,12 @@ async function readNow(
   }
   const { built } = record;
   // None named is every story to a view, and nothing to a read.
-  const asked = ask.read?.length ? storiesUnread(built, ask.read) : [];
+  const asked = ask.read?.length
+    ? [
+        ...storiesUnread(built, ask.read),
+        ...ask.read.filter((ref) => built.threw?.[ref] !== undefined),
+      ]
+    : [];
   const unread = storiesHeld(built.stories, asked)
     .filter(({ file, story }) => asked.includes(fileStoryRef(file, story)))
     .map(({ file, story }) => ({
@@ -3233,7 +3239,7 @@ async function readNow(
     unread.map(({ file, story }) => ({
       file,
       story,
-      size: measured.get(`${file}\n${story}`) ?? null,
+      read: measured.get(`${file}\n${story}`) ?? null,
     }))
   );
   return kept ? { built: kept } : { fresh: true };
