@@ -129,14 +129,14 @@ function deliver(
  * frame, and 20 a minute and 200 a page at most. `about` goes before its
  * message: where it was thrown when the page knows more than its stack
  * ("Decision bar in decision page …"). Nothing until the page's reporter
- * started, and nothing from a page that is going unless it comes back
+ * started, so nothing in a server render, which has no address to read, and nothing from a page that is going unless it comes back
  * (leaving.ts `toldWhileHere`); reporting never becomes another uncaught
  * error, a failed delivery included.
  */
 export function reportError(
   error: unknown,
   {
-    path = location.pathname,
+    path,
     stackHint = "",
     about = "",
   }: { about?: string; path?: string; stackHint?: string } = {}
@@ -176,7 +176,7 @@ export function reportError(
     const body = fitReport({
       message,
       stack,
-      path,
+      path: path ?? location.pathname,
       sessionId: SESSION_PATH.exec(location.pathname)?.[1] ?? null,
       version: sink.version,
       userAgent: navigator.userAgent,

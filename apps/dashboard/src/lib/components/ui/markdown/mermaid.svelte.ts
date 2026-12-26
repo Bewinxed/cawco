@@ -26,6 +26,7 @@ import { createMermaidPlugin } from "@pierre/words/mermaid";
 import type { MermaidPlugin } from "svelte-words";
 import { reportError } from "#lib/platform/error-report.js";
 import { fontsReady } from "#lib/platform/fonts-ready.js";
+import { browser } from "$app/env";
 
 type Pele = typeof import("pele/lazy");
 
@@ -90,10 +91,11 @@ function pluginOf(
 /**
  * The Mermaid plugin for markdown `source`: none until a source holds a
  * mermaid fence and Pele has loaded. Read reactively, so the markdown draws
- * its diagrams once it is in.
+ * its diagrams once it is in. A server render loads nothing and sends the
+ * fence as code: a diagram's labels are measured in the page's faces.
  */
 export function mermaidFor(source: string): MermaidPlugin | undefined {
-  if (loading === undefined && holdsMermaid(source)) {
+  if (browser && loading === undefined && holdsMermaid(source)) {
     loading = Promise.all([import("pele/lazy"), fontsReady()])
       .then(([pele]) => {
         plugin = pluginOf(pele, labelFont());
