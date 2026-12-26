@@ -6,7 +6,8 @@
  * `bridgeRelay`, one bun process on CawCo's own runtime) joined to the
  * boundary's network, and
  * to the user namespace that owns that network ({@link JOIN}), listens on a
- * unix socket in the agent's own runtime dir (a path, so in no network) and
+ * unix socket in the agent's own runtime dir (a path, so in no network,
+ * and short whatever that dir's own path is: {@link heldDir}) and
  * carries each connection to the port in there, on whichever loopback address
  * its server listens (server-dial.ts), every connection on its one event loop.
  *
@@ -25,7 +26,15 @@
  * workspace is reached there, never on the host.
  */
 
-import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +43,6 @@ import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
-import { socketPathProblem } from "@cawco/core/paths/workspace";
 import { PreviewStartDown } from "@cawco/core/preview/protocol";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
@@ -144,6 +152,26 @@ const bridgeDir = (): string => {
   return runtime
     ? join(runtime, "cawco", "previews")
     : join(homedir(), ".cawco", "previews");
+};
+
+/** The bridge dir, held open ({@link heldDir}). */
+let held: number | undefined;
+
+/**
+ * `dir` by the short name this process holds it open under. A unix socket's
+ * path holds 107 bytes (unix(7)), which a long HOME or XDG_RUNTIME_DIR takes
+ * by itself; a socket in `dir` is dialled through this name instead, and
+ * bound by its bare name from inside it (bridge-relay.ts). Opened again when
+ * the folder it held was removed.
+ */
+const heldDir = (dir: string): string => {
+  if (held === undefined || fstatSync(held).nlink === 0) {
+    if (held !== undefined) {
+      closeSync(held);
+    }
+    held = openSync(dir, "r");
+  }
+  return `/proc/self/fd/${held}`;
 };
 
 const netOf = (pid: number): string | undefined => {
@@ -360,18 +388,16 @@ const open = (
       return yield* Effect.fail(new WorkspaceDown());
     }
     const dir = bridgeDir();
-    const socket = join(dir, `${instanceId}.sock`);
-    const problem = socketPathProblem(socket, "A preview's bridge socket");
-    if (problem) {
-      return yield* Effect.fail(new Error(problem));
-    }
-    yield* fromPromise(async () => {
+    const name = `${instanceId}.sock`;
+    const socket = yield* fromPromise(async () => {
       await makeFolder(dir, { mode: 0o700 });
-      await rm(socket, { force: true });
+      const path = join(heldDir(dir), name);
+      await rm(path, { force: true });
+      return path;
     });
     const proc = yield* Effect.acquireRelease(
       Effect.try({
-        try: () => spawnBridge(inner, bridgeRelay(socket, port)),
+        try: () => spawnBridge(inner, bridgeRelay(dir, name, port)),
         catch: thrown,
       }),
       (made, exit) =>

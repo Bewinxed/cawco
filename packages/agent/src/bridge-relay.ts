@@ -2,16 +2,19 @@ import { BUN_SCRIPT_ENV, bunScriptRuntime } from "./bun-runtime";
 import { SERVER_HOST } from "./server-dial";
 
 /**
- * The relay, a bun program: it listens on the unix socket its first argument
- * names and carries each connection to the server on the port its second
- * names ({@link SERVER_HOST}: on either loopback address), both ways,
+ * The relay, a bun program: it listens on the unix socket its second argument
+ * names in the folder its first names, bound by that bare name from inside
+ * the folder so the folder's own length takes nothing of the 107 bytes a
+ * socket's path holds, and carries each connection to the server on the port
+ * its third names ({@link SERVER_HOST}: on either loopback address), both ways,
  * holding what a side can't take yet until it drains.
  * Every connection is its event loop's, so a canvas's burst of module
  * requests opens no process: socat with `fork` took one per connection (a
  * relay trace on build-box: 300 GETs through the agent spawned 78 to 299).
  */
 const RELAY = `
-const [socket, port] = process.argv.slice(-2);
+const [dir, socket, port] = process.argv.slice(-3);
+process.chdir(dir);
 const send = (to, chunk) => {
   const held = to.data.held;
   if (held.length > 0) { held.push(Buffer.from(chunk)); return; }
@@ -68,11 +71,12 @@ Bun.listen({
 });
 `;
 
-/** The relay's own command on `socket` to `port`, and its environment: CawCo's bun (a binary install's runs as bun with `BUN_BE_BUN=1`). */
+/** The relay's own command on `name` in `dir` to `port`, and its environment: CawCo's bun (a binary install's runs as bun with `BUN_BE_BUN=1`). */
 export const bridgeRelay = (
-  socket: string,
+  dir: string,
+  name: string,
   port: number
 ): { command: string[]; env: Record<string, string> } => ({
-  command: [bunScriptRuntime(), "-e", RELAY, socket, String(port)],
+  command: [bunScriptRuntime(), "-e", RELAY, dir, name, String(port)],
   env: { ...BUN_SCRIPT_ENV },
 });
