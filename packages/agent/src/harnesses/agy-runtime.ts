@@ -410,8 +410,17 @@ class AgySession {
    */
   readonly #calls = new Map<
     string,
-    { after: number; ended: boolean; name: string; since: number }
+    {
+      after: number;
+      /** The command it runs, of a call that runs one. */
+      command?: string;
+      ended: boolean;
+      name: string;
+      since: number;
+    }
   >();
+  /** Its commands in the background as the hub last heard them ({@link #sayBackground}). */
+  #saidBackground = "[]";
   /**
    * The conversation's prompts whose step agy had not written yet, in the
    * order it was handed them: the last step before each, and the send it is,
@@ -1446,7 +1455,14 @@ class AgySession {
       return;
     }
     const after = this.#turn?.after ?? -1;
-    this.#calls.set(id, { after, ended: false, name, since: Date.now() });
+    const command = argsOf(update.rawInput).CommandLine;
+    this.#calls.set(id, {
+      after,
+      ended: false,
+      name,
+      since: Date.now(),
+      ...(typeof command === "string" ? { command } : {}),
+    });
     if (this.sessionId) {
       const call = { id, name, after };
       this.#note(this.sessionId, (note) => ({
@@ -2117,6 +2133,7 @@ class AgySession {
       wakes: this.#wakes(),
       session_id: sessionId,
     });
+    this.#sayBackground();
     this.#turn = undefined;
     for (const [id, call] of this.#calls) {
       if (call.ended) {
@@ -2130,6 +2147,26 @@ class AgySession {
     if (stopReason === "end_turn" && !fault && !this.#own) {
       this.#stopHooks().catch((error: unknown) => this.#ctx.failed(error));
     }
+  }
+
+  /**
+   * The commands it holds in the background, said whole at each turn's end
+   * they changed by, as Claude Code lists its own: what the hub tells the
+   * session was cut when its process goes (hub cut-turns.ts `keepTasks`). One
+   * that ends begins a turn, whose end lists it no more.
+   */
+  #sayBackground(): void {
+    const tasks = this.#pending().map(({ id, name }) => ({
+      task_id: id,
+      task_type: "command",
+      description: this.#calls.get(id)?.command ?? name,
+    }));
+    const said = JSON.stringify(tasks);
+    if (said === this.#saidBackground) {
+      return;
+    }
+    this.#saidBackground = said;
+    this.#emit({ type: "system", subtype: "background_tasks_changed", tasks });
   }
 
   /** What will wake the session as its turn ends: its commands in the background, each a call still running. agy's own wake-ups are refused (agy-judge.ts `CLASS_DENIED`). */

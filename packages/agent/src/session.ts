@@ -3476,6 +3476,36 @@ export class SessionSupervisor {
   }
 
   /**
+   * The processes a start again ends ({@link #stopForRestart}). One that ends
+   * its background commands as it stops lists none by then, and that list is
+   * what the hub tells the session of: it is kept from the hub.
+   */
+  readonly #replaced = new WeakSet<HarnessSession>();
+
+  /** A keep-alive ping in flight for the session is over once `message` says that it read anything else. */
+  #endPing(instanceId: string, message: NeutralMessage): void {
+    const ping = this.#live.keepAlivePing(instanceId);
+    if (
+      ping &&
+      message.type === "system" &&
+      message.subtype === MESSAGES_READ &&
+      message.read?.some((id) => id !== ping)
+    ) {
+      this.#live.keepAliveEnded(instanceId);
+    }
+  }
+
+  /** Whether `message` is the list of background commands `session` gives as a start again ends them ({@link #replaced}). */
+  #emptied(session: HarnessSession | null, message: NeutralMessage): boolean {
+    return (
+      session !== null &&
+      this.#replaced.has(session) &&
+      message.type === "system" &&
+      message.subtype === "background_tasks_changed"
+    );
+  }
+
+  /**
    * Ends the process a start again of session `instanceId` replaces, what it
    * left running going on without it ({@link #keep}). What can't go on ends,
    * and the hub tells the session of each (cut-turns.ts `tellCutTasks`).
@@ -3494,6 +3524,7 @@ export class SessionSupervisor {
         `${instanceId}: it starts again, and what it left running could not be left running without its process: ${errorText(error)}`
       );
     }
+    this.#replaced.add(running);
     await running.stop(outright);
   }
 
@@ -4219,15 +4250,7 @@ export class SessionSupervisor {
         this.#noteCompact(adapter.kind, holder.session, message);
         this.#noteRead(instanceId, message);
         this.#noteAnswer(instanceId, message);
-        const ping = this.#live.keepAlivePing(instanceId);
-        if (
-          ping &&
-          message.type === "system" &&
-          message.subtype === MESSAGES_READ &&
-          message.read?.some((id) => id !== ping)
-        ) {
-          this.#live.keepAliveEnded(instanceId);
-        }
+        this.#endPing(instanceId, message);
         const keepAlive = this.#live.keepAlivePing(instanceId) !== undefined;
         this.#countGoingOn(instanceId, message);
         this.#observeCacheFrame(instanceId, adapter.kind, message, keepAlive);
@@ -4250,7 +4273,10 @@ export class SessionSupervisor {
         // it has already become a frame there — replaying it would double what
         // a dashboard shows. Above it, or under a different epoch, or with no
         // provenance at all: forwarded.
-        if (alreadyIngested(this.#ingested.get(instanceId), src)) {
+        if (
+          alreadyIngested(this.#ingested.get(instanceId), src) ||
+          this.#emptied(holder.session, message)
+        ) {
           return;
         }
         // Through the outbox: kept until the hub says it took it, and sent

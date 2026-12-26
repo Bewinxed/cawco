@@ -509,7 +509,11 @@ export interface ClosureContext {
   /** project-joining.ts `createOrJoinProject`, typed from project-making.ts, the leaf it is declared with. */
   createOrJoinProject: CreateOrJoinProject;
   credentialTurns: Set<string>;
-  cutTasksWords: (how: string, cut: readonly EndedTask[]) => string;
+  cutTasksWords: (
+    how: string,
+    cut: readonly EndedTask[],
+    harness: string
+  ) => string;
   cutTurn: (instanceId: string, cause: string) => void;
   db: DbShape;
   decisions: ReturnType<typeof createDecisions>;

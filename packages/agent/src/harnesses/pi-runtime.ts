@@ -219,7 +219,10 @@ class PiShells {
   /** The commands pi's bash waits on, by task id: each one's move. */
   readonly #foreground = new Map<string, () => void>();
   /** The moved commands still running, by task id. */
-  readonly #background = new Map<string, AbortController>();
+  readonly #background = new Map<
+    string,
+    { command: string; own: AbortController }
+  >();
   /** The moved commands {@link stopAll} ended, until each one's end is said. */
   readonly #stopped = new Set<string>();
   /** Said when a command is moved, and when a moved one ends. */
@@ -239,6 +242,14 @@ class PiShells {
     return this.#foreground.size;
   }
 
+  /** The moved commands still running, each as its command. */
+  get moved(): { command: string; taskId: string }[] {
+    return [...this.#background].map(([taskId, { command }]) => ({
+      command,
+      taskId,
+    }));
+  }
+
   /** Moves every command pi's bash waits on to the background; how many. */
   moveAll(): number {
     const moves = [...this.#foreground.values()];
@@ -250,7 +261,7 @@ class PiShells {
 
   /** Ends the moved commands still running; each one's end is said as stopped. */
   stopAll(): void {
-    for (const [taskId, own] of this.#background) {
+    for (const [taskId, { own }] of this.#background) {
       this.#stopped.add(taskId);
       own.abort();
     }
@@ -288,7 +299,7 @@ class PiShells {
       this.#foreground.set(taskId, () => {
         moved = true;
         this.#foreground.delete(taskId);
-        this.#background.set(taskId, own);
+        this.#background.set(taskId, { command, own });
         parent?.removeEventListener("abort", abort);
         options.onData(
           Buffer.from(
@@ -1626,14 +1637,16 @@ class PiSession implements HarnessSession {
     this.#shells = shells;
     shells.steerWaits = () => this.#steers.size > 0;
     shells.report = {
-      moved: (taskId, command) =>
+      moved: (taskId, command) => {
         ctx.frame({
           type: "system",
           subtype: "task_started",
           session_id: session.sessionId,
           task_id: taskId,
           description: command,
-        }),
+        });
+        this.#sayMoved();
+      },
       ended: (end, output, stopped) => this.#shellEnded(end, output, stopped),
     };
     this.sessionId = session.sessionId;
@@ -2131,6 +2144,20 @@ class PiSession implements HarnessSession {
     }
   }
 
+  /** The commands it moved to the background that still run, said whole each time they change, as Claude Code lists its own: what the hub tells the session was cut when its process goes (hub cut-turns.ts `keepTasks`). */
+  #sayMoved(): void {
+    this.#ctx.frame({
+      type: "system",
+      subtype: "background_tasks_changed",
+      session_id: this.sessionId ?? undefined,
+      tasks: this.#shells.moved.map(({ command, taskId }) => ({
+        task_id: taskId,
+        task_type: "command",
+        description: command,
+      })),
+    });
+  }
+
   /**
    * A moved shell command ended: said to the model as a notice of its own
    * ({@link BACKGROUND_SHELL}), which pi hands the model as a user message
@@ -2149,6 +2176,7 @@ class PiSession implements HarnessSession {
       status: end.status,
       summary: end.summary,
     });
+    this.#sayMoved();
     this.#session
       .sendCustomMessage<BackgroundShellEnd>(
         {

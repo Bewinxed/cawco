@@ -12,7 +12,7 @@ interface SessionTask {
 }
 
 /**
- * The background tasks each Claude session's process runs now, kept across a
+ * The background tasks each session's process runs now, kept across a
  * hub restart, so that what a process restart or a kill cut is never lost
  * (cut-turns.ts `tellCutTasks`).
  */

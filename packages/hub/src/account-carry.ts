@@ -321,9 +321,13 @@ export const createAccountCarry = (ctx: AccountCarryContext) => {
    * description with its output line ({@link endedTaskOutputWords}),
    * interrupted with its outcome unknown.
    */
-  const cutTasksWords = (how: string, cut: readonly EndedTask[]): string =>
+  const cutTasksWords = (
+    how: string,
+    cut: readonly EndedTask[],
+    harness: string
+  ): string =>
     [
-      `${how}, which ended ${cut.length === 1 ? "the background task" : `the ${cut.length} background tasks`} it was running; Claude Code doesn't bring them back. ${workWords.interrupted}`,
+      `${how}, which ended ${cut.length === 1 ? "the background task" : `the ${cut.length} background tasks`} it was running; ${harness} doesn't bring them back. ${workWords.interrupted}`,
       ...cut.map((task) =>
         [
           `- Background task ${task.taskId} (${task.type}): ${task.description}.`,

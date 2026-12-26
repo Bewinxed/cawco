@@ -11,7 +11,7 @@ import {
   LIMIT_REACHED,
   ROOM_HELD,
 } from "@cawco/core/harness";
-import type { HarnessKind } from "@cawco/core/harness/kinds";
+import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import type { LastErrorKind } from "@cawco/core/relaunch";
 import type { EndedTask } from "@cawco/core/session/controls";
@@ -158,7 +158,7 @@ export type CutTurnsContext = Pick<
 > &
   Pick<ReturnType<typeof createSends>, "deliverSend" | "deliverToSession">;
 
-/** A session's list of its background tasks (Claude Code's `background_tasks_changed`, and Codex's in its shape), each as it named it. */
+/** A session's list of its background tasks (Claude Code's `background_tasks_changed`, and every other keeper harness's in its shape), each as it named it. */
 const TASKS_LINE = z.object({
   subtype: z.string().optional(),
   tasks: z
@@ -180,7 +180,7 @@ const MACHINE_LINE = z.object({ uuid: z.string(), content: z.string() });
 export const createCutTurns = (ctx: CutTurnsContext) => {
   /**
    * A session's harness listed its background tasks (Claude Code's
-   * `background_tasks_changed`, and a Codex session's commands left running
+   * `background_tasks_changed`, and any other session's commands left running
    * in the same shape, the whole list each time): kept on the
    * hub's records, ambient ones left out, so what a restart or a kill of
    * its process cuts is known after it ({@link tellCutTasks}); a held
@@ -291,7 +291,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * ended its own way ({@link tellEndedByMove}).
    */
   const tellCutTasks = (
-    row: { id: string; machineId: string },
+    row: { harness: HarnessKind; id: string; machineId: string },
     before: Date,
     how: string
   ): void => {
@@ -333,7 +333,10 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
             message: {
               type: "user",
               uuid: uuidOf(`${row.id}\u0000cut\u0000${before.getTime()}`),
-              message: { role: "user", content: ctx.cutTasksWords(how, told) },
+              message: {
+                role: "user",
+                content: ctx.cutTasksWords(how, told, harnessName(row.harness)),
+              },
               parent_tool_use_id: null,
               origin: { kind: "system", name: TASKS_CUT_ORIGIN },
             },

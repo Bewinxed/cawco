@@ -19,6 +19,7 @@ import { standalone } from "@cawco/core/runtime";
 import type {
   FleetMcpChange,
   FleetMcpTakeAnswer,
+  MoveEnded,
 } from "@cawco/core/session/controls";
 import {
   CONTROL_MCP_FLEET_CHANGED,
@@ -31,13 +32,12 @@ import type { NeutralMessage, SentMessage } from "@cawco/core/session-messages";
 import { FleetMcpTakeAnswerSchema } from "@cawco/core/stored-shapes";
 import { gateForm } from "../gate-form";
 import { sessionGitEnv } from "../git-credential";
-import {
-  cannot,
-  type HarnessContext,
-  type HarnessSession,
-  type RunningCommand,
-  type SessionControls,
-  type TurnExtras,
+import type {
+  HarnessContext,
+  HarnessSession,
+  RunningCommand,
+  SessionControls,
+  TurnExtras,
 } from "../harness";
 import { KeeperPool } from "../keepers";
 import { launchedWith, skillsGoWith } from "../launch-skills";
@@ -67,12 +67,18 @@ export const PI_ASKS_NOTHING = "pi puts no call to the hub.";
  */
 export const backgroundShell = (
   message: NeutralMessage
-): { running: boolean; taskId: string } | undefined => {
+): { command?: string; running: boolean; taskId: string } | undefined => {
   if (message.type !== "system" || !message.task_id) {
     return;
   }
   if (message.subtype === "task_started") {
-    return { taskId: message.task_id, running: true };
+    return {
+      taskId: message.task_id,
+      running: true,
+      ...(message.description === undefined
+        ? {}
+        : { command: message.description }),
+    };
   }
   return message.subtype === "task_notification"
     ? { taskId: message.task_id, running: false }
@@ -92,9 +98,16 @@ class PiRemoteSession
   extends HostedSession<PiHostEvent>
   implements HarnessSession
 {
-  readonly endedForMove = cannot(
-    "A pi session is never carried between accounts: it keeps no account dir."
-  );
+  /** The commands a move ends with its host: a resume brings none back. */
+  endedForMove(ids: readonly string[]): Promise<MoveEnded> {
+    return Promise.resolve({
+      tasks: ids.map((id) => ({
+        taskId: id,
+        type: "command",
+        description: this.#background.get(id) ?? "a background command",
+      })),
+    });
+  }
 
   /** Nothing of it that prints to a file of its own runs outside a turn: none goes on without its process. */
   runsOn(): Promise<RunningCommand[]> {
@@ -104,12 +117,14 @@ class PiRemoteSession
   /** pi tells its shell apart by no variable. */
   readonly shellMark = undefined;
 
-  /** It holds no work for later outside a turn: no background task. */
+  /** The commands its host moved to the background, which end with it. */
   heldForLater(): RestartHold[] {
-    return [];
+    return this.#background.size > 0
+      ? [{ reason: "command", ids: [...this.#background.keys()] }]
+      : [];
   }
 
-  /** Nothing it holds for later, so no start of it to say. */
+  /** Not known: its host names its commands with no start. */
   heldSince(): number | undefined {
     return undefined;
   }
@@ -137,10 +152,11 @@ class PiRemoteSession
   #hostGateway: number | undefined;
   /**
    * The shell commands the host moved to the background that still run, by
-   * task id: from their `task_started` (or the host's own list,
-   * {@link applyState}) until their `task_notification` ({@link holding}).
+   * task id, each as its command (none for one off the host's own list,
+   * {@link applyState}): from their `task_started` until their
+   * `task_notification` ({@link holding}).
    */
-  readonly #background = new Set<string>();
+  readonly #background = new Map<string, string | undefined>();
 
   constructor(
     client: SessiondClient,
@@ -174,7 +190,7 @@ class PiRemoteSession
   protected override beforeFrame(message: NeutralMessage): void {
     const moved = backgroundShell(message);
     if (moved?.running) {
-      this.#background.add(moved.taskId);
+      this.#background.set(moved.taskId, moved.command);
     } else if (moved) {
       this.#background.delete(moved.taskId);
     }
@@ -213,7 +229,7 @@ class PiRemoteSession
     this.#hostForm = state.gateForm;
     this.#hostGateway = hostGateway(state);
     for (const taskId of state.background ?? []) {
-      this.#background.add(taskId);
+      this.#background.set(taskId, this.#background.get(taskId));
     }
     this.applyShared(state);
   }
@@ -257,9 +273,10 @@ class PiRemoteSession
     return this.line.write(command);
   }
 
-  override holding(): string | undefined {
+  override holding(forMove?: boolean): string | undefined {
     const unread = super.holding();
-    if (unread) {
+    // For a move its commands are {@link heldForLater}'s to say.
+    if (unread || forMove) {
       return unread;
     }
     // Its host runs them, and a resume brings none back.
