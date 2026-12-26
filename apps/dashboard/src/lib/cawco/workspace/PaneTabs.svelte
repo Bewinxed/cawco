@@ -88,6 +88,7 @@
   import AccountSubmenu from "../accounts/AccountSubmenu.svelte";
   import { ACTIVITY_LABEL, FAILED_LABEL, UNKNOWN_LABEL } from "../activity";
   import { continueInNewSession, continueSourceOf } from "../continue.svelte";
+  import { opensDetails } from "../details-key";
   import { conversationHref } from "../links";
   import { sessionName } from "../session-name";
   import { openNewSession } from "../spawn/new-session.svelte";
@@ -1419,7 +1420,7 @@
                 // keyboard's focus with no focus event (a pressed tab, a
                 // focus a script set): its neighbours are reached for from here.
                 warm.besides(besideOf(tab.id));
-                if (event.key === "ArrowDown" || event.key === " ") {
+                if (opensDetails(event)) {
                   event.preventDefault();
                   event.stopPropagation();
                   const anchor = anchorOf(tab.id);

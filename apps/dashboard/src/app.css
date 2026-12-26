@@ -833,19 +833,6 @@
   }
 }
 
-/* ---- Glyphs other components draw: the session hover card's head mark and
-   tone (CawFace, Sprite and the status icons), and a delegate tail's
-   streamed words, which render their own markdown. */
-@layer components {
-  [data-delegate-tail-kind="stream"] [data-slot="text"] * {
-    display: inline;
-    margin: 0;
-    padding: 0;
-    font-size: inherit;
-    line-height: inherit;
-  }
-}
-
 /* ---- The Canvas view's cards (Svelte Flow's nodes): once placed, a card
    the layout moves eases to its new place; a card new to the canvas fades
    in where it lands. */

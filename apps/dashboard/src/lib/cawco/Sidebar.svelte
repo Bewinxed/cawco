@@ -124,6 +124,7 @@
     setScreenRows,
     sheetRows,
   } from "./rail-build.svelte";
+  import { provideRowCards } from "./row-cards";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow from "./SessionRow.svelte";
   import SidebarHead from "./SidebarHead.svelte";
@@ -277,6 +278,7 @@
 
   /** The rail itself: its session rows open the session card (SessionHover). */
   let railEl = $state<HTMLElement>();
+  provideRowCards();
 
   /* ---- projects ------------------------------------------------------- */
 

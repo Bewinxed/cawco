@@ -76,18 +76,11 @@
     edge,
     onclose,
     flush = false,
-    fit = false,
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLDivElement>, "children"> & {
     /** What it shows draws its own inline inset (a pin's thread, PinCard), so what scrolls in it pads inside its own clip: the panel pads its block sides alone. */
     flush?: boolean;
-    /**
-     * What it shows fits the room by giving up rows of its own (a live
-     * tail, which keeps its newest): the panel clips to the room rather than
-     * scrolling, so its head and actions stay whole and nothing scrolls.
-     */
-    fit?: boolean;
     /** What the panel shows; null closes it. A new key cross-fades. */
     key: string | null;
     /** Its owner's close: sets `key` to null. */
@@ -326,8 +319,7 @@
            watches this box) does not resize what it is watching. -->
         <div
           class={[
-            "relative grid min-h-0 w-max max-w-(--cell-max) max-h-hover-room pt-items fold-room-items",
-            fit ? "grid-rows-1 overflow-clip" : "overflow-y-auto",
+            "relative grid min-h-0 w-max max-w-(--cell-max) max-h-hover-room overflow-y-auto pt-items fold-room-items",
             !flush && "px-inset",
           ]}
           style:--cell-max={"calc(min(calc(var(--spacing) * 110), var(--span, calc(var(--spacing) * 110))) - 2 * var(--border-w))"}
@@ -336,10 +328,7 @@
              itself comes in. -->
           {#key key}
             <div
-              class={[
-                "col-start-1 row-start-1 min-w-0",
-                fit && "flex min-h-0 flex-col",
-              ]}
+              class="col-start-1 row-start-1 min-w-0"
               style:block-size={pending && held ? `${held.h}px` : null}
               style:inline-size={pending && held ? `${held.w}px` : null}
               in:fades

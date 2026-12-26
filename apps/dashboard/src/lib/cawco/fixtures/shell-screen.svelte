@@ -25,6 +25,7 @@
     railHidden = false,
     opens,
     band,
+    floatsOver = false,
   }: {
     /** The desk's rail put away behind its toggle. */
     railHidden?: boolean;
@@ -32,6 +33,8 @@
     opens?: string;
     /** The top band's height, as CSS: the frame shows that much of the screen. */
     band?: string;
+    /** Its floats stand in the top layer, as in the app, over the screen: a card the rail opens past its own edge (SessionHover) stands over the pane. */
+    floatsOver?: boolean;
   } = $props();
 
   // The page's workspace started as the app starts it, before the Shell draws.
@@ -42,7 +45,7 @@
 </script>
 
 <div
-  data-layer-frame
+  data-layer-frame={floatsOver ? undefined : ""}
   class={[
     "relative w-full overflow-clip fold-flat contain-strict",
     band === undefined ? "h-190" : "h-band",

@@ -2084,26 +2084,6 @@
     transition: opacity var(--duration-base) var(--ease-out);
   }
 }
-/* A delegate's tail taking a row (DelegateTail): the column, with the row
-   already on its foot, comes up from one row lower as that row fades in and
-   the one off its top fades out, over `--lift-over`. Rows arrive back to
-   back, and an animation starts over only under another name: the lifts take
-   turns between two. */
-@utility tail-lift {
-  &[data-lifts] {
-    animation: tail-lift var(--lift-over) var(--ease-out);
-  }
-  &[data-lifts="again"] {
-    animation-name: tail-lift-again;
-  }
-  & > [data-arrives] {
-    animation: fade-in var(--lift-over) var(--ease-out);
-  }
-  & > [data-leaves] {
-    opacity: 0;
-    transition: opacity var(--lift-over) var(--ease-out);
-  }
-}
 /* One draft's words handing the field to the next (Composer's flight): ten
    steps to the side the tabs moved (`--flight-dir`), fading, the words
    leaving from wherever they were drawn. */
@@ -3957,16 +3937,6 @@
     opacity: 0.6;
   }
 }
-@keyframes tail-lift {
-  from {
-    translate: 0 calc(var(--spacing) * 6);
-  }
-}
-@keyframes tail-lift-again {
-  from {
-    translate: 0 calc(var(--spacing) * 6);
-  }
-}
 @keyframes flight-out {
   from {
     transform: var(--from-transform);
@@ -5678,7 +5648,9 @@
    row's inset (`row-inset`: its words on its surface's inset, its fill a
    notch from the surface's edge, rows touching), and its mark as square as
    its line (`mark-room`). Under a finger its Peek always stands over the
-   row's end, in room the row keeps, so the row's fill runs to its own end. */
+   row's end, in room the row keeps, so the row's fill runs to its own end:
+   on a touch screen here, on a laptop with one once it is touched
+   (SessionRow `fingerUsed`). */
 @utility session-row-row {
   @apply session-row-hit row-inset flex flex-auto items-center gap-inside min-w-0 min-h-control-sm coarse:min-h-control-lg py-inside text-inherit no-underline group-data-compact/session-row:py-0 transition-control desk:no-hover:group-data-peek/session-row:pe-session-peek-room;
   & > .tree-mark {

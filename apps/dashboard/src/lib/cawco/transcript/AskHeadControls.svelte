@@ -28,8 +28,8 @@
     id: string;
     /** Folds the ask, and those waiting with it, answering nothing; none where only its answer ends it. */
     onminimize?: () => void;
-    /** None where the card stands outside a composer (a board, a thread). */
-    run?: AskRun;
+    /** None where the card stands alone (a board, a thread). */
+    run?: Pick<AskRun, "bring" | "ids">;
   } = $props();
 
   const ids = $derived(run?.ids ?? []);
