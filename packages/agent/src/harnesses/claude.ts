@@ -203,6 +203,7 @@ import {
   CONVERSATION_RESET,
   MESSAGES_HELD,
   MESSAGES_READ,
+  MESSAGES_STORED,
 } from "@cawco/core/session-messages";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import {
@@ -404,6 +405,11 @@ import {
   ruledCall,
   rulesInForce,
 } from "./claude-rules-hook";
+import {
+  blocksOf,
+  type EndedCalls,
+  RunningCalls,
+} from "./claude-running-calls";
 import { claudeStoredRun, homeLoginAccount } from "./claude-stored-run";
 import {
   CLAUDE_PROMPT_TYPES,
@@ -1520,30 +1526,6 @@ const MOVES_ASIDE: ReadonlySet<string> = new Set([
  * for the call's own end.
  */
 const movesAside = (tool: string): boolean => MOVES_ASIDE.has(tool);
-
-/** The CLI's shell tools: a command one runs is cut with its process. */
-const SHELL_TOOLS: ReadonlySet<string> = new Set([
-  ...CLAUDE.tools.shell,
-  ...CLAUDE.tools.powershell,
-]);
-
-/** The command a shell tool's call runs, as its input names it; none for any other block. */
-const shellCommandOf = (block: {
-  type: string;
-  name?: string;
-  input?: unknown;
-}): string | undefined => {
-  if (
-    block.type !== "tool_use" ||
-    block.name === undefined ||
-    !SHELL_TOOLS.has(block.name) ||
-    !isRecord(block.input)
-  ) {
-    return undefined;
-  }
-  const { command } = block.input;
-  return typeof command === "string" ? command : undefined;
-};
 
 /** The file a background task's output goes to ({@link spooledOutput}), its group 1 the task's id. */
 const TASK_OUTPUT = /\/tasks\/([^/]+)\.output$/u;
@@ -2987,30 +2969,15 @@ class ClaudeSession implements HarnessSession {
   #background = new Map<string, { description: string; type: string }>();
   /** When this daemon first heard of each of {@link #background}'s tasks, by task id. */
   #backgroundSince = new Map<string, number>();
-  /** The command of each of {@link #background}'s shell tasks this daemon saw start, by task id. */
-  readonly #backgroundCommands = new Map<string, string>();
   /** Claude Code sets its own pid for every shell it starts and for no MCP server (2.1.345, read off each one's environment). */
   readonly shellMark = "CLAUDE_PID";
   /**
-   * The main thread's shell commands running now, by `tool_use` id, from
-   * their `tool_use` until their `tool_result`: the command, and the task
-   * the CLI runs it as (its `task_started`), whose output it spools to
-   * `<temp root>/claude-<uid>/<project>/<session id>/tasks/<task id>.output`
-   * as it comes and deletes once the command ends (Claude Code 2.1.309,
-   * read on 2026-10-24: the file holds a running command's output so far).
-   * A process killed mid-command leaves it: what the command had printed
-   * ({@link #cutCommands}).
+   * The calls its turn runs now: what decides whether a send reaches the turn
+   * at once ({@link #waitsForCalls}), what a refusal names ({@link
+   * #sayRefused}), and the commands cut with its process ({@link
+   * #cutCommands}).
    */
-  readonly #commands = new Map<string, { command: string; taskId?: string }>();
-  /**
-   * The main thread's tool calls running now, by `tool_use` id, with the
-   * tool's name: from their `tool_use` until their `tool_result` (their
-   * own, or the one a call moved aside answers with) or the turn's end.
-   * What decides whether a send reaches the turn now ({@link #waitsForCalls}).
-   */
-  readonly #calls = new Map<string, string>();
-  /** Every call running now, a subagent's too, by `tool_use` id: what a refusal of it names ({@link #sayRefused}). */
-  readonly #called = new Map<string, { input: unknown; name: string }>();
+  readonly #running = new RunningCalls();
   /** Why Claude Code refused a call unasked, in its words, by `tool_use` id, until the call's result ({@link #sayRefused}). */
   readonly #refusedFor = new Map<string, string>();
   /** Why CawCo refused a command by the person's rules, by `tool_use` id, until the call's result ({@link #heldToRules}). */
@@ -3027,6 +2994,15 @@ class ClaudeSession implements HarnessSession {
    * then loses it ({@link holding}).
    */
   readonly #unread = new Set<string>();
+  /** The person's messages among them that wait for the running calls' end, whole, by the id the CLI has each under; `send` is the message's own ({@link #handAgain}). */
+  readonly #unreadWords = new Map<
+    string,
+    { message: SDKUserMessage; send: string }
+  >();
+  /** The id the CLI has a send under, where it was handed again under another ({@link #handAgain}). */
+  readonly #sentAs = new Map<string, string>();
+  /** One taking back at a time: the hub's ({@link CONTROL_WITHDRAW_SEND}) and {@link #handAgain}'s. */
+  readonly #handing = makeLock();
   /**
    * Quiet notes handed to the CLI (core `isQuietNote`) and a launch's
    * skills, whole, until their empty result, which is no turn's end and
@@ -3733,6 +3709,12 @@ class ClaudeSession implements HarnessSession {
             this.#unread.add(uuid);
           } else {
             this.#unread.delete(uuid);
+            this.#unreadWords.delete(uuid);
+            for (const [send, sentAs] of this.#sentAs) {
+              if (sentAs === uuid) {
+                this.#sentAs.delete(send);
+              }
+            }
           }
           if (lifecycle.state === "started") {
             turn.ran();
@@ -3801,11 +3783,6 @@ class ClaudeSession implements HarnessSession {
                 { description: task.description, type: task.task_type },
               ])
           );
-          for (const id of this.#backgroundCommands.keys()) {
-            if (!this.#background.has(id)) {
-              this.#backgroundCommands.delete(id);
-            }
-          }
           const now = Date.now();
           this.#backgroundSince = new Map(
             [...this.#background.keys()].map((id) => [
@@ -3814,7 +3791,8 @@ class ClaudeSession implements HarnessSession {
             ])
           );
         }
-        this.#trackCommands(message);
+        const ended = this.#running.read(message);
+        this.#handAgain();
         const seq =
           message.type === "result" && message.uuid
             ? this.#seqs.get(message.uuid)
@@ -3920,7 +3898,7 @@ class ClaudeSession implements HarnessSession {
         }
         this.#stamp(message);
         ctx.frame(neutral);
-        this.#sayRefused(message);
+        this.#sayRefused(message, ended);
         // A turn of a CLI whose boundary hook fails open has ended: its
         // boundary is where the hub relaunches it onto the hook that refuses.
         if (message.type === "result") {
@@ -3947,6 +3925,7 @@ class ClaudeSession implements HarnessSession {
       }
       // Gone with the process: the supervisor hands back what it never read.
       this.#unread.clear();
+      this.#unreadWords.clear();
       ctx.closed?.();
     }
   }
@@ -3993,23 +3972,19 @@ class ClaudeSession implements HarnessSession {
    * in Bypass too, a command over a path an `Edit` rule names included; a
    * call Auto mode's check refused, or a removal it leaves to a person,
    * which it asks of no SDK host; and any call in a mode that never asks.
+   * `ended`: the calls whose results it holds.
    */
-  #sayRefused(message: SDKMessage): void {
+  #sayRefused(message: SDKMessage, ended: EndedCalls): void {
     if (message.type === "result") {
-      this.#called.clear();
       this.#refusedFor.clear();
       this.#ruledOut.clear();
       return;
     }
-    if (
-      (message.type !== "assistant" && message.type !== "user") ||
-      !Array.isArray(message.message.content)
-    ) {
+    if (message.type !== "user") {
       return;
     }
-    const refused = message.type === "user" ? refusedUnasked(message) : [];
-    for (const { id, reasonType } of refused) {
-      const call = this.#called.get(id);
+    for (const { id, reasonType } of refusedUnasked(message)) {
+      const call = ended.get(id);
       const said = this.#refusedFor.get(id);
       console.log(
         `[claude] refused unasked: ${call?.name ?? id} (${reasonType ?? "no reason type"})${said ? ` — ${said}` : ""}`
@@ -4021,21 +3996,13 @@ class ClaudeSession implements HarnessSession {
         "sayRefused"
       );
     }
-    for (const block of message.message.content) {
-      if (block.type === "tool_use") {
-        this.#called.set(block.id, { input: block.input, name: block.name });
-      } else if (block.type === "tool_result") {
-        const id = block.tool_use_id;
-        const why = this.#ruledOut.get(id);
-        if (why !== undefined) {
-          this.#ctx.frame(
-            refusedCallLine(CLAUDE.words.name, id, this.#called.get(id), why)
-          );
-        }
-        this.#called.delete(id);
-        this.#refusedFor.delete(id);
-        this.#ruledOut.delete(id);
+    for (const [id, call] of ended) {
+      const why = this.#ruledOut.get(id);
+      if (why !== undefined) {
+        this.#ctx.frame(refusedCallLine(CLAUDE.words.name, id, call, why));
       }
+      this.#refusedFor.delete(id);
+      this.#ruledOut.delete(id);
     }
   }
 
@@ -4107,82 +4074,104 @@ class ClaudeSession implements HarnessSession {
     }
   }
 
-  /** Keeps {@link #commands} and {@link #calls} from the main thread's frames. */
-  #trackCommands(message: SDKMessage): void {
-    if (message.type === "result") {
-      this.#commands.clear();
-      this.#calls.clear();
-      return;
-    }
-    if (message.type === "system" && message.subtype === "task_started") {
-      const running = message.tool_use_id
-        ? this.#commands.get(message.tool_use_id)
-        : undefined;
-      if (running) {
-        running.taskId = message.task_id;
-        this.#backgroundCommands.set(message.task_id, running.command);
-      }
-      return;
-    }
-    if (
-      (message.type !== "assistant" && message.type !== "user") ||
-      message.parent_tool_use_id !== null ||
-      !Array.isArray(message.message.content)
-    ) {
-      return;
-    }
-    for (const block of message.message.content) {
-      if (block.type === "tool_use") {
-        this.#calls.set(block.id, block.name);
-      } else if (block.type === "tool_result") {
-        this.#calls.delete(block.tool_use_id);
-      }
-      const command = shellCommandOf(block);
-      if (block.type === "tool_use" && command !== undefined) {
-        this.#commands.set(block.id, { command });
-      } else if (block.type === "tool_result") {
-        this.#commands.delete(block.tool_use_id);
-      }
-    }
-  }
-
   /**
-   * Why `message`, sent into the running turn, waits for the running tool
-   * calls' own end rather than reaching the model now; undefined when it
-   * goes now. It goes now ({@link SEND_NOW}) only when it is the person's
-   * own words and every call the turn is running is one Claude Code moves
-   * aside for it: with anything else running, or the model writing, or an
-   * ask open, Claude Code would interrupt the turn instead, which CawCo
-   * never asks of it.
+   * Why the person's message, sent into the running turn, waits for the
+   * running tool calls' own end rather than reaching the model now; undefined
+   * when it goes now ({@link SEND_NOW}). It does only when every call the turn
+   * is running is one Claude Code moves aside for it: with anything else
+   * running, or the model writing, or an ask open, Claude Code would interrupt
+   * the turn instead, which CawCo never asks of it.
    */
-  #waitsForCalls(message: SentMessage): string | undefined {
-    if (!byPerson(message.origin)) {
-      return "it is not the person's own words";
-    }
-    if (this.#calls.size === 0) {
+  #waitsForCalls(): string | undefined {
+    const calls = this.#running.main();
+    if (calls.length === 0) {
       return "no tool call is running";
     }
     if (this.#permissions.size > 0) {
       return "an ask is open";
     }
-    const fixed = [...this.#calls.values()].filter((name) => !movesAside(name));
+    const tools = calls.map((call) => call.name);
+    if (calls.some((call) => !call.began)) {
+      return `${tools.join(", ")} has not begun its work`;
+    }
+    const fixed = tools.filter((name) => !movesAside(name));
     return fixed.length > 0
       ? `${fixed.join(", ")} cannot move aside`
       : undefined;
   }
 
   /**
+   * The person's messages the CLI holds for the running calls' end
+   * ({@link #unreadWords}), handed to it again as send-now once every call
+   * moves aside for them. A message sent while the model writes, or while an
+   * ask is open, is in the CLI's queue as the command after it begins, and the
+   * CLI reads that queue only as the command ends, an hour later or never.
+   * Looked at as anything changes what {@link #waitsForCalls} answers.
+   *
+   * All of them are taken back before any goes again, so they arrive together
+   * and in their order; one the CLI took up meanwhile is read, and stays. The
+   * CLI passes over an id it has had, so each goes under a new one, said at
+   * once ({@link MESSAGES_STORED}): the hub's record of it stays the one it
+   * was. With the calls ended meanwhile, they wait for the turn's next step.
+   */
+  #handAgain(): void {
+    if (this.#unreadWords.size > 0 && this.#waitsForCalls() === undefined) {
+      detach(
+        this.#handing.run(() => this.#handWordsAgain()),
+        "handAgain"
+      );
+    }
+  }
+
+  async #handWordsAgain(): Promise<void> {
+    // Settled while this waited its turn: the calls' end hands them over.
+    if (this.#waitsForCalls() !== undefined) {
+      return;
+    }
+    const back: { message: SDKUserMessage; send: string }[] = [];
+    for (const [uuid, words] of [...this.#unreadWords]) {
+      if ((await this.#withdraw(uuid)) === "withdrawn") {
+        back.push(words);
+      }
+    }
+    const waits = this.#waitsForCalls();
+    for (const { message, send } of back) {
+      const uuid = crypto.randomUUID();
+      this.#sentAs.set(send, uuid);
+      this.#ctx.frame({
+        type: "system",
+        subtype: MESSAGES_STORED,
+        storedAs: { [send]: uuid },
+        session_id: this.sessionId ?? undefined,
+      });
+      console.info(
+        `[claude] ${this.instanceId}: send ${send} handed again as ${uuid}, ${waits ? `for the turn's next step: ${waits}` : "as the running calls move aside for it"}`
+      );
+      const again = { ...message, uuid, ...(waits ? {} : SEND_NOW) };
+      this.#handOver(again, uuid);
+      if (waits) {
+        this.#unreadWords.set(uuid, { message: again, send });
+      }
+    }
+  }
+
+  /** `message` into the CLI's queue under `uuid`, unread until the CLI says otherwise. */
+  #handOver(message: SDKUserMessage, uuid: string): void {
+    this.#delivery.set(uuid, Deferred.makeUnsafe<void>());
+    this.#unread.add(uuid);
+    this.#input.push(message);
+  }
+
+  /**
    * The shell commands the process was running as it died, each with the
    * end of what it had printed: read off the CLI's spool of its task's
-   * output, which the dead process left ({@link #commands}). A command whose
-   * spool is not there printed nothing the hub can show.
+   * output, which the dead process left ({@link RunningCall.taskId}). A
+   * command whose spool is not there printed nothing the hub can show.
    */
   async #cutCommands(): Promise<CutCommand[]> {
     const { sessionId } = this;
-    const cut = [...this.#commands.values()];
-    this.#commands.clear();
     return await Promise.all(
-      cut.map(async ({ command, taskId }) => ({
+      this.#running.shells().map(async ({ command, taskId }) => ({
         command,
         output:
           taskId && sessionId
@@ -4634,7 +4623,7 @@ class ClaudeSession implements HarnessSession {
       if (!(taskId && task)) {
         return [];
       }
-      const command = this.#backgroundCommands.get(taskId);
+      const command = this.#running.commandOfTask(taskId);
       return [
         {
           ...(command === undefined ? {} : { command }),
@@ -4715,17 +4704,19 @@ class ClaudeSession implements HarnessSession {
     // Into a running turn, the person's words reach the model now when every
     // call it runs moves aside for them ({@link SEND_NOW}); anything else
     // is read at those calls' own end, never by cutting the turn.
-    const waits = note ? undefined : this.#waitsForCalls(message);
-    if (!note && this.#calls.size > 0) {
+    const person = byPerson(message.origin);
+    const waits = person
+      ? this.#waitsForCalls()
+      : "it is not the person's own words";
+    const tools = this.#running.main().map((call) => call.name);
+    if (!note && tools.length > 0) {
       console.info(
-        `[claude] ${this.instanceId}: send ${message.uuid} ${waits ? `waits for the running call's own end: ${waits}` : `reaches the turn now: ${[...this.#calls.values()].join(", ")} move aside for it`}`
+        `[claude] ${this.instanceId}: send ${message.uuid} ${waits ? `waits for the running call's own end: ${waits}` : `reaches the turn now: ${tools.join(", ")} move aside for it`}`
       );
     }
-    let wire: ClaudeWireUserMessage;
-    let images: { data: string; mediaType: ClaudeImageMediaType }[];
+    let outgoing: SDKUserMessage;
     try {
-      wire = wireMessage(message);
-      images = claudeImages(extras.images ?? []);
+      outgoing = this.#outgoing(message, extras);
     } catch (error) {
       this.#ctx.rejected(
         message.uuid,
@@ -4733,28 +4724,39 @@ class ClaudeSession implements HarnessSession {
       );
       return;
     }
-    const outgoing = withExtras(
-      message,
-      {
-        ...this.#marked(wire, personWords(message)),
-        shouldQuery: note ? false : undefined,
-        ...(note || waits ? {} : SEND_NOW),
-      },
-      extras.attachments,
-      images
-    );
-    this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
     if (note) {
+      this.#delivery.set(message.uuid, Deferred.makeUnsafe<void>());
       this.#pushNote(outgoing, message.uuid);
       return;
     }
-    this.#unread.add(message.uuid);
+    if (person && waits) {
+      this.#unreadWords.set(message.uuid, {
+        message: outgoing,
+        send: message.uuid,
+      });
+    }
     // Into a running turn the CLI queues it and says `started` when it is
     // read (measured 2.1.280).
     this.#ctx.busy(true);
     this.#turn.start();
     this.#loadSkills(message.uuid);
-    this.#input.push(outgoing);
+    this.#handOver(
+      waits ? outgoing : { ...outgoing, ...SEND_NOW },
+      message.uuid
+    );
+  }
+
+  /** `message` as the CLI is handed it, whole: its words with the skills they name marked, its pictures and its pasted text. */
+  #outgoing(message: SentMessage, extras: TurnExtras): SDKUserMessage {
+    return withExtras(
+      message,
+      {
+        ...this.#marked(wireMessage(message), personWords(message)),
+        shouldQuery: isQuietNote(message) ? false : undefined,
+      },
+      extras.attachments,
+      claudeImages(extras.images ?? [])
+    );
   }
 
   /**
@@ -5236,7 +5238,8 @@ class ClaudeSession implements HarnessSession {
         this.#installSessionCredential(credential, initial),
       () => this.#verifyHeldCredential()
     ),
-    [CONTROL_WITHDRAW_SEND]: (uuid) => this.#withdraw(uuid),
+    [CONTROL_WITHDRAW_SEND]: (uuid) =>
+      this.#handing.run(() => this.#withdraw(this.#sentAs.get(uuid) ?? uuid)),
     [CONTROL_MCP_FLEET_CHANGED]: (changes) =>
       this.#fleetMcp.run(() => this.#takeFleetMcp(changes)),
     [CONTROL_FLEET_SETTINGS]: () => this.#follow(),
@@ -5569,6 +5572,7 @@ class ClaudeSession implements HarnessSession {
     if (this.#input.withdraw(uuid)) {
       this.#delivered(uuid);
       this.#unread.delete(uuid);
+      this.#unreadWords.delete(uuid);
       this.#notes.delete(uuid);
       if (!this.#turn.running && this.#delivery.size === 0) {
         this.#turn.end();
@@ -5601,6 +5605,7 @@ class ClaudeSession implements HarnessSession {
       return "started";
     }
     this.#unread.delete(uuid);
+    this.#unreadWords.delete(uuid);
     return "withdrawn";
   }
 
@@ -6144,15 +6149,6 @@ const endsTurn = (message: unknown): boolean => {
 
 /** How Claude Code stores an interrupt in the turn it cut (core transcript-rules.ts `INTERRUPTED`). */
 const INTERRUPTED_BY_USER = "[Request interrupted by user";
-
-/** A stored message's blocks of one type; none for a message that is words alone. */
-const blocksOf = (message: unknown, type: string): Record<string, unknown>[] =>
-  isRecord(message) && Array.isArray(message.content)
-    ? message.content.filter(
-        (block): block is Record<string, unknown> =>
-          isRecord(block) && block.type === type
-      )
-    : [];
 
 /**
  * Whether the stored conversation `sessionKey` stands inside a turn, by its
