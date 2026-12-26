@@ -252,21 +252,29 @@ const filesProblem = async (
   at: WorkspaceCut | null,
   others: readonly string[]
 ): Promise<string | undefined> => {
-  const start =
-    at?.commit ??
-    (await git([
-      "rev-parse",
-      "--verify",
-      "-q",
-      "refs/remotes/origin/HEAD^{commit}",
-    ]).then(
-      (out) => out.trim(),
-      () => undefined
-    ));
+  const tip = await git([
+    "rev-parse",
+    "--verify",
+    "-q",
+    "refs/remotes/origin/HEAD^{commit}",
+  ]).then(
+    (out) => out.trim(),
+    () => undefined
+  );
+  const start = at?.commit ?? tip;
   if (!start) {
     return `it holds ${entryWords(others)}, and its .git has no commit they could be checked out from`;
   }
-  const foreign = await notCheckedOut(path, source, git, start);
+  const unlike = await notCheckedOut(path, source, git, start);
+  // Config that a commit of the workspace's changed is there as origin's
+  // default branch has it (own-config.ts `configPutBack`).
+  const besideTip =
+    tip && tip !== start && unlike.length > 0
+      ? await notCheckedOut(path, source, git, tip)
+      : unlike;
+  const foreign = unlike.filter((entry) =>
+    besideTip.some((one) => one === entry || one.startsWith(`${entry}/`))
+  );
   return foreign.length === 0
     ? undefined
     : `it holds ${entryWords(foreign)} that a checkout of ${shortSha(start)} did not write`;

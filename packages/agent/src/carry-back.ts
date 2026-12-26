@@ -13,6 +13,7 @@ import { unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { everyName } from "@cawco/core/path-words";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { shellQuote } from "@cawco/core/shell-quote";
 import { carryWords } from "@cawco/core/words/carry";
 import type {
   CarryLeft,
@@ -176,16 +177,27 @@ const forPut = (
  * mode only whether it runs, so each file is written, and each folder made for
  * one, for its owner alone.
  */
-const APPLY_PATCH = 'umask 077; git apply --whitespace=nowarn "$from"/patch';
+const applying = (but: string): string =>
+  `umask 077; git apply --whitespace=nowarn ${but} "$from"/patch`;
+
+/** What git reads in a pattern of paths. */
+const PATTERN = /[*?[\\]/gu;
+
+/** `git apply`'s options that leave out the changes of the files `paths`, which stand as they are to: the config a cut put back (own-config.ts). */
+const leavingOut = (paths: readonly string[]): string =>
+  paths
+    .map((path) => shellQuote(`--exclude=${path.replace(PATTERN, "\\$&")}`))
+    .join(" ");
 
 /**
- * {@link APPLY_PATCH} for a carry of a build that kept no permissions
+ * {@link applying} for a carry of a build that kept no permissions
  * (carry.ts `marksIn`), which are the cut's last step otherwise. Each file git
  * tracks is given the mode a fresh clone gives it, by the session's umask:
  * what else the patch wrote is new, and nothing says it was open to others. A
  * link is no file of its own mode.
  */
-const APPLY_AND_OPEN = `${APPLY_PATCH} && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c 'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done' sh; :; }`;
+const applyingOpen = (but: string): string =>
+  `${applying(but)} && { umask "$usual"; git diff-files -z --name-only --diff-filter=M --ignore-submodules | xargs -0 sh -c 'for at; do [ -L "$at" ] || [ ! -f "$at" ] || chmod +rwX -- "$at"; done' sh; :; }`;
 
 /**
  * `apply` with the checkout's secret files that the cut copied in
@@ -206,7 +218,7 @@ const pastPlaced = (apply: string): string =>
 /**
  * A carry's uncommitted diff (`patch`, carry.ts: every changed, deleted and
  * untracked file against its HEAD) laid on the clone cut again at that HEAD
- * by `git apply` ({@link APPLY_PATCH}). Its changes come back unstaged and its
+ * by `git apply` ({@link applying}), but for `kept`. Its changes come back unstaged and its
  * new files untracked, as `git apply` writes them, until {@link applyStaged};
  * all of it or none. One that
  * does not apply says why in git's words, which name each file, and stays in
@@ -216,19 +228,20 @@ const applyPatch = async (
   workspace: WorkspaceRef,
   carry: string,
   patch: string,
-  placed: readonly string[]
+  { kept, placed }: Laid
 ): Promise<CarryRestored> => {
+  const but = leavingOut(kept);
   const why = await inside(
     workspace,
     { patch, placed: nulList(placed.map(bytesOf)) },
-    pastPlaced((await marksIn(carry)) ? APPLY_PATCH : APPLY_AND_OPEN)
+    pastPlaced((await marksIn(carry)) ? applying(but) : applyingOpen(but))
   );
   return why === undefined ? { applied: patch } : { refused: patch, why };
 };
 
 /** What of its changes was staged, the diff `$from/patch` of its HEAD to its index, laid on that HEAD's index: git puts the new index there in one rename, so all of it or none. */
-const APPLY_STAGED =
-  'umask "$usual"; git apply --cached --whitespace=nowarn "$from"/patch';
+const applyingStaged = (but: string): string =>
+  `umask "$usual"; git apply --cached --whitespace=nowarn ${but} "$from"/patch`;
 
 /**
  * What of a clone's changes was staged (`patch`, carry.ts) staged again, once
@@ -239,12 +252,13 @@ const APPLY_STAGED =
 const applyStaged = async (
   workspace: WorkspaceRef,
   patch: string,
+  kept: readonly string[],
   changed: CarryRestored | undefined
 ): Promise<CarryLeft | undefined> => {
   const why =
     changed && "refused" in changed
       ? carryWords.changesRefused
-      : await inside(workspace, { patch }, APPLY_STAGED);
+      : await inside(workspace, { patch }, applyingStaged(leavingOut(kept)));
   return why === undefined
     ? undefined
     : { at: patch, what: carryWords.staged, why };
@@ -277,21 +291,27 @@ export const looseLeft = (carry: string): CarryLeft => ({
   why: carryWords.looseWhy,
 });
 
-/** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, what of it was staged, and what git's status did not show, as it was; `placed`, the secret files of the checkout the cut copied in. Answers what became of the diff, and what could not be put back. */
+/** What a cut laid in the clone before its carry comes back: the secret files of the checkout it copied in, `placed`, and the config it has as origin's default branch does, `kept` (own-config.ts `configPutBack`), each by path. */
+export interface Laid {
+  kept: readonly string[];
+  placed: readonly string[];
+}
+
+/** Everything of the clone's carry `carried` that is no commit put in the clone cut again of it: its uncommitted diff, what of it was staged, and what git's status did not show, as it was; what the cut laid there itself ({@link Laid}) stays. Answers what became of the diff, and what could not be put back. */
 export const putWorkBack = async (
   workspace: WorkspaceRef,
   carried: Carried,
-  placed: readonly string[]
+  laidThere: Laid
 ): Promise<{ left: CarryLeft[]; restored: CarryRestored | undefined }> => {
   const carry = carried.folder;
   const patch = join(carry, "uncommitted.patch");
   const changed = (await statAt(bytesOf(patch)))?.size
-    ? await applyPatch(workspace, carry, patch, placed)
+    ? await applyPatch(workspace, carry, patch, laidThere)
     : undefined;
   const stagedPatch = join(carry, "staged.patch");
   const wasStaged = Boolean((await statAt(bytesOf(stagedPatch)))?.size);
   const unstaged = wasStaged
-    ? await applyStaged(workspace, stagedPatch, changed)
+    ? await applyStaged(workspace, stagedPatch, laidThere.kept, changed)
     : undefined;
   const restored: CarryRestored | undefined =
     changed && "applied" in changed && wasStaged && !unstaged

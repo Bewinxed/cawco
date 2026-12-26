@@ -50,13 +50,17 @@ const denyPaths = async (
     .filter((path) => path !== ".git" && !path.startsWith(".git/"));
 };
 
+/** The paths of harness config, by path from the root of `workspace`'s clone: {@link denyPaths} `config`. */
+export const rootConfigPaths = (workspace: WorkspaceRef): Promise<string[]> =>
+  denyPaths(workspace, "config");
+
 /**
  * {@link denyPaths} as git pathspecs: each a literal path at the clone's
  * root, and for `config` also every name of core's `HARNESS_CONFIG` at any
  * depth and in any letter case (`:(glob,icase)**\/<name>` and the tree
  * under it). srt binds literal paths alone, so a nested copy is writable
  * inside the boundary; it is kept out of every commit that lands or moves a
- * worktree instead ({@link gitShim}, hub-command.ts `ownConfigChanges`).
+ * worktree instead ({@link gitShim}, own-config.ts).
  * A leading `**\/` matches the root too (gitglossary(7) "pathspec": "A
  * leading `**` followed by a slash means match in all directories").
  */

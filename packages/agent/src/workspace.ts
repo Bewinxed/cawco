@@ -81,6 +81,7 @@ import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { carryWords } from "@cawco/core/words/carry";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { cutShort } from "@cawco/core/words/helpers";
+import { ownConfigWords } from "@cawco/core/words/own-config";
 import { secretWords } from "@cawco/core/words/secret-files";
 import { workWords } from "@cawco/core/words/work";
 import { heldWords, holdingWords } from "@cawco/core/words/workspace-holding";
@@ -247,7 +248,7 @@ import {
 import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { cloneStores, storesCloned, storesCloning } from "./host-stores";
-import { ownConfigChanges, ownConfigWords, runHubCommand } from "./hub-command";
+import { runHubCommand } from "./hub-command";
 import {
   dropCarry,
   dropKept,
@@ -305,6 +306,8 @@ import {
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
+import { configPutBack, configRefusal, OWN_OBJECTS } from "./own-config";
+import { inRepository } from "./own-folder-git";
 import { keepUnread, newsSaid, readBefore, tellUnread } from "./read-first";
 import { fromPromise } from "./rejected";
 import { removeTree } from "./remove-tree";
@@ -1321,7 +1324,11 @@ const cutClone = async (
           start,
         })
       : authed;
+    // What a session committed: the paths its harness loads outside any
+    // boundary come as origin's default branch has them.
+    const putBack = await configPutBack({ id, path }, head);
     await checkOut(path, checkout, {
+      instead: putBack.index,
       // On the branch it was on, or on none as it was.
       on: carried ? carried.branch : branch,
       start,
@@ -1343,9 +1350,12 @@ const cutClone = async (
     }
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary({ id, path });
-    const back = await allPutBack({ id, path }, repoRoot, carried, placed);
-    for (const one of lacking) {
-      await tell(id, secretWords.left(one));
+    const back = await allPutBack({ id, path }, repoRoot, carried, {
+      kept: putBack.paths,
+      placed,
+    });
+    for (const line of toTell(lacking, putBack.paths)) {
+      await tell(id, line);
     }
     const left = [
       ...carryRefused(cut?.carry, carried, without),
@@ -1421,13 +1431,17 @@ const allPutBack = async (
   workspace: WorkspaceRef,
   repoRoot: string,
   carried: Carried | undefined,
-  placed: Placed
+  { kept, placed }: { kept: readonly string[]; placed: Placed }
 ): Promise<{
   left: CarryLeft[];
   said: Pick<WorkspaceCheckout, "ignoredBack" | "restored">;
 }> => {
   const back =
-    carried && (await putWorkBack(workspace, carried, Object.keys(placed)));
+    carried &&
+    (await putWorkBack(workspace, carried, {
+      kept,
+      placed: Object.keys(placed),
+    }));
   await cutMade(workspace.id);
   await rm(answerFile(workspace.id), { force: true });
   const last = await putLast(workspace, repoRoot, carried?.folder, placed);
@@ -1753,27 +1767,56 @@ const carryRefused = (
     : [];
 };
 
-/** The new clone at `path` checked out at `start` by `git`, on the new branch `on` or on none, that branch tracking `upstream` when given. */
+/** What the session of a workspace just cut is told of its files: the secrets it `lacks`, and the config that isn't as its commits have it (own-config.ts). */
+const toTell = (
+  lacks: readonly Parameters<typeof secretWords.left>[0][],
+  putBack: readonly string[]
+): string[] => [
+  ...lacks.map((one) => secretWords.left(one)),
+  ...(putBack.length > 0 ? [ownConfigWords.putBack(putBack)] : []),
+];
+
+/** The new clone at `path` checked out at `start` by `git`, on the new branch `on` or on none, that branch tracking `upstream` when given; with what `instead` names as it has it (own-config.ts `configPutBack`), not as the commit does. */
 const checkOut = async (
   path: string,
   git: Git,
   {
+    instead,
     on,
     start,
     upstream,
   }: {
+    instead: Bytes | undefined;
     on: string | undefined;
     start: string;
     upstream: string | undefined;
   }
 ): Promise<void> => {
-  await git(
-    path,
-    "checkout",
-    "--quiet",
-    ...(on ? ["-b", on] : ["--detach"]),
-    start
-  );
+  if (instead === undefined) {
+    await git(
+      path,
+      "checkout",
+      "--quiet",
+      ...(on ? ["-b", on] : ["--detach"]),
+      start
+    );
+  } else {
+    // Never on the disk as the commit has them. They stay staged so: git
+    // shows each, and a commit has them.
+    if (on) {
+      await git(path, "branch", "--quiet", "--no-track", on, start);
+      await git(path, "symbolic-ref", "HEAD", `refs/heads/${on}`);
+    } else {
+      await git(path, "update-ref", "--no-deref", "HEAD", start);
+    }
+    await git(path, "read-tree", start);
+    await inRepository(
+      join(path, ".git"),
+      ["update-index", "-z", "--index-info"],
+      instead
+    );
+    await git(path, "checkout-index", "--all", "--force", "--quiet", "--index");
+  }
   if (upstream && on) {
     await git(path, "branch", "--quiet", `--set-upstream-to=${upstream}`, on);
   }
@@ -1999,7 +2042,7 @@ export const workspaceBundle = async (
  * commit could point it anywhere with the owner's credentials: a commit that
  * marks files for LFS has them pulled inside the boundary, where its
  * checkout smudged them before. A commit whose own commits change harness
- * project config (hub-command.ts `ownConfigChanges`) is never checked
+ * project config (own-config.ts) is never checked
  * out: the host would write it into a worktree a session's harness loads
  * outside any boundary.
  */
@@ -2037,12 +2080,16 @@ export const workspaceAt = async (
   } finally {
     await rm(path, { force: true });
   }
-  const own = await ownConfigChanges(workspace, [head]);
-  if (own.length > 0) {
-    throw new Error(
-      `workspace ${workspace.id} was not moved to ${shortSha(head)}, the commit of workspace ${String(source)}: ${ownConfigWords(own)}`
-    );
-  }
+  const requireNoConfig = async (): Promise<void> => {
+    const refused = await configRefusal(workspace, [head]);
+    if (refused) {
+      throw new Error(
+        `workspace ${workspace.id} was not moved to ${shortSha(head)}, the commit of workspace ${String(source)}: ${refused}`
+      );
+    }
+  };
+  // Before anything there is stopped for it, and again once nothing runs.
+  await requireNoConfig();
   const large =
     (await git(
       `if git grep -q filter=lfs ${head} -- ':(glob)**/.gitattributes'; then echo lfs; fi`
@@ -2052,7 +2099,8 @@ export const workspaceAt = async (
       workspace,
       await accessOrThrow(workspace)
     );
-    const env = { GIT_LFS_SKIP_SMUDGE: "1" };
+    await requireNoConfig();
+    const env = { GIT_LFS_SKIP_SMUDGE: "1", ...OWN_OBJECTS };
     await host(["checkout", "--quiet", "--force", "--detach", head], { env });
     await host(["clean", "-ffdq"], { env });
   });

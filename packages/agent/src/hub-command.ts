@@ -49,8 +49,9 @@ import { agentCommandStarted } from "./boundary/work";
 import { runPromise } from "./daemon-runtime";
 import { fillLanded } from "./host-store-fill";
 import { copyPathSync, inCopySync, viewRunning } from "./layer";
+import { configRefusal, OWN_OBJECTS } from "./own-config";
 import { fromPromise } from "./rejected";
-import { type DenyPaths, denyPathspecs, shimPaths } from "./worktree-guard";
+import { denyPathspecs, shimPaths } from "./worktree-guard";
 
 /** The most a command may write, stdout and stderr together, in bytes, unless its caller names its own ({@link OwnRun.outputLimit}). */
 const OUTPUT_LIMIT = 8 * 1024 * 1024;
@@ -748,89 +749,13 @@ const MOVE_TARGET = /^[\w./@^~-]+$/u;
 /** How long a move on the host waits between looks at a boundary that still runs something. */
 const BUSY_LOOK_MS = 2000;
 
-/** worktree-guard.ts `denyPathspecs`, each as one shell word. */
-const pathspecWords = async (
-  workspace: WorkspaceRef,
-  which: DenyPaths
-): Promise<string> =>
-  (await denyPathspecs(workspace, which)).map(shellQuote).join(" ");
+/** worktree-guard.ts `denyPathspecs` of what the boundary keeps, each as one shell word. */
+const pathspecWords = async (workspace: WorkspaceRef): Promise<string> =>
+  (await denyPathspecs(workspace, "boundary")).map(shellQuote).join(" ");
 
 /** worktree-guard.ts `shimPaths`'s `before`, as shell words: what a move is judged on before it runs. */
 const moveWords = async (workspace: WorkspaceRef): Promise<string> =>
   (await shimPaths(workspace)).before.map(shellQuote).join(" ");
-
-/**
- * The harness project config that commits no branch of `workspace`'s
- * origin holds change, of those reachable from `revs` there: core's
- * `HARNESS_CONFIG` (each harness's project config) at
- * any depth and in any letter case, and every clone-side deny path at the
- * root (the placed skills and memory among them, srt's own names aside;
- * worktree-guard.ts `denyPathspecs`), by path. A host harness loads them at a workspace's next
- * session, outside any boundary, so no workspace writes them, and no commit
- * of one carries them into a worktree either: a commit that changed them
- * through git's index alone (`git update-index --cacheinfo`, no file
- * written) would otherwise reach a worktree the host checks out, a `from`
- * cut's or a landing's, and its next session would run what they name.
- * What origin holds (the person's own commits, what landed) is never
- * counted, and the net change is what counts: a path a later commit puts
- * back as origin has it is no change. Against each commit origin holds where
- * `rev`'s own commits begin (`git rev-list --boundary`), a path counts only
- * when it differs from all of them; a history that shares none with origin
- * is read against the empty tree. Answers why a read failed, inside the
- * boundary, as an error.
- */
-export const ownConfigChanges = async (
-  workspace: WorkspaceRef,
-  revs: readonly string[]
-): Promise<string[]> => {
-  const paths = await pathspecWords(workspace, "config");
-  const changed = new Set<string>();
-  for (const rev of revs) {
-    if (!MOVE_TARGET.test(rev)) {
-      throw new Error(`"${rev}" is no commit name`);
-    }
-    const listed = await insideRead(
-      workspace,
-      `git rev-list --boundary ${rev} --not --remotes=origin`
-    );
-    if (!listed.ok) {
-      throw new Error(listed.why);
-    }
-    const own = listed.out.split("\n").filter(Boolean);
-    if (own.length === 0) {
-      continue;
-    }
-    const bases = own
-      .filter((line) => line.startsWith("-"))
-      .map((line) => line.slice(1));
-    const against = bases.length > 0 ? bases : [EMPTY_TREE];
-    let differs: Set<string> | undefined;
-    for (const base of against) {
-      const read = await insideRead(
-        workspace,
-        `git diff --name-only -z ${base} ${rev} -- ${paths}`
-      );
-      if (!read.ok) {
-        throw new Error(read.why);
-      }
-      const names = new Set(namesIn(read.out));
-      differs = differs
-        ? new Set([...differs].filter((name) => names.has(name)))
-        : names;
-    }
-    for (const name of differs ?? []) {
-      changed.add(name);
-    }
-  }
-  return [...changed].sort();
-};
-
-/** git's empty tree: what a history that shares no commit with origin is read against. */
-const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
-
-/** The refusal of commits that change `paths` ({@link ownConfigChanges}), in words. */
-export const ownConfigWords = (paths: readonly string[]): string =>
-  `its commits change ${paths.join(", ")} from what origin holds: harness project config a host session loads outside any boundary, which no workspace's commit changes. Put each back as origin has it in a new commit (\`git update-index --cacheinfo\` to origin's blob, or \`git rm --cached\` one origin does not track), then try again`;
 
 /** A read inside `workspace`'s boundary: git's stdout, or why it failed. */
 const insideRead = async (
@@ -870,7 +795,7 @@ const namesIn = (out: string): string[] =>
  * Either way, a move that ends 0 with a deny path the worktree holds other
  * than its HEAD does fails, naming them: nothing is dropped quietly. Before
  * any of it, a move of a HEAD or to a commit whose own commits change
- * harness project config ({@link ownConfigChanges}) does not run.
+ * harness project config (own-config.ts) does not run.
  */
 const movedCommand = async (
   cwd: string,
@@ -883,9 +808,9 @@ const movedCommand = async (
   if (!MOVE_TARGET.test(target)) {
     throw new Error(`runCommand cannot move to "${target}": no commit name`);
   }
-  let own: string[];
+  let refused: string | undefined;
   try {
-    own = await ownConfigChanges(workspace, ["HEAD", target]);
+    refused = await configRefusal(workspace, ["HEAD", target]);
   } catch (error) {
     return {
       exitCode: 1,
@@ -893,17 +818,17 @@ const movedCommand = async (
       stderr: error instanceof Error ? error.message : String(error),
     };
   }
-  if (own.length > 0) {
+  if (refused) {
     return {
       exitCode: 1,
       stdout: "",
-      stderr: `CawCo: the move did not run: ${ownConfigWords(own)}.\n`,
+      stderr: `CawCo: the move did not run: ${refused}.\n`,
     };
   }
   // A target whose harness config differs at any depth is moved on the
   // host too: the workspace's own git refuses such a move (worktree-guard.ts
   // `gitShim`), and the hub's runs through that git inside.
-  const paths = await pathspecWords(workspace, "boundary");
+  const paths = await pathspecWords(workspace);
   const touched = await insideRead(
     workspace,
     `git diff --name-only -z HEAD ${target} -- ${await moveWords(workspace)} && git diff --name-only -z HEAD -- ${paths}`
@@ -977,7 +902,10 @@ const onHost = async (
   // `queueMaxMs` at most: the move's result, its cancel, or not yet.
   const look = fromPromise(async (): Promise<CommandResult | undefined> => {
     const down = await whileSandboxDown(workspace, async () => {
-      const now = await hostGitRefusal(workspace);
+      // Asked again with nothing running there: what it writes is what is judged.
+      const now =
+        (await hostGitRefusal(workspace)) ??
+        (await configRefusal(workspace, ["HEAD", run.moves ?? ""]));
       if (now) {
         return { exitCode: 1, stdout: "", stderr: `${now}\n` };
       }
@@ -996,6 +924,7 @@ const onHost = async (
         env: {
           ...SAFE_GIT_ENV,
           ...scratchGitEnv(),
+          ...OWN_OBJECTS,
           GIT_LFS_SKIP_SMUDGE: "1",
           TMPDIR: workspaceScratchDir(workspace.id),
         },

@@ -125,6 +125,7 @@ import {
   viewRunning,
 } from "./layer";
 import { poolFirst } from "./object-pool";
+import { pushJudged } from "./own-config";
 import { fromPromise } from "./rejected";
 import { noRepositoryAt } from "./stand-ins";
 import { prepareDoor, socketPlace } from "./tool-door";
@@ -243,6 +244,8 @@ const LINE_END = 10;
 
 /** A command after which the helper protocol carries git's own packets, not lines. */
 const CONNECT = /^(stateless-)?connect /u;
+/** Those that only read: every other goes unanswered, as what a push sends is judged by its lines ({@link pushable}). */
+const CONNECT_READS = /^(stateless-)?connect git-upload-(archive|pack)$/u;
 /** The one that begins a fetch, or a listing of refs. */
 const CONNECT_FETCH = /^(stateless-)?connect git-upload-pack$/u;
 /** Every tag of the hub's remote: a fetch brings the tags on what it fetched. */
@@ -305,6 +308,41 @@ const withGitConfig = (
     ),
   };
 };
+
+/**
+ * `lines`, a push batch, with each source as the id of what it names now, so
+ * that nothing the workspace does meanwhile has another go; or why the batch
+ * doesn't run: its form ({@link unpushable}), or a commit in it that changes
+ * harness project config (own-config.ts), whatever the branch.
+ */
+const pushable = async (
+  ref: WorkspaceRef,
+  lines: readonly string[]
+): Promise<{ lines: string[] } | { refused: string }> => {
+  const unnamed = unpushable(lines);
+  if (unnamed) {
+    return { refused: unnamed };
+  }
+  const judged = await pushJudged(
+    ref,
+    lines.map((line) => refspecOf(line).src).filter(Boolean)
+  );
+  if ("refused" in judged) {
+    return { refused: oneLine(judged.refused) };
+  }
+  return {
+    lines: lines.map((line) => {
+      const { dst, src } = refspecOf(line);
+      const id = judged.ids.get(src);
+      const force = line.startsWith("push +") ? "+" : "";
+      return id ? `push ${force}${id}:${dst}` : line;
+    }),
+  };
+};
+
+/** A push batch's answer where none of it ran. */
+const refusals = (lines: readonly string[], why: string): string[] =>
+  lines.map((line) => `error ${refspecOf(line).dst} ${why}`);
 
 const TRAILING_SLASHES = /\/+$/u;
 
@@ -803,7 +841,8 @@ const fetchLfs = async (
  * never reaches the helper and git is answered `error <dst> <why>` for each
  * ref (gitremote-helpers(7), "push"). `beforeFetch` runs before the helper
  * hears of a fetch ({@link CONNECT_FETCH}): git names what it wants only in
- * the packets after it.
+ * the packets after it. A `connect` that doesn't only read
+ * ({@link CONNECT_READS}) never reaches it.
  */
 const protocolFeed = (
   ref: WorkspaceRef,
@@ -818,25 +857,23 @@ const protocolFeed = (
   /** git asked for a dry run (`option dry-run true`): its push sends nothing. */
   let dryRun = false;
   const endBatch = async (): Promise<void> => {
-    const lines = batch;
+    const asked = batch;
     batch = [];
+    const judged = await pushable(ref, asked);
+    const lines = "refused" in judged ? asked : judged.lines;
     // A dry run (a landing's push check, hub landing.ts) sends no large
     // file: the helper answers it alone.
-    if (dryRun) {
-      write(`${lines.join("\n")}\n\n`);
-      return;
-    }
     const refused =
-      unpushable(lines) ??
-      (await pushOriginLfs(
-        ref,
-        lines.map((line) => refspecOf(line).src).filter(Boolean),
-        side
-      ));
+      "refused" in judged
+        ? judged.refused
+        : !dryRun &&
+          (await pushOriginLfs(
+            ref,
+            lines.map((line) => refspecOf(line).src).filter(Boolean),
+            side
+          ));
     if (refused) {
-      channel.write(
-        `${lines.map((line) => `error ${refspecOf(line).dst} ${refused}\n`).join("")}\n`
-      );
+      channel.write(`${refusals(lines, refused).join("\n")}\n\n`);
       return;
     }
     write(`${lines.join("\n")}\n\n`);
@@ -845,6 +882,11 @@ const protocolFeed = (
   const pass = async (line: string): Promise<void> => {
     if (DRY_RUN_OPTION.test(line)) {
       dryRun = line === DRY_RUN;
+    }
+    if (CONNECT.test(line) && !CONNECT_READS.test(line)) {
+      // gitremote-helpers(7), "connect": git goes on without it.
+      channel.write("fallback\n");
+      return;
     }
     if (CONNECT_FETCH.test(line)) {
       await beforeFetch();
@@ -1192,20 +1234,29 @@ const hostBackend = (
       );
     }
   },
-  push: async (lines, dryRun, leases) => {
+  push: async (asked, dryRun, leases) => {
+    const judged = await pushable(ref, asked);
+    if ("refused" in judged) {
+      return refusals(asked, judged.refused);
+    }
+    const { lines } = judged;
     const specs = lines.map((line) => line.slice("push ".length));
     // A dry run sends no large file: the remote's own `--dry-run` answers it.
     const sources = lines.map((line) => refspecOf(line).src).filter(Boolean);
-    let refused =
-      unpushable(lines) ??
-      (await oldHistoryIn(sources, (args) => runOnHost(ref, args, env)));
+    // Both gates run: `pushable` above already refused an unpushable batch
+    // and one whose commits change harness config (own-config.ts); here the
+    // batch is refused too if it would put back history the rewrite dropped
+    // (git/old-history.ts), before any large file goes.
+    let refused = await oldHistoryIn(sources, (args) =>
+      runOnHost(ref, args, env)
+    );
     if (!(refused || dryRun)) {
       refused = origin
         ? await pushOriginLfs(ref, sources, origin)
         : await pushLfs(ref, sources, env, url);
     }
     if (refused) {
-      return lines.map((line) => `error ${refspecOf(line).dst} ${refused}`);
+      return refusals(lines, refused);
     }
     const pushed = await runOnHost(
       ref,
