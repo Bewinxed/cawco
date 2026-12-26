@@ -151,8 +151,16 @@ export interface DocMeta {
   folderKey: string;
   /** A held next version: its artifact's seq when it was forked (hub `holdNext`), after which the person's answers there are newer than it (hub `promote`). */
   forkedAt: number;
-  /** The build a design graph is drawn from (core stage-build.ts `BuiltCanvas`), by its key, and when (ms epoch) an edit last moved its files while a panel showed it, which the panels open then go to its live stage for; none where its stage alone draws it. */
-  graph: { build: string; editedAt?: number };
+  /**
+   * The build a design graph is drawn from (core stage-build.ts
+   * `BuiltCanvas`), by its key; how its files stand now (`files`): that key
+   * while they are what it was built from, else a word of their own for each
+   * way they stand, so a page that draws another than this is behind them
+   * (dashboard pane-graph.svelte.ts); and when (ms epoch) an edit last moved
+   * them while a panel showed it, which the panels open then go to its live
+   * stage for. None where its stage alone draws it.
+   */
+  graph: { build: string; editedAt?: number; files?: string };
   /** An artifact handed to its parent and not opened since (hub `handOver`). */
   handed: true;
   /** The person's note with what they held, until the delivery that carries them. */

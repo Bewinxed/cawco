@@ -38,6 +38,7 @@ import type { PartRead, StageDials } from "@cawco/core/stage-graph";
 import type { StageMeasuring } from "@cawco/core/stage-measure";
 import { onPaneAway, paneAway } from "./away";
 import type { StoryBody } from "./body";
+import type { DrawnEdition } from "./edition";
 import { stageScroll } from "./held-scroll";
 import { type deltaOf, keyframeEffectOf } from "./measure";
 import type { OwnModules, RunnerModule } from "./own";
@@ -261,6 +262,8 @@ export interface SectionFailure {
 
 /** What a live stage's width document hands the canvas page besides: its Vite's updates and its modules, each its page's own. */
 interface LiveEntry {
+  /** Which edition of the files it draws; none on a machine whose agent is from before 0.1.24. */
+  edition?: DrawnEdition;
   /** The module at `url` (its `import.meta.url`) that the update now applying failed to run: its address on the stage, and an ask of what it threw, answered off the browser's own record of that import; null for one that runs now. */
   failed: (url: string) => {
     module: string;
@@ -760,6 +763,8 @@ declare global {
   /** The window events of the stage's HMR: its client module (host.ts) dispatches each as Vite's `import.meta.hot` hears it. */
   interface WindowEventMap {
     "cawco:after-update": CustomEvent<null>;
+    /** An update passed the document by ({@link LiveEntry} `edition`). */
+    "cawco:behind": CustomEvent<null>;
     /** Vite loads the document again for what happened on the stage: a file it serves moved, or its server went (host.ts `entryModule`). */
     "cawco:reloading": CustomEvent<null>;
     "cawco:section": CustomEvent<SectionModule>;
@@ -934,8 +939,8 @@ export interface Page {
   sizeBody: (body: HTMLElement, width: BodyWidth, fills?: boolean) => void;
   /** Its width's document's viewport set: `width` px or the canvas page's own window across, `height` px or its window's room down. */
   sizeFrame: (width: number | "window", height: number | "window") => void;
-  /** The page draws from its design's live stage or its newest build from here on (core `STAGE_SOURCE`), what stands standing until that is up; rejected where it doesn't come. */
-  sourced: (from: "build" | "live") => Promise<void>;
+  /** The page draws from its design's live stage or its newest build from here on (core `STAGE_SOURCE`), what stands standing until that is up; rejected where it doesn't come. One its stage draws already is brought level with its files, and `behind` hears that it isn't (edition.ts). */
+  sourced: (from: "build" | "live", behind: () => void) => Promise<void>;
   readonly spec: CanvasSpec;
   readonly state: CanvasState;
   /** The page's own sheet: a mode's rules, its duration tokens. */

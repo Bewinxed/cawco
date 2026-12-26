@@ -276,6 +276,9 @@ export const STAGE_LOAD = "cawco:stage-load";
  * sends its first words ({@link STAGE_LOAD}) on that ready and never again.
  */
 export const LISTENING = "__cawcoListening";
+
+/** On the window of a canvas page that follows its width's document through a load of its own (stage-host runtime.ts `documentWent`): one opened before CawCo 0.1.24 sets none. */
+export const FOLLOWS = "__cawcoFollows";
 export interface StageLoad {
   /** The states file, from the toolchain root. */
   file: string;
@@ -510,23 +513,30 @@ export function stageGuidesOf(value: unknown): StageGuides | null {
  * build the hub holds. The page opens the drawing's document from there
  * behind the one that stands, brings the state on show up in it and puts it
  * in its place, then says {@link STAGE_SOURCED}: nothing leaves the screen
- * for it, and a stage asleep starts meanwhile. A page of a stage's own is
- * live already, and answers at once.
+ * for it, and a stage asleep starts meanwhile. A page its live stage draws
+ * already answers once it is level with that stage's files.
  */
 export const STAGE_SOURCE = "cawco:stage-source";
 export interface StageSource {
+  /** How the design's files stand, as the panel knows it (core doc-meta.ts `graph.files`): said back with the answer, so it knows which of its asks that is. */
+  files?: string;
   from: "build" | "live";
 }
 
 /** A {@link StageSource} as it crossed the frame; null when it is none. */
 export const stageSourceOf = (value: unknown): StageSource | null =>
   isRecord(value) && (value.from === "build" || value.from === "live")
-    ? { from: value.from }
+    ? {
+        from: value.from,
+        ...(typeof value.files === "string" ? { files: value.files } : {}),
+      }
     : null;
 
 /** The drawing stands from what {@link STAGE_SOURCE} asked; `failed`: it doesn't, and what stood stands on. */
 export const STAGE_SOURCED = "cawco:stage-sourced";
 export interface StageSourced extends StageSource {
+  /** Not there yet: the page knows that what it draws is behind its files, and is on its way to them. Said before the answer, once; never while its stage is only away. */
+  behind?: true;
   failed?: true;
 }
 
@@ -536,6 +546,7 @@ export const stageSourcedOf = (value: unknown): StageSourced | null => {
   return (
     source && {
       ...source,
+      ...(isRecord(value) && value.behind === true ? { behind: true } : {}),
       ...(isRecord(value) && value.failed === true ? { failed: true } : {}),
     }
   );

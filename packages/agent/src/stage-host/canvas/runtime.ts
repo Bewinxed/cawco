@@ -84,6 +84,7 @@ import {
 } from "@cawco/core/stage";
 import {
   dialSetOf,
+  FOLLOWS,
   listDialOf,
   listsCut,
   type StageDials,
@@ -104,6 +105,7 @@ import {
   type StoryBody,
   wearScheme,
 } from "./body";
+import { leveler, stageAnswers } from "./edition";
 import { type CardFault, faultCard } from "./fault";
 import { DocumentWent, openFrame, takePlace } from "./frame-doc";
 import { holdFocus } from "./held-focus";
@@ -144,30 +146,6 @@ import { bootStage } from "./stage";
 import { allClass, forceable, forceableBy } from "./state-class";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
-
-/** How often a page whose import the stage never answered asks whether it answers again: Vite's client pings a restarted server each second (its `waitForSuccessfulPing`). */
-const STAGE_PING_MS = 1000;
-
-/**
- * Settles once the stage serving the page at `base` answers: Vite's own
- * ping, an HTTP ask with `Accept: text/x-vite-ping` that its server
- * answers 204 (`viteHMRPingMiddleware`) in front of every other route.
- */
-async function stageAnswers(base: string): Promise<void> {
-  for (;;) {
-    const answered = await fetch(`${base}/`, {
-      headers: { accept: "text/x-vite-ping" },
-      cache: "no-store",
-    }).then(
-      (answer) => answer.ok,
-      () => false
-    );
-    if (answered) {
-      return;
-    }
-    await new Promise((done) => setTimeout(done, STAGE_PING_MS));
-  }
-}
 
 /**
  * How many times in a row a story may load its own document anew before it
@@ -614,6 +592,7 @@ export function bootPage(
   };
 
   window.__cawcoCanvas = state;
+  Reflect.set(window, FOLLOWS, true);
   // A page opened to measure a move reads nothing for the report: it loads its sections into the drawing's own width's document, where the move plays (stage.ts).
   const { saves } = options;
   if (readerOf && saves && params.get(MEASURE_PARAM) !== "1") {
@@ -1267,10 +1246,13 @@ function framePage(
   /** The way to the live stage under way, which another ask for it joins: a panel asks again each time the page says it is ready. */
   let goingLive: Promise<void> | undefined;
 
-  /** What the page draws from moved to its live stage or its newest build (page.ts `Page.sourced`). */
-  function sourced(from: "build" | "live"): Promise<void> {
+  /** What the page draws from moved to its live stage or its newest build (page.ts `Page.sourced`): one its stage draws already, brought {@link level} with it. */
+  function sourced(from: "build" | "live", behind: () => void): Promise<void> {
     if (from === "build") {
       return newestBuild();
+    }
+    if (!(built || goingLive)) {
+      return level(behind);
     }
     goingLive ??= drawnFrom(from).finally(() => {
       goingLive = undefined;
@@ -1287,7 +1269,7 @@ function framePage(
   async function drawnFrom(from: "build" | "live"): Promise<void> {
     await arriving.promise;
     const was = frame;
-    if (!(was && built)) {
+    if (!was || (from === "build" && !built)) {
       return;
     }
     const opened = await openFrame(holder, title, {
@@ -1333,6 +1315,29 @@ function framePage(
     comes(frame, opened.gone ? opened.next : Promise.resolve(opened));
     quietly(loadedAgain(again));
   }
+
+  /** The live document brought level with its files (edition.ts), by one opened behind it where it isn't: asked as the panel hears of an edit from the hub, as an update passes the document by, and as the page is seen again. None on the stage's own page, which reads each edition in a document of its own. */
+  const level =
+    by === "panel"
+      ? leveler(
+          base,
+          async () => {
+            await arriving.promise;
+            const on = frame;
+            const edition = on?.entry.live?.edition;
+            return on && edition
+              ? {
+                  edition,
+                  files: sections
+                    .filter((one) => one.loaded || one.failure)
+                    .map((one) => one.file),
+                  gone: () => on.gone || on !== frame,
+                }
+              : null;
+          },
+          () => drawnFrom("live")
+        )
+      : () => Promise.resolve();
 
   /** What every story stands on and `section` loaded into `opened`, a document behind the one that stands, and what its stories hold of their own on a live stage; answers it, or the one after it where it went meanwhile. */
   async function loadedBehind(
@@ -1392,7 +1397,14 @@ function framePage(
           behind: was.el,
           went: documentWent,
         }))
-    );
+    ).catch((error: unknown) => {
+      if (next && !(error instanceof DocumentWent)) {
+        // The code it is of is what the page draws from all the same: what fails in it is said there, and hears the save that mends it.
+        standsUndrawn(next);
+        throw new DocumentWent();
+      }
+      throw error;
+    });
     // Found since the page opened, as its document says it now.
     const now = next ? undefined : builtIn(opened.doc);
     if (built && now?.key === built.key) {
@@ -2104,6 +2116,18 @@ function framePage(
       }
       later();
     });
+    // An update passed the document by: its page asks what of its files that was.
+    win.addEventListener("cawco:behind", () => quietly(level()));
+    if (by === "panel" && frame?.entry.live?.edition?.heard()) {
+      // Saved while it loaded behind the one that stood, with nobody here to hear it.
+      quietly(
+        nextTask().then(() => {
+          for (const section of sections) {
+            saveReached(section);
+          }
+        })
+      );
+    }
     // The save that broke it compiles now: drawn again from its module as it stands, its framework's update applied.
     win.addEventListener(SECTION_MENDED, (event) => {
       for (const file of event.detail ?? []) {

@@ -6040,13 +6040,25 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         marked(id);
       }
     },
-    /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit moved its files under an open panel just now (stage-builds.ts). */
-    designGraphed: (id: string, key: string, edited: boolean): void => {
+    /** Artifact `id`'s files stand as `files` says, against the build its graph is drawn from (core doc-meta.ts `graph`); `edited`, an edit moved them under an open panel just now (stage-builds.ts). */
+    designStands: (id: string, files: string, edited: boolean): void => {
+      const graph = getMeta(docs.doc(id), "graph");
+      if (!(db.get(id) && graph) || (graph.files === files && !edited)) {
+        return;
+      }
+      docs.transact(id, "hub", (doc) => {
+        setMeta(doc, "graph", {
+          ...graph,
+          files,
+          ...(edited ? { editedAt: Date.now() } : {}),
+        });
+      });
+    },
+    /** Artifact `id`'s graph is drawn from build `key`, just made of its files as they stand. */
+    designGraphed: (id: string, key: string): void => {
       if (db.get(id)) {
         docs.transact(id, "hub", (doc) => {
-          const editedAt = edited
-            ? Date.now()
-            : getMeta(doc, "graph")?.editedAt;
+          const editedAt = getMeta(doc, "graph")?.editedAt;
           if (getMeta(doc, "graph")?.build !== key) {
             // Heard of the code before it: the same words met in this one are news.
             const meta = docMeta(doc);
@@ -6060,6 +6072,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
           }
           setMeta(doc, "graph", {
             build: key,
+            files: key,
             ...(editedAt === undefined ? {} : { editedAt }),
           });
         });

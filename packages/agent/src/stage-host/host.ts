@@ -84,6 +84,7 @@ import type { SectionPlan } from "@cawco/core/section-plan";
 import { hostEnvironment } from "@cawco/core/session-env";
 import {
   AS_PAGE,
+  BEHIND_PATH,
   CANVAS_PATH,
   CANVAS_PLAN_ID,
   type ComponentDoc,
@@ -131,6 +132,7 @@ import {
   STAGE_BOUNDARY,
   STORIES_PATH,
   STORY_FILE,
+  type StageBehind,
   type StageError,
   type StageFramework,
   type StageMet,
@@ -156,7 +158,7 @@ import {
   type CanvasBuildOutput,
   type PagesBuildOutput,
 } from "@cawco/core/stage-build";
-import { LISTENING } from "@cawco/core/stage-graph";
+import { FOLLOWS, LISTENING } from "@cawco/core/stage-graph";
 import {
   OWN_CODE_PATH,
   type OwnAnswer,
@@ -1234,7 +1236,8 @@ const SECTION_HELD = "cawco:section-held";
 declare module "vite/types/customEvent.d.ts" {
   interface CustomEventMap {
     [SECTION_HELD]: { edition?: number; file: string; key: string };
-    [SECTION_BEHIND]: { file: string };
+    [EDITION_SAID]: { now: number; was: number };
+    [SECTION_BEHIND]: { edition: number; file: string };
     [SECTION_WRITTEN]: { file: string };
     [SECTION_BROKEN]: { error: StageError; files: string[] };
     [SECTION_MENDED]: { files: string[] };
@@ -1943,18 +1946,22 @@ const sameModule = (address) => {
   return kept.length > 0 ? path + "?" + kept.join("&") : path;
 };
 if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PARAM)})) {
-  const hold = (file, fresh) => {
-    const edition = Number(document.querySelector('meta[name="${EDITION_META}"]')?.content);
-    import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length), ...(edition && !fresh ? { edition } : {}) });
-  };
+  // Its reload is its page's to follow (runtime.ts \`documentWent\`). A page opened before CawCo 0.1.24 follows none and would stand empty: it loads whole. Goes once no such page can be open.
+  if (parent !== window && !parent.${FOLLOWS} && performance.getEntriesByType("navigation")[0]?.type === "reload") parent.location.reload();
+  const served = Number(document.querySelector('meta[name="${EDITION_META}"]')?.content);
+${followsEdition("served")}
+  const hold = (file, fresh) => import.meta.hot?.send(${JSON.stringify(SECTION_HELD)}, { file, key: BASE.slice(${JSON.stringify(MODULES_PATH)}.length), ...(served && !fresh ? { edition: served } : {}) });
   window.__cawcoFrame = import("${VIRTUAL_STAGE}adapter.js").then(({ mountStory }) => ({
     adapter: { mountStory },
     shared: ${sharedLoad()},
     load: (file, fresh) => {
       hold(file, fresh);
-      return import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
+      const loading = import(/* @vite-ignore */ BASE + "/@id/__x00__${VIRTUAL}" + encodeURIComponent(file) + ".js" + (fresh ? "?t=" + Date.now() : ""));
+      // Read afresh, it is of every save said by then.
+      return fresh ? loading.then((mod) => { caughtUp(); return mod; }) : loading;
     },
     live: {
+      edition,
       hold,
       // The browser keeps what a module threw at its address, and Vite's client asks for an updated one at its own with the update's stamp.
       failed: (url) => {
@@ -1986,7 +1993,10 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
     import.meta.hot.on("vite:ws:disconnect", () => dispatchEvent(new CustomEvent("cawco:reloading")));
     import.meta.hot.on("vite:afterUpdate", () => dispatchEvent(new CustomEvent("cawco:after-update")));
     import.meta.hot.on(${JSON.stringify(SECTION_WRITTEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_WRITTEN)}, { detail: data.file })));
-    import.meta.hot.on(${JSON.stringify(SECTION_BEHIND)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BEHIND)}, { detail: data.file })));
+    import.meta.hot.on(${JSON.stringify(SECTION_BEHIND)}, (data) => {
+      missed = Math.max(missed, data.edition);
+      dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BEHIND)}, { detail: data.file }));
+    });
     import.meta.hot.on(${JSON.stringify(SECTION_BROKEN)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_BROKEN)}, { detail: data })));
     import.meta.hot.on(${JSON.stringify(SECTION_MENDED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_MENDED)}, { detail: data.files })));
     import.meta.hot.on(${JSON.stringify(SECTION_SWAPPED)}, (data) => dispatchEvent(new CustomEvent(${JSON.stringify(SECTION_SWAPPED)}, { detail: data.files })));
@@ -2001,6 +2011,61 @@ if (new URLSearchParams(location.search).has(${JSON.stringify(WIDTH_DOCUMENT_PAR
 }
 `;
 }
+
+/**
+ * What a live document says of the edition of the files it draws (canvas
+ * edition.ts `DrawnEdition`), as its script's `edition`: `served`, the one it
+ * was served at, then each its stage says once the updates that bring it
+ * there have applied ({@link EDITION_SAID}). One said before its page hears
+ * its updates (`heard`) is owed (`missed`) until its section is read afresh.
+ * One that doesn't follow on its own says it on its window (`cawco:behind`),
+ * and so does one whose connection to the stage dropped (`lost`), which hears
+ * no update any more. Vite's client would load that document anew where it
+ * stands, once the stage answers, and wait with it for whoever hears of the
+ * drop (its `handleMessage` awaits them): held there, the drawing stands
+ * until its page has opened another behind it.
+ */
+const followsEdition = (served: string): string => `
+  let drawn = ${served};
+  let missed = 0;
+  let hears = false;
+  let lost = false;
+  const caughtUp = () => {
+    drawn = Math.max(drawn, missed);
+    missed = 0;
+  };
+  const edition = {
+    heard: () => {
+      hears = true;
+      return missed > 0;
+    },
+    lost: () => lost,
+    now: () => drawn,
+    reached: (at) => {
+      drawn = Math.max(drawn, at);
+    },
+  };
+  import.meta.hot?.on(${JSON.stringify(EDITION_SAID)}, ({ now, was }) => {
+    if (missed > 0 || !hears) missed = Math.max(missed, now);
+    else if (drawn >= was) drawn = Math.max(drawn, now);
+    else dispatchEvent(new CustomEvent("cawco:behind"));
+  });
+  import.meta.hot?.on("vite:ws:disconnect", () => {
+    if (!hears) return;
+    lost = true;
+    dispatchEvent(new CustomEvent("cawco:behind"));
+    return new Promise(() => undefined);
+  });`;
+
+/** The script a live page of a design folder says its edition by ({@link followsEdition}), and what the page is served at, on its window: it hears its updates from the first. */
+const PAGE_EDITION = "edition.js";
+const SERVED_AT = "__cawcoServedAt";
+const pageEditionModule =
+  (): string => `${followsEdition(`window.${SERVED_AT}`)}
+edition.heard();
+window.__cawcoEdition = edition;
+addEventListener("cawco:behind", () => parent.dispatchEvent(new CustomEvent("cawco:behind")));
+`;
 
 /**
  * A width's document's `shared` load, as an entry writes it: the app's
@@ -4058,6 +4123,78 @@ const savedSince = (files: Iterable<string>, edition: number): boolean =>
   resolvedAt > edition ||
   [...files].some((one) => (savedAt.get(one) ?? 0) > edition);
 
+/**
+ * The stage's word to its pages of the edition its updates have brought them
+ * to: `now`, and the one last said, `was`. A page at `was` or later is at
+ * `now` once it hears this, behind those updates in the one queue Vite's
+ * client takes its messages in; one from before `was` missed some.
+ */
+const EDITION_SAID = "cawco:edition";
+/** The saves Vite has heard of and not yet sent the pages, by file, each at its edition. */
+const unsent = new Map<string, number>();
+/** Those whose hooks have all answered, in the order Vite sends them ({@link sendsHeard}). */
+const sending: { edition: number; file: string }[] = [];
+let editionSaid = FIRST_EDITION;
+
+/** Tells the open pages the edition they are at now that Vite has sent `sent`'s update: the last before any save still to be sent. */
+function sayEdition(
+  dev: DevServer,
+  sent: { edition: number; file: string } | undefined
+): void {
+  // One saved again meanwhile has an update of its own to come.
+  if (sent && unsent.get(sent.file) === sent.edition) {
+    unsent.delete(sent.file);
+  }
+  const now = Math.min(editions, ...[...unsent.values()].map((one) => one - 1));
+  if (now > editionSaid) {
+    const was = editionSaid;
+    editionSaid = now;
+    dev.environments.client.hot.send(EDITION_SAID, { now, was });
+  }
+}
+
+/** How Vite sends an update to its environments, once every hook of the save has answered (its `server.hotUpdateEnvironments`). */
+type SendsUpdate = (
+  dev: DevServer,
+  send: (environment: object) => Promise<void>
+) => Promise<void>;
+
+/** Vite's own sending of an update, or the project's where it has one (`own`), with the pages told their edition behind it. */
+const sendsHeard =
+  (own: SendsUpdate | undefined): SendsUpdate =>
+  async (dev, send) => {
+    const sent = sending.shift();
+    try {
+      if (own) {
+        await own(dev, send);
+      } else {
+        await Promise.all(Object.values(dev.environments).map(send));
+      }
+    } finally {
+      sayEdition(dev, sent);
+    }
+  };
+
+/** Whether what a page draws at an edition is behind the files as they stand: those of each section it names, or, with none named, any the stage has read. */
+async function behindAsked(
+  dev: DevServer,
+  asked: URLSearchParams
+): Promise<StageBehind> {
+  const drawn = Number(asked.get("edition"));
+  const sections = asked.getAll("file").flatMap((one) => storyFile(one) ?? []);
+  if (sections.length === 0) {
+    freshen(dev);
+    return {
+      behind: savedSince(filesKnown.keys(), drawn),
+      edition: editions,
+    };
+  }
+  const files = await Promise.all(
+    sections.map((one) => contentOf(dev, one).then((of) => [...of.files]))
+  );
+  return { behind: savedSince(files.flat(), drawn), edition: editions };
+}
+
 /** The edition the linked packages stood at as this server began, before Vite bundled any ({@link bundledPackages}). */
 let bundledAt = 0;
 
@@ -4350,6 +4487,10 @@ function hearSaves(dev: DevServer): void {
     dev.watcher.on(event, (file) => {
       if (filesKnown.has(file) || graph.getModulesByFile(file)) {
         look(dev, file);
+      }
+      const edition = savedAt.get(file);
+      if (edition !== undefined && edition > editionSaid) {
+        unsent.set(file, edition);
       }
     });
   }
@@ -5864,6 +6005,13 @@ async function serveStage(
     );
     return;
   }
+  if (path === BEHIND_PATH) {
+    await behindAsked(dev, url.searchParams).then(
+      (said) => json(res, 200, said),
+      (error) => refusedWith(res, error)
+    );
+    return;
+  }
   if (path === SAID_PATH) {
     await saidAsked(dev, url.searchParams).then(
       (said) => json(res, 200, said),
@@ -6497,6 +6645,8 @@ function stageModule(
       return entryModule("runtime.js");
     case "reader-entry.js":
       return entryModule("reader.js");
+    case PAGE_EDITION:
+      return pageEditionModule();
     case "runtime.js":
       return CANVAS_RUNTIME;
     case "reader.js":
@@ -6839,6 +6989,12 @@ if (import.meta.hot) {
     : null;
 }
 
+/** What the stage reads of the project's own `server` config. */
+interface OwnServer {
+  hotUpdateEnvironments?: SendsUpdate;
+  watch?: object | null;
+}
+
 /**
  * The stage's own folder ({@link OWN_DIR}) left out of what Vite watches: no
  * write there is an edit of the project's. Each design built wrote a dozen
@@ -6848,21 +7004,15 @@ if (import.meta.hot) {
  * loads them anew in middleware mode, as Nuxt runs Vite (`handleHMRUpdate`).
  * A project that has Vite watch nothing (`server.watch: null`) keeps it so.
  */
-const ownUnwatched = ({
-  server: own,
-}: {
-  server?: { watch?: object | null };
-}) =>
+const ownUnwatched = (own: OwnServer | undefined) =>
   own?.watch === null
     ? {}
     : {
-        server: {
-          watch: {
-            ignored: [
-              (path: string) =>
-                path === OWN_DIR || path.startsWith(`${OWN_DIR}${sep}`),
-            ],
-          },
+        watch: {
+          ignored: [
+            (path: string) =>
+              path === OWN_DIR || path.startsWith(`${OWN_DIR}${sep}`),
+          ],
         },
       };
 
@@ -6876,7 +7026,12 @@ const ownUnwatched = ({
 function cawcoStage() {
   return {
     name: "cawco:stage",
-    config: ownUnwatched,
+    config: ({ server: own }: { server?: OwnServer }) => ({
+      server: {
+        ...ownUnwatched(own),
+        hotUpdateEnvironments: sendsHeard(own?.hotUpdateEnvironments),
+      },
+    }),
     resolveId(
       this: {
         resolve: (
@@ -6914,8 +7069,33 @@ function cawcoStage() {
         return hearsFailure(code, id);
       },
     },
+    // Each live page of a design folder says which edition of its files it draws; a build's has no stage to fall behind.
+    transformIndexHtml: (
+      _html: string,
+      { server: live }: { server?: object }
+    ) =>
+      design && live
+        ? [
+            {
+              tag: "script",
+              children: `window.${SERVED_AT}=${editions}`,
+              injectTo: "head-prepend" as const,
+            },
+            {
+              tag: "script",
+              attrs: {
+                type: "module",
+                src: `/@id/__x00__${VIRTUAL_STAGE}${PAGE_EDITION}`,
+              },
+              injectTo: "head" as const,
+            },
+          ]
+        : [],
     configureServer(dev: DevServer) {
       server = dev;
+      // The pages of the server before this one went with it.
+      unsent.clear();
+      sending.length = 0;
       relinkOnManifestChange(dev);
       nameFailedModules(dev);
       // A stylesheet or the design manifest changed: Tune's design system is read again.
@@ -6963,7 +7143,7 @@ function cawcoStage() {
             contentOf(dev, file).then(
               ({ files }) => {
                 if (savedSince(files, edition)) {
-                  client.send(SECTION_BEHIND, { file });
+                  client.send(SECTION_BEHIND, { edition: editions, file });
                 }
               },
               // One that doesn't read says so as the page loads it.
@@ -7097,7 +7277,21 @@ function stageHot() {
      */
     hotUpdate: {
       order: "post" as const,
-      handler: stageHotUpdate,
+      // Called for each environment in turn, the last hook of each: after the last environment's, Vite sends the save.
+      async handler(
+        this: { environment: { name: string } },
+        saved: Parameters<typeof stageHotUpdate>[0]
+      ) {
+        try {
+          return await stageHotUpdate.call(this, saved);
+        } finally {
+          const last = Object.keys(server?.environments ?? {}).at(-1);
+          if (this.environment.name === last) {
+            const { file } = saved;
+            sending.push({ edition: savedAt.get(file) ?? 0, file });
+          }
+        }
+      },
     },
   };
 }

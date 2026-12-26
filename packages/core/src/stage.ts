@@ -392,6 +392,24 @@ export const OWN_PATH = "/@cawco/own";
  */
 export const SAID_PATH = "/@cawco/said";
 
+/**
+ * Where a live page asks whether what it draws is behind its files
+ * ({@link StageBehind}), beside the page: `edition`, the one it draws
+ * ({@link EDITION_META}), and `file`, each states file it draws; none, every
+ * file the stage has read (a design folder's page).
+ */
+export const BEHIND_PATH = "/@cawco/behind";
+export interface StageBehind {
+  behind: boolean;
+  /** The edition the files stand at: one that isn't behind draws it. */
+  edition: number;
+}
+
+/** What a look's `moved` (core stage-build.ts `StageBuildAnswer`) starts with where no file has moved since the machine's last build and the hub holds an older one: that build's key follows. No edit: the hub is still taking that build, or it didn't draw. */
+export const BUILT_SINCE = "built ";
+/** A look's `moved` on a machine with no word of what the build the hub holds was made from: nobody can say whether its files have changed, until one is made there. */
+export const UNRECORDED = "unrecorded";
+
 /** Where a page a person uses tells its live stage what it met drawing a story ({@link StageMet}, `POST`), beside the page. */
 export const MET_PATH = "/@cawco/met";
 /**
@@ -1793,7 +1811,8 @@ export const SECTION_SAVED = "cawco:section-saved";
  * The stage's word to one page alone that a section it has just loaded is
  * drawn from a file saved after the page's code was gathered
  * ({@link EDITION_META}) and before its socket to the stage was open, which
- * no update told it of: the page loads that section again.
+ * no update told it of: the page loads that section again, which is then
+ * of the edition said with it.
  */
 export const SECTION_BEHIND = "cawco:section-behind";
 

@@ -22,12 +22,12 @@
  * A person's view only looks ({@link StageBuilds.look}), as it opens and
  * every {@link LOOK_MS} while it stays open: the machine says how the files
  * the build held was built from stand, waking nothing, and an edit made
- * under an open view is built then, behind it, and stays to be built until a
+ * under an open view is built then, behind it, as is one found as a view
+ * opens on a design whose files are its session's alone, and stays to be built until a
  * build has answered for it ({@link answeredFor}). A new build takes the place
  * of the one held only once its stories have drawn ({@link taken}): one that
  * compiles and throws is its session's to mend, and the person keeps the
- * last that drew. So nothing compiles because a
- * design was opened, and no view waits: a design is served the build held at once
+ * last that drew. No view waits on a build of its files: a design is served the build held at once
  * (preview-server/serve.ts `builtById`), and a design with none yet is not
  * the person's until its first is held ({@link StageBuilds.standing}, which
  * the artifacts service waits on), nor a page, a quick pick or a reply's
@@ -62,7 +62,7 @@ import { makeFolderSync } from "@cawco/core/folders";
 import type { PageFaultReport } from "@cawco/core/page-faults";
 import { storiesMissing } from "@cawco/core/reserved-shape";
 import { shortId } from "@cawco/core/short-id";
-import { fileStoryRef, storyRefOf } from "@cawco/core/stage";
+import { BUILT_SINCE, fileStoryRef, storyRefOf } from "@cawco/core/stage";
 import type {
   BuiltSheets,
   MediaBuild,
@@ -255,14 +255,16 @@ export interface StageBuildsDeps {
     at: string,
     ask: StageBuildFilesAsk
   ) => Promise<StageBuildFiles | StageCallRefused>;
-  /** Artifact `id`'s graph is drawn from build `key`; `edited`, an edit has moved what that was built from as a panel stood open on it. */
-  graphed: (id: string, key: string, edited: boolean) => void;
+  /** Artifact `id`'s graph is drawn from build `key`, a new one. */
+  graphed: (id: string, key: string) => void;
   lifetime: HubLifetimeShape;
   /** Artifact `id`'s build moved (a new one held, its first being made, or one failing): every page showing it takes its media again. */
   moved: (id: string) => void;
   row: (id: string) => ArtifactRow | undefined;
   /** The design graphs on a screen now: open in a panel, or shown by an open decision page. */
   shown: () => string[];
+  /** How the files of artifact `id` stand now, as a look found them: `files`, the key of the build held while they are what it was made from, else a word for each other way; `edited`, an edit has moved them as a panel stood open on it. */
+  stands: (id: string, files: string, edited: boolean) => void;
   /** A story of an artifact's build held threw as its machine drew it: told its session as one a person's page meets is (artifacts/service.ts `pageFault`). */
   threw: (report: PageFaultReport) => void;
 }
@@ -816,7 +818,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     keepUnbuildable(id, null);
     deps.failing(id, null);
     if (built.canvas || built.pages) {
-      deps.graphed(id, built.key, false);
+      deps.graphed(id, built.key);
     }
     console.info(
       `[stage-builds] ${shortId(id)} built in ${built.ms} ms (${why}): ${Object.keys(built.files).length} files, key ${built.key}`
@@ -1137,14 +1139,25 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     );
   };
 
+  /** Whether artifact `id`'s files are its session's alone (its workspace, or the folder the hub keeps of it), never a folder whose other sessions' commits move them too. */
+  const ownFiles = (id: string): boolean => {
+    const at = graphOf(id)?.workspace;
+    return at !== undefined && workspaceIdKindOf(at) !== "place";
+  };
+
   /**
    * How a look at artifact `id`'s build `key`, asked at `askedAt`, found the
-   * files it was built from: `moved`, or null for as they were. Whether its
+   * files it was built from: `moved`, or null for as they were, which its
+   * open pages are told ({@link StageBuildsDeps.stands}). Whether its
    * view stood open since the last look is told by when it was asked: its
    * machine may answer much later, as it cuts the clone again. Another answer than the last
    * look's of a view that stays open is an edit made under it, built now; one
    * still to be built, with no build under way, is asked for again
-   * ({@link tryAgain}).
+   * ({@link tryAgain}). Files that had moved before, found as the view opens,
+   * after a hub started again or a machine that was away, are built too where
+   * the workspace is the design's own: a build comes in behind the one that
+   * stands, and starts no stage. In a folder others work in they are left,
+   * and the page says it is an older version.
    */
   const stood = (
     id: string,
@@ -1156,11 +1169,20 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     const was = stoodAt.get(id);
     stoodAt.set(id, { at: Date.now(), how });
     const open = was !== undefined && askedAt - was.at < OPEN_MS;
-    if (open && moved !== null && was.how !== how) {
+    // A build its machine has made since is no edit, and one on its way here needs no other.
+    const madeSince = moved?.startsWith(BUILT_SINCE) === true;
+    const news =
+      moved !== null &&
+      was?.how !== how &&
+      !(madeSince && running.isRunning(id));
+    deps.stands(id, how, news && open && !madeSince);
+    if (news && (open || ownFiles(id))) {
       edits.set(id, Symbol(id));
       keepEdit(id, true);
-      deps.graphed(id, key, true);
-      buildEdit(id, "edited while it was open");
+      buildEdit(
+        id,
+        open ? "edited while it was open" : "its files had moved on"
+      );
     } else if (edits.has(id) && !running.isRunning(id)) {
       tryAgain(id, true);
     }
@@ -1169,13 +1191,11 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
   /**
    * A view of artifact `id` looks at its build: asked of its machine, which
    * builds nothing for it, how the files the build held was built from stand
-   * now. An edit made while the view stays open shows as one look's answer
-   * differing from the last's: it is built, and its panel is told
-   * ({@link StageBuildsDeps.graphed}). Files found moved as the view opens
-   * are left: the design is seen as its agent left it, and opening one
-   * compiles nothing, but for one whose build is {@link owed}: it is made
-   * now, and takes the held one's place as it comes. One with no build yet
-   * is asked its first.
+   * now ({@link stood}). Nobody waits on what it finds: the build held is
+   * drawn at once, and a newer one takes its place as it comes. One whose
+   * build is {@link owed} has it made now. One whose workspace is gone stands
+   * as its agent left it, with nothing newer to be. One with no build yet is
+   * asked its first.
    */
   const look = async (
     id: string,
@@ -1219,10 +1239,16 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       if ("fresh" in said) {
         readAsked(id);
         steadyAsked(id, true);
+      } else if ("gone" in said) {
+        deps.stands(id, key, false);
+        return;
       } else if (!("moved" in said)) {
         return;
       }
-      stood(id, key, "moved" in said ? said.moved : null, askedAt);
+      // Another took its place while the machine looked: the next look asks of that.
+      if (heldBuild(id)?.built.key === key) {
+        stood(id, key, "moved" in said ? said.moved : null, askedAt);
+      }
     });
   };
 

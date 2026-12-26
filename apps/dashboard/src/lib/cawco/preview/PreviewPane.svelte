@@ -543,14 +543,21 @@
   /** The well's state as it is drawn: no down state while the last build stands in the page's place. */
   const wellShown = $derived<WellState>(buildStays ? { kind: "ready" } : well);
   /**
-   * What he sees is older than what its agent made since, and nothing newer
-   * comes by itself: it can't be drawn as its code stands (core doc-meta.ts
-   * `unbuildable`), and its live stage isn't what draws it.
+   * Why what he sees is older than its code now, in words; null while it
+   * isn't: that code can't be drawn (core doc-meta.ts `unbuildable`) and its
+   * live stage isn't what draws it, or its files have changed and the page
+   * hasn't come level with them (PaneGraph `older`).
    */
-  const older = $derived(
-    !!paneDoc.view?.unbuildable &&
-      (paneGraph.drawsBuild ? paneGraph.live !== "live" : buildStays)
-  );
+  const olderWhy = $derived.by(() => {
+    const live = paneGraph.drawsBuild ? paneGraph.live === "live" : !buildStays;
+    if (paneDoc.view?.unbuildable && !live) {
+      return sheetWords.olderWhy;
+    }
+    if (!paneGraph.older) {
+      return null;
+    }
+    return paneGraph.known ? sheetWords.olderMoved : sheetWords.olderUnsure;
+  });
   /** What the cover says while the page is on its way. */
   const waiting = $derived(well.kind === "loading" ? well.waiting : null);
   /** Try again of a page on its way: a press the hub hasn't answered is asked anew, and any other loads again. */
@@ -1598,12 +1605,12 @@
      its foot: older than it, being worked on (ChangingTag), or changed since
      he looked (ChangesTag). -->
 {#snippet changesBar()}
-  {#if older}
+  {#if olderWhy}
     <!-- On a phone the tools' row has no room for its words: it stands over the row's end. -->
     <div
       class="max-phone:absolute max-phone:end-0 max-phone:bottom-full max-phone:mb-items"
     >
-      <BarGlass form="group" title={sheetWords.olderWhy}>
+      <BarGlass form="group" title={olderWhy}>
         <p
           class="mark-line m-0 inline-flex items-center mark-inside px-items type-label text-tx-2"
           data-slot="older-version"

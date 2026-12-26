@@ -3091,7 +3091,8 @@ export function bootStage(
   window.addEventListener(STAGE_SOURCE, (event) => {
     const asking = stageSourceOf(event.detail);
     if (asking) {
-      page.sourced(asking.from).then(
+      const behind = () => tell(STAGE_SOURCED, { ...asking, behind: true });
+      page.sourced(asking.from, behind).then(
         () => tell(STAGE_SOURCED, asking),
         (error: unknown) => {
           console.warn(

@@ -5538,7 +5538,7 @@ export const createServer = (
         ? asked()
         : workItems.whileBuilt(at, asked));
       if (staged === "gone") {
-        return { refused: "Its workspace retired." };
+        return { gone: "Its workspace retired." };
       }
       return staged instanceof ElysiaStatus
         ? { refused: staged.response.detail }
@@ -5570,11 +5570,12 @@ export const createServer = (
     },
     failing: (id, why) => artifacts.designFailing(id, why),
     threw: (report) => artifacts.pageFault(report),
-    graphed: (id, key, edited) => {
-      artifacts.designGraphed(id, key, edited);
+    stands: (id, files, edited) => artifacts.designStands(id, files, edited),
+    graphed: (id, key) => {
+      artifacts.designGraphed(id, key);
       // Each panel that shows it says the build it opens on, as its doc does.
       for (const [instanceId, target] of previewTargets) {
-        if (!edited && target.artifact.id === id) {
+        if (target.artifact.id === id) {
           publishPreview(instanceId, "open", target);
         }
       }

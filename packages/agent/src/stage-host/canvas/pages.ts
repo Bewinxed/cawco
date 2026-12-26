@@ -64,8 +64,16 @@ import {
   stageRoomOf,
   stageSourceOf,
 } from "@cawco/core/stage-graph";
+import { type DrawnEdition, leveler } from "./edition";
 import { groundOfPage } from "./ground";
 import { personScroll } from "./person-scroll";
+
+declare global {
+  interface Window {
+    /** A live page's of a design folder (host.ts `followsEdition`): which edition of the files it draws. */
+    __cawcoEdition?: DrawnEdition;
+  }
+}
 
 /** The one state each page is, by its export: shown by the page's own name (`display`). */
 const PAGE_STORY = "Page";
@@ -444,12 +452,15 @@ function addressOf(file: string): string {
  * The page drawn from the design's live stage, or its newest build, from
  * here on (core `STAGE_SOURCE`): loaded in a frame of its own behind the one
  * that stands, laid out as that is, and put in its place once it has. A
- * stage's own page is live already. An ask for the live stage while it is on
+ * page its stage draws already is brought {@link level} with it. An ask for the live stage while it is on
  * its way joins it.
  */
-function sourced(from: "build" | "live"): Promise<void> {
+function sourced(from: "build" | "live", behind: () => void): Promise<void> {
   if (from === "build") {
     return newestBuild();
+  }
+  if (!(built || goingLive)) {
+    return level(behind);
   }
   goingLive ??= drawnFrom(from).finally(() => {
     goingLive = undefined;
@@ -465,9 +476,10 @@ async function newestBuild(): Promise<void> {
 }
 
 async function drawnFrom(from: "build" | "live"): Promise<void> {
-  if (!built) {
+  if (!built && from === "build") {
     return;
   }
+  const were = built;
   built = from === "build";
   const file = shown;
   if (file === null) {
@@ -484,7 +496,7 @@ async function drawnFrom(from: "build" | "live"): Promise<void> {
   // The hub's own page for a stage that didn't start, or the browser's: no page of the design's.
   if (from === "live" && !next.contentDocument?.querySelector(STAGE_SERVED)) {
     next.remove();
-    built = true;
+    built = were;
     throw new Error("the design's stage served no page");
   }
   if (from === "build" && !built) {
@@ -494,6 +506,13 @@ async function drawnFrom(from: "build" | "live"): Promise<void> {
     return;
   }
   const old = frame;
+  // The same page, where the person had scrolled it.
+  const { scrollX = 0, scrollY = 0 } = old.contentWindow ?? {};
+  next.contentWindow?.scrollTo({
+    behavior: "instant",
+    left: scrollX,
+    top: scrollY,
+  });
   next.addEventListener("load", stood);
   frame = next;
   frame.style.position = "";
@@ -502,6 +521,25 @@ async function drawnFrom(from: "build" | "live"): Promise<void> {
   laid();
   stood();
 }
+/** The live page brought level with its stage (edition.ts), by one loaded behind it where it isn't. */
+const level = leveler(
+  location.pathname.slice(0, location.pathname.lastIndexOf("/@cawco/")),
+  () => {
+    const on = frame;
+    const win = on.contentWindow;
+    const edition = built ? undefined : win?.__cawcoEdition;
+    return Promise.resolve(
+      edition
+        ? {
+            edition,
+            files: [],
+            gone: () => on !== frame || win?.__cawcoEdition !== edition,
+          }
+        : null
+    );
+  },
+  () => drawnFrom("live")
+);
 /** What Vite's dev server writes into every page it serves: its client. */
 const STAGE_SERVED = 'script[src*="/@vite/client"]';
 
@@ -554,7 +592,9 @@ addEventListener(STAGE_REACH, (event) => {
 addEventListener(STAGE_SOURCE, (event) => {
   const asked = stageSourceOf(detailOf(event));
   if (asked) {
-    sourced(asked.from).then(
+    sourced(asked.from, () =>
+      tell(STAGE_SOURCED, { ...asked, behind: true })
+    ).then(
       () => tell(STAGE_SOURCED, asked),
       (error: unknown) => {
         console.warn("[cawco] the design's live page didn't come:", error);
@@ -562,6 +602,10 @@ addEventListener(STAGE_SOURCE, (event) => {
       }
     );
   }
+});
+// An update passed the live page by (host.ts `pageEditionModule`).
+addEventListener("cawco:behind", () => {
+  detach(level(), "a design's page brought level");
 });
 addEventListener(STAGE_LOAD, (event) => {
   const asked = stageLoadOf(detailOf(event));

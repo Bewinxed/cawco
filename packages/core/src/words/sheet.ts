@@ -34,10 +34,14 @@ export const sheetWords = {
   usualDraw: "Under 20 s",
   /** In their place once the wait has outlasted that, beside Try again. */
   late: "Taking longer than usual",
-  /** Among the tools over a design's last build once its code, as its agent left it, doesn't build: what he sees is older than that. */
+  /** Among the tools over a design whose drawing is older than its code now. */
   older: "Older version",
-  /** Its tooltip: why no newer one is here. */
+  /** Its tooltip where that code doesn't build. */
   olderWhy: "The newest version doesn't build yet.",
+  /** Its tooltip where its files have changed since and that isn't drawn here. */
+  olderMoved: "Its files have changed since.",
+  /** The same where nobody can say it: its stage is out of reach, or nothing says what it was built from. */
+  olderUnsure: "Its files may have changed since.",
   /** The app's compile error card's title (SheetStage.swift), before the error's `file:line:column`. The web's frame says its own failures (stage-host canvas). */
   errorTitle: "Doesn't compile:",
   /** The app's card's foot (SheetStage.swift): how many errors stand besides the first, and what happens next. */

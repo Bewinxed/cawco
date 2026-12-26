@@ -102,6 +102,7 @@ import { shortId } from "@cawco/core/short-id";
 import { type Pid, signalGroup, spawnedPid } from "@cawco/core/signal";
 import {
   AS_PAGE,
+  BUILT_SINCE,
   canvasPath,
   type DesignLook,
   type DesignMap,
@@ -136,6 +137,7 @@ import {
   type StageWritten,
   stageErrorReason,
   storyWindow,
+  UNRECORDED,
   WEIGHT_PATH,
   WRITE_PATH,
 } from "@cawco/core/stage";
@@ -3184,6 +3186,8 @@ const stoodNow = async (workspace: WorkspaceRef, ask: StageBuild) => {
     moved === null &&
     (reads.host === host || ask.edited === true);
   return {
+    /** The build the files were last read into; none where nothing here says what any was built from. */
+    built: reads?.key ?? null,
     current: stands && reads.key === ask.have,
     host,
     moved,
@@ -3191,6 +3195,22 @@ const stoodNow = async (workspace: WorkspaceRef, ask: StageBuild) => {
     standing: stands ? reads.key : null,
   };
 };
+
+/** How each design's files were last said to have moved, by its workspace and artifact: a live stage's clone is brought in step once for each ({@link liveInStep}). */
+const standsSaid = new Map<string, string>();
+
+/** The clone a live stage of place `workspace` serves from brought in step with its folder now, ahead of its watch: the hub's word of an edit sends an open page to compare itself with that stage, which must have the edit by then. */
+async function liveInStep(
+  ports: StagePorts,
+  workspace: WorkspaceRef
+): Promise<void> {
+  const served = [...stages.values()].some(
+    (one) => one.workspace.id === workspace.id && one.status === "live"
+  );
+  if (served && workspaceIdKind(workspace.id) === "place") {
+    await treeOf(workspace, ports);
+  }
+}
 
 async function buildNow(
   ports: StagePorts,
@@ -3201,10 +3221,25 @@ async function buildNow(
   if (!folderStands(path)) {
     return treeGone(workspace);
   }
-  const { current, host, moved, standing } = await stoodNow(workspace, ask);
+  const {
+    built: last,
+    current,
+    host,
+    moved,
+    standing,
+  } = await stoodNow(workspace, ask);
   if (ask.look) {
-    // With no word of what the hub's build read, nothing here says an edit moved it: its agent's next turn builds it.
-    return moved === null ? { fresh: true } : { moved };
+    // The hub's build is of the files as they stand only where it is the one they were last read into: a newer one it didn't take, or no word of any, says nothing for it.
+    if (moved === null && last !== null && last === ask.have) {
+      return { fresh: true };
+    }
+    const stand = moved ?? (last ? `${BUILT_SINCE}${last}` : UNRECORDED);
+    const design = `${workspace.id} ${ask.artifact}`;
+    if (standsSaid.get(design) !== stand) {
+      await liveInStep(ports, workspace);
+      standsSaid.set(design, stand);
+    }
+    return { moved: stand };
   }
   if (current) {
     return { fresh: true };
