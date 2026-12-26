@@ -963,6 +963,13 @@ export type PersonsSend =
   | { by: "you"; note?: string; personSaid?: string[]; words: string }
   | { by: "act"; line: string; personSaid?: string[]; text: string };
 
+/** One piece of what the person wrote on a task: a comment, a to-do they added, the task itself, by its title; and when, ms: a comment's own time there. */
+export interface TaskPiece {
+  at: number;
+  kind: "comment" | "task" | "todo";
+  text: string;
+}
+
 /**
  * How the session a thing is its own hears a trigger on it (hub
  * trigger-event.ts `TriggerEvent.own`; schema `held_triggers.own`): the

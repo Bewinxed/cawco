@@ -5,7 +5,7 @@
  */
 import type { SendPayload } from "@cawco/core/protocol";
 import type { Thing } from "@cawco/core/triggers";
-import type { OwnSaid } from "./db/stored-types";
+import type { OwnSaid, TaskPiece } from "./db/stored-types";
 
 /** What a send carries besides its words: pictures (base64) and attachments. */
 export type Carried = Pick<SendPayload, "attachments" | "images">;
@@ -51,8 +51,6 @@ export interface TriggerEvent {
   by?: string;
   /** Pictures and files that came with it. */
   carried?: Carried;
-  /** The person's comments on its task it carries, each by when it was written, ms: held on the project, each says so on the task (core held-sends.ts). */
-  comments?: number[];
   /** What changed, verbatim: the comment, the pin's text, the event as data. */
   delta: string;
   /**
@@ -75,6 +73,8 @@ export interface TriggerEvent {
    * out, none of it is theirs.
    */
   personSaid?: string[];
+  /** What the person wrote on its task that it carries, `delta` its words: held on the project, each comment says so on the task (core held-sends.ts), and what a brief on the task says is let go of (task-writing.ts). */
+  pieces?: TaskPiece[];
   /** The event route that delivered it: its mode wins. */
   route?: string;
   /** The routine whose run or report it is: its mode wins, and a send names it (its origin). */

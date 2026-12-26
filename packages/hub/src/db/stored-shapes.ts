@@ -115,6 +115,7 @@ import type {
   StoredSendRefusal as StoredSendRefusalType,
   StrandedWhy as StrandedWhyType,
   TaskEdgeKind as TaskEdgeKindType,
+  TaskPiece as TaskPieceType,
   ToolCallKeyState as ToolCallKeyStateType,
   TrashedRows as TrashedRowsType,
   TrashKind as TrashKindType,
@@ -1286,6 +1287,21 @@ const TaskEdgeKindShape = /* @__PURE__ */ builtOnUse(() =>
 export const TaskEdgeKindSchema: z.ZodLazy<z.ZodType<TaskEdgeKindType>> =
   TaskEdgeKindShape;
 export type TaskEdgeKindOutput = z.output<typeof TaskEdgeKindShape>;
+
+const TaskPieceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      kind: z.enum(["comment", "task", "todo"]),
+      text: z.string(),
+    }),
+    "TaskPiece",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const TaskPieceSchema: z.ZodLazy<z.ZodType<TaskPieceType>> =
+  TaskPieceShape;
+export type TaskPieceOutput = z.output<typeof TaskPieceShape>;
 
 const ToolCallKeyStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

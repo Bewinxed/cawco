@@ -8,6 +8,7 @@ import {
 } from "@cawco/core/triggers";
 import { and, asc, eq } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { type BriefSays, writingOf } from "../task-writing";
 import type { Carried } from "../trigger-event";
 import { inArray } from "./in-array";
 import {
@@ -15,7 +16,7 @@ import {
   heldTriggers,
   projectTriggerSettings,
 } from "./schema";
-import type { OwnSaid } from "./stored-types";
+import type { OwnSaid, TaskPiece } from "./stored-types";
 
 export type HeldTriggerRow = typeof heldTriggers.$inferSelect;
 
@@ -31,14 +32,14 @@ export interface HeldTrigger {
   cause?: HoldCause;
   /** What refused it, in the hub's sentence (cause `session`). */
   causeWhy?: string;
-  /** The person's comments on its task it carries, each by when it was written, ms. */
-  comments?: number[];
   delta: string;
   kind: string;
   /** How its thing's own session hears it. */
   own?: OwnSaid;
   /** What the person wrote of `delta` (core `NeutralUserMessage.personSaid`). */
   personSaid?: string[];
+  /** What the person wrote on its task that it carries. */
+  pieces?: TaskPiece[];
   thing: Thing & { name: string };
   what: string;
   who: string;
@@ -64,16 +65,16 @@ export interface TriggersDb {
   /** Lets go of held triggers by id: in the transaction that records who has them, or once their thing is gone. */
   readonly letGo: (ids: readonly string[]) => void;
   /**
-   * Lets go of what project `projectId` holds of the person's comments on
-   * task `taskId` that a new attempt's brief says, `said` when each was
-   * written, ms: in the transaction that records that brief. One held with a
-   * comment the brief doesn't say, or with pictures or files, which a brief
-   * has no place for, stays for the attempt to hear.
+   * Lets go of what project `projectId` holds of the person's writing on
+   * task `taskId` that a new session's brief says, in the transaction that
+   * records that brief. A row that carries more than the brief says is held
+   * on for the rest alone; one with pictures or files, which a brief has no
+   * place for, stays whole.
    */
   readonly letGoSaid: (
     projectId: string,
     taskId: string,
-    said: ReadonlySet<number>
+    says: BriefSays
   ) => void;
   /** The project's own setting for each kind; unset fields null. */
   readonly projectSettings: (
@@ -176,17 +177,21 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
           )
         )
         .all()
-        .flatMap(({ at, cause, causeWhy, comments }) =>
-          cause && comments
-            ? comments.map((written): [number, HeldSends] => [
-                written,
-                {
-                  at: at.toISOString(),
-                  cause,
-                  ...(causeWhy ? { why: causeWhy } : {}),
-                },
-              ])
-            : []
+        .flatMap(({ at, cause, causeWhy, pieces }) =>
+          (pieces ?? []).flatMap((piece): [number, HeldSends][] =>
+            cause && piece.kind === "comment"
+              ? [
+                  [
+                    piece.at,
+                    {
+                      at: at.toISOString(),
+                      cause,
+                      ...(causeWhy ? { why: causeWhy } : {}),
+                    },
+                  ],
+                ]
+              : []
+          )
         )
     ),
   sayWhy: (ids, cause, why) => {
@@ -209,7 +214,7 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         carried: held.carried ?? null,
         who: held.who,
         at: held.at,
-        comments: held.comments ?? null,
+        pieces: held.pieces ?? null,
         cause: held.cause ?? null,
         causeWhy: held.causeWhy ?? null,
         own: held.own ?? null,
@@ -222,8 +227,8 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       .where(inArray(heldTriggers.id, [...ids]))
       .run();
   },
-  letGoSaid: (projectId, taskId, said) => {
-    const ids = db
+  letGoSaid: (projectId, taskId, says) => {
+    const held = db
       .select()
       .from(heldTriggers)
       .where(
@@ -233,15 +238,21 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
           eq(heldTriggers.thingId, taskId)
         )
       )
-      .all()
-      .filter(
-        ({ carried, comments }) =>
-          !carried &&
-          comments !== null &&
-          comments.length > 0 &&
-          comments.every((written) => said.has(written))
-      )
-      .map((one) => one.id);
-    db.delete(heldTriggers).where(inArray(heldTriggers.id, ids)).run();
+      .all();
+    for (const { carried, id, pieces, thingName } of held) {
+      if (carried || !pieces?.some(says)) {
+        continue;
+      }
+      const rest = pieces.filter((piece) => !says(piece));
+      const row = eq(heldTriggers.id, id);
+      if (rest.length === 0) {
+        db.delete(heldTriggers).where(row).run();
+      } else {
+        db.update(heldTriggers)
+          .set({ ...writingOf(thingName, rest), pieces: rest })
+          .where(row)
+          .run();
+      }
+    }
   },
 });

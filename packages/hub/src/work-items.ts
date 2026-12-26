@@ -86,11 +86,7 @@ import { startedInOf } from "@cawco/core/protocol";
 import { sessionLink, todoLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type { NeutralOrigin, SendRefusal } from "@cawco/core/session-messages";
-import {
-  SEND_STATES,
-  type TurnWakes,
-  waitsOnItself,
-} from "@cawco/core/session-messages";
+import { type TurnWakes, waitsOnItself } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
 import type { StageCloneFrame } from "@cawco/core/stage";
@@ -727,6 +723,8 @@ interface WorkItemDeps extends Pick<
    * never heard. False while the machine is away or does not answer.
    */
   readonly between: (row: InstanceRow) => Promise<boolean>;
+  /** An item's brief, which waited for its inputs, has gone to its session. */
+  readonly briefGone?: (item: WorkItemRow) => void;
   /**
    * Where a delegate's browser tools open the live dashboard, for a session
    * on `machineId` in `projectId` (server.ts): undefined when the fleet's
@@ -1527,6 +1525,7 @@ export const createWorkItems = ({
   end,
   finishOver,
   itemEnded,
+  briefGone,
   waitsEndWith,
   lifetime,
   pauses,
@@ -1641,8 +1640,8 @@ export const createWorkItems = ({
    * kept on its row while its machine cannot take inputs ({@link
    * handInWhenStarted}), by its session: run once its launch
    * has gone ({@link startSent}), dropped when its item ends first
-   * ({@link update}). Held in memory only: one this hub lost to a restart
-   * is found at its release by the brief that never went.
+   * ({@link update}). Held in memory only: an item whose inputs a restart
+   * lost still owes its brief as the next hub starts (`failLostBriefs`).
    */
   const handInsHeld = new Map<string, { go: () => void; itemId: string }>();
   /**
@@ -5201,11 +5200,6 @@ export const createWorkItems = ({
     brief: () => void
   ): void => {
     const { instanceId } = item;
-    const notIn = (error: unknown): Promise<void> =>
-      inputsNotIn(
-        item,
-        (error instanceof Error && error.message) || String(error)
-      );
     const handAndBrief = (): void => {
       const [receiver] = db.getInstancesByIds([instanceId]);
       lifetime.fork(
@@ -5215,10 +5209,20 @@ export const createWorkItems = ({
             ? handIn(workspace, inputs, receiver)
             : Promise.reject(new Error(`its session ${instanceId} has no row`))
           )
-            .then(
-              (unhanded) =>
-                unhanded ? notIn(unhanded.response.detail) : brief(),
-              notIn
+            .then((unhanded) => {
+              if (unhanded) {
+                return unhanded.response.detail;
+              }
+              brief();
+            })
+            // A brief that could not be recorded ends the item too: live and
+            // never briefed, it would hold back what is written on its task.
+            .catch(
+              (error: unknown) =>
+                (error instanceof Error && error.message) || String(error)
+            )
+            .then((why) =>
+              why === undefined ? undefined : inputsNotIn(item, why)
             )
             .catch((stopped: unknown) =>
               console.warn(
@@ -5303,6 +5307,7 @@ export const createWorkItems = ({
       model: settings.model,
       effort: settings.effort ?? settings.type?.effort,
       state: "starting",
+      briefOwed: inputs.files.length > 0,
     });
     published(item);
 
@@ -5360,17 +5365,18 @@ export const createWorkItems = ({
         request
       );
       const { briefed } = request;
-      if (!briefed) {
-        send(message);
-        return;
-      }
       db.atomically(() => {
         const sent = send(message);
-        // Not taken: nothing is let go for it, and nothing it was filed with stays.
-        if (sent.state === "failed") {
-          throw new Error(sent.reason ?? `could not reach ${instanceId}`);
+        if (briefed) {
+          // Not taken: nothing is let go for it, and nothing it was filed with stays.
+          if (sent.state === "failed") {
+            throw new Error(sent.reason ?? `could not reach ${instanceId}`);
+          }
+          briefed(instanceId);
         }
-        briefed(instanceId);
+        if (item.briefOwed) {
+          db.updateWorkItem(item.id, { briefOwed: false });
+        }
       });
     };
     if (inputs.files.length > 0) {
@@ -5389,6 +5395,7 @@ export const createWorkItems = ({
       handInWhenStarted(item, workspace, inputs, () => {
         if (!briefOverdue(item.id)) {
           brief();
+          briefGone?.(item);
         }
       });
     } else {
@@ -7055,40 +7062,36 @@ export const createWorkItems = ({
     /**
      * `instanceId`'s kept start has gone to its machine (start-holds.ts
      * `sendNextStart`, the one path a kept start takes): the inputs its
-     * item held for it go in now, then its brief ({@link handInsHeld}). A
-     * live item's session with no send at all never had its brief, which
-     * waited on inputs this hub lost to a restart (held for a machine that
-     * could not take them, or on their way when it stopped): the item fails
-     * in their words, as inputs that cannot go fail it.
+     * item held for it go in now, then its brief ({@link handInsHeld}).
      */
     startSent(instanceId: string): void {
       const held = handInsHeld.get(instanceId);
       if (held) {
         handInsHeld.delete(instanceId);
         held.go();
-        return;
       }
-      const [row] = db.getInstancesByIds([instanceId]);
-      const item = row ? itemOf(row) : undefined;
-      if (
-        !item ||
-        item.instanceId !== instanceId ||
-        !LIVE.has(item.state) ||
-        db.sendsIn(instanceId, [...SEND_STATES]).length > 0
-      ) {
-        return;
-      }
-      lifetime.fork(
-        "lost inputs session stop",
-        Effect.tryPromise(() =>
-          inputsNotIn(item, workWords.inputsLostToRestart).catch(
-            (stopped: unknown) =>
-              console.warn(
-                `[work-items] ${item.id}: its session, whose inputs were lost, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
-              )
+    },
+
+    /**
+     * As the hub starts: each live item that still owes its brief lost its
+     * inputs, and the brief with them, to the hub that ended as they went
+     * in or waited to. It fails in their words, as inputs that cannot go
+     * fail it.
+     */
+    failLostBriefs(): void {
+      for (const item of db.liveWorkItems().filter((one) => one.briefOwed)) {
+        lifetime.fork(
+          "lost inputs session stop",
+          Effect.tryPromise(() =>
+            inputsNotIn(item, workWords.inputsLostToRestart).catch(
+              (stopped: unknown) =>
+                console.warn(
+                  `[work-items] ${item.id}: its session, whose inputs were lost, is told to stop and has not confirmed it: ${stopped instanceof Error ? stopped.message : String(stopped)}`
+                )
+            )
           )
-        )
-      );
+        );
+      }
     },
 
     /**

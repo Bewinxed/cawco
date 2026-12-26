@@ -130223,6 +130223,9 @@
           "blockedUnread": {
             "type": "string"
           },
+          "briefOwed": {
+            "type": "boolean"
+          },
           "budgetMinutes": {
             "type": "number"
           },
@@ -130516,6 +130519,7 @@
         },
         "required": [
           "background",
+          "briefOwed",
           "createdAt",
           "endedBlocked",
           "harness",
@@ -131371,6 +131375,9 @@
                   "blockedUnread": {
                     "type": "string"
                   },
+                  "briefOwed": {
+                    "type": "boolean"
+                  },
                   "budgetMinutes": {
                     "type": "number"
                   },
@@ -131664,6 +131671,7 @@
                 },
                 "required": [
                   "background",
+                  "briefOwed",
                   "createdAt",
                   "endedBlocked",
                   "harness",

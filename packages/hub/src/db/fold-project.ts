@@ -118,6 +118,11 @@ export const foldHeldTriggers = (tx: Tx, fold: FoldOf): void => {
         thingName: relinked(fold, held.thingName),
         what: relinked(fold, held.what),
         delta: relinked(fold, held.delta),
+        pieces:
+          held.pieces?.map((piece) => ({
+            ...piece,
+            text: relinked(fold, piece.text),
+          })) ?? null,
         personSaid:
           held.personSaid?.map((words) => relinked(fold, words)) ?? null,
       })

@@ -874,8 +874,9 @@ import { createTrackers, trackerRoutes } from "./sync";
 import { dashboardRelay, TailnetHttps } from "./tailnet-https";
 import { createTaskApproval } from "./task-approval";
 import { criteriaOf, normaliseTaskRef } from "./task-file";
-import { createTaskInput, makeTaskTurns } from "./task-input";
+import { createTaskInput } from "./task-input";
 import { approvedRoutineCall } from "./task-tools";
+import { makeTaskTurns } from "./task-turns";
 import {
   createTasks,
   hubActor,
@@ -3730,6 +3731,10 @@ export const createServer = (
     "startSent",
     (_instanceId: string): void => undefined
   );
+  /** An item's brief, which waited for its inputs, has gone, or never will: what the person wrote on its task meanwhile goes. Bound once that is kept below. */
+  const briefSettledPort = portOf<
+    (item: Pick<WorkItemRow, "projectId" | "taskId">) => void
+  >("briefSettled", (_item): void => undefined);
   /** The stops' look (tree-stops.ts `look`), for the work items' sweep. Bound once the stops exist below. */
   const stopsLookPort = portOf<() => void>("stopsLook", (): void => undefined);
   /** Provider retries' look at the tries that are due (provider-retries.ts). Set once it is made. */
@@ -9860,8 +9865,12 @@ export const createServer = (
         detach(designSystem.itemEnded(), "design proposals of an ended item");
         watchPort.now()?.itemEnded(item);
         endBrowserOf(item);
+        if (item.briefOwed) {
+          briefSettledPort.now()(item);
+        }
       });
     },
+    briefGone: (item) => soon(() => briefSettledPort.now()(item)),
     command: runOnMachine,
     machinePaused: (machineId) => machinePause.words(machineId),
     machinePausedUntil: (machineId) => machinePause.until(machineId),
@@ -10824,7 +10833,15 @@ export const createServer = (
       return error instanceof Error ? error.message : String(error);
     }
   };
+  const taskTurns = makeTaskTurns();
+  /** Whether an attempt at the task still waits for its brief (work-items.ts `handInWhenStarted`). */
+  const briefOwed = (projectId: string, taskId: string): boolean =>
+    db
+      .projectAttempts(projectId, taskId)
+      .some((item) => item.briefOwed && isLive(item.state));
   const triggers = createTriggers({
+    briefOwed,
+    turns: taskTurns,
     artifactWaits: (id, now, by) => artifacts.waits(id, now, by),
     taskWaits: (projectId, taskId) => tasks.heldMoved(projectId, taskId),
     caps,
@@ -11274,7 +11291,6 @@ export const createServer = (
       : (memberOf(fleet, table.routes[DONE_KIND] ?? DEFAULT_ROUTES.done) ??
           BUILT_IN.you);
   };
-  const taskTurns = makeTaskTurns();
   const dispatcher = createDispatcher({
     // A brief a session wrote waits for the fleet's guidance, as a delegate's does.
     briefing: (request) => workItems.briefing(request),
@@ -11317,6 +11333,7 @@ export const createServer = (
   const taskInput = createTaskInput({
     approved: (projectId, taskId) => taskApproval.tell(projectId, taskId),
     barred: (projectId, event) => triggers.barred(projectId, event),
+    briefOwed,
     db: db.taskInput,
     lifetime,
     route: (projectId, event) => triggers.route(projectId, event),
@@ -11324,6 +11341,14 @@ export const createServer = (
     turns: taskTurns,
   });
   tasks.listen(taskInput.taskChanged);
+  briefSettledPort.fill((item) => {
+    const { projectId, taskId } = item;
+    if (projectId && taskId) {
+      tasks.heldMoved(projectId, taskId);
+      taskInput.briefSettled(projectId, taskId);
+      detach(triggers.rerunHeld(projectId), "triggers held for a brief");
+    }
+  });
   // Every dashboard showing the project reads its tasks again, whoever moved
   // them; one showing the task the change names reads it again too.
   tasks.listen((event) =>
@@ -14701,6 +14726,11 @@ export const createServer = (
           {
             name: "artifact marks",
             run: () => detach(artifacts.resumeMarks(), "artifact marks"),
+          },
+          // Work whose inputs, and its brief with them, went down with the last hub.
+          {
+            name: "lost briefs",
+            run: () => workItems.failLostBriefs(),
           },
           // What the person wrote on a task, or approved, just before it went down is told.
           {

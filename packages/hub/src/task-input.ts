@@ -19,19 +19,22 @@
  *   puts it on its task (tasks.ts `placeTask`) until the step that records
  *   who has it (trigger-event.ts `taken`), so a hub that ends anywhere
  *   between tells it once it is back ({@link createTaskInput}'s `resume`).
- *   A comment the brief of a session started on the task says is let go of
- *   as that brief is recorded (dispatch.ts `startBriefed`, `startRun`), and
- *   nothing goes while such a start is under way ({@link TaskTurns}).
+ *   What the brief of a session started on the task says of them is let go
+ *   of as that brief is recorded (dispatch.ts `startBriefed`, `startRun`),
+ *   and nothing goes while such a start is under way (task-turns.ts) or
+ *   its brief has yet to go ({@link TaskInputDeps.briefOwed}).
  *   What waits in memory is the quiet spell alone. Their approval of a task
  *   is kept the same way, and goes its own ({@link TaskInputDeps.approved}).
  */
 
-import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { taskLink } from "@cawco/core/references";
 import { unhandled } from "@cawco/core/unhandled";
 import { ElysiaStatus } from "elysia";
-import type { TaskInputDb, TaskInputRow } from "./db/task-input";
+import type { TaskPiece } from "./db/stored-types";
+import { pieceOf, type TaskInputDb, type TaskInputRow } from "./db/task-input";
 import type { HubLifetimeShape, HubTimer } from "./lifetime";
+import { type TaskTurns, taskKey } from "./task-turns";
+import { writingOf } from "./task-writing";
 import type { TaskEvent, Tasks, TaskView } from "./tasks";
 import type { TriggerEvent } from "./trigger-event";
 import type { Routed } from "./triggers";
@@ -73,71 +76,15 @@ const stands = (one: TaskInputRow, task: TaskView): boolean => {
 const inputEvent = (
   projectId: string,
   task: { id: string; title: string },
-  written: readonly TaskInputRow[]
+  pieces: TaskPiece[]
 ): TriggerEvent => {
   const link = taskLink(projectId, task.id, task.title);
-  const comments = written.flatMap((one) =>
-    one.kind === "comment" ? [one.text] : []
-  );
-  const todos = written.flatMap((one) =>
-    one.kind === "todo" ? [one.text] : []
-  );
-  const added = written.some((one) => one.kind === "task");
-  const acts = [
-    ...(added ? [`They added the task ${link} at the board.`] : []),
-    ...(todos.length > 0
-      ? [
-          `They added ${todos.length === 1 ? "a to-do" : `${todos.length} to-dos`} to ${task.id}:\n${todos.map((text) => `- ${text}`).join("\n")}`,
-        ]
-      : []),
-  ];
-  let what = `The person added to-dos to ${link}.`;
-  if (comments.length > 0) {
-    what =
-      comments.length === 1
-        ? `The person commented on ${link}.`
-        : `The person commented ${comments.length} times on ${link}, in order.`;
-  } else if (added) {
-    what = `The person added ${link}.`;
-  }
   return {
     kind: "task-input",
     thing: { kind: "task", id: task.id, name: link },
-    what,
-    delta: [...comments, ...acts].join("\n\n"),
-    personSaid: [...comments, ...todos.map((text) => `- ${text}`)],
-    ...(comments.length > 0
-      ? {
-          comments: written.flatMap((one) =>
-            one.kind === "comment" ? [one.at.getTime()] : []
-          ),
-        }
-      : {}),
+    ...writingOf(link, pieces),
+    pieces,
     who: "you",
-  };
-};
-
-const keyOf = (projectId: string, taskId: string): string =>
-  `${projectId}\0${taskId}`;
-
-/**
- * One task's turn: what the person wrote on it going to a session, or a
- * session starting on it (dispatch.ts), one at a time. A start's brief is
- * written from the task well before it is recorded, so a comment sent
- * between the two would be told twice.
- */
-export interface TaskTurns {
-  readonly run: <A>(
-    projectId: string,
-    taskId: string,
-    work: () => Promise<A>
-  ) => Promise<A>;
-}
-
-export const makeTaskTurns = (): TaskTurns => {
-  const turns = makeKeyedLock<string>();
-  return {
-    run: (projectId, taskId, work) => turns.run(keyOf(projectId, taskId), work),
   };
 };
 
@@ -146,6 +93,8 @@ export interface TaskInputDeps {
   readonly approved: (projectId: string, taskId: string) => void;
   /** Whether no session can take a trigger now, so the router would hold it (triggers.ts `barred`). */
   readonly barred: (projectId: string, event: TriggerEvent) => Promise<boolean>;
+  /** Whether the task's attempt still waits for its brief, its inputs going in (work-items.ts): what is owed goes once it has it, or has ended ({@link createTaskInput}'s `briefSettled`). */
+  readonly briefOwed: (projectId: string, taskId: string) => boolean;
   readonly db: Pick<TaskInputDb, "all" | "landed" | "letGo" | "owedOn">;
   readonly lifetime: Pick<HubLifetimeShape, "after" | "cancel">;
   /** The quiet spell; {@link QUIET_MS} unless a test shortens it. */
@@ -159,6 +108,7 @@ export interface TaskInputDeps {
 export const createTaskInput = ({
   approved,
   barred,
+  briefOwed,
   db,
   lifetime,
   quietMs = QUIET_MS,
@@ -180,7 +130,9 @@ export const createTaskInput = ({
     whileBarred = false
   ): Promise<void> => {
     const owed = db.owedOn(projectId, taskId, WRITING);
-    if (owed.length === 0) {
+    // A session whose brief has yet to go is told nothing before it, and
+    // the brief may say these ({@link TaskInputDeps.briefOwed}).
+    if (owed.length === 0 || briefOwed(projectId, taskId)) {
       return;
     }
     const letGo = () => db.letGo(owed.map((one) => one.id));
@@ -197,7 +149,11 @@ export const createTaskInput = ({
     }
     // A task that can't be read now is named by its id alone.
     const title = task instanceof ElysiaStatus ? taskId : task.title;
-    const event = inputEvent(projectId, { id: taskId, title }, owed);
+    const event = inputEvent(
+      projectId,
+      { id: taskId, title },
+      owed.flatMap((one) => pieceOf(one) ?? [])
+    );
     if (whileBarred && !(await barred(projectId, event))) {
       return;
     }
@@ -224,7 +180,7 @@ export const createTaskInput = ({
 
   /** What is owed on one task goes once nothing new is written on it for the quiet spell. */
   const sendOnceQuiet = (projectId: string, taskId: string): void => {
-    const key = keyOf(projectId, taskId);
+    const key = taskKey(projectId, taskId);
     lifetime.cancel(quiet.get(key));
     quiet.set(
       key,
@@ -249,6 +205,9 @@ export const createTaskInput = ({
   };
 
   return {
+    /** The task's attempt has its brief, or ended without it: what waited for that goes. */
+    briefSettled: (projectId: string, taskId: string): void =>
+      sendNext(projectId, taskId),
     /** Gathers the person's writing an event says of; its task's pieces go once it falls quiet, or at once while no session can take them. */
     taskChanged: (event: TaskEvent): void => {
       const taskId = writtenOn(event);

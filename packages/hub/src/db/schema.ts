@@ -250,6 +250,7 @@ import {
   StoredSendRefusalSchema,
   StrandedWhySchema,
   TaskEdgeKindSchema,
+  TaskPieceSchema,
   ToolCallKeyStateSchema,
   TrashedRowsSchema,
   TrashKindSchema,
@@ -2336,6 +2337,14 @@ export const workItems = sqliteTable(
      * finds it here and runs the landing again on {@link submission}.
      */
     landingSince: timestamp("landing_since"),
+    /**
+     * Its brief, which names its inputs, has yet to go to its session: they
+     * are on their way (work-items.ts `handInWhenStarted`). Cleared in the
+     * step that records the brief; still set on one that ended without it.
+     */
+    briefOwed: integer("brief_owed", { mode: "boolean" })
+      .notNull()
+      .default(false),
     /**
      * Where its landing stands while {@link landingSince} is set
      * (stored-types.ts `LandingPhase`); null while it runs from the first.
@@ -8210,8 +8219,8 @@ export const heldTriggers = sqliteTable(
     carried: storedJson(CarriedSchema)("carried"),
     who: text("who").notNull(),
     at: timestamp("at").notNull(),
-    /** The person's comments on its task it carries, each by when it was written, ms; null for any other, and for one held before the hub kept them. */
-    comments: storedJson(z.array(z.number().int()))("comments"),
+    /** What the person wrote on its task that it carries (task-writing.ts), `delta` its words; null for any other. */
+    pieces: storedJson(z.array(TaskPieceSchema))("pieces"),
     /** How the session its thing is its own hears it (stored-types.ts `OwnSaid`); null when it hears the trigger's own words. */
     own: storedJson(OwnSaidSchema)("own"),
     /** What the person wrote of `delta`, each passage as it stands there (core `NeutralUserMessage.personSaid`); null for none, and for one held before the hub kept it. */
