@@ -9,7 +9,12 @@ import { hostEnvironment } from "../session-env";
 import { unhandled } from "../unhandled";
 import { systemProgram } from "../workspace-needs";
 import { redactionStoreDir, sessionIdentityDirs } from "./cawco";
-import { accountsRoot, claudeConfigDirs, claudeHomeJson } from "./claude";
+import {
+  accountsRoot,
+  claudeConfigDirs,
+  claudeHome,
+  claudeHomeJson,
+} from "./claude";
 import { harnessStoresDir, piAgentDir } from "./harnesses";
 import { hubDbPath } from "./hub";
 import {
@@ -173,6 +178,24 @@ const ownAmongTheirs = (home: string, config: string): string[] => [
   join(home, ".local", "bin", "cawco"),
   join(home, ".gitconfig"),
   join(config, "git"),
+];
+
+/**
+ * The folders each harness keeps for itself in the home, its caches and logs
+ * among them: what a session's own process reads and writes there as the host
+ * has it (agent layer.ts `PASSTHROUGH`, which says how each was found).
+ */
+export const harnessHomes = (): string[] => [
+  claudeHome(),
+  join(hostCacheDir(), "claude-cli-nodejs"),
+  ...[
+    ".config/opencode",
+    ".local/share/opencode",
+    ".local/state/opencode",
+    ".cache/opencode",
+    ".pi",
+  ].map((name) => join(homedir(), name)),
+  piAgentDir(),
 ];
 
 /** Every home folder on this machine, as the system lists them: another user's daemon, or this one under a HOME of its own, may keep a CawCo there. */
