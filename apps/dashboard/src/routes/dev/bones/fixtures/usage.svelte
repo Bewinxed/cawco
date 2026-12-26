@@ -102,11 +102,13 @@
   export const TILES: LimitsTile[] = [
     {
       figure: { back: false, figure: "9h 40m", label: "left at this pace" },
+      resets: [],
       ring: ring("acct-1", "jude", "orange", markColour(accountMark("orange"))),
       say: ["Carries new sessions until ", { figure: "Tue 02:10" }, "."],
     },
     {
       figure: { back: false, figure: "6h 5m", label: "left at this pace" },
+      resets: [],
       ring: ring("acct-2", "studio", "blue", markColour(accountMark("blue"))),
       say: ["Takes over ", { strong: "after jude" }, "."],
     },
@@ -161,6 +163,7 @@
 <Piece name="usage-limits"
   ><LimitsView
     antigravity={[]}
+    chatgpt={[]}
     claudeTiles={TILES}
     claudeUnknown={null}
     delegate={{
@@ -174,6 +177,8 @@
       of: "until nothing can carry new sessions",
       say: ["jude carries you, ", { strong: "then studio" }, "."],
     }}
+    notices={[]}
+    onuse={() => Promise.resolve({ outcome: "used", reading: null })}
     openCode={null}
     spend={{ all: 412.6, today: 6.3, week: 58.1 }}
     stale={false}

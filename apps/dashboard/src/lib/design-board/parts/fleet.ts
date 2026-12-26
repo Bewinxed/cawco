@@ -1212,6 +1212,7 @@ export function seedAccounts(): void {
     codexLeaving: [],
     codexSignins: [],
     credit: [],
+    offers: [],
     pending: [],
     readings: [],
     rebalances: [],

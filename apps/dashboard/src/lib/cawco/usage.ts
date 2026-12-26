@@ -184,6 +184,22 @@ export const dayTime = (at: number, now: number): string =>
     .format(at)
     .replace(",", "");
 
+const CLOCK = new Intl.DateTimeFormat(undefined, {
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** A moment ahead as a sentence names it: "today 23:40", "tomorrow 03:57", then {@link dayTime}'s. */
+export const nearTime = (at: number, now: number): string => {
+  const dayOf = (moment: number) => new Date(moment).setHours(0, 0, 0, 0);
+  const days = Math.round((dayOf(at) - dayOf(now)) / DAY_MS);
+  if (days === 0) {
+    return `today ${CLOCK.format(at)}`;
+  }
+  return days === 1 ? `tomorrow ${CLOCK.format(at)}` : dayTime(at, now);
+};
+
 /**
  * A reset: "in 4h 38m" under a day away, "Thu 09:00" inside the next seven
  * days, and "17 Oct 08:49" past them, where a weekday alone would name the

@@ -73,6 +73,16 @@ export const NOT_HUB: { file: string; pattern: string; why: string }[] = [
     why: "Anthropic's usage endpoint on api.anthropic.com, the read Claude Code makes for a login's windows",
   },
   {
+    file: "packages/agent/src/usage/anthropic.ts",
+    pattern: "/api/organizations",
+    why: "Anthropic's own organizations on api.anthropic.com, under which a reset is used",
+  },
+  {
+    file: "packages/agent/src/usage/anthropic.ts",
+    pattern: "/api/organizations/*/reset_rate_limits",
+    why: "Anthropic's own route on api.anthropic.com, where a reset is used as Claude Code uses it",
+  },
+  {
     file: "packages/providers/src/github/client.ts",
     pattern: "/api/v3",
     why: "a GitHub Enterprise host's API base",

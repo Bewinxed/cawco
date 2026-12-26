@@ -21,6 +21,7 @@
   import { accountsStore } from "../stores/accounts.svelte";
   import { startForecast, usage } from "./forecast.svelte";
   import { limits } from "./limits.svelte";
+  import { noticesOn, resetsOn } from "./offers";
   import RunwayLimits from "./RunwayLimits.svelte";
   import RunwayRow from "./RunwayRow.svelte";
   import { fmt, HORIZON_MS, stopFigure } from "./rings";
@@ -78,6 +79,7 @@
     const accounts = (claude?.accounts ?? []).map((ring): RunwayAccount => ({
       ring,
       name: limits.nameOf(ring),
+      resets: resetsOn(accountsStore.accounts, ring.id, now),
       signedIn: signins.some(
         (one) => one.accountId === ring.id && one.state === "signed-in"
       ),
@@ -106,10 +108,15 @@
     return {
       back,
       charges,
+      notices: noticesOn(
+        accountsStore.accounts,
+        accounts.map((one) => one.ring.id),
+        now
+      ),
       phrase,
     };
   });
-  const { back, charges, phrase } = $derived(held());
+  const { back, charges, notices, phrase } = $derived(held());
 
   let open = $state(false);
 
@@ -163,7 +170,7 @@
       <div
         class="kit-edge-fade-block -mx-inset min-h-0 overflow-y-auto px-inset fold-room-groups"
       >
-        <RunwayLimits {back} charges={charges ?? []} {phrase} />
+        <RunwayLimits {back} charges={charges ?? []} {notices} {phrase} />
       </div>
       <Button
         class={sheet ? "w-full" : "self-start"}

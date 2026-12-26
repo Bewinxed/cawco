@@ -15,6 +15,7 @@ import {
   type Account,
   type AccountBench,
   type AccountForecast,
+  type AccountReading,
   accountNames,
   type CarrySpan,
   CLAUDE_PROVIDER,
@@ -27,15 +28,21 @@ import {
 } from "@cawco/core/accounts";
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import {
   CLAUDE_READING_CURRENT_MS,
   type LimitWindow,
 } from "@cawco/core/usage/types";
-import { bearing, headroom, windowNoun } from "@cawco/core/usage/windows";
+import {
+  bearing,
+  freshWindows,
+  headroom,
+  openedAt,
+  windowNoun,
+} from "@cawco/core/usage/windows";
 import { usageStripWords } from "@cawco/core/words/usage-strip";
 import { accountMark, markColour } from "../mark";
-import { dayTime, readMeter } from "../usage";
+import { dayTime, nearTime, readMeter } from "../usage";
 
 /** How far the carry answer looks ahead: one 5-hour window. */
 export const HORIZON_MS = 5 * HOUR_MS;
@@ -521,6 +528,40 @@ export function openCodeRing(
   return planRing({ id: "opencode", name: "Go plan", hue }, reading, live, now);
 }
 
+/**
+ * ChatGPT's accounts as rings, the Go plan's recipe each, from their last
+ * reading; an account with none has no ring. Each keeps its own hue unless
+ * one shown beside it (`worn`) wears it.
+ */
+export function chatgptRings(
+  accounts: readonly { account: Account; reading: AccountReading }[],
+  live: InstanceRow[],
+  now: number,
+  worn: readonly AccountHue[]
+): RingAccount[] {
+  const names = accountNames(accounts.map((one) => one.account));
+  const hues = shownHues(
+    accounts.map((one) => one.account.hue),
+    worn
+  );
+  return accounts.map(({ account, reading }, i) =>
+    planRing(
+      {
+        id: account.id,
+        name: names.get(account.id) ?? account.id,
+        hue: hues[i] ?? account.hue,
+      },
+      {
+        fetchedAt: reading.lastSeenAt,
+        stale: now - reading.lastSeenAt >= CLAUDE_READING_CURRENT_MS,
+        windows: freshWindows(reading.windows, reading.windowKinds, now),
+      },
+      live.filter((row) => row.accountId === account.id && isLive(row)),
+      now
+    )
+  );
+}
+
 /** An Antigravity account as {@link antigravityRings} reads it. */
 export interface AgyRingAccount {
   hue: AccountHue;
@@ -995,15 +1036,100 @@ export function delegateTip(c: ClaudeRings, to: RingAccount): string {
 }
 
 /**
- * A tile's sentence: the same status, said whole. An account running
- * sessions says so ("Carrying 2 sessions" on the carrier, "Running 1
- * session." on any other); only one running none is "Idle.".
+ * When an account's week runs out at its pace, where that is before it
+ * resets, and the reset; null when it lasts, is spent already, or can't be
+ * told.
  */
-export function tileSentence(
+export const weekOut = (
+  r: RingAccount
+): { at: number; resetsAt: number } | null =>
+  r.week &&
+  r.week.runsOutAt !== null &&
+  r.week.resetsAt !== null &&
+  r.week.runsOutAt < r.week.resetsAt &&
+  r.state !== "limit"
+    ? { at: r.week.runsOutAt, resetsAt: r.week.resetsAt }
+    : null;
+
+/** Where the week stands, for one that runs out early: "69% used on day 3 of 7." */
+const weekSaid = (r: RingAccount, now: number): Part[] => {
+  const out = weekOut(r);
+  const opened =
+    out &&
+    openedAt({
+      group: "weekly",
+      resetsAt: new Date(out.resetsAt).toISOString(),
+    });
+  return r.week && opened
+    ? [
+        "The week is ",
+        fig(`${100 - Math.round(r.week.left)}%`),
+        " used on day ",
+        fig(`${Math.floor((now - opened) / DAY_MS) + 1} of 7`),
+        ".",
+      ]
+    : [];
+};
+
+/** A tile's figure where its account's week runs out early: when, and the reset it falls short of. */
+const weekFigure = (r: RingAccount, now: number): TileFigure | null => {
+  const out = weekOut(r);
+  if (!out) {
+    return null;
+  }
+  const when = nearTime(out.at, now);
+  return {
+    back: false,
+    figure: guess(
+      r.state === "stale",
+      `${when.charAt(0).toUpperCase()}${when.slice(1)}`
+    ),
+    label: usageStripWords.weekRunsOut(nearTime(out.resetsAt, now)),
+  };
+};
+
+/**
+ * A tile's sentence: `doing`, what the account is doing. Where its week runs
+ * out early, the figure says that, so where the week stands goes first, and
+ * then the 5-hour limit that stops it sooner.
+ */
+const besideWeek = (
+  r: RingAccount,
+  c: ClaudeRings | null,
+  now: number,
+  doing: Part[]
+): Part[] => {
+  const week = weekSaid(r, now);
+  if (week.length === 0) {
+    return doing;
+  }
+  const stop = stopFor(r, c, now);
+  const sooner: Part[] =
+    stop?.limit === "5-hour" && stop.at > now
+      ? [
+          stop.by === "pace"
+            ? " Its 5-hour limit runs out in "
+            : " Its 5-hour limit stops new sessions in ",
+          fig(fmt(stop.at - now)),
+          ".",
+        ]
+      : [];
+  return [...week, ...sooner, ...(doing.length > 0 ? [" ", ...doing] : [])];
+};
+
+/** An account's sentence on its tile: what it is doing ({@link doingSentence}), {@link besideWeek}. */
+export const tileSentence = (
   r: RingAccount,
   c: ClaudeRings,
   now: number
-): Part[] {
+): Part[] => besideWeek(r, c, now, doingSentence(r, c, now));
+
+/**
+ * What an account is doing: the same status, said whole. An account running
+ * sessions says so ("Carrying 2 sessions" on the carrier, "Running 1
+ * session." on any other); only one running none is "Idle.".
+ */
+function doingSentence(r: RingAccount, c: ClaudeRings, now: number): Part[] {
   const n = r.sessions.length;
   const running: Part[] = n > 0 ? ["Running ", ...sessionsSaid(n), "."] : [];
   /** The running sentence, then `rest` after a space. */
@@ -1068,7 +1194,7 @@ export interface TileFigure {
   label: string;
 }
 
-/** A tile's figure: how long it lasts, or how long until it's back. */
+/** A tile's figure: when its week runs out, where that is before its reset; else how long it lasts, or how long until it's back. */
 export function tileFigure(
   r: RingAccount,
   c: ClaudeRings,
@@ -1080,6 +1206,10 @@ export function tileFigure(
       figure: until(r.backAt, now),
       label: `until it’s back, ${r.bindName} at its limit`,
     };
+  }
+  const week = weekFigure(r, now);
+  if (week) {
+    return week;
   }
   const carrying = r.id === c.carry?.id;
   if (r.neverBackup && !carrying) {
@@ -1118,6 +1248,10 @@ export function openCodeFigure(o: RingAccount, now: number): TileFigure {
       figure: time.figure ?? "",
       label: `until it’s back, ${o.bindName} at its limit`,
     };
+  }
+  const week = weekFigure(o, now);
+  if (week) {
+    return week;
   }
   const stop = stopFor(o, null, now);
   return {
@@ -1204,7 +1338,13 @@ export function leadSentence(c: ClaudeRings, now: number): Part[] {
   return [...parts, ...back];
 }
 
-export function openCodeSentence(o: RingAccount, now: number): Part[] {
+/** A plan's sentence on its tile: when it stops, {@link besideWeek}. */
+export const openCodeSentence = (o: RingAccount, now: number): Part[] =>
+  weekOut(o) && o.state !== "stale"
+    ? besideWeek(o, null, now, [])
+    : planSentence(o, now);
+
+function planSentence(o: RingAccount, now: number): Part[] {
   if (o.state === "limit") {
     return [
       "At its limit. Back in ",

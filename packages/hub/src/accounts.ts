@@ -32,6 +32,7 @@ import {
   CLAUDE_READING_CURRENT_MS,
   type ClaudeExtraUsage,
   type ClaudeLimits,
+  type LimitOffers,
   type UsageLimitsResponse,
 } from "@cawco/core/usage/types";
 import { freshWindows, sameReset, windowKey } from "@cawco/core/usage/windows";
@@ -974,6 +975,17 @@ export const confirmReading = (
 const readsFailing = new Map<string, string>();
 
 /**
+ * What each account's provider has on its limits beside their use (core
+ * `LimitOffers`), as its last reading said: every reading carries it whole
+ * (agent provider-usage.ts), so nothing of it is kept past the hub's own run.
+ */
+const offersHeld = new Map<string, LimitOffers>();
+
+/** What `accountId`'s provider has on its limits, as last read; undefined before a reading said. */
+export const offersOn = (accountId: string): LimitOffers | undefined =>
+  offersHeld.get(accountId);
+
+/**
  * An account's windows as one of its machines just read them from the
  * provider's own usage endpoint. Kept only while the account is signed in
  * there; a failed read keeps the last reading as it was, with its time, and
@@ -1024,6 +1036,9 @@ export const noteProviderReading = (
     return false;
   }
   readsFailing.delete(failing);
+  if (reading.offers) {
+    offersHeld.set(reading.accountId, reading.offers);
+  }
   // The endpoint answers every window the account has: its set is those.
   db.accounts.putReading(
     reading.accountId,

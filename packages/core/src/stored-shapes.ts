@@ -82,6 +82,7 @@ import { STANDING_GRANT as StandingGrantPublished } from "./standing-grants";
 import { declared } from "./stored-types";
 import { COMMAND_ACK_STAGES } from "./stream";
 import type { TrackerSyncState as TrackerSyncStateType } from "./trackers";
+import { LIMIT_RESET_OUTCOMES, LIMIT_RESET_WAITS } from "./usage/types";
 import { WORK_ITEM_STATES } from "./work-items";
 import type { WorkspaceKind as WorkspaceKindType } from "./workspace/controls";
 
@@ -522,6 +523,123 @@ const AccountReportShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const AccountReportSchema = AccountReportShape;
 export type AccountReportOutput = z.output<typeof AccountReportShape>;
+
+const LimitResetOutcomeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(LIMIT_RESET_OUTCOMES),
+    "LimitResetOutcome",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitResetOutcomeOutput = z.output<typeof LimitResetOutcomeShape>;
+
+const LimitNoticeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ group: z.enum(["session", "weekly"]), text: z.string() }),
+    "LimitNotice",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitNoticeOutput = z.output<typeof LimitNoticeShape>;
+
+const LimitWindowShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      group: z.union([
+        z.literal("session"),
+        z.literal("weekly"),
+        z.literal("monthly"),
+        z.string(),
+      ]),
+      isActive: z.boolean(),
+      kind: z.string(),
+      percent: z.number(),
+      resetsAt: z.string().nullable(),
+      scopeLabel: z.string().nullable(),
+      severity: z.union([
+        z.literal("normal"),
+        z.literal("warning"),
+        z.literal("critical"),
+        z.string(),
+      ]),
+    }),
+    "LimitWindow",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitWindowOutput = z.output<typeof LimitWindowShape>;
+
+const LimitResetWaitShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(LIMIT_RESET_WAITS),
+    "LimitResetWait",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitResetWaitOutput = z.output<typeof LimitResetWaitShape>;
+
+const LimitResetShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      clears: z.array(
+        LimitWindowShape.unwrap().pick({ group: true, scopeLabel: true })
+      ),
+      endsAt: z.number().nullable(),
+      givesBackWeek: z.boolean(),
+      id: z.string(),
+      left: z.number(),
+      request: z.string(),
+      waits: LimitResetWaitShape.unwrap().nullable(),
+    }),
+    "LimitReset",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitResetOutput = z.output<typeof LimitResetShape>;
+
+const LimitOffersShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      notices: z.array(LimitNoticeShape.unwrap()),
+      resets: z.array(LimitResetShape.unwrap()),
+    }),
+    "LimitOffers",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitOffersOutput = z.output<typeof LimitOffersShape>;
+
+const ProviderAccountReadingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      accountId: z.string(),
+      error: z.string().nullable(),
+      offers: LimitOffersShape.unwrap().optional(),
+      plan: z.string().nullable(),
+      readAt: z.number(),
+      windows: z.array(LimitWindowShape.unwrap()),
+    }),
+    "ProviderAccountReading",
+    "packages/core/src/accounts.ts"
+  )
+);
+export const ProviderAccountReadingSchema = ProviderAccountReadingShape;
+export type ProviderAccountReadingOutput = z.output<
+  typeof ProviderAccountReadingShape
+>;
+
+const AccountResetUseShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      outcome: LimitResetOutcomeShape.unwrap(),
+      reading: ProviderAccountReadingShape.unwrap().nullable(),
+    }),
+    "AccountResetUse",
+    "packages/core/src/accounts.ts"
+  )
+);
+export const AccountResetUseSchema = AccountResetUseShape;
+export type AccountResetUseOutput = z.output<typeof AccountResetUseShape>;
 
 const AccountJoinedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
@@ -5128,33 +5246,6 @@ const OnCapShape = /* @__PURE__ */ builtOnUse(() =>
 export const OnCapSchema: z.ZodLazy<z.ZodType<OnCapType>> = OnCapShape;
 export type OnCapOutput = z.output<typeof OnCapShape>;
 
-const LimitWindowShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      group: z.union([
-        z.literal("session"),
-        z.literal("weekly"),
-        z.literal("monthly"),
-        z.string(),
-      ]),
-      isActive: z.boolean(),
-      kind: z.string(),
-      percent: z.number(),
-      resetsAt: z.string().nullable(),
-      scopeLabel: z.string().nullable(),
-      severity: z.union([
-        z.literal("normal"),
-        z.literal("warning"),
-        z.literal("critical"),
-        z.string(),
-      ]),
-    }),
-    "LimitWindow",
-    "packages/core/src/usage/types.ts"
-  )
-);
-export type LimitWindowOutput = z.output<typeof LimitWindowShape>;
-
 const OpenCodeGoLimitsShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -6140,24 +6231,6 @@ export const ProjectOfferReasonSchema: z.ZodLazy<
   z.ZodType<ProjectOfferReasonType>
 > = ProjectOfferReasonShape;
 export type ProjectOfferReasonOutput = z.output<typeof ProjectOfferReasonShape>;
-
-const ProviderAccountReadingShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      accountId: z.string(),
-      error: z.string().nullable(),
-      plan: z.string().nullable(),
-      readAt: z.number(),
-      windows: z.array(LimitWindowShape.unwrap()),
-    }),
-    "ProviderAccountReading",
-    "packages/core/src/accounts.ts"
-  )
-);
-export const ProviderAccountReadingSchema = ProviderAccountReadingShape;
-export type ProviderAccountReadingOutput = z.output<
-  typeof ProviderAccountReadingShape
->;
 
 const ProviderSigninChallengeShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

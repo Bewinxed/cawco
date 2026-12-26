@@ -351,6 +351,7 @@ const SCHEMAS = {
   forgetCodexLogin: tuple([text]),
   forgetProviderAccount: tuple([text]),
   readAccountUsage: tuple([text]),
+  useAccountReset: tuple([text, text, text]),
   readHomeCredentials: tuple([]),
   moveHomeCredential: tuple([text, CredentialStore, text, AccountIdentity]),
   unlockKeychain: tuple([text]),

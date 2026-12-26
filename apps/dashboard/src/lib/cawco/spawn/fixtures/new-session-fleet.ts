@@ -302,6 +302,7 @@ export function seedNewSession(): void {
     codexLeaving: [],
     codexSignins: [],
     credit: [],
+    offers: [],
     pending: [],
     readings: [],
     rebalances: [],

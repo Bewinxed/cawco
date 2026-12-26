@@ -14,6 +14,7 @@ import type {
   AccountCheck,
   AccountJoinedOn,
   AccountProbe,
+  AccountResetUse,
   AccountSigninAnswer,
   HomeCredential,
   HomeLogin,
@@ -50,6 +51,7 @@ import {
   CONTROL_READ_HOME_CREDENTIALS,
   CONTROL_READ_HOME_LOGIN,
   CONTROL_SET_PROVIDER_KEY,
+  CONTROL_USE_ACCOUNT_RESET,
   UNLOCK_KEYCHAIN,
 } from "./accounts/controls";
 import type { PictureTaken } from "./artifact-picture";
@@ -311,6 +313,7 @@ import {
   AccountCheckSchema,
   AccountJoinedOnSchema,
   AccountProbeSchema,
+  AccountResetUseSchema,
   AccountSigninResultSchema,
   AgentBusyReportSchema,
   AuthStateShape,
@@ -685,6 +688,7 @@ const CONTROLS = {
   [CONTROL_READ_ACCOUNT_USAGE]: reply<ProviderAccountReading | null>(
     ProviderAccountReadingSchema.nullable()
   ),
+  [CONTROL_USE_ACCOUNT_RESET]: reply<AccountResetUse>(AccountResetUseSchema),
   [CONTROL_READ_HOME_CREDENTIALS]: reply<HomeCredential[]>(
     z.array(HomeCredentialSchema)
   ),

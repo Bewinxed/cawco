@@ -12,6 +12,7 @@ import { secondsOf } from "@cawco/core/time";
 import { configurePage } from "@cawco/core/words/configure";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
+import { offersOn } from "../accounts";
 import type { HubContext } from "../hub-context";
 import { awayProblem, silentProblem } from "../machine-answers";
 import type { MachineReadsContext } from "../machine-reads";
@@ -90,6 +91,11 @@ export const accountsListed = (
         ]
     ).map((one) => db.accounts.routing(one)),
     readings: mine(db.accounts.readings()),
+    // Each account's unused resets, and what its provider says of its limits.
+    offers: accounts.flatMap((account) => {
+      const held = offersOn(account.id);
+      return held ? [{ accountId: account.id, ...held }] : [];
+    }),
     bench: mine(db.accounts.bench()),
     // Accounts a provider refused for want of credit, by the model
     // provider, and the models a provider refused an account the use of
@@ -129,6 +135,7 @@ export const accountRoutes = ({
   removeWithSessions,
   signOutEverywhere,
   signOutMachine,
+  useAccountReset,
 }: Pick<
   HubContext,
   | "accountKindRefusal"
@@ -150,6 +157,7 @@ export const accountRoutes = ({
   | "removeWithSessions"
   | "signOutEverywhere"
   | "signOutMachine"
+  | "useAccountReset"
 > &
   MachineReadsContext) =>
   new Elysia()
@@ -286,6 +294,29 @@ export const accountRoutes = ({
       }
       return await readAccountUsageNow(account.id, request.signal);
     })
+    // One of the account's unused resets used, at the person's own press
+    // alone (person-acts.ts), under the id its reading came with, and what
+    // came of it. The account's windows are read anew after it.
+    .post(
+      "/api/accounts/:id/resets/:reset/use",
+      { body: t.Object({ request: t.String({ minLength: 1 }) }) },
+      async ({ body, params }) => {
+        const account = accountOf(params.id);
+        if (!account) {
+          return problem(404, {
+            code: "no-account",
+            detail: `There is no account ${params.id}.`,
+          });
+        }
+        return (
+          (await useAccountReset(account.id, params.reset, body.request)) ??
+          problem(409, {
+            code: "no-machine",
+            detail: `${accountNameAmong(account, db.accounts.list())} is signed in on no connected machine, so nothing was used.`,
+          })
+        );
+      }
+    )
     // What removing the account does with the sessions on it, for its
     // confirm to say: how many move to another account, how many have
     // none to go to.

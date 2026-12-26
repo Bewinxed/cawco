@@ -1,10 +1,22 @@
+import type { LimitReset } from "@cawco/core/usage/types";
+import { limitResetWords } from "@cawco/core/words/limit-resets";
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { HARNESS_INK } from "../mark";
-import { fmt, GUESS, type RingAccount, type StopFigure } from "./rings";
+import { nearTime } from "../usage";
+import { countOf } from "./offers";
+import {
+  fmt,
+  GUESS,
+  type RingAccount,
+  type StopFigure,
+  weekOut,
+} from "./rings";
 
 /** An account on the runway. */
 export interface RunwayAccount {
   name: string;
+  /** Its unused resets. */
+  resets: LimitReset[];
   ring: RingAccount;
   /** It is signed in on a machine: on none, nothing can start on it. */
   signedIn: boolean;
@@ -37,8 +49,12 @@ export interface Charge {
   left: number;
   limits: ChargeLimit[];
   name: string;
+  /** How many unused resets it has, said; null with none. */
+  resets: string | null;
   /** Sessions run on it now, spending it. */
   running: boolean;
+  /** When its week runs out at its pace, said, where that is before its reset; null when it lasts. */
+  runsOut: string | null;
 }
 
 /**
@@ -67,6 +83,12 @@ function blockedBy(
     : null;
 }
 
+/** When a ring's week runs out early, said. */
+const runsOutOf = (ring: RingAccount, now: number): string | null => {
+  const out = weekOut(ring);
+  return out ? usageMeterWords.weekRunsOut(nearTime(out.at, now)) : null;
+};
+
 /** What an account has left, at `now`; `from`, the forecast's own moment. */
 export function chargeOf(
   one: RunwayAccount,
@@ -74,7 +96,7 @@ export function chargeOf(
   now: number,
   carrier: string | null
 ): Charge {
-  const { name, ring, signedIn } = one;
+  const { name, resets, ring, signedIn } = one;
   return {
     blocked: blockedBy(one, from),
     carrying: carrier === ring.id,
@@ -85,6 +107,8 @@ export function chargeOf(
     left: !signedIn || ring.state === "limit" ? 0 : (ring.binds?.left ?? 100),
     limits: limitsOf(ring, now),
     name,
+    resets: resets.length > 0 ? limitResetWords.held(countOf(resets)) : null,
+    runsOut: runsOutOf(ring, now),
   };
 }
 
@@ -110,6 +134,8 @@ export function planCharge(
     left: out ? 0 : (ring.binds?.left ?? 100),
     limits: limitsOf(ring, now),
     name,
+    resets: null,
+    runsOut: runsOutOf(ring, now),
   };
 }
 
@@ -140,18 +166,20 @@ function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
   );
 }
 
-/** An account's tip: why it takes no new session or that new ones start on it, whether it is in use now, then its limits, a line each, how old a reading out of date is, then `more`. */
+/** An account's tip: when its week runs out, why it takes no new session or that new ones start on it, whether it is in use now, then its limits, a line each, how old a reading out of date is, then `more`. */
 export const chargeSaid = (
-  { blocked, carrying, estimate, limits, running }: Charge,
+  { blocked, carrying, estimate, limits, resets, running, runsOut }: Charge,
   more: string | null = null
 ): string =>
   [
+    ...(runsOut ? [runsOut] : []),
     ...(blocked ? [blocked] : []),
     ...(carrying ? [usageMeterWords.startsHere] : []),
     ...(running ? [usageMeterWords.runningNow] : []),
-    ...limits.map(({ left, name, resets }) =>
-      usageMeterWords.limit(name, `${Math.round(left)}%`, resets)
+    ...limits.map((one) =>
+      usageMeterWords.limit(one.name, `${Math.round(one.left)}%`, one.resets)
     ),
+    ...(resets ? [resets] : []),
     ...(estimate ? [estimate] : []),
     ...(more ? [more] : []),
   ].join("\n");

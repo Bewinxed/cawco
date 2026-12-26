@@ -44,7 +44,11 @@ import {
 import { HARNESSES, type HarnessKind, harnessName } from "./harness/kinds";
 import { harnessesWith, traitsOf } from "./harness/traits";
 import { MINUTE_MS } from "./time";
-import type { LimitWindow } from "./usage/types";
+import type {
+  LimitOffers,
+  LimitResetOutcome,
+  LimitWindow,
+} from "./usage/types";
 import { accountsWords } from "./words/accounts";
 import { agyWords } from "./words/agy";
 import { onePlanWords } from "./words/one-plan";
@@ -1449,10 +1453,18 @@ export const providerFault = ({ status, type }: ProviderRefusal): boolean =>
 export interface ProviderAccountReading {
   accountId: string;
   error: string | null;
+  /** The account's unused resets and its provider's notices; absent from an agent that reads none. */
+  offers?: LimitOffers;
   plan: string | null;
   /** When the windows were read, epoch ms. */
   readAt: number;
   windows: LimitWindow[];
+}
+
+/** What came of using one of an account's resets, and the account's windows read anew after it; null when nothing read them. */
+export interface AccountResetUse {
+  outcome: LimitResetOutcome;
+  reading: ProviderAccountReading | null;
 }
 
 /**
