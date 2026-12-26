@@ -3392,6 +3392,12 @@
   );
   /* components/ui/button/button.svelte, components/ui/option-group/option-tiles.svelte */
   --spacing-mark-gap: var(--mark-gap);
+  /* components/ui/button/button.svelte: from a control's edge to its mark's box (the mark box's room and edge, less what the mark overhangs its cap-wide cell) */
+  --spacing-mark-hang: calc(var(--mark-gap) + (1cap - var(--mark-size)) / 2);
+  /* components/ui/button/button.svelte: a row's start padding inside its edge, so its mark stands where a field's does over it (`inset` from the box) */
+  --spacing-field-mark: calc(var(--inset) - var(--border-w));
+  /* components/ui/button/button.svelte: the same at a row's end, so its last mark ends where a field's own button does (`items` from the box) */
+  --spacing-field-end: calc(var(--spacing-items) - var(--border-w));
   /* components/ui/button/pending-content.svelte */
   --spacing-mark-optical: var(--mark-optical);
   /* components/ui/textarea/textarea.svelte */

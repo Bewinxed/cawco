@@ -35,6 +35,7 @@
     composerStackOf,
     focusIsLoose,
   } from "../transcript/composer-stack.svelte";
+  import { goesWith, hasSetOut, underWay } from "../transcript/move-clock";
 
   let {
     instanceId,
@@ -525,29 +526,18 @@
         endRide();
       }
     };
-    if (again) {
+    if (!clock || (again && hasSetOut(clock))) {
       return;
     }
-    // Its start is known once it is ready, which may be after this.
-    clock?.ready.then(
-      () => {
-        if (ride !== run) {
-          return;
-        }
-        run.startTime = clock.startTime;
-        if (floor) {
-          floor.startTime = clock.startTime;
-        }
-      },
-      () => undefined
-    );
+    goesWith(run, clock);
+    if (floor) {
+      goesWith(floor, clock);
+    }
   }
   /** The clock of the move the composer's stack is on, while it runs (ComposerStack `move`). */
   function stackClock(): Animation | undefined {
     const clock = composerStackOf(composerNode)?.move?.clock;
-    return clock && (clock.pending || clock.playState === "running")
-      ? clock
-      : undefined;
+    return clock && underWay(clock) ? clock : undefined;
   }
   function endRide(): void {
     ride?.cancel();

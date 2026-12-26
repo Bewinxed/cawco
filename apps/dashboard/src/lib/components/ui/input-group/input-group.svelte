@@ -9,6 +9,7 @@
     look = "field",
     height = "md",
     locked = false,
+    fits = false,
     intent,
     children,
     ...props
@@ -38,6 +39,8 @@
     height?: "md" | "compact" | "lg" | "phone-lg";
     /** What it holds cannot change where it stands: sunk and steady (theme.css `control-static`). */
     locked?: boolean;
+    /** A frame that gives up height to its place, its parts in a column: the one that scrolls takes what is left. */
+    fits?: boolean;
     /** Its value is off what the house holds: its edge in the caution ink. */
     intent?: "caution";
   } = $props();
@@ -101,6 +104,7 @@
     height === "phone-lg" && "max-phone:h-control-lg",
     (look === "frame" || look === "frame-lg") && "block h-auto",
     look === "frame-lg" && "rounded-lg",
+    fits && "flex min-h-0 flex-col items-stretch",
     locked && "control-static",
     intent === "caution" && "control-caution",
     look === "bar" &&

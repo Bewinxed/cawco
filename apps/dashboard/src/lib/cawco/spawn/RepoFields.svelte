@@ -28,7 +28,7 @@
 </script>
 
 <span class={LEAD} data-box
-  ><span class="mark-cell w-row-compact"
+  ><span class="mark-cell w-row-compact justify-start"
     ><RepoAvatar size="size-icon-20" who={repo.owner} /></span
   ></span
 >

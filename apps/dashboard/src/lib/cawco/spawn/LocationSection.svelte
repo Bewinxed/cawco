@@ -23,14 +23,15 @@
   /**
    * What starting the session does with the location, as the machine's files
    * say it now: clones the repository into the folder, uses the clone
-   * already there, cannot clone into a folder that holds something else,
-   * or works in a folder that is not there.
+   * already there, or cannot clone into a folder that holds something else.
    */
-  type Outcome =
-    | { kind: "clones" | "uses" | "other"; repo: string; target: string }
-    | { kind: "missing"; path: string };
+  interface Outcome {
+    kind: "clones" | "uses" | "other";
+    repo: string;
+    target: string;
+  }
 
-  /** A folder's listing, or that it is not there; unread when the machine did not say. */
+  /** A folder's listing, or that it is not there; unread, its reason in the console, when the machine did not say. */
   async function listing(
     machineId: string,
     path: string
@@ -41,15 +42,62 @@
         case "answered":
           return read.value;
         case "unanswered":
+          console.warn(
+            didntAnswer(machineId, read, {
+              missed: spawnWords.location.listingMissed,
+              again: TRY_AGAIN,
+            })
+          );
           return "unread";
         default:
           return unhandled("read", read);
       }
     } catch (cause) {
-      return cause instanceof Error && cause.message.startsWith("ENOENT:")
-        ? "missing"
-        : "unread";
+      if (cause instanceof Error && cause.message.startsWith("ENOENT:")) {
+        return "missing";
+      }
+      console.warn(failureWords(cause));
+      return "unread";
     }
+  }
+
+  const TRAILING = /\/+$/u;
+
+  /** The folder a path field's words name: from the home folder when they start nowhere, and the home folder when there are none. */
+  function named(words: string): string {
+    const typed = words.trim();
+    if (!typed) {
+      return "~";
+    }
+    const rooted =
+      typed.startsWith("/") || typed === "~" || typed.startsWith("~/")
+        ? typed
+        : `~/${typed}`;
+    return rooted.replace(TRAILING, "") || "/";
+  }
+
+  /** The folder above `path`; null over a root. */
+  function parentOf(path: string): string | null {
+    const cut = path.lastIndexOf("/");
+    if (path === "/" || cut < 0) {
+      return null;
+    }
+    return path.slice(0, cut) || "/";
+  }
+
+  /** `name` in `folder`. */
+  const inside = (folder: string, name: string): string =>
+    `${folder === "/" ? "" : folder}/${name}`;
+
+  /** What `path` names first under `folder`: "" when it is that folder, null when it is not under it. */
+  function firstUnder(folder: string, path: string): string | null {
+    if (path === folder) {
+      return "";
+    }
+    const root = inside(folder, "");
+    return path.startsWith(root)
+      ? (path.slice(root.length).split("/")[0] ?? "")
+      : null;
   }
 
   /** A file's text; null when it is not there or the machine did not say. */
@@ -128,6 +176,7 @@
 </script>
 
 <script lang="ts">
+  import { detach } from "@cawco/core/detach";
   import {
     isGitUrl,
     repoIdentity,
@@ -135,6 +184,7 @@
     repoPath,
   } from "@cawco/core/protocol";
   import { spawnWords } from "@cawco/core/words/spawn";
+  import type { Snippet } from "svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -146,7 +196,8 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   /**
-   * Location (§1.5, §2.8), the location chip's popover: Repository | Folder.
+   * Location (§1.5, §2.8), the location chip's popover, or on a phone the
+   * sheet's own step (`back`): Repository | Folder.
    * Repository picks one of the machine's GitHub repositories, or takes a
    * pasted git URL on any host (RepoPicker), and clones it into the folder
    * the path box names; Folder works in that folder. The path box browses
@@ -168,6 +219,7 @@
   import { failureWords } from "#lib/platform/hub-read.js";
   import { didntAnswer } from "../hub/control";
   import { TRY_AGAIN } from "../unanswered";
+  import FormFoot from "./FormFoot.svelte";
   import { LOCATION_SETTLE_MS } from "./new-session.svelte";
   import RepoPicker from "./RepoPicker.svelte";
 
@@ -189,7 +241,15 @@
     oncommit,
     shown = true,
     asked = false,
+    back,
   }: LocationFields & {
+    /**
+     * It is a step of the New Session sheet (a phone's), not a popover's: its
+     * Back, which leads the source's line. It fills the sheet under the head,
+     * its folders scrolling in the room left, and its act stands in the form's
+     * foot, over a keyboard.
+     */
+    back?: Snippet;
     /** The folder holds Start: its field takes the focus as the popover opens. */
     asked?: boolean;
     /**
@@ -202,21 +262,36 @@
     shown?: boolean;
   } = $props();
   const uid = $props.id();
+  /** Its folders shrink to the step's room; with a repository's list over the field, the step scrolls. */
+  const fits = $derived(back !== undefined && mode === "dir");
   function commitOnEnter(event: KeyboardEvent) {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
-      oncommit?.();
+      take();
     }
   }
   let browsing = $state(false);
+  /** The folder gone to in the browser, shown in the field and taken with it; null while the field's own words stand. */
+  let walked = $state<string | null>(null);
+  /** The field's words: what is listed, what the foot names and what is taken all go by them. */
+  const words = $derived(walked ?? dir);
+  /** The folder they name. */
+  const wanted = $derived(named(words));
+  /** The words changed by a keystroke, so the read of them waits for the next. */
+  let typing = false;
+  /** The folder listed: the one the field names, or the nearest one there is above it. */
   let path = $state("~");
   let folders = $state<FsEntry[]>([]);
   let listingFolders = $state(false);
   /** The folder a listing of couldn't be had: its illustrated state, with Try again. */
   let listError = $state("");
-  let failedAt = $state("");
+  /** The last folder the machine answered for, and whether it is there: what is said of a folder is said of that one alone. */
+  let answered = $state.raw<{
+    machineId: string;
+    path: string;
+    there: boolean;
+  } | null>(null);
   let request = 0;
-  const trailing = /\/+$/u;
   const rootPrefix = /^~\/?|^\//u;
   const crumbs = $derived.by(() => {
     const root = path.startsWith("/") ? "/" : "~";
@@ -229,93 +304,121 @@
       })),
     ];
   });
-  const canGoUp = $derived(crumbs.length > 1);
-  async function list(next: string) {
+  /** The name being typed in the folder listed, which its rows narrow to. */
+  const partial = $derived(firstUnder(path, wanted) ?? "");
+  const rows = $derived(
+    folders.filter((row) =>
+      row.name.toLowerCase().startsWith(partial.toLowerCase())
+    )
+  );
+  /** Lists `to`, or the nearest folder there is above it. */
+  async function place(id: string, to: string) {
     request += 1;
-    const id = request;
-    listingFolders = true;
+    const mine = request;
+    listingFolders = !typing && path !== to;
     listError = "";
-    try {
-      const read = await machineFs(machineId, "list", next);
-      if (id !== request) {
-        return;
-      }
-      let rows: FsEntry[];
-      switch (read.kind) {
-        case "answered":
-          rows = read.value;
-          break;
-        case "unanswered":
-          // The listing on screen stands; this says why it did not move.
-          console.warn(
-            didntAnswer(machineId, read, {
-              missed: spawnWords.location.listingMissed,
-              again: TRY_AGAIN,
-            })
-          );
-          failedAt = next;
-          listError = spawnWords.location.folderUnread(next);
-          return;
-        default:
-          unhandled("read", read);
-      }
-      path = next;
-      folders = rows
-        .filter((row) => row.kind === "dir")
-        .sort((a, b) => a.name.localeCompare(b.name));
-    } catch (cause) {
-      if (id !== request) {
-        return;
-      }
-      console.warn(failureWords(cause));
-      failedAt = next;
-      listError = spawnWords.location.folderUnread(next);
-    } finally {
-      if (id === request) {
-        listingFolders = false;
-      }
+    let at = to;
+    let read = await listing(id, at);
+    for (
+      let up = parentOf(at);
+      read === "missing" && up !== null && mine === request;
+      up = parentOf(at)
+    ) {
+      at = up;
+      read = await listing(id, at);
     }
+    if (mine !== request) {
+      return;
+    }
+    listingFolders = false;
+    // Known once it is listed, or found missing: a folder that would not
+    // open is neither.
+    answered =
+      at === to && !Array.isArray(read)
+        ? null
+        : { machineId: id, path: to, there: at === to };
+    if (read === "missing" || read === "unread") {
+      listError = spawnWords.location.folderUnread(at);
+      return;
+    }
+    path = at;
+    folders = read
+      .filter((row) => row.kind === "dir")
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  // The folders follow the field, whoever wrote it (a keystroke, a row, a
+  // crumb, a project picked, another machine), shut or open: the one read
+  // lists them and says whether the folder is there. Over a repository the
+  // field is the clone's to make, and is read once the folders open.
+  $effect(() => {
+    const id = machineId;
+    const to = wanted;
+    if (!(id && (browsing || mode === "dir"))) {
+      return;
+    }
+    const timer = setTimeout(
+      () => detach(place(id, to), "folders"),
+      typing ? LOCATION_SETTLE_MS : 0
+    );
+    return () => clearTimeout(timer);
+  });
+  function walk(to: string) {
+    typing = false;
+    walked = to;
   }
   function toggleBrowse() {
-    browsing = !browsing;
     if (browsing) {
-      const start = dir.trim().replace(trailing, "");
-      list(start.startsWith("/") || start.startsWith("~") ? start : "~");
+      fold();
+    } else {
+      typing = false;
+      browsing = true;
+      if (!dir.trim()) {
+        walk("~");
+      }
     }
   }
-  function enter(name: string) {
-    list(`${path === "/" ? "" : path.replace(trailing, "")}/${name}`);
-  }
-  function goUp() {
-    const up = crumbs.at(-2);
-    if (up) {
-      list(up.to);
-    }
-  }
-  function useFolder() {
-    ondir(path);
+  /** The browser folds shut, and the field says its own words again. */
+  function fold() {
     browsing = false;
+    walked = null;
+  }
+  $effect(() => {
+    if (!shown) {
+      fold();
+    }
+  });
+  /** The act is the repository's while the folders are shut. */
+  const repository = $derived(mode === "repo" && !browsing);
+  /** Nothing is named, so there is nothing to take. A popover has no act for a repository: Enter closes it. */
+  const nothing = $derived(
+    repository ? back !== undefined && !isGitUrl(repo) : !words.trim()
+  );
+  /** The folder the field names is taken, there or not (a start makes it): by the button and by Enter alike. */
+  function take() {
+    if (nothing) {
+      return;
+    }
+    if (words.trim() && wanted !== dir && !locked) {
+      ondir(wanted);
+    }
+    fold();
     oncommit?.();
   }
 
-  /** The folder the path box names, as the machine places it: `~` when it names none. */
-  const base = $derived(dir.trim().replace(trailing, "") || "~");
   const url = $derived(mode === "repo" && isGitUrl(repo) ? repo.trim() : "");
 
   /**
    * The outcome as last read, kept on screen while the next is read (its
-   * words change in place), and gone where there is nothing to say: no
-   * repository picked, or a folder that is there.
+   * words change in place), and gone while no repository is picked.
    */
   let outcome = $state<Outcome | null>(null);
   /** The location the last read was asked for, so a pick reads at once and typing waits. */
   let askedBase = "";
   $effect(() => {
     const id = machineId;
-    const folder = base;
+    const folder = wanted;
     const clone = url;
-    const repoMode = mode === "repo";
-    if (!id || (repoMode && !clone)) {
+    if (!(id && clone)) {
       outcome = null;
       return;
     }
@@ -341,13 +444,10 @@
     id: string,
     folder: string,
     clone: string
-  ): Promise<Outcome | null | "unread"> {
+  ): Promise<Outcome | "unread"> {
     const there = await listing(id, folder);
     if (there === "unread") {
       return "unread";
-    }
-    if (!clone) {
-      return there === "missing" ? { kind: "missing", path: folder } : null;
     }
     const into = `${folder === "/" ? "" : folder}/${repoLeaf(clone)}`;
     const entry =
@@ -371,23 +471,40 @@
     };
   }
 
+  /** Whether the folder to work in is there; null until the machine has answered for that very one. */
+  const there = $derived(
+    mode === "dir" &&
+      words.trim() &&
+      answered?.path === wanted &&
+      answered.machineId === machineId
+      ? answered.there
+      : null
+  );
+  /** What the foot says before its act: the folder that is there, or that a start makes it. */
+  const footSays = $derived.by(() => {
+    if (there === false) {
+      return spawnWords.form.folderMissing(machineName);
+    }
+    // Over a repository it names where the clone goes, there or not.
+    return there || (mode === "repo" && browsing && words.trim()) ? wanted : "";
+  });
+
   /**
-   * The outcome's sentence, and the path in it that is set apart: the last
-   * read's, in the mode it was read for, until the next read replaces it.
+   * What a start does, under the field, and the path in it that is set
+   * apart: the clone's outcome as last read, until the next read replaces
+   * it, or in a popover with its folders shut, which has no foot to say it,
+   * that the start makes the folder.
    */
   const said = $derived.by((): { path: string; sentence: string } | null => {
-    if (!outcome || (outcome.kind === "missing") !== (mode === "dir")) {
+    if (mode === "dir") {
+      return there === false && !(back || browsing)
+        ? { path: wanted, sentence: footSays }
+        : null;
+    }
+    if (!outcome) {
       return null;
     }
     switch (outcome.kind) {
-      case "missing":
-        return {
-          path: outcome.path,
-          sentence: spawnWords.location.folderMissing(
-            outcome.path,
-            machineName
-          ),
-        };
       case "clones":
         return {
           path: outcome.target,
@@ -408,16 +525,21 @@
           sentence: spawnWords.location.holdsOther(outcome.target, machineName),
         };
       default:
-        return unhandled("outcome", outcome);
+        return unhandled("outcome", outcome.kind);
     }
   });
-
-  /** The browser under the path box folds open and shut; read when a fold plays, the duration a root token. */
-  /** The mark cell every field and row of the popover leads with: one column, so marks and words start on shared edges. */
-  const LEAD = "grid w-row-compact flex-none place-items-center self-stretch";
 </script>
 
-<section class="grid min-w-0 gap-groups px-inset py-items">
+<!-- Its one act: the folder, or on a step the repository picked. -->
+{#snippet use(size?: "sm")}
+  <Button {primary} class="flex-none" disabled={nothing} onclick={take} {size}>
+    {repository
+      ? spawnWords.location.useRepository
+      : spawnWords.location.useFolder}
+  </Button>
+{/snippet}
+
+{#snippet sources()}
   <Tabs
     class="justify-self-start"
     onValueChange={(next: string) => {
@@ -437,7 +559,9 @@
       <TabItem icon={Folder} label={spawnWords.location.folder} value="dir" />
     </TabsList>
   </Tabs>
+{/snippet}
 
+{#snippet parts()}
   <!-- Its column's gap back as it folds shut. -->
   <Fold clock="in-out" data-slot="repo" gap="groups" open={mode === "repo"}>
     <RepoPicker
@@ -451,7 +575,15 @@
     />
   </Fold>
 
-  <div data-slot="path" class="grid min-w-0 gap-items">
+  <div
+    data-slot="path"
+    class={[
+      "min-w-0 gap-items",
+      // Never under its field, its crumbs and a row: with less room than
+      // that (a short phone over its keyboard) the step scrolls.
+      fits ? ["flex flex-col", browsing ? "min-h-44" : "min-h-0"] : "grid",
+    ]}
+  >
     <!-- Over a repository the field is where its clone goes, a second
          thing, so it says so; with Folder chosen just above, the field is
          that folder and needs no label of its own. -->
@@ -472,22 +604,21 @@
       class="min-w-0"
       data-locked={locked || undefined}
       data-slot="location-section-field"
+      {fits}
       {locked}
       look="frame"
     >
       <div
-        class="-m-px min-w-0 overflow-clip fold-bleed rounded-inherit border border-transparent"
+        class={[
+          "-m-px min-w-0 overflow-clip fold-bleed rounded-inherit border border-transparent",
+          fits && "flex min-h-0 flex-col [&>[data-slot=fold]]:min-h-0",
+        ]}
       >
         <div
           data-slot="row"
-          class="flex h-control-lg items-center gap-items pe-items"
+          class="flex h-control-lg flex-none items-center gap-items ps-inset pe-items"
         >
-          <span class={LEAD}
-            ><FolderOpen
-              data-location-section-lead
-              class="size-icon-16 text-label-orange"
-            /></span
-          >
+          <FolderOpen class="size-icon-16 flex-none text-label-orange" />
           <input
             aria-invalid={reading && !informational ? true : undefined}
             aria-label={mode === "repo"
@@ -498,12 +629,16 @@
             data-autofocus={(asked && mode === "dir") || undefined}
             class="min-h-control-sm min-w-0 flex-1 p-0 type-body coarse:text-input-floor font-(family-name:--font-mono) text-tx placeholder:text-tx-2 max-phone:min-h-control-lg"
             id="session-dir"
-            oninput={(event) => ondir(event.currentTarget.value)}
+            oninput={(event) => {
+              typing = true;
+              walked = null;
+              ondir(event.currentTarget.value);
+            }}
             onkeydown={commitOnEnter}
             placeholder={spawnWords.location.directoryPlaceholder}
             readonly={locked}
             spellcheck="false"
-            value={dir}
+            value={words}
           />
           {#if locked}
             <Badge class="flex-none" size="cell" variant="live"
@@ -540,8 +675,10 @@
           {/if}
         </div>
         <Fold clock="in-out" open={browsing} solid>
-          <div class="min-h-0">
-            <div class="border-t border-t-ui">
+          <div class={["min-h-0", fits && "flex h-full flex-col"]}>
+            <div
+              class={["border-t border-t-ui", fits && "flex min-h-0 flex-col"]}
+            >
               <!-- The machine and the crumb on one line at every width. The
                    folder you are in stands whole at the crumb's end (its name
                    ending in an ellipsis only past the whole row); the folders
@@ -549,29 +686,29 @@
                    end, the one above yours: a right-to-left scroller starts at
                    its right, round a left-to-right run of crumbs. -->
               <div
-                class="flex items-center gap-items border-b border-b-ui p-items ps-inset"
+                class="flex h-control-lg flex-none items-center gap-items border-b border-b-ui ps-inset pe-items"
               >
                 <Badge data-slot="machine" size="cell">{machineName}</Badge>
                 <div
                   data-slot="crumbs"
-                  class="flex min-w-0 flex-1 items-center gap-inside type-code whitespace-nowrap text-tx-2"
+                  class="flex h-full min-w-0 flex-1 items-center gap-items type-code whitespace-nowrap text-tx-2 hit-gap-x-items"
                 >
                   {#if crumbs.length > 1}
                     <div
                       data-slot="above"
-                      class="min-w-0 overflow-x-auto fold-flat dir-rtl"
+                      class="flex h-full min-w-0 items-center overflow-x-auto fold-flat dir-rtl"
                     >
                       <div
-                        class="inline-flex items-center gap-inside align-middle"
+                        class="inline-flex items-center gap-inside"
                         dir="ltr"
                       >
                         {#each crumbs.slice(0, -1) as crumb (crumb.to)}
                           <Button
                             data-slot="crumb"
-                            class="min-w-control-lg"
+                            class="min-w-control-sm"
                             face="path"
-                            onclick={() => list(crumb.to)}
-                            size="lg"
+                            onclick={() => walk(crumb.to)}
+                            size="xs"
                             tone="muted"
                             variant="ghost"
                           >
@@ -585,32 +722,29 @@
                   <Button
                     data-slot="crumb"
                     aria-current="location"
-                    class="max-w-full min-w-control-lg"
+                    class="max-w-full"
                     face="path"
-                    onclick={() => list(path)}
-                    size="lg"
+                    onclick={() => walk(path)}
+                    size="xs"
                     width="shrink"
                   >
                     <span class="block truncate">{crumbs.at(-1)?.label}</span>
                   </Button>
                 </div>
               </div>
-              <!-- In the sheet the folders run on in the surface, its one
-                   scroller, and pass under the foot that sticks to its floor:
-                   a scroller of their own there stood under the foot on a
-                   phone's short surface, a finger on them moving only them,
-                   so the rows under the foot could not be reached. -->
               <div
                 class={[
-                  "grid content-box-start gap-0 overflow-auto p-rows fold-flat in-data-ns-dialog:max-h-none in-data-ns-dialog:overflow-visible",
-                  !listError && "max-h-49",
+                  "grid content-box-start gap-0 overflow-auto p-rows fold-flat",
+                  fits && "min-h-0",
+                  !(listError || fits) && "max-h-49",
                 ]}
               >
-                {#if canGoUp}
+                {#if parentOf(path) && !partial}
                   <Button
                     align="row"
+                    pad="field"
                     face="path"
-                    onclick={goUp}
+                    onclick={() => walk(parentOf(path) ?? path)}
                     tone="muted"
                     variant="ghost"
                     width="shrink"
@@ -636,21 +770,22 @@
                       fits
                       kind="failed"
                       pad="pane"
-                      retry={() => list(failedAt)}
+                      retry={() => place(machineId, wanted)}
                       scene="page-missing"
                       secondary={{
                         label: spawnWords.location.backTo(path),
-                        onclick: () => list(path),
+                        onclick: () => walk(path),
                       }}
                       title={listError}
                     />
                   </div>
                 {:else}
-                  {#each folders as folder (`${path}/${folder.name}`)}
+                  {#each rows as folder (`${path}/${folder.name}`)}
                     <Button
                       align="row"
+                      pad="field"
                       face="path"
-                      onclick={() => enter(folder.name)}
+                      onclick={() => walk(inside(path, folder.name))}
                       title={folder.name}
                       variant="ghost"
                       width="shrink"
@@ -672,42 +807,47 @@
                       <Right class="size-icon-16 flex-none text-tx-2" />
                     </Button>
                   {/each}
-                  {#if !folders.length}
+                  {#if !rows.length}
                     <div
                       data-slot="location-section-empty"
                       class="px-inset py-items text-center wrap-anywhere text-tx-2 type-meta"
                       role="status"
                     >
-                      {spawnWords.location.noSubfolders}
+                      {partial
+                        ? spawnWords.location.noFolderMatch(partial)
+                        : spawnWords.location.noSubfolders}
                     </div>
                   {/if}
                 {/if}
               </div>
-              <!-- The foot stands whole on the popover's floor while what is
-                   above it scrolls (the popover is held to the room it has, a
-                   phone's above all): it sticks to the surface's foot, the one
-                   scroller round it (the field clips, it does not scroll). Sticky
-                   stops inside that surface's padding (glide-popover
-                   `p-rows`), where the rows came out again below the foot,
-                   so it goes on by as much. -->
-              <div
-                data-slot="browse-foot"
-                class="sticky -bottom-inside flex items-center justify-between gap-items border-t border-t-ui ground-here p-items max-phone:flex-wrap"
-              >
-                <span
-                  data-slot="path"
-                  class="min-w-0 truncate text-tx-2 type-code max-phone:basis-full"
-                  title={path}>{path}</span
+              {#if !back}
+                <!-- The foot stands whole on the popover's floor while what is
+                     above it scrolls (the popover is held to the room it has, a
+                     phone's above all): it sticks to the surface's foot, the one
+                     scroller round it (the field clips, it does not scroll). Sticky
+                     stops inside that surface's padding (glide-popover
+                     `p-rows`), where the rows came out again below the foot,
+                     so it goes on by as much. -->
+                <div
+                  data-slot="browse-foot"
+                  class="sticky -bottom-inside flex items-center justify-between gap-items border-t border-t-ui ground-here p-items ps-inset max-phone:flex-wrap"
                 >
-                <Button
-                  {primary}
-                  class="flex-none max-phone:w-full"
-                  onclick={useFolder}
-                  size="sm"
-                >
-                  {spawnWords.location.useFolder}
-                </Button>
-              </div>
+                  <span
+                    data-slot="says"
+                    class={[
+                      "min-w-0 text-tx-2 max-phone:basis-full",
+                      there === false
+                        ? "text-pretty wrap-anywhere type-meta"
+                        : "truncate type-code",
+                    ]}
+                    role="status"
+                    title={wanted}>{footSays}</span
+                  >
+                  <div class="flex flex-none *:flex-1 max-phone:w-full">
+                    {@render use("sm")}
+                  </div>
+                </div>
+              {/if}
             </div>
           </div>
         </Fold>
@@ -721,7 +861,7 @@
       ><p
         data-slot="outcome"
         aria-live="polite"
-        class="m-0 min-w-0 text-pretty text-tx-2 type-meta"
+        class="m-0 min-w-0 text-pretty wrap-anywhere text-tx-2 type-meta"
       >
         {#if at >= 0}{said.sentence.slice(0, at)}<code
             class="type-code wrap-anywhere text-tx">{said.path}</code
@@ -731,4 +871,37 @@
       </p></Unfold
     >
   {/if}
-</section>
+{/snippet}
+
+{#if back}
+  <div
+    data-slot="location-step"
+    class="flex min-h-0 flex-1 flex-col"
+    data-own-drag
+  >
+    <div class="flex flex-none items-center gap-items pt-sheet-room pb-items">
+      {@render back()}
+      <div class="ms-auto">{@render sources()}</div>
+    </div>
+    <!-- To its sheet's edges and back to the inset, so a lifted control's
+         shadow falls inside its clip, as the form's own body. -->
+    <div
+      class={[
+        "-mx-inset min-h-0 flex-1 gap-groups overflow-y-auto touch-pan-y no-scrollbar kit-edge-fade-block px-inset pt-inside",
+        fits
+          ? "flex flex-col fold-bleed"
+          : "grid content-start fold-room-groups",
+      ]}
+    >
+      {@render parts()}
+    </div>
+    <FormFoot path={there !== false} says={footSays}>
+      {@render use()}
+    </FormFoot>
+  </div>
+{:else}
+  <section class="grid min-w-0 gap-groups px-inset py-items">
+    {@render sources()}
+    {@render parts()}
+  </section>
+{/if}

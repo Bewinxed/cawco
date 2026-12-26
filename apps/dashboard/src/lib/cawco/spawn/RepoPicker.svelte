@@ -1244,7 +1244,7 @@
       <!-- Illustrated, meaningful, recoverable (L-adbeb0): Try again, or
            paste a git URL, which needs no list. Its room is
            the list's cap. -->
-      <div data-slot="repo-list-empty" class="col-span-full h-68">
+      <div data-slot="repo-list-empty" class="col-span-full h-68 px-items">
         <EmptyState
           actionSize="sm"
           fits
@@ -1312,7 +1312,7 @@
      what the machine said of it under the name. -->
 {#snippet urlFields(look: UrlFace)}
   <span class={LEAD} data-box
-    ><span class="mark-cell w-row-compact"
+    ><span class="mark-cell w-row-compact justify-start"
       ><span class="icon-swap"
         ><span data-active={!look.repo}
           >{#if look.github}<ProviderLogo

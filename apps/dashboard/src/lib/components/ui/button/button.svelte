@@ -174,6 +174,9 @@
            edge (mark-box's `--mark-gap` is the two), so its words end on
            that edge and its box and hover fill keep their size. */
         "hang-end": "-me-mark-gap",
+        /* The same at its row's leading edge, for a button led by a mark:
+           the mark's box starts on that edge. */
+        "hang-start": "-ms-mark-hang",
       },
       /** Its words and mark spread apart. */
       gap: { loose: "gap-items" },
@@ -183,8 +186,12 @@
           (Caw's panel's Clear all, a fold's toggle, Send), or only while it
           is its row's last (`inset-last`: the update notice's footer). */
       ring: { inset: "focus-inset", "inset-last": "last:focus-inset" },
-      /** Its inline padding: none (a link reading as text), or the caller's `--more-px`. */
-      pad: { none: "px-0", more: "px-more-px" },
+      /** Its inline padding: none (a link reading as text), the caller's `--more-px`, or a row's under a field (`field`): its marks and its words on the field's own columns, first to last. */
+      pad: {
+        none: "px-0",
+        more: "px-more-px",
+        field: "gap-items ps-field-mark pe-field-end [&>svg]:mx-0",
+      },
       /** Shown only when its row is in reach: under the pointer, focused, or
           under a finger. Disabled too, as the callers' own rules drew it
           over the kit's dimming: the halves keep the states apart. */

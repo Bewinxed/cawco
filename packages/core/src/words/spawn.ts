@@ -10,6 +10,7 @@ import { andList } from "@cawco/providers/names";
 import type { EffortLevel } from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import { configurePage } from "./configure";
+import { unbroken } from "./unbroken";
 
 /** The mode chip's name, before the mode it names. */
 const PERMISSION_MODE = "Permission mode:";
@@ -453,7 +454,7 @@ export const spawnWords = {
     dirUnreadable: (machine: string) =>
       `That directory can't be read on ${machine}. Check the path and try again.`,
     folderMissing: (machines: string) =>
-      `Start creates this folder on ${machines}`,
+      `Start creates this folder on ${unbroken(machines)}`,
     /** The folder is a project checkout's that has gone (hub launches.ts `placeHolding`): a start there is refused. */
     placeMissing: (machines: string) =>
       `The project's folder is missing on ${machines}. Put it back there, or pick another folder.`,
@@ -619,7 +620,9 @@ export const spawnWords = {
     parentFolder: "Parent folder",
     loadingFolders: "Loading folders…",
     noSubfolders: "No subfolders",
+    noFolderMatch: (typed: string) => `No folder starts with “${typed}”`,
     useFolder: "Use this folder",
+    useRepository: "Use this repository",
     gitRepository: "git repository",
     listingMissed: "the folder's listing didn't come back",
     /** The repository picker: its search, its owners, its list. */
@@ -663,8 +666,6 @@ export const spawnWords = {
       `Uses the clone already at ${target} on ${machine}.`,
     holdsOther: (target: string, machine: string) =>
       `${target} on ${machine} holds another folder. Clone into another folder.`,
-    folderMissing: (path: string, machine: string) =>
-      `${path} isn't on ${machine}.`,
   },
 
   /** The model picker. */

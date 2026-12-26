@@ -58,7 +58,7 @@ import { createAttachmentKey } from "svelte/attachments";
 import type { HTMLAttributes } from "svelte/elements";
 import { lengthOf } from "#lib/platform/css-px.js";
 import { frameObserver } from "#lib/platform/frame-observer.js";
-import { softKeysRise } from "#lib/platform/keyboard.svelte.js";
+import { softKeyboard, softKeysRise } from "#lib/platform/keyboard.svelte.js";
 import {
   dur,
   ease,
@@ -803,9 +803,14 @@ function sideOf(layer: DOMRect, anchor: DOMRect, wanted: LayerSide): LayerSide {
   return order.find((one) => clear[one]) ?? wanted;
 }
 
+/** Where the window's foot stands to a layer, px: a keyboard's top, where one covers the foot (platform/keyboard.svelte.ts `inset`). */
+const windowFoot = (): number =>
+  document.documentElement.clientHeight - softKeyboard.inset;
+
 /**
  * How tall a layer may stand, now (`now`, its own layout's pixels) and as
- * the length that says so (`length`): the room on the side of its anchor
+ * the length that says so (`length`), down to a keyboard's top where one
+ * covers the window's foot: the room on the side of its anchor
  * with more of it (its one side, `fixedSide`), less its margins (`style`,
  * the layer's own); standing beside its anchor, its room's whole height less
  * its edges. Its anchor is its seat's box, the part of the anchor inside the
@@ -827,8 +832,10 @@ function roomFor(
   const scale = frame && box.height > 0 ? layer.offsetHeight / box.height : 1;
   const { top, bottom } = frame
     ? frame.getBoundingClientRect()
-    : { top: 0, bottom: document.documentElement.clientHeight };
-  const tall = frame ? `${(bottom - top) * scale}px` : "100dvh";
+    : { top: 0, bottom: windowFoot() };
+  const tall = frame
+    ? `${(bottom - top) * scale}px`
+    : `100dvh - ${softKeyboard.inset}px`;
   const wanted = place.side ?? "bottom";
   if (!(BLOCK.has(wanted) || BLOCK.has(sideOf(box, on.anchor, wanted)))) {
     const edges = 2 * Math.max(...margins);
@@ -1093,6 +1100,18 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     let took: LayerSide | null = null;
     /** Its anchor stood in the screen's lower half at its last placing (`Placement.above`). */
     let roomAbove: boolean | undefined;
+    /**
+     * The side it holds while a keyboard covers the window's foot; null with
+     * none. The engine turns a layer by the window's room, which a keyboard
+     * drawn over the window leaves as it was (an iPhone's), so the side is
+     * chosen here and held (`keyboardSide`).
+     */
+    let onKeyboard = $state<LayerSide | null>(null);
+    /** Where its site stands it, on the side a keyboard has it hold. */
+    const stands = (): Placement =>
+      onKeyboard
+        ? { ...placement(), fixedSide: true, side: onKeyboard }
+        : placement();
 
     /**
      * The elements in the page whose place its anchor takes: a spot's
@@ -1396,6 +1415,52 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     };
 
     /**
+     * The side it holds over a keyboard (`onKeyboard`) with its anchor drawn
+     * at `at`: its site's, unless it runs under the keys there and its
+     * anchor's other side has more room.
+     */
+    const keyboardSide = (at: DOMRect): LayerSide | null => {
+      const { fixedSide, side = "bottom" } = untrack(placement);
+      if (
+        softKeyboard.inset === 0 ||
+        fixedSide ||
+        !BLOCK.has(side) ||
+        held(layer)
+      ) {
+        return null;
+      }
+      const above = at.top;
+      const below = windowFoot() - at.bottom;
+      const [own, other] = side === "bottom" ? [below, above] : [above, below];
+      const style = getComputedStyle(layer);
+      const tall =
+        layer.offsetHeight +
+        Number.parseFloat(style.marginTop) +
+        Number.parseFloat(style.marginBottom);
+      return tall <= own || own >= other ? side : OPPOSITE[side];
+    };
+
+    /** What the browser places it by with its anchor drawn at `at` (its anchor's size, its cap, its fallbacks), of that what is not written yet. */
+    const unsetFor = (place: Placement, at: DOMRect): [string, string][] => {
+      // Where neither side holds it whole, it stands on the anchor's side of
+      // the screen with more room: read here, at each placing, the keyboard
+      // or a turn of the phone having moved the room since the last.
+      roomAbove = at.top + at.height / 2 > windowFoot() / 2;
+      const cap = capNow(place, at);
+      const set: Record<string, string> = {
+        "--kit-anchor-width": `${at.width}px`,
+        "--kit-anchor-height": `${at.height}px`,
+        ...(cap ? { [CAP]: cap } : {}),
+        "position-try-fallbacks": placeStyle({ ...place, above: roomAbove })[
+          "position-try-fallbacks"
+        ],
+      };
+      return Object.entries(set).filter(
+        ([property, value]) => (wrote.get(property) ?? "") !== value
+      );
+    };
+
+    /**
      * Where the browser placed it, read: where it stands of its anchor,
      * and, entering, the surface let go of its closed look into its open
      * one from there. A placing that must first write what the browser
@@ -1407,7 +1472,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       if (!job) {
         return;
       }
-      const place = untrack(placement);
+      const place = untrack(stands);
       const surface = surfaceOf(layer);
       if (!anchor) {
         placeNext = seekNext;
@@ -1422,27 +1487,17 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       const wanted = place.side ?? "bottom";
       const at = anchor.getBoundingClientRect();
-      const set: Record<string, string> = {
-        "--kit-anchor-width": `${at.width}px`,
-        "--kit-anchor-height": `${at.height}px`,
-      };
-      // Where neither side holds it whole, it stands on the anchor's side of
-      // the screen with more room: read here, at each placing, the keyboard
-      // or a turn of the phone having moved the room since the last.
-      roomAbove = at.top + at.height / 2 > innerHeight / 2;
-      const cap = capNow(place, at);
-      if (cap) {
-        set[CAP] = cap;
+      const side = keyboardSide(at);
+      if (side !== untrack(() => onKeyboard)) {
+        placeNext = () => {
+          onKeyboard = side;
+        };
+        sized.request();
+        return;
       }
-      set["position-try-fallbacks"] = placeStyle({
-        ...place,
-        above: roomAbove,
-      })["position-try-fallbacks"];
+      const unset = unsetFor(place, at);
       const move = seatNow(anchor, wanted);
       const shifted = movesSeat(move);
-      const unset = Object.entries(set).filter(
-        ([property, value]) => (wrote.get(property) ?? "") !== value
-      );
       const again = followDue && seatMoved(at);
       followDue = false;
       if (unset.length > 0 || again || shifted) {
@@ -1462,15 +1517,15 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       due = null;
       const box = landedBox(layer);
-      const side = sideOf(box, aimOf(place, at), wanted);
-      const align = alignOf(box, at, side);
-      const meet = meetOf(box, aimOf(place, at), side);
+      const landed = sideOf(box, aimOf(place, at), wanted);
+      const align = alignOf(box, at, landed);
+      const meet = meetOf(box, aimOf(place, at), landed);
       // A key opened it, and not the pointer resting on what it stands on
       // (a card peeked at after typing).
       const keyed = lastInput.current === "key" && !anchor.matches(":hover");
       return () => {
-        took = side;
-        surface.dataset.side = side;
+        took = landed;
+        surface.dataset.side = landed;
         surface.dataset.align = align;
         meetAt(surface, meet);
         focusInSight(layer, job.entering);
@@ -1532,7 +1587,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     // with more room as last read; its fallbacks, while it is placed, its
     // placing's own to write (`ask`).
     $effect(() => {
-      const place = placement();
+      const place = stands();
       const style = placeStyle({ ...place, above: roomAbove });
       for (const [property, value] of Object.entries(style)) {
         if (!(
@@ -1601,6 +1656,17 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
     };
 
+    // A keyboard drawn over the window's foot takes its room as one that
+    // resizes the window does, and says so here alone.
+    let covered = untrack(() => softKeyboard.inset);
+    $effect(() => {
+      const { inset } = softKeyboard;
+      if (inset !== covered) {
+        covered = inset;
+        untrack(() => resized(false));
+      }
+    });
+
     // Each open: placed, then its side read.
     const sync = (mounting = false) => {
       const open = isOpen(surfaceOf(layer));
@@ -1654,7 +1720,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
           if (!(wasOpen && took && anchor && surface)) {
             return;
           }
-          const place = untrack(placement);
+          const place = untrack(stands);
           const box = landedBox(layer);
           const at = anchor.getBoundingClientRect();
           const aimed = aimOf(place, at);

@@ -11,7 +11,7 @@
    */
   import type { Snippet } from "svelte";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
-  import MorphText from "#lib/components/ui/morph-text/morph-text.svelte";
+  import FormFoot from "./FormFoot.svelte";
 
   const primary = claimPrimary();
 
@@ -45,51 +45,26 @@
   } = $props();
 </script>
 
-<!-- One row on a desk: the start's settings, then why Start is held, then
-     Start, all on Start's midline. Under a phone's width the settings keep
-     the first line and the reason with Start take the next. Its foot is its
-     surface's own inset, never one of its own beside it. -->
-<div
-  class="flex flex-none flex-wrap items-center gap-items pt-items desk:pt-inside hit-gap-x-items coarse:gap-y-groups"
-  data-ns-footer
-  data-own-drag
->
-  {@render settings?.()}
-  <div
-    data-slot="start-line"
-    class="flex min-w-0 flex-1 items-center justify-end gap-items max-phone:basis-full"
-  >
-    <!-- Stands whether or not it says anything, so the row never shifts as
-         a reason comes and goes; the words change through MorphText (The
-         Steady Swap Rule). -->
-    <p
-      id="session-start-held"
-      data-slot="start-held"
-      aria-live="polite"
-      class="type-meta m-0 min-w-0 flex-1 text-pretty text-tx-2"
-    >
-      <MorphText text={held} wrap />
-    </p>
-    {#if busy && cancellable}
-      <Button onclick={oncancel} variant="neutral">
-        {spawnWords.form.cancel}
-      </Button>
-    {/if}
-    <!-- Pending, it takes no press and says so (the kit Button's own
+<FormFoot says={held} saysId="session-start-held" {settings}>
+  {#if busy && cancellable}
+    <Button onclick={oncancel} variant="neutral">
+      {spawnWords.form.cancel}
+    </Button>
+  {/if}
+  <!-- Pending, it takes no press and says so (the kit Button's own
          `pending`, `aria-busy` and idle guard). -->
-    <Button
-      {primary}
-      aria-describedby={held ? "session-start-held" : undefined}
-      class="min-w-24"
-      data-share="session:new"
-      data-share-ttl="8000"
-      {disabled}
-      {failed}
-      id="session-start"
-      label={startLabel}
-      onclick={onstart}
-      pending={busy}
-      pendingLabel={busyLabel}
-    />
-  </div>
-</div>
+  <Button
+    {primary}
+    aria-describedby={held ? "session-start-held" : undefined}
+    class="min-w-24"
+    data-share="session:new"
+    data-share-ttl="8000"
+    {disabled}
+    {failed}
+    id="session-start"
+    label={startLabel}
+    onclick={onstart}
+    pending={busy}
+    pendingLabel={busyLabel}
+  />
+</FormFoot>
