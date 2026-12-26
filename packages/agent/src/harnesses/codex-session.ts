@@ -433,6 +433,15 @@ const spentBetween = (
   };
 };
 
+/**
+ * The context as Codex counts it (its `tokens_in_context_window`): the last
+ * request and its answer; after a compaction, its estimate of what is left,
+ * which it says in the total alone, every other count 0 (0.180.0
+ * `recompute_token_usage`). None before the thread's first count.
+ */
+const contextOf = (usage: V2.ThreadTokenUsage | undefined) =>
+  usage?.last.totalTokens;
+
 /** The thread's tokens before its last request. */
 const tokensBefore = ({
   last,
@@ -1837,7 +1846,7 @@ class CodexSession implements HarnessSession {
     const error = turn.error ?? this.#turnError;
     const failed = turn.status === "failed";
     const turnUsage = this.#turnUsage();
-    const last = this.#tokens?.last;
+    const context = contextOf(this.#tokens);
     const info = error?.codexErrorInfo;
     const refusal = failed && error ? refusalOf(error, this.#windows) : {};
     if (refusal.credentialRefused && this.#account && !this.#heard()) {
@@ -1866,7 +1875,7 @@ class CodexSession implements HarnessSession {
       ...(failed && error ? { errors: [error.message] } : {}),
       ...refusal,
       ...(failed && info && codexFault(info) ? { providerFault: true } : {}),
-      ...(last ? { contextTokens: last.inputTokens } : {}),
+      ...(context === undefined ? {} : { contextTokens: context }),
       ...(turn.status === "interrupted" ? { stop_reason: "interrupted" } : {}),
       // An interrupt ends what it runs ({@link interrupt}).
       wakes: {
@@ -2737,7 +2746,7 @@ class CodexSession implements HarnessSession {
 
   #contextUsage() {
     const usage = this.#tokens;
-    const total = usage?.last.inputTokens ?? 0;
+    const total = contextOf(usage) ?? 0;
     const max = usage?.modelContextWindow ?? 0;
     return Promise.resolve({
       categories: [{ name: "Conversation", tokens: total, color: "blue" }],
