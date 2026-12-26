@@ -261,6 +261,7 @@ import {
   tuneWarmCss,
 } from "./tune/host-trace";
 import type { CssPipeline } from "./tune/pipeline";
+import { fileStamp } from "./tune/text";
 import { tracedAtPlaces } from "./tune/text-places";
 import { tuneWritten } from "./tune/write";
 import {
@@ -4538,12 +4539,6 @@ function stageFound() {
     },
   };
 }
-
-/** A file's inode, size and change time; null when there is none. An atomic write (a new file renamed over it) is a new inode. The change time, never the modification time: a copy or an extraction sets that one back to what it was, and nothing sets this one. */
-const fileStamp = (file: string): string | null => {
-  const at = statSync(file, { throwIfNoEntry: false });
-  return at ? `${at.ino}:${at.size}:${at.ctimeMs}` : null;
-};
 
 /** The edition each file was last read by Vite at, by its absolute path: what a compile error met in it is of. */
 const loadedAt = new Map<string, number>();
