@@ -206,12 +206,17 @@ export const srtSettings = (
       "/run/systemd/resolve/resolv.conf",
     ]),
     allowWrite: literal([...policy.allowWrite, ...place.overlaid]),
+    // Each before what holds it: srt mounts them in this order, and where one
+    // isn't there yet, bwrap makes its mount point, which it can't once the
+    // folder around it is only read.
     denyWrite: literal([
-      ...policy.denyWrite.filter((path) =>
-        [...policy.allowWrite, ...place.overlaid].some((root) =>
-          within(path, root)
+      ...policy.denyWrite
+        .filter((path) =>
+          [...policy.allowWrite, ...place.overlaid].some((root) =>
+            within(path, root)
+          )
         )
-      ),
+        .toSorted((a, b) => depth(b) - depth(a)),
       "/tmp/claude",
     ]),
     allowGitConfig: true,
