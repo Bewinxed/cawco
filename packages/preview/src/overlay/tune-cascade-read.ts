@@ -1645,15 +1645,13 @@ interface ManyOptions {
   trial: boolean;
 }
 
-/** {@link readMany} as steps a slicer cuts apart: the chains marked, the marking's restyle left to the slicer's turn ({@link restyled}), then the reads, the marks taken off wherever the steps end. */
-export function* readManySteps(
+/** {@link askingOf} as steps a slicer cuts apart, of `el` and what it stands in: its chain marked, the marking's restyle left to the slicer's turn ({@link restyled}), then `take`'s, the marks taken off wherever the steps end. */
+export function* askingSteps(
   env: ReadEnv,
-  els: readonly Element[],
-  longhands: readonly string[],
-  options: ManyOptions
-): Steps<Map<Element, Reached>> {
-  const { marks, unmark } = mark(env, els);
-  let read: Map<Element, Reached>;
+  el: Element,
+  take: (linkOf: AskLink) => Steps<void>
+): Steps<void> {
+  const { marks, unmark } = mark(env, [el]);
   try {
     yield* restyled();
     const reader = new Reader(env, marks);
@@ -1663,7 +1661,6 @@ export function* readManySteps(
   }
   // The marks' taking off restyles the chain too: left to the turn, as the marking's was. Read on in the same step, a box measured after it paid that restyle, 18 to 40 ms in WebKit with 400 rows more in dev.
   yield* restyled();
-  return read;
 }
 
 /** Every element of `els` read with its chain's `marks` standing: each longhand's answer and what it owns, its debts told paid, then the slot tried on each and the runner-ups past `off`, where asked. An element a step; what a round puts on the elements comes off wherever the steps end. */
