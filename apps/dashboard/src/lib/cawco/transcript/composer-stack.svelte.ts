@@ -1775,7 +1775,7 @@ export interface StraightStand {
   readonly keep: Attachment<HTMLElement>;
   /** Its box is shown: from the update its surface stands until the card has folded with it. What it draws holds still while it folds. */
   readonly shown: boolean;
-  /** A swipe down on what the box holds puts it away (grown-swipe.ts); `dismiss` closes it once it is down. */
+  /** A swipe down on what the box holds puts it away (grown-swipe.ts), while it stands; `dismiss` closes it once it is down. */
   readonly swipe: (dismiss: () => void) => Attachment<HTMLElement>;
 }
 
@@ -2435,8 +2435,14 @@ export class ComposerStack {
             kept = null;
           });
       },
-      swipe: (dismiss) =>
-        swipeAway({
+      // The box outlives what puts it away, so its gesture is made again each
+      // time it is shown: one a swipe has ended is spent, what it moved left
+      // off the screen until it is let go of (motion/drag).
+      swipe: (dismiss) => (node) => {
+        if (!shown || card.folding) {
+          return;
+        }
+        return swipeAway({
           dismiss: () => {
             card.down = true;
             dismiss();
@@ -2462,7 +2468,8 @@ export class ComposerStack {
                   stands: () => card.surface === surface && !card.folding,
                 }
               : null,
-        }),
+        })(node);
+      },
     };
   }
 
