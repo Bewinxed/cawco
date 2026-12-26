@@ -2793,6 +2793,86 @@ public enum Words {
 
         public static let openInCanvas = "Open in canvas"
 
+        /// A run of finished tasks, folded to how many.
+        public static func finished(n: Int) -> String {
+            "\(n) finished"
+        }
+
+        /// Under a task that waits on another, before that task's name.
+        public static let waitsOn = "Waits on"
+
+        /// The way into the session on a task, for a screen reader: its agent and machine, what it is called and what it is doing.
+        public static func openSession(who: String, title: String, doing: String) -> String {
+            "Open \(title), \(who): \(doing)"
+        }
+
+        /// An agent and the machine it runs on.
+        public static func agentOn(agent: String, machine: String) -> String {
+            "\(agent) on \(machine)"
+        }
+
+        /// What a session on a task says when nothing of it moves, by how long.
+        public static func quietFor(time: String) -> String {
+            "Quiet for \(time)"
+        }
+
+        /// A session whose machine does not answer, by the machine.
+        public static func unreachable(machine: String) -> String {
+            "\(machine) doesn't answer"
+        }
+
+        /// How many of a task's to-dos are done, beside its name.
+        public static func doneOf(done: Int, total: Int) -> String {
+            "\(done) of \(total)"
+        }
+
+        /// The open to-dos not shown under a task, which a press shows.
+        public static func moreTodos(n: Int) -> String {
+            (n == 1 ? "1 more to-do" : "\(n) more to-dos")
+        }
+
+        /// Folds those again.
+        public static let fewerTodos = "Fewer to-dos"
+
+        /// Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen.
+        public static let after = "After"
+
+        /// Each to-do's state, for a screen reader.
+        public enum TodoState {
+            public static let open = "Not started"
+
+            public static let working = "Being worked on"
+
+            public static let needs = "Needs you"
+
+            public static let done = "Finished"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["open": open, "working": working, "needs": needs, "done": done]
+        }
+
+        /// Each task's state, for a screen reader: its mark says it on screen.
+        public enum State {
+            public static let done = "Finished"
+
+            public static let needs = "Needs you"
+
+            public static let failed = "Failed"
+
+            public static let stopped = "Stopped"
+
+            public static let moving = "Being worked on"
+
+            public static let still = "Standing still"
+
+            public static let held = "Waiting"
+
+            public static let ahead = "Not started"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["done": done, "needs": needs, "failed": failed, "stopped": stopped, "moving": moving, "still": still, "held": held, "ahead": ahead]
+        }
+
         /// A step whose task or to-do is gone from the board, by the record it named.
         public static func gone(handle: String) -> String {
             "\(handle) is no longer on the board"

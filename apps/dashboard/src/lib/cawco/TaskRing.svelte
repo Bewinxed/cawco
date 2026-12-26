@@ -65,7 +65,7 @@
       data-shown={!finished}
     >
       <circle
-        class="stroke-ui-2"
+        class="stroke-(--ring-track,var(--color-ui-2))"
         cx={box / 2}
         cy={box / 2}
         fill="none"

@@ -109,6 +109,9 @@
    * grid with no tile, its box the grid's 14px or 19px. It is a mark on the
    * lead grid's axis (design.css `lead-mark`): a baseline at its centre.
    *
+   * `still` holds a mark at rest where something beside it already moves for
+   * the same piece of work: who it is, with what it does said there.
+   *
    * It says nothing to a screen reader unless it is given an `aria-label`:
    * who the agent is and what it is doing are said in words beside it, for a
    * screen reader alone where the mark says it to the eye.
@@ -125,6 +128,7 @@
     state = "idle",
     size = "row",
     bare = false,
+    still = false,
     class: className,
     "aria-label": label,
     ...rest
@@ -135,6 +139,8 @@
     state?: AgentMarkState;
     /** No tile: the grid alone, in the mark's ink (`dot` and `row`). */
     bare?: boolean;
+    /** Holds its whole picture: what it does is shown beside it. */
+    still?: boolean;
   } = $props();
 
   const ink = $derived(
@@ -163,7 +169,13 @@
   {@attach restOffscreen}
 >
   <span class="dm-win {stripOf(agent, state, size)}">
-    <span class={cn("dm-strip", once ? "dm-once" : "loops")} {@attach step.keep}
+    <span
+      class={[
+        "dm-strip",
+        still && "dm-held",
+        !still && (once ? "dm-once" : "loops"),
+      ]}
+      {@attach step.keep}
     ></span>
   </span>
 </span>

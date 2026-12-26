@@ -1078,6 +1078,13 @@
     },
     firstMeasured
   );
+  /** What the person opened over the pill shows the question already: the list of what waits, or a plan with it on its task. */
+  const askTold = $derived(
+    stack.layer === "waiting" ||
+      stacks
+        .find((row) => row.id === showing)
+        ?.layers?.some((layer) => layer.open && layer.tells) === true
+  );
   /**
    * The tray row rides on the top of the pile shown (the Deck): where
    * something stands in it, and a keyboard has not taken the room, which it
@@ -1347,10 +1354,17 @@
    * one that waited before the page came, while the page is arriving, drawn
    * alike by the server and the page whatever the screen (`arriving`): only
    * a phone shows it then (the bar's `phone:hidden`), and the composer
-   * grows into it anywhere else.
+   * grows into it anywhere else. It is out of the row while what stands on
+   * the pill shows the question itself (`askTold`).
    */
   const askedBar = $derived(
-    !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
+    !!(
+      fleet &&
+      ask &&
+      grown.askParks &&
+      (grown.minimized || ask.arriving) &&
+      !askTold
+    )
   );
   /** A pick as it comes up, for a screen reader: it takes no focus, so it is said. A permission and a question the transcript says (LiveRegion `blockedNote`). */
   const pickHeard = $derived.by(() => {
@@ -1488,8 +1502,6 @@
   more?: number;
   shown: boolean;
   slot: string;
-  /** The list of what waits stands over it. */
-  under?: boolean;
   words: string;
   /** Beside another bar: its words show only where the pill has the room. */
   wordsFold?: boolean;
@@ -1497,7 +1509,6 @@
   <button
     data-slot={of.slot}
     data-shown={of.shown || undefined}
-    data-under={of.under || undefined}
     data-arriving={of.arriving || undefined}
     data-stands={barStands || undefined}
     aria-label={of.label}
@@ -2253,7 +2264,6 @@
                 more: ask.run.waiting.length - 1,
                 shown: askedBar,
                 slot: "asked-chip",
-                under: stack.layer === "waiting",
                 arriving: !!ask.arriving,
                 words: summary,
               })}

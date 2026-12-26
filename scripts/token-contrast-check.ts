@@ -127,6 +127,7 @@ const S = {
   glyphs: "status roles (theme.css)",
   breath: "DESIGN.md, Motion: live marks breathe; token breath-floor",
   nest: "token nest ('about 2.3:1 to 2.5:1')",
+  strand: "a graph's lines on the surface they are drawn on (PlanLines)",
   textRoles:
     "a text role's words on the ground of the level they stand at (tokens.css, each rung's --color-<role>)",
   tip: "a tooltip's words: tx on its ground, a level above the page (theme.css tip)",
@@ -631,6 +632,15 @@ const pairsFor = (): Pair[] => [
       },
     ];
   }),
+  ...[1, 2, 3, 4].flatMap((n) =>
+    [0, 1, 2].map((level) => ({
+      label: `strand-${n} at level ${level}`,
+      fg: `strand-${n}`,
+      bg: [groundAt(level)],
+      floor: UI,
+      source: S.strand,
+    }))
+  ),
   {
     label: "nest on bg",
     fg: "nest",

@@ -1376,8 +1376,7 @@
    the two never stand in one place at once, coming up 8px as it fades in
    over --duration-fast; with motion reduced, the fade alone, with no wait. It leaves the pill's
    rows at once at the press that brings the card back: fading out, it stood
-   on the field's own line. Under the list of what waits (`data-under`) it
-   fades out where it stands. While the page is arriving (`data-arriving`)
+   on the field's own line. While the page is arriving (`data-arriving`)
    it stands as its row does, and is drawn where it
    stands with the page: it comes in only once the page is there. One that
    comes in front with its conversation (`data-stands`) stands from the
@@ -1402,13 +1401,6 @@
         translate: 0 0;
       }
     }
-  }
-  &[data-shown][data-under] {
-    visibility: hidden;
-    opacity: 0;
-    transition:
-      opacity var(--duration-base) var(--ease-out),
-      visibility 0s linear var(--duration-base);
   }
 }
 

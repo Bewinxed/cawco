@@ -436,16 +436,26 @@ export const treeOf = <N extends { children: N[] }>(
   return roots;
 };
 
-/** How far a plan has got: its steps, else its task's to-dos. */
+const counted = (steps: readonly { status: PlanStepStatus }[]) => ({
+  done: steps.filter((step) => step.status === "completed").length,
+  total: steps.length,
+});
+
+/**
+ * How far a plan has got, in what its card lists: its tasks, or, while it is
+ * one task alone, the to-dos under it; with no steps, its task's to-dos.
+ */
 export const planProgress = (
   plan: Pick<SessionPlan, "steps" | "todos">
-): { done: number; total: number } =>
-  plan.steps.length > 0
-    ? {
-        done: plan.steps.filter((step) => step.status === "completed").length,
-        total: plan.steps.length,
-      }
-    : todoProgress(plan.todos ?? []);
+): { done: number; total: number } => {
+  if (plan.steps.length === 0) {
+    return todoProgress(plan.todos ?? []);
+  }
+  const least = Math.min(...plan.steps.map((step) => step.depth));
+  const tasks = plan.steps.filter((step) => step.depth === least);
+  const under = plan.steps.filter((step) => step.depth === least + 1);
+  return counted(tasks.length === 1 && under.length > 0 ? under : tasks);
+};
 
 /** One RFC 6902 operation (https://www.rfc-editor.org/rfc/rfc6902). */
 type JsonPatchOperation =

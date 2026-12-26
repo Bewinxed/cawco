@@ -17,3 +17,30 @@ export function reached(done: () => boolean): { readonly current: boolean } {
     },
   };
 }
+
+/**
+ * Whether a mark is turning into the picture it keeps: for `ms` from when it
+ * came to `kept` while it was drawn, never where it opens on it ({@link reached}).
+ */
+export function turning(
+  kept: () => boolean,
+  ms: number
+): { readonly current: boolean } {
+  const came = reached(kept);
+  let over = $state(false);
+  $effect(() => {
+    if (!came.current) {
+      over = false;
+      return;
+    }
+    const timer = setTimeout(() => {
+      over = true;
+    }, ms);
+    return () => clearTimeout(timer);
+  });
+  return {
+    get current() {
+      return came.current && !over;
+    },
+  };
+}

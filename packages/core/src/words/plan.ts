@@ -21,6 +21,45 @@ export const planWords = {
   resizeCard: "Resize the plan",
   steps: "Steps",
   openInCanvas: "Open in canvas",
+  /** A run of finished tasks, folded to how many. */
+  finished: (n: number) => `${n} finished`,
+  /** Under a task that waits on another, before that task's name. */
+  waitsOn: "Waits on",
+  /** The way into the session on a task, for a screen reader: its agent and machine, what it is called and what it is doing. */
+  openSession: (who: string, title: string, doing: string) =>
+    `Open ${title}, ${who}: ${doing}`,
+  /** An agent and the machine it runs on. */
+  agentOn: (agent: string, machine: string) => `${agent} on ${machine}`,
+  /** What a session on a task says when nothing of it moves, by how long. */
+  quietFor: (time: string) => `Quiet for ${time}`,
+  /** A session whose machine does not answer, by the machine. */
+  unreachable: (machine: string) => `${machine} doesn't answer`,
+  /** How many of a task's to-dos are done, beside its name. */
+  doneOf: (done: number, total: number) => `${done} of ${total}`,
+  /** The open to-dos not shown under a task, which a press shows. */
+  moreTodos: (n: number) => (n === 1 ? "1 more to-do" : `${n} more to-dos`),
+  /** Folds those again. */
+  fewerTodos: "Fewer to-dos",
+  /** Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen. */
+  after: "After",
+  /** Each to-do's state, for a screen reader. */
+  todoState: {
+    open: "Not started",
+    working: "Being worked on",
+    needs: "Needs you",
+    done: "Finished",
+  },
+  /** Each task's state, for a screen reader: its mark says it on screen. */
+  state: {
+    done: "Finished",
+    needs: "Needs you",
+    failed: "Failed",
+    stopped: "Stopped",
+    moving: "Being worked on",
+    still: "Standing still",
+    held: "Waiting",
+    ahead: "Not started",
+  },
   /** A step whose task or to-do is gone from the board, by the record it named. */
   gone: (handle: string) => `${handle} is no longer on the board`,
 };

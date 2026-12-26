@@ -148,6 +148,8 @@ export interface StackLayer {
   label: string;
   /** It stands open; else it waits folded in the pill. */
   open: boolean;
+  /** It shows the question the composer is asked, whole: the question's bar steps aside while it stands. */
+  tells?: boolean;
 }
 
 /** The plan or the list of what waits, first in its pile's order. */

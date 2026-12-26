@@ -77,6 +77,16 @@
     --magenta-70: oklch(70% 0.156 350.5);
     --coral-51: oklch(51% 0.17 33);
     --coral-70: oklch(70% 0.15 36);
+    /* A graph's lines (`strand` below): steps of their own, since the labels'
+       blue and purple are one colour to a red-green colour-blind eye. */
+    --sky-65: oklch(65% 0.13 234);
+    --sky-82: oklch(82% 0.1 222);
+    --pink-57: oklch(57% 0.21 350);
+    --pink-65: oklch(65% 0.18 350);
+    --violet-44: oklch(44% 0.19 304);
+    --violet-74: oklch(74% 0.14 306);
+    --indigo-50: oklch(50% 0.18 262);
+    --indigo-62: oklch(62% 0.14 264);
 
     --pigment-spark: #f2d36b;
     --pigment-paper: #f4f0e6;
@@ -446,6 +456,15 @@
   --color-label-blue: light-dark(var(--blue-47), var(--blue-69));
   --color-label-purple: light-dark(var(--purple-45), var(--purple-68));
   --color-label-magenta: light-dark(var(--magenta-48), var(--magenta-70));
+  /* Strands (4): the lines of a graph, each a hue to follow one line by among
+     others (PlanLines, by turn), and never a state: they keep to the blue
+     side, clear of every status and of coral, and stand apart from each
+     other in lightness too, so they hold for the common kinds of colour
+     blindness. */
+  --color-strand-1: light-dark(var(--sky-65), var(--sky-82));
+  --color-strand-2: light-dark(var(--pink-57), var(--pink-65));
+  --color-strand-3: light-dark(var(--violet-44), var(--violet-74));
+  --color-strand-4: light-dark(var(--indigo-50), var(--indigo-62));
   /* The label of a thing no hue was picked for (a face with no hue of its
      own: You, a member the hub gave none), under muted ink. */
   --color-label-neutral: light-dark(
@@ -1113,6 +1132,59 @@
     var(--spacing);
   padding-inline: calc(var(--inset) - var(--row-notch, var(--spacing)))
     calc(var(--inset) - var(--spacing));
+}
+/* A graph's row beside its lines: `--lines`, the gutter they take before the
+   row's own inset (cawco/plan/plan-lines.ts `gutterOf`). */
+@utility row-lines {
+  padding-inline-start: var(--lines);
+}
+/* A `row-inset` row beside its mark, not round it (a plan's task: its title,
+   its sessions, its to-dos): the 16 mark stands on the list's inset, and the
+   row's words stand `items` after it. */
+@utility row-under {
+  --row-step: calc(var(--spacing-icon-16) + var(--spacing-items));
+}
+/* A mark's strip that turns into the picture it keeps (TaskMark `holds`):
+   past the two beats its first picture stands, so it turns at once. */
+@utility dm-turns {
+  animation-delay: calc(var(--duration-loop) * -2);
+}
+/* A progress ring's circle (TaskRing) on a chip that wears the ring's own `ui-2` as its ground, pressed: a step that shows on it. */
+@utility ring-track-nest {
+  --ring-track: var(--color-nest);
+}
+/* A row that is one press (a plan's): `inside` round its words, and under a
+   finger as tall as a control is (`control-lg`), its first line where a row
+   of one line has it. `row-tap-mark` stands a mark beside it on that line. */
+@utility row-tap {
+  padding-block: var(--spacing-inside);
+  @media (pointer: coarse) {
+    padding-block: max(
+      var(--spacing-inside),
+      calc((var(--spacing-control-lg) - 1lh) / 2)
+    );
+  }
+}
+@utility row-tap-mark {
+  inset-block-start: var(--spacing-inside);
+  @media (pointer: coarse) {
+    inset-block-start: max(
+      var(--spacing-inside),
+      calc((var(--spacing-control-lg) - 1lh) / 2)
+    );
+  }
+}
+/* A to-do under another (`--depth`, how many): a mark and its gap further in for each. */
+@utility row-nested {
+  padding-inline-start: calc(
+    (var(--spacing-icon-16) + var(--spacing-items)) * var(--depth, 0)
+  );
+}
+/* A raised row among rows with no edge (a `control`: a session on a plan's
+   task, the question it waits on): its edge comes off its padding, as a mark
+   box's does, so its mark stands on the line theirs do. */
+@utility row-raised {
+  padding-inline: calc(var(--spacing-items) - var(--box-edge));
 }
 /* A `row-inset` row with no mark, under rows that lead with one: its words
    start where theirs do, past a mark's square and `inside`. */

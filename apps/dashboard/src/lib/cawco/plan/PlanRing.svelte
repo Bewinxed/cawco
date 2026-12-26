@@ -31,7 +31,7 @@
   aria-pressed={open}
   class={chipVariants({
     variant: "tray",
-    class: "text-tx-2 aria-pressed:text-tx",
+    class: "text-tx-2 aria-pressed:text-tx aria-pressed:ring-track-nest",
   })}
   data-tray-chip
   onclick={onopen}
@@ -39,7 +39,8 @@
 >
   {#if total > 0}
     <TaskRing {done} size="md" {total} />
-    <span>{planWords.plan}</span>
+    <!-- Open, the card over it says the word. -->
+    {#if !open}<span>{planWords.plan}</span>{/if}
     <span data-slot="num" class="num">{planWords.figure(done, total)}</span>
   {:else}
     <IconToolTodo aria-hidden="true" class="size-icon-16" />

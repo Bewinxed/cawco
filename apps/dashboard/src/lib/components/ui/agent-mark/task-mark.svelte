@@ -14,6 +14,8 @@
 
   /** The squares its progress lights (scripts/lib/dot-matrix/tasks.ts `TASK_STEPS`). */
   const STEPS = 15;
+  /** By when the list has turned into its "!" or cross, in ms (scripts/lib/dot-matrix/tasks.ts `over`). */
+  const TURNED_MS = 600;
 </script>
 
 <script lang="ts">
@@ -27,7 +29,9 @@
    * a cross and back; done, into a check once, as it happens, which it keeps
    * (reached.svelte.ts); stopped, it is dimmed and struck through. A task
    * with a to-do that moves holds its own mark `still`: one thing moves for
-   * one piece of work. Under reduced motion the list stands at its progress,
+   * one piece of work. With `holds`, the list turns into its "!" or cross once,
+   * as that happens, and keeps it until the state changes: among a plan's
+   * tasks a list says nothing its row doesn't. Under reduced motion the list stands at its progress,
    * and needing you or failed holds its "!" or cross.
    *
    * It says nothing to a screen reader: its row or chip says the state and
@@ -38,7 +42,7 @@
   import { inStep } from "#lib/platform/motion/in-step.svelte.js";
   import { restOffscreen } from "#lib/platform/motion/rest.js";
   import { cn } from "#lib/utils.js";
-  import { reached } from "./reached.svelte.js";
+  import { reached, turning } from "./reached.svelte.js";
   import "#lib/tokens/agent-mark.css";
 
   let {
@@ -46,6 +50,7 @@
     done = 0,
     total = 0,
     still: held = false,
+    holds = false,
     class: className,
     ...rest
   }: HTMLAttributes<HTMLSpanElement> & {
@@ -55,6 +60,8 @@
     total?: number;
     /** Something of it moves already, so it stands at its progress. */
     still?: boolean;
+    /** Needing you or failed, it keeps the "!" or the cross and doesn't turn back into the list. */
+    holds?: boolean;
   } = $props();
 
   /** Whole squares only, so it never says more is done than is. */
@@ -63,13 +70,16 @@
   );
   const strip = $derived(state === "idle" || state === "working" ? lit : state);
   const finished = reached(() => state === "done");
+  const asks = $derived(holds && (state === "needs" || state === "failed"));
+  const turn = turning(() => asks, TURNED_MS);
   const still = $derived(
-    held ||
+    (asks && !turn.current) ||
+      (held && !turn.current) ||
       state === "idle" ||
       state === "stopped" ||
       (state === "done" && !finished.current)
   );
-  const once = $derived(state === "done" && !still);
+  const once = $derived((state === "done" && !still) || turn.current);
   const step = inStep();
   keepDevicePixel();
 </script>
@@ -93,6 +103,7 @@
       class={[
         "dm-strip",
         once && "dm-once",
+        turn.current && "dm-turns",
         state === "done" && "after:animate-none",
         still && "dm-held",
         !(still || once) && "loops",
