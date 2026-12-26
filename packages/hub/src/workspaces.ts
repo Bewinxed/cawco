@@ -2400,22 +2400,35 @@ export const createWorkspaces = ({
   const servedFrom = (workspace: WorkspaceRow): ArtifactRow[] =>
     db.artifacts.previewing(workspace.id);
   /**
-   * How long a workspace cut again for a design being opened ({@link
-   * revive}) is held for that open's stage to start and be heard: a place's
-   * clone and install, then its start (core `STAGE_CLONE_MS`,
+   * How long a clone cut for a stage is held for that stage to start and be
+   * heard: a workspace cut again for a design being opened ({@link revive}),
+   * and a place's stage clone as its machine says it is cut or brought in
+   * step ({@link fileStage}), which it does ahead of every start. A place's
+   * clone and install, then the start (core `STAGE_CLONE_MS`,
    * `STAGE_READY_MS`), what the panel's cover waits for at most. Once its
-   * machine says the stage runs, the stage holds it (`stageRuns`).
+   * machine says the stage runs, the stage holds it (`stageRuns`). A place's
+   * clone held by nothing meanwhile was retired by the sweep's next look, as
+   * its install ran, and the fetch of that first design killed with it.
    */
-  const REVIVE_START_MS = STAGE_CLONE_MS + STAGE_READY_MS;
-  /** Each workspace an open came back to, by when ({@link revive}): held {@link REVIVE_START_MS} for the open's stage. */
-  const revivedAt = new Map<string, number>();
+  const STAGE_START_MS = STAGE_CLONE_MS + STAGE_READY_MS;
+  /** Each clone a stage is to start in, by when it was cut or in step: held {@link STAGE_START_MS} for it. */
+  const stageDueAt = new Map<string, number>();
+  /** Whether clone `id` is held for a stage still to start in it ({@link STAGE_START_MS}). */
+  const stageDue = (id: string): boolean => {
+    const at = stageDueAt.get(id);
+    if (at === undefined || Date.now() - at < STAGE_START_MS) {
+      return at !== undefined;
+    }
+    stageDueAt.delete(id);
+    return false;
+  };
   /** The workspaces designs are being built in, by how many ({@link whileBuilt}). */
   const builtIn = new Map<string, number>();
   /**
    * THE ONE READ OF WHAT A WORKSPACE SERVES THAT HOLDS IT, in words, or
    * nothing: a stage running in it (`stageRuns`: a preview's server or a
    * sheet in use, which sleeps half an hour after its last use), an open
-   * that just cut it again starting its stage ({@link revivedAt}), a design
+   * that just cut it again starting its stage ({@link stageDue}), a design
    * of it being built ({@link whileBuilt}), or a preview being made from it. No artifact holds it (the owner's pick on
    * 2026-11-22, "Comes back when you open it"): four rules that guessed
    * when the person was done with a design (a look, a seen mark, an act
@@ -2426,12 +2439,8 @@ export const createWorkspaces = ({
    * `keepWaitingUp`).
    */
   const servedHold = (workspace: WorkspaceRow): string | undefined => {
-    const revived = revivedAt.get(workspace.id);
-    if (revived !== undefined) {
-      if (Date.now() - revived < REVIVE_START_MS) {
-        return "it was cut again for a design being opened, and that design's stage is starting";
-      }
-      revivedAt.delete(workspace.id);
+    if (stageDue(workspace.id)) {
+      return "it was cut again for a design being opened, and that design's stage is starting";
     }
     if (builtIn.has(workspace.id)) {
       return "a design of it is being built";
@@ -2606,8 +2615,8 @@ export const createWorkspaces = ({
    * order its words are told; none when nothing does. A hold defers its
    * retirement until it goes, never cancels it. What holds depends on what
    * the workspace is ({@link Workspace}):
-   * - a stage clone: its place's stage while it runs, or a session that
-   *   works in it;
+   * - a stage clone: its place's stage while it runs or is to start
+   *   ({@link stageDue}), or a session that works in it;
    * - a deleted session's folder: what holds any session's own folder,
    *   another session in it among that (own-folder-settle.ts `holdOf`);
    * - any other: the landing of one of its items still running (its run
@@ -2640,7 +2649,11 @@ export const createWorkspaces = ({
   ): WorkspaceHold[] => {
     const member = workspaceOf(workspace);
     if (member.kind === "stageClone") {
-      const stage = stageRuns(member.place, workspace.machineId);
+      const stage =
+        stageRuns(member.place, workspace.machineId) ??
+        (stageDue(workspace.id)
+          ? "it was cut for a stage that is starting"
+          : undefined);
       return stage ? [{ kind: "stage", words: stage }] : guestHolds(workspace);
     }
     if (member.kind === "sessionFolder") {
@@ -2749,6 +2762,8 @@ export const createWorkspaces = ({
   ): void => {
     // Cut from a session's own folder, which was made to stand for it.
     db.ownFolders.stands(machineId, frame.repoRoot);
+    // Said ahead of the stage's start, its project's install still to run.
+    stageDueAt.set(frame.id, Date.now());
     const [row] = db.workspacesNamed(frame.id);
     if (!row) {
       const path = cutPath(machineId, frame.path);
@@ -4657,7 +4672,7 @@ export const createWorkspaces = ({
    * any settle or cut queued before it, it is cut again at the version the
    * hub recorded as it retired ({@link recut}: same id, same path, its
    * carry's commits and uncommitted changes), the cut a handoff or follow-up
-   * to a finished delegate makes; then held {@link REVIVE_START_MS} while
+   * to a finished delegate makes; then held {@link STAGE_START_MS} while
    * the open starts its stage, which holds it from then until it sleeps
    * (`stageRuns`), and it retires again by the same rule as any workspace.
    * `toBuild`: for a design's build alone, which holds it itself
@@ -4704,7 +4719,7 @@ export const createWorkspaces = ({
       const came = await back();
       // Whoever's cut it was: this open's stage has yet to start too.
       if (came.kind === "here" && !toBuild) {
-        revivedAt.set(came.workspace.id, Date.now());
+        stageDueAt.set(came.workspace.id, Date.now());
       }
       return came;
     });
