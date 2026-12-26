@@ -87,14 +87,16 @@ import {
   type FleetWatchNotice,
   type FleetWatchSignal,
   type HitClose,
-  type NoticeWords,
+  type HousekeepingCause,
   type SetAside,
   TRIAGE_DECISIONS,
   type TriageDecision,
 } from "@cawco/core/fleet-watch";
+import type { GoneStore } from "@cawco/core/gone-store";
 import { fleetWatchNudge } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { isMachineSilence } from "@cawco/core/machine-names";
+import type { ChangedOrigin } from "@cawco/core/origin-trust";
 import {
   cutToHead,
   cutToTail,
@@ -142,7 +144,7 @@ import { z } from "zod";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { FleetCauseRow, FleetHitRow, HitRung } from "./db/fleet-watch";
-import { isBlocked } from "./db/project-work";
+import { isBlocked, type WorkspaceRow } from "./db/project-work";
 import type { ReportingSession } from "./hub-shapes";
 import {
   FLEET_WATCH_LONG_CALL_ORIGIN,
@@ -457,13 +459,16 @@ interface Watch {
   turn: number;
 }
 
+/** What a notice tells of beside its session, by its cause (core `FleetWatchNotice`). */
+type About =
+  | { cause: "conversation" }
+  | { cause: HousekeepingCause; workspaceId: string }
+  | { cause: "files"; folders: SetAside[]; workspaceId: string }
+  | { cause: "origin"; origin: ChangedOrigin }
+  | { cause: "store"; store: GoneStore };
+
 /** The session a notice is about, as the notice keeps it: one that is deleted has no row. */
 type ToldOf = Pick<ReportingSession, "id" | "machineId" | "projectId">;
-
-/** What a notice tells of beside its session (core `FleetWatchNotice`); none of them where it is about the session itself. */
-type NoticeAbout = Partial<
-  Pick<FleetWatchNotice, "folders" | "origin" | "store" | "workspaceId">
->;
 
 export interface FleetWatchDeps {
   /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
@@ -481,12 +486,14 @@ export interface FleetWatchDeps {
   ) => Promise<void>;
   db: Pick<
     DbShape,
+    | "dismissWatchNotice"
     | "dropWatchNotice"
     | "fleetWatch"
     | "fleetWatchOn"
     | "getInstancesByIds"
     | "getJevSettings"
     | "getOpenRouterConnection"
+    | "keptWatchNotices"
     | "listedInstancesByIds"
     | "conversationOf"
     | "project"
@@ -674,17 +681,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     row: ToldOf,
     title: string,
     body: string,
-    {
-      folders = null,
-      origin = null,
-      store = null,
-      workspaceId = null,
-    }: NoticeAbout = {}
+    about: About = { cause: "conversation" }
   ) => {
     const notice: FleetWatchNotice = {
-      folders,
-      origin,
-      store,
+      folders: null,
+      origin: null,
+      store: null,
+      workspaceId: null,
+      ...about,
       id: crypto.randomUUID(),
       instanceId: row.id,
       machineId: row.machineId,
@@ -692,7 +696,6 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       title,
       body,
       at: Date.now(),
-      workspaceId,
     };
     db.putWatchNotice(notice);
     publishNotices();
@@ -700,45 +703,41 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     log(rowOf(row.id), row.id, `told you: ${title}`);
   };
 
-  /** The person acted on what session `instanceId`'s notice says, or it is so no more: it goes. */
-  const settleNotice = (instanceId: string) => {
-    if (db.dropWatchNotice(instanceId)) {
+  /** Notice `id`'s cause is gone, or it was read or acted on: it goes. */
+  const settleNotice = (id: string): void => {
+    if (db.dropWatchNotice(id)) {
       publishNotices();
     }
   };
 
-  /** Session `instanceId` moved on or is over, and its notice with it, but for one that says where files are ({@link FleetWatchNotice} `folders`). */
+  /** Session `instanceId` moved on, was written to or is over: the notice about its conversation goes, never one about a workspace or its files ({@link isOver}). */
   const dropNotice = (instanceId: string) => {
-    const stays = db
-      .watchNotices()
-      .some((one) => one.instanceId === instanceId && one.folders !== null);
-    if (!stays) {
-      settleNotice(instanceId);
+    for (const notice of db.keptWatchNotices()) {
+      if (notice.instanceId === instanceId && notice.cause === "conversation") {
+        settleNotice(notice.id);
+      }
     }
   };
-
-  /** The notice of files set aside that stands about session `instanceId`, if one does: a session has one notice, so any other goes on in it. */
-  const foundBefore = (instanceId: string): FleetWatchNotice | undefined =>
-    db
-      .watchNotices()
-      .find((one) => one.instanceId === instanceId && one.folders !== null);
-
-  /** What a notice of files set aside says of anything else, after its own body. */
-  const joinedOf = ({ body, title }: NoticeWords): string =>
-    `\n\n${title}. ${body}`;
 
   /**
    * A notice of files set aside from a workspace's path, about the session
    * `row` that worked there: its words are in the conversation too, so
-   * whoever opens that has read them. One that stands already goes on in it,
-   * naming its folders and this one.
+   * whoever opens that has read them. One that stands already of that
+   * workspace goes on in it, naming its folders and this one.
    */
   const raiseFound = (
     row: ToldOf,
     { body, folder, title }: { body: string; folder: SetAside; title: string },
     workspaceId: string
   ) => {
-    const before = foundBefore(row.id);
+    const before = db
+      .watchNotices()
+      .find(
+        (one) =>
+          one.instanceId === row.id &&
+          one.workspaceId === workspaceId &&
+          one.cause === "files"
+      );
     // A deleted session has no conversation to say it in.
     if (db.getInstancesByIds([row.id]).length > 0) {
       deps.line(row.id, `${title}\n${body}`);
@@ -748,6 +747,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       title,
       [...(before ? [before.body] : []), body].join("\n\n"),
       {
+        cause: "files",
         // Beside one that doesn't read, this one gone says nothing of that one.
         folders:
           before?.folders?.length === 0
@@ -758,37 +758,27 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     );
   };
 
-  /** Every notice of files set aside whose session the person has read since it was raised, gone. */
-  const settleRead = () => {
-    for (const { at, folders, instanceId } of db.watchNotices()) {
-      if (folders !== null && deps.readSince(instanceId, at)) {
-        settleNotice(instanceId);
-      }
-    }
-  };
-
   /** Whether the machine `folder` was set aside on says that it is there no more; one that doesn't answer says nothing. */
   const isGone = async ({ machineId, path }: SetAside): Promise<boolean> =>
     deps.online(machineId) && (await deps.stands(machineId, path)) === false;
 
   /** Every notice of files set aside whose folders are all gone, gone. */
   const settleGone = async (): Promise<void> => {
-    for (const { folders, id, instanceId } of db.watchNotices()) {
+    for (const { folders, id } of db.keptWatchNotices()) {
       // None that reads: nobody can say it is gone.
       if (!folders?.length) {
         continue;
       }
       const gone = await Promise.all(folders.map(isGone));
-      // As it stands now: another may have taken its place meanwhile.
-      const isSame = db.watchNotices().some((one) => one.id === id);
-      if (isSame && gone.every(Boolean)) {
-        settleNotice(instanceId);
+      // One that took its place meanwhile has an id of its own.
+      if (gone.every(Boolean)) {
+        settleNotice(id);
       }
     }
   };
 
   /**
-   * Whether a notice's session runs no more: its row is gone, it ended, a
+   * Whether a session runs no more: its row is gone, it ended, a
    * continuation took its work on, or the work item it ran is over.
    */
   const over = (instanceId: string): boolean => {
@@ -804,40 +794,71 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     return !!item && item.instanceId === row.id && !isLive(item.state);
   };
 
-  /**
-   * Whether a stored notice is over: one that says where files are never by
-   * itself ({@link settleRead}, {@link settleGone}); one about a workspace
-   * (`workspaceId`) once that workspace is archived or gone, whatever its
-   * session is; one about a store that deletions wait for (`store`) once its
-   * session's own deletion is done, its row gone; any other once its session
-   * runs no more ({@link over}).
-   */
-  const noticeOver = (notice: FleetWatchNotice): boolean => {
-    // One about an origin goes as its machine says (changed-origins.ts).
-    if (notice.folders !== null || notice.origin !== null) {
-      return false;
-    }
-    if (notice.store !== null) {
-      return db.getInstancesByIds([notice.instanceId]).length === 0;
-    }
-    if (notice.workspaceId === null) {
-      return over(notice.instanceId);
-    }
-    const [workspace] = db.workspacesNamed(notice.workspaceId);
-    return (
-      workspace?.id !== notice.workspaceId || workspace.state === "archived"
-    );
+  /** The workspace a notice tells of, while it is not put away. */
+  const standing = (id: string | null): WorkspaceRow | undefined => {
+    const [workspace] = id === null ? [] : db.workspacesNamed(id);
+    return workspace?.id === id && workspace.state !== "archived"
+      ? workspace
+      : undefined;
   };
 
-  // At the hub's start: each stored notice whose session runs no more, or
-  // whose item ended while the hub was not there to hear it, goes; one about
-  // a workspace goes once that workspace is archived.
-  for (const notice of db.watchNotices()) {
-    if (noticeOver(notice) && db.dropWatchNotice(notice.instanceId)) {
+  /**
+   * WHAT ENDS A NOTICE THAT STANDS, beside the person's dismissal: its own
+   * cause alone (core `NoticeCause`), so two of one workspace never hold each
+   * other up. A workspace's is read off its row, however it changed. Files set
+   * aside are over once the person has read the session since, whose
+   * conversation says where they are, and once they are gone ({@link
+   * settleGone}). One about a store that deletions wait for, once its own
+   * session's is done, its row gone. One about the conversation is ended by
+   * what happens to that ({@link dropNotice}), and one about an origin as its
+   * machine says (changed-origins.ts).
+   */
+  const isOver = ({
+    at,
+    cause,
+    instanceId,
+    workspaceId,
+  }: FleetWatchNotice): boolean => {
+    switch (cause) {
+      case "conversation":
+      case "origin":
+        return false;
+      case "files":
+        return deps.readSince(instanceId, at);
+      case "landing-cut":
+        return standing(workspaceId)?.holding?.landingCut === undefined;
+      case "store":
+        return db.getInstancesByIds([instanceId]).length === 0;
+      case "stuck":
+        return (standing(workspaceId)?.settleToldAt ?? null) === null;
+      default:
+        return unhandled("notice cause", cause);
+    }
+  };
+
+  /** Every notice that is over ({@link isOver}), gone. */
+  const settleOver = () => {
+    for (const notice of db.keptWatchNotices()) {
+      if (isOver(notice)) {
+        settleNotice(notice.id);
+      }
+    }
+  };
+
+  // At the hub's start: each stored notice about a conversation whose session
+  // runs no more, or whose item ended while the hub was not there to hear it,
+  // goes. One about a workspace or its files goes by its own rule.
+  for (const notice of db.keptWatchNotices()) {
+    const { cause, id, instanceId, title } = notice;
+    if (
+      cause === "conversation" &&
+      over(instanceId) &&
+      db.dropWatchNotice(id)
+    ) {
       log(
-        rowOf(notice.instanceId),
-        notice.instanceId,
-        `its notice (${notice.title}) goes at the hub's start: ${notice.workspaceId === null ? "the session runs no more" : `workspace ${notice.workspaceId} is archived`}`
+        rowOf(instanceId),
+        instanceId,
+        `its notice (${title}) goes at the hub's start: the session runs no more`
       );
     }
   }
@@ -2456,7 +2477,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
   deps.lifetime.every("stall sweep", STALL_SWEEP_MS, sweep);
-  deps.lifetime.every("read notices settled", STALL_SWEEP_MS, settleRead);
+  deps.lifetime.every("standing notices settled", STALL_SWEEP_MS, settleOver);
   deps.lifetime.every("folders set aside looked at", FOLDERS_LOOK_MS, () => {
     deps.lifetime.fork(
       "look at the folders set aside",
@@ -2485,7 +2506,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
 
     /**
      * You sent to the session: a fresh window, its episode and every count
-     * gone ({@link fresh}). Its notice is yours now, and goes; but for a
+     * gone ({@link fresh}). The notice about it is yours now, and goes; but for a
      * blocked work item's (work-items.ts `blockIfMissing`), which stands
      * until the block clears ({@link untell}): your words start nothing
      * while what its session needs is missing.
@@ -2502,7 +2523,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       if (item && isBlocked(item)) {
         return;
       }
-      settleNotice(id);
+      dropNotice(id);
     },
 
     /** A session sent to it: from a session above it (reach.ts `above`), every count starts over, its rung kept. */
@@ -2514,52 +2535,44 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       }
     },
 
-    /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. One of files set aside stays until it is read, without what else it `said`. */
-    untell(id: string, said: readonly NoticeWords[] = []): void {
-      const before = foundBefore(id);
-      if (!before) {
-        dropNotice(id);
-        return;
-      }
-      const body = said.reduce(
-        (rest, words) => rest.replace(joinedOf(words), ""),
-        before.body
-      );
-      if (body !== before.body) {
-        db.putWatchNotice({ ...before, body });
-        publishNotices();
-      }
+    /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. */
+    untell(id: string): void {
+      dropNotice(id);
     },
 
     /**
      * The hub's own notice about a session in Needs you, beside the watch's
      * (work-items.ts `blockIfMissing`): kept, pushed, and gone as the watch's
-     * are, when you write to the session or its item ends. One about a
-     * workspace (`workspaceId`, workspaces.ts `settleFailed`) outlives its
-     * session's end and a hub start ({@link noticeOver}), and goes with
-     * {@link untell} as the workspace settles. One about a store that
-     * deletions wait for (`store`, gone-stores.ts) stands while its session's
-     * row does. Beside one of files set aside it stands with that, and as
-     * long ({@link foundBefore}).
+     * are, when you write to the session or its item ends. One `about`
+     * anything else stands until that is over ({@link isOver}).
      */
     tellYou(
       row: ToldOf,
       title: string,
       body: string,
-      about: Omit<NoticeAbout, "folders"> = {}
+      about?: Exclude<About, { cause: "files" }>
     ): void {
-      const before = foundBefore(row.id);
-      if (before) {
-        raiseNotice(
-          row,
-          before.title,
-          `${before.body}${joinedOf({ body, title })}`,
-          { ...about, folders: before.folders }
-        );
-      } else {
-        raiseNotice(row, title, body, about);
+      raiseNotice(row, title, body, about);
+    },
+
+    /** The person dismissed notice `id`: it is shown on no device again. It is kept until its cause is gone, so what looks at that cause again doesn't tell it anew. */
+    dismiss(id: string): void {
+      if (db.dismissWatchNotice(id)) {
+        publishNotices();
       }
     },
+
+    /** Notice `id`'s cause is over by the word of whoever raised it. */
+    settle: settleNotice,
+
+    /** A session's deletion is done, and what was said of it went with its row: what still stands is told as it is now. */
+    deletionDone(): void {
+      settleOver();
+      publishNotices();
+    },
+
+    /** A workspace changed: a notice about it may be over ({@link isOver}). */
+    workspaceChanged: settleOver,
 
     /** Files set aside from a workspace's path, whose session's reports nobody takes: where they are, until you have read it ({@link raiseFound}). */
     tellFound: raiseFound,
@@ -2567,8 +2580,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     /**
      * A session that never runs again (stopped, ended, deleted; never a
      * launch or a restart, which is the same session going on): what was
-     * read of it goes, a triage run that was it frees its slot, and its
-     * notice goes: there is nothing left to act on.
+     * read of it goes, a triage run that was it frees its slot, and the
+     * notice about it goes: there is nothing left to act on.
      */
     forget(id: string): void {
       const watch = watches.get(id);
@@ -2579,7 +2592,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       dropNotice(id);
     },
 
-    /** A work item ended (done, failed or cancelled): its session's notice goes with it. */
+    /** A work item ended (done, failed or cancelled): the notice about its session goes with it. */
     itemEnded(item: { instanceId: string | null }): void {
       if (item.instanceId) {
         dropNotice(item.instanceId);

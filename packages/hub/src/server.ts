@@ -7283,7 +7283,7 @@ export const createServer = (
     },
     deleteFailing: (row, error, attempts) =>
       goneStores.failing(row, error, attempts),
-    deleteDone: (id) => watchPort.now()?.untell(id),
+    deleteDone: () => watchPort.now()?.deletionDone(),
     deleteBegun: (id) => forgetConversation(id),
     // Each conversation of it asked of its machine by its own id, whatever a
     // listing says of it: its harness deletes every file it has of it, or
@@ -10092,17 +10092,20 @@ export const createServer = (
       // started its work hears it while it takes input; else you, in Needs
       // you, while the workspace stands. Never a trigger: nothing is started
       // for it.
-      tellOfHousekeeping: (delegate, workspaceId, words) => {
+      tellOfHousekeeping: (delegate, about, words) => {
         if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
           watchPort
             .now()
-            ?.tellYou(delegate, words.toPerson.title, words.toPerson.body, {
-              workspaceId,
-            });
+            ?.tellYou(
+              delegate,
+              words.toPerson.title,
+              words.toPerson.body,
+              about
+            );
         }
       },
       // Files set aside from a workspace's path: heard the same way, and in
-      // Needs you standing until you have read where they are.
+      // Needs you standing until that is dealt with.
       tellOfFound: (delegate, workspaceId, { folder, ...words }) => {
         if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
           watchPort
@@ -10114,11 +10117,13 @@ export const createServer = (
             );
         }
       },
-      housekeepingHeard: (delegate, workspaceId) =>
+      housekeepingHeard: (delegate, { cause, workspaceId }) =>
         reporteesHear(delegate) ||
-        db.watchNotices().some((one) => one.workspaceId === workspaceId),
-      untellOfHousekeeping: (instanceId, said) =>
-        watchPort.now()?.untell(instanceId, said),
+        db
+          .keptWatchNotices()
+          .some(
+            (one) => one.workspaceId === workspaceId && one.cause === cause
+          ),
       // What a workspace serves that waits on the person refuses its archive
       // or discard (workspaces.ts `waitingFrom`); the artifacts service is
       // made above.
@@ -10153,6 +10158,7 @@ export const createServer = (
       launchesOn: nextLaunchOn,
       startsFreed: (machineId) => flushOwedStarts(machineId),
       workspaceChanged: (workspace) => {
+        watchPort.now()?.workspaceChanged();
         // Archived or held, nothing runs in it: a stage it had is over.
         if (workspace.state !== "active") {
           machineStages.forget(workspace.id);

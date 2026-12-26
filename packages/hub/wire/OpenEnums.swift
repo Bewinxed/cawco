@@ -7841,6 +7841,56 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/NoticeCause`.
+    public enum NoticeCause: OpenEnum {
+        case conversation
+        case files
+        case landingCut
+        case origin
+        case store
+        case stuck
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "conversation": self = .conversation
+            case "files": self = .files
+            case "landing-cut": self = .landingCut
+            case "origin": self = .origin
+            case "store": self = .store
+            case "stuck": self = .stuck
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .conversation: "conversation"
+            case .files: "files"
+            case .landingCut: "landing-cut"
+            case .origin: "origin"
+            case .store: "store"
+            case .stuck: "stuck"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.conversation, .files, .landingCut, .origin, .store, .stuck]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/OfficeEditedValues`.
     public enum OfficeEditedValues: OpenEnum {
         case calculated

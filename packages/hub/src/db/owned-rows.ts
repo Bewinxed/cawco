@@ -13,7 +13,7 @@
  * conversation ({@link LEFT_IN_CONTINUATION}).
  */
 
-import { getTableName, isNotNull, type SQL, sql } from "drizzle-orm";
+import { getTableName, isNotNull, ne, type SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { map, type NonEmptyReadonlyArray } from "effect/Array";
 import { idList } from "./id-list";
@@ -416,11 +416,16 @@ export const OWNED_ROWS = [
     carry: "once",
     drop: "delete",
   },
+  // One about anything but the conversation goes by its own cause, whatever
+  // becomes of the session (fleet-watch.ts `isOver`). Never a `custom`: what a
+  // session was told in an update that was undone comes back by its `delete`
+  // (trial-work.ts).
   {
     column: fleetWatchNotices.instanceId,
-    fold: "once",
+    fold: "move",
     carry: STAYS.record,
     drop: "delete",
+    keeps: ne(fleetWatchNotices.cause, "conversation"),
   },
   // The sessions a cause reached, and how far each was told.
   { column: fleetWatchHits.instanceId, fold: "move", carry: STAYS.record },

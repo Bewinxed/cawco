@@ -81,6 +81,8 @@ export const rungWords = {
 
 /** Settings' words for fleet watch: how it steps in, and when each signal opens. */
 export const watchWords = {
+  /** The ✕ of a notice that stands until it is dealt with, for a screen reader. */
+  dismissNotice: (title: string): string => `Dismiss the notice on ${title}`,
   note: "Watches every session for loops and stalls. Tells the session first, then its lead, then you.",
   limits: (limits: typeof FLEET_WATCH_LIMITS, jev: boolean): string[] => [
     `Same call, same result ${limits.sameCall} times in a row`,

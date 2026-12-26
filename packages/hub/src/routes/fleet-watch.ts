@@ -65,5 +65,11 @@ export const fleetWatchRoutes = (
               detail: originTrustWords.notAsked,
             })
       )
+      // A notice dismissed: gone on every device, for good. One gone already
+      // is what was asked for.
+      .delete("/api/fleet-watch/notices/:id", ({ params }) => {
+        ctx.watch?.dismiss(params.id);
+        return { ok: true };
+      })
   );
 };

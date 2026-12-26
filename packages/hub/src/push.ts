@@ -2271,7 +2271,7 @@ export const createPush = ({
           ),
           // A deleted session has no page to open and takes no reply.
           category: row ? PUSH_CATEGORIES.turn : PUSH_CATEGORIES.needs,
-          collapseId: `watch-${notice.instanceId}`,
+          collapseId: `watch-${notice.workspaceId ?? notice.instanceId}-${notice.cause}`,
           group: notice.projectId ?? notice.instanceId,
           data: row
             ? {

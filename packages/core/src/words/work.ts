@@ -1009,19 +1009,19 @@ export const workWords = {
     `Take care of this for me. ${title.replace(SENTENCE_END, "")}. ${body}`,
   /** What the press that opens that session does, as a screen reader says it. */
   takeOnLabel: (title: string) => `Open New Session for ${title}`,
-  /** `gone`: its workspace, where its session is deleted. */
+  /** Its words hold whether its session is there or deleted: the notice stands past that. */
   landingCutYours: ({
     folder,
-    gone,
     kept,
     machine,
+    ws,
   }: {
     folder: string;
-    gone: string | null;
     kept: string;
     machine: string;
+    ws: string;
   }) =>
-    `Some of its changes may be missing from ${folder} on ${machine}.${kept && ` ${kept}`} ${gone ? `Its session is deleted: ask an agent to go on with workspace ${gone}.` : "Tell it to finish."}`,
+    `Some of its changes may be missing from ${folder} on ${machine}.${kept && ` ${kept}`} Ask an agent to go on with workspace ${ws} to finish landing it.`,
   /**
    * `discard_workspace` refused (hub work-items.ts `discardFor`) while what
    * the workspace serves waits on the person: `ws` its handle, `links` each

@@ -426,7 +426,8 @@ interface ActionItem {
  * outlived its row (a deleted conversation) is titled by the notice, and has
  * no session to open: one about its workspace opens a new session asked to
  * take it on (NeedsCard.svelte `takenOn`). It leaves once you write to it or
- * it moves on, or its workspace is gone on with.
+ * it moves on; one about a workspace or its files (`cause`) leaves once
+ * that is dealt with, or by its ✕.
  */
 interface WatchItem {
   cwd: string;
@@ -1331,7 +1332,7 @@ class Home {
       const row = boardStore.instanceIndex.byId.get(notice.instanceId);
       return {
         kind: "watch",
-        key: `watch:${notice.instanceId}`,
+        key: `watch:${notice.id}`,
         notice,
         instanceId: notice.instanceId,
         machineId: notice.machineId,

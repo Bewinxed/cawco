@@ -18,9 +18,9 @@ import type { MachineCall } from "./machine-answers";
 export interface ChangedOriginsDeps {
   /** Runs a machine-scoped daemon function; throws the machine's own words. */
   readonly call: MachineCall;
-  readonly db: Pick<DbShape, "watchNotices">;
+  readonly db: Pick<DbShape, "keptWatchNotices">;
   readonly machineName: (machineId: string) => string;
-  readonly watch: () => Pick<FleetWatch, "tellYou" | "untell"> | undefined;
+  readonly watch: () => Pick<FleetWatch, "settle" | "tellYou"> | undefined;
 }
 
 export const createChangedOrigins = ({
@@ -40,11 +40,11 @@ export const createChangedOrigins = ({
   /** Every origin `machineId` asks about, as its beat says: the notices are of those, and no other. */
   const heard = (machineId: string, asked: readonly ChangedOrigin[]): void => {
     const standing = db
-      .watchNotices()
+      .keptWatchNotices()
       .filter((one) => one.machineId === machineId && one.origin !== null);
     for (const notice of standing) {
       if (!asked.some((one) => asks(notice, one))) {
-        watch()?.untell(notice.instanceId);
+        watch()?.settle(notice.id);
       }
     }
     for (const one of asked) {
@@ -53,7 +53,7 @@ export const createChangedOrigins = ({
           { id: keyOf(machineId, one), machineId, projectId: null },
           originTrustWords.title(one.origin, one.id),
           originTrustWords.body(one.origin),
-          { origin: one }
+          { cause: "origin", origin: one }
         );
       }
     }
@@ -61,7 +61,7 @@ export const createChangedOrigins = ({
 
   /** The repository notice `noticeId` asks about is the same project, as the person says; false where no such notice stands. Throws the machine's words while it can't be told, or where it changed again. */
   const trust = async (noticeId: string): Promise<boolean> => {
-    const notice = db.watchNotices().find((one) => one.id === noticeId);
+    const notice = db.keptWatchNotices().find((one) => one.id === noticeId);
     if (!notice?.origin) {
       return false;
     }
@@ -69,7 +69,7 @@ export const createChangedOrigins = ({
     console.log(
       `[changed-origins] ${machineName(notice.machineId)}: ${notice.origin.origin} is the same project, as the person says`
     );
-    watch()?.untell(notice.instanceId);
+    watch()?.settle(notice.id);
     return true;
   };
 

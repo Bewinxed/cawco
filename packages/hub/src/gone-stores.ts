@@ -36,11 +36,11 @@ export class DeletionWaits extends Error {
 export interface GoneStoresDeps {
   /** Runs a machine-scoped daemon function; throws the machine's own words. */
   readonly call: MachineCall;
-  readonly db: Pick<DbShape, "watchNotices">;
+  readonly db: Pick<DbShape, "keptWatchNotices">;
   /** Every transcript's deletion owed on a machine, tried again now (session-lifecycle.ts). */
   readonly deleteAgain: (machineId: string) => void;
   readonly machineName: (machineId: string) => string;
-  readonly watch: () => Pick<FleetWatch, "tellYou" | "untell"> | undefined;
+  readonly watch: () => Pick<FleetWatch, "settle" | "tellYou"> | undefined;
 }
 
 export const createGoneStores = ({
@@ -84,30 +84,34 @@ export const createGoneStores = ({
       body = harnessRefusedWords.deleteWaits(machine, error.message);
     }
     const told = db
-      .watchNotices()
+      .keptWatchNotices()
       .some((notice) =>
         store
           ? isOf(notice, row.machineId, store)
-          : notice.instanceId === row.id &&
-            `${notice.title}\n${notice.body}`.includes(title)
+          : notice.instanceId === row.id && notice.title === title
       );
     if (!told) {
-      watch()?.tellYou(row, title, body, { store });
+      watch()?.tellYou(
+        row,
+        title,
+        body,
+        store ? { cause: "store", store } : undefined
+      );
     }
   };
 
   /** The store that notice `noticeId` tells of is gone for good, as the person says; false where no such notice stands. Throws while its machine can't be told. */
   const giveUp = async (noticeId: string): Promise<boolean> => {
-    const notice = db.watchNotices().find((one) => one.id === noticeId);
+    const notice = db.keptWatchNotices().find((one) => one.id === noticeId);
     if (!notice?.store) {
       return false;
     }
-    const { instanceId, machineId, store } = notice;
+    const { machineId, store } = notice;
     await call(machineId, CONTROL_GIVE_UP_STORE, [store.harness, store.root]);
     console.log(
       `[gone-stores] ${machineName(machineId)}: ${store.root} is gone for good, as the person says; every deletion that waited for it is tried again`
     );
-    watch()?.untell(instanceId);
+    watch()?.settle(noticeId);
     deleteAgain(machineId);
     return true;
   };

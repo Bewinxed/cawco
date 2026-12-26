@@ -13,8 +13,9 @@ import type {
 import type { ChangingQuestion } from "@cawco/core/changing";
 import type { FleetWatchNotice } from "@cawco/core/fleet-watch";
 import type { WaitingOffer } from "@cawco/core/project-conversation";
+import { SvelteSet } from "svelte/reactivity";
 import { hub } from "#lib/platform/hub.js";
-import { hubDone } from "#lib/platform/hub-read.js";
+import { hubAsk, hubDone } from "#lib/platform/hub-read.js";
 import type { FrameOf } from "../hub/frames";
 import { notices } from "../notices.svelte";
 import { artifactNeedsOf, servedNeeds } from "../served-needs";
@@ -105,6 +106,25 @@ export function takeArtifactNeeds(frame: FrameOf<"artifact.needs">): void {
   needsState.heard.artifacts = true;
 }
 
+/** Fleet watch's notices dismissed here, before the hub's frame says so. */
+const dismissed = new SvelteSet<string>();
+
+/**
+ * The person dismissed a fleet watch notice: gone here at once, and
+ * everywhere once the hub has it, as a notice's ✕ does
+ * (notices.svelte.ts `acknowledge`). A hub that did not take it leaves the
+ * notice standing here too.
+ */
+export async function dismissWatchNotice(id: string): Promise<void> {
+  dismissed.add(id);
+  const answer = await hubAsk(
+    hub.api["fleet-watch"].notices({ id }).delete()
+  ).catch(() => null);
+  if (!answer?.ok) {
+    dismissed.delete(id);
+  }
+}
+
 /** Each list as drawn: the hub's once it gave it, else the first paint's read. */
 const actions = $derived(
   needsState.heard.actions
@@ -112,9 +132,10 @@ const actions = $derived(
     : (servedNeeds()?.actions ?? needsState.actions)
 );
 const watchNotices = $derived(
-  needsState.heard.watch
+  (needsState.heard.watch
     ? needsState.watchNotices
     : (servedNeeds()?.watchNotices ?? needsState.watchNotices)
+  ).filter((notice) => !dismissed.has(notice.id))
 );
 const offers = $derived(
   needsState.heard.offers

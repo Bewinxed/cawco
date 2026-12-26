@@ -45,7 +45,7 @@ export const createSessionLifecycle = (ports: {
    */
   deleteFailing: (row: InstanceRow, error: Error, attempts: number) => void;
   /** That deletion landed: what was said of it goes. */
-  deleteDone: (id: string) => void;
+  deleteDone: () => void;
   /**
    * The session took a delete as its end: from here nothing the hub serves
    * shows its conversation, though its row stays until its machine confirms.
@@ -92,7 +92,7 @@ export const createSessionLifecycle = (ports: {
           generation(current) === generation(row)
         ) {
           ports.db.finishTranscriptDelete(row.id);
-          ports.deleteDone(row.id);
+          ports.deleteDone();
           ports.changed(row.machineId, row.id);
         }
       })

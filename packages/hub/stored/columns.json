@@ -8356,6 +8356,17 @@
       "fullSend"
     ]
   },
+  "fleet_watch_notices.cause": {
+    "type": "string",
+    "enum": [
+      "conversation",
+      "stuck",
+      "landing-cut",
+      "files",
+      "origin",
+      "store"
+    ]
+  },
   "fleet_watch_notices.folders": {
     "type": "array",
     "items": {

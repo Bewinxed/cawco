@@ -30,6 +30,8 @@
    * dashboard to open.
    *
    */
+  import { detach } from "@cawco/core/detach";
+  import { isAboutWorkspace } from "@cawco/core/fleet-watch";
   import type { NeedsRowTask } from "@cawco/core/needs-rows";
   import type { WaitingOffer } from "@cawco/core/project-conversation";
   import type {
@@ -39,6 +41,7 @@
   import { configurePage } from "@cawco/core/words/configure";
   import { connectWords } from "@cawco/core/words/connect";
   import { contactWords } from "@cawco/core/words/contact";
+  import { watchWords } from "@cawco/core/words/fleet-watch";
   import { harnessRefusedWords } from "@cawco/core/words/harness";
   import { causeLine } from "@cawco/core/words/install";
   import { keptBothWords } from "@cawco/core/words/kept-both";
@@ -90,6 +93,7 @@
   import { waitSpan } from "../span";
   import {
     decideAction,
+    dismissWatchNotice,
     giveUpStore,
     trustOrigin,
   } from "../stores/needs.svelte";
@@ -100,6 +104,7 @@
   } from "../stores/offers.svelte";
   import { relayStore } from "../stores/relay.svelte";
   import { capLine } from "../usage";
+  import DismissX from "./DismissX.svelte";
   import {
     machineName,
     type NeedsItem,
@@ -142,6 +147,12 @@
       (item.kind === "offer" && item.offer.kind === "place")
       ? undefined
       : item.href
+  );
+  /** The notice the row's ✕ puts away: one about a workspace or its files, which stands whatever its session does. */
+  const dismissable = $derived(
+    item.kind === "watch" && isAboutWorkspace(item.notice.cause)
+      ? item.notice
+      : null
   );
   /** A task's line: its review in `stage`, its failed attempt, or the two copies it asks about. */
   const taskWant = (reason: NeedsRowTask["waits"], stage: string): string => {
@@ -435,23 +446,22 @@
   /** The row was chosen: it opens, and the panel closes. */
   const chosen = (): void => onchoose();
 
-  /** A press on a notice about a workspace whose session is deleted: a new session, asked in the notice's words to take it on. One of files set aside asks nothing. */
+  /** A press on a notice about a workspace whose session is deleted: a new session, asked in the notice's words to take it on. */
   const takenOn = $derived.by(() => {
     if (item.kind !== "watch" || item.href !== undefined) {
       return;
     }
-    const { body, folders, machineId, projectId, title, workspaceId } =
-      item.notice;
-    return workspaceId === null || folders !== null
-      ? undefined
-      : (): void => {
+    const { body, cause, machineId, projectId, title } = item.notice;
+    return isAboutWorkspace(cause)
+      ? (): void => {
           onchoose();
           askNewSession(
             workWords.takeOn(title, body),
             null,
             projectId ? { projectId } : { machineId }
           );
-        };
+        }
+      : undefined;
   });
 
   /**
@@ -598,6 +608,7 @@
     onpress={takenOn}
     pressLabel={takenOn && workWords.takeOnLabel(item.title)}
     {onkeydown}
+    peek={dismissable !== null}
     share="pane:{item.key}"
     title={item.title}
     titleWraps={item.kind === "offer" && item.offer.kind === "place"}
@@ -647,6 +658,15 @@
         {/if}
       {:else}
         <IconDollar aria-hidden="true" class="size-icon-16" />
+      {/if}
+    {/snippet}
+    {#snippet end()}
+      {#if dismissable}
+        <DismissX
+          label={watchWords.dismissNotice(item.title)}
+          ondismiss={() =>
+            detach(dismissWatchNotice(dismissable.id), "dismissWatchNotice")}
+        />
       {/if}
     {/snippet}
     {#snippet below()}

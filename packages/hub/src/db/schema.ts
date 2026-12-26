@@ -32,6 +32,7 @@ import {
   CAUSE_KINDS,
   FLEET_WATCH_SIGNALS,
   HIT_CLOSES,
+  NOTICE_CAUSES,
 } from "@cawco/core/fleet-watch";
 import { AGY_METHODS } from "@cawco/core/harness/agy-account";
 import {
@@ -5265,25 +5266,25 @@ export const fleetWatchSettings = sqliteTable("fleet_watch_settings", {
 });
 
 /**
- * Fleet watch's needs-you notices (core `FleetWatchNotice`): a triage told
- * you, or a session in a project whose Caw is off showed two signals. One
- * per session; gone when you act on the session or it moves on.
+ * Fleet watch's needs-you notices (core `FleetWatchNotice`): one for each
+ * cause of a session and a workspace, gone once that cause is over
+ * (fleet-watch.ts `isOver`).
  */
 export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
-  instanceId: sessionColumn("instance_id").primaryKey(),
-  id: text("id").notNull(),
+  id: text("id").primaryKey(),
+  /** The session it is about, which may be deleted since. */
+  instanceId: sessionColumn("instance_id").notNull(),
   machineId: machineColumn("machine_id").notNull(),
   projectId: projectColumn("project_id"),
   title: text("title").notNull(),
   body: text("body").notNull(),
   at: timestamp("at").notNull(),
-  /**
-   * The workspace it tells of, for a notice of the hub's own housekeeping
-   * (workspaces.ts `settleFailed`): it stands while that workspace does,
-   * whatever becomes of its session, and goes as the workspace settles.
-   * Null for a notice about the session itself.
-   */
+  /** What it tells of (core `NoticeCause`), which alone ends it. */
+  cause: storedEnum(z.enum(NOTICE_CAUSES))("cause").notNull(),
+  /** The workspace it tells of, or at whose path the files were; null for any other. */
   workspaceId: text("workspace_id"),
+  /** When the person dismissed it: shown no more, and kept until its cause is gone, so that isn't told anew. */
+  dismissedAt: timestamp("dismissed_at"),
   /** The folders a notice says where to find (core `FleetWatchNotice.folders`). One that doesn't read is read as that (hub-settings.ts `foldersKept`). */
   folders: storedJson(z.array(SetAsideSchema))("folders"),
   /** The store of conversations that deletions wait for (core `FleetWatchNotice.store`). */

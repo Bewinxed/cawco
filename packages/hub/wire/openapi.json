@@ -10210,6 +10210,43 @@
         }
       }
     },
+    "/api/fleet-watch/notices/{id}": {
+      "delete": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "deleteApiFleetWatchNoticesById",
+        "responses": {
+          "200": {
+            "description": "deleteApiFleetWatchNoticesById 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiFleetWatchNoticesById200"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "deleteApiFleetWatchNoticesById 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deleteApiFleetWatchNoticesById422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fleet-watch/notices/{id}/give-up": {
       "post": {
         "parameters": [
@@ -52492,7 +52529,7 @@
         ]
       },
       "FleetWatchNotice": {
-        "description": "A needs-you notice from fleet watch: a triage told you, or a session in a\nproject whose Caw is off showed two signals (no model is woken there).\nKept by the hub until you act on the session or it moves on.",
+        "description": "A needs-you notice from fleet watch: a triage told you, or a session in a\nproject whose Caw is off showed two signals (no model is woken there); or\nfrom the hub, about a session's work or its workspace. Kept by the hub\nuntil its {@link NoticeCause} is over or you dismiss it. A session has one\nof each cause at a time, for each workspace.",
         "type": "object",
         "properties": {
           "at": {
@@ -52503,8 +52540,12 @@
             "description": "Why, in a sentence or two: the triage's words, or the signals.",
             "type": "string"
           },
+          "cause": {
+            "$ref": "#/components/schemas/NoticeCause",
+            "description": "What it tells of, and what ends it."
+          },
           "folders": {
-            "description": "The folders it says where to find, set aside from a workspace's path\n(agent found-folder.ts): it stands until you read or write to its\nsession, or they are gone, whatever becomes of the session, its item or\nthe workspace. Empty where what was kept of them doesn't read. Null for\nany other.",
+            "description": "Of `files`, the folders it says where to find (agent found-folder.ts); empty where what was kept of them doesn't read. Null for any other.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/SetAside"
@@ -52520,14 +52561,14 @@
             "type": "string"
           },
           "origin": {
-            "description": "The origin that may be another repository than it was, which the person\nis asked about (hub changed-origins.ts): it stands while its machine says\nso, and is about no session. Null for any other.",
+            "description": "Of `origin`, the one the person is asked about (hub changed-origins.ts); null for any other.",
             "$ref": "#/components/schemas/ChangedOrigin"
           },
           "projectId": {
             "type": "string"
           },
           "store": {
-            "description": "The store of conversations that isn't there and that deletions wait for\n(hub gone-stores.ts): one notice for all of them, which stands until the\nstore is back or the person says it is gone for good. Null for any other.",
+            "description": "Of `store`, the one deletions wait for (hub gone-stores.ts), one notice for all of them; null for any other.",
             "$ref": "#/components/schemas/GoneStore"
           },
           "title": {
@@ -52535,13 +52576,14 @@
             "type": "string"
           },
           "workspaceId": {
-            "description": "The workspace a notice of the hub's own housekeeping tells of (hub\nworkspaces.ts `settleFailed`): it stands while that workspace does,\npast its session's end. Null for a notice about the session itself.",
+            "description": "The workspace it tells of, or at whose path the files were; null for any other.",
             "type": "string"
           }
         },
         "required": [
           "at",
           "body",
+          "cause",
           "id",
           "instanceId",
           "machineId",
@@ -62473,6 +62515,17 @@
         },
         "required": [
           "forecast"
+        ]
+      },
+      "NoticeCause": {
+        "type": "string",
+        "enum": [
+          "conversation",
+          "files",
+          "landing-cut",
+          "origin",
+          "store",
+          "stuck"
         ]
       },
       "ObservedRateLimitInfo": {
@@ -85003,6 +85056,53 @@
         ]
       },
       "deleteApiFleetSkillsByName422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "deleteApiFleetWatchNoticesById200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "deleteApiFleetWatchNoticesById422": {
         "type": "object",
         "properties": {
           "code": {

@@ -376,12 +376,12 @@ export interface MachinesDb {
 
 /** Every needs-you notice that names machine `from`, `to` now: by its session's machine, and by that of each folder it says where to find. Folders that don't read stay as they are. */
 const moveNotices = (tx: Tx, from: string, to: string, note: Moved): void => {
-  const renamed = (id: string): string => (id === from ? to : id);
-  const { folders, instanceId, machineId } = fleetWatchNotices;
+  const renamed = (named: string): string => (named === from ? to : named);
+  const { folders, id, machineId } = fleetWatchNotices;
   const rows = tx
     .select({
       folders: sql<string | null>`${folders}`,
-      instanceId,
+      id,
       machineId,
     })
     .from(fleetWatchNotices)
@@ -404,7 +404,7 @@ const moveNotices = (tx: Tx, from: string, to: string, note: Moved): void => {
             }
           : {}),
       })
-      .where(eq(instanceId, row.instanceId))
+      .where(eq(id, row.id))
       .run();
     note("fleet_watch_notices", 1);
   }

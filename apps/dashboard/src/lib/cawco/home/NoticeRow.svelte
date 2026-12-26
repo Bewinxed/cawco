@@ -10,16 +10,13 @@
    *
    * The ✕ is the one way it leaves: acknowledging is global
    * (`notices.acknowledge`), so there is no swipe and no light dismiss of a
-   * single notice. It always shows, to a mouse as to a finger, so leaving is
-   * never something to find; under the pointer it takes the kit's hover
-   * fill and strong ink. A finger gets a 44px area (`hitbox`).
+   * single notice.
    *
    * `nested`: an entry of a group of notices (MovedLogins), the same columns
    * with less air above and below.
    */
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
-  import { IconClose } from "#lib/icons.js";
+  import DismissX from "./DismissX.svelte";
 
   let {
     label,
@@ -58,22 +55,5 @@
   <div data-slot="body" class="flex min-w-0 flex-col gap-inside">
     {@render children()}
   </div>
-  <!-- The first line's trailing cell: as tall as the line, its middle the
-       line's. -->
-  <span
-    data-slot="end"
-    class="absolute end-inside top-items flex group-data-nested:top-inside"
-  >
-    <Button
-      data-slot="x"
-      aria-label={dismissLabel}
-      onclick={ondismiss}
-      ring="inset"
-      size="icon-xs"
-      tone="quiet"
-      variant="ghost"
-    >
-      <IconClose aria-hidden="true" />
-    </Button>
-  </span>
+  <DismissX label={dismissLabel} {ondismiss} />
 </article>

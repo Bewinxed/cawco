@@ -12,7 +12,15 @@ import type { OwnTools, OwnToolsChosen } from "@cawco/core/own-tools";
 import { SetAsideSchema } from "@cawco/core/stored-shapes";
 import { TOOL_UPDATES_DEFAULT, type ToolUpdates } from "@cawco/core/tools";
 import type { FeedbackConsent } from "@cawco/core/usability-feedback";
-import { eq, getTableColumns, ne, sql } from "drizzle-orm";
+import {
+  and,
+  eq,
+  getTableColumns,
+  isNull,
+  ne,
+  type SQL,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import type { DbCore } from "./core";
 import {
@@ -43,8 +51,10 @@ export interface HubSettingsDb {
   readonly clearOpenRouterConnection: () => void;
   /** The fleet's denied tools, each with its replacement, in the order they were added. */
   readonly deniedTools: () => FleetDeniedTool[];
-  /** Takes the session's notice down; true when it had one. */
-  readonly dropWatchNotice: (instanceId: string) => boolean;
+  /** The person dismissed notice `id`: {@link watchNotices} names it no more; true when it stood. */
+  readonly dismissWatchNotice: (id: string) => boolean;
+  /** Takes notice `id` down; true when it stood. */
+  readonly dropWatchNotice: (id: string) => boolean;
   /** The hub's onboarding is over: skipped, or begun with a session. */
   readonly endFirstRun: () => void;
   /** Whether the onboarding has welcomed the fleet's first machine (`supervisor_config.first_machine_welcomed_at`). */
@@ -74,11 +84,13 @@ export interface HubSettingsDb {
   };
   /** The fleet's image default; core's `DEFAULT_IMAGE_SETTINGS` while no row says otherwise. */
   readonly imageSettings: () => ImageSettings;
+  /** {@link watchNotices}, and those the person dismissed whose cause stands. */
+  readonly keptWatchNotices: () => FleetWatchNotice[];
   /** The fleet's helpers and step lists (core own-tools.ts), each null until a person has chosen it. */
   readonly ownTools: () => OwnToolsChosen;
   /** Denies `row.tool` fleet-wide, or sets its replacement where it is denied already (none clears it). */
   readonly putDeniedTool: (row: FleetDeniedTool) => void;
-  /** Raises (or replaces) the session's notice. */
+  /** Raises a notice in place of the session's one of the same cause and workspace. */
   readonly putWatchNotice: (notice: FleetWatchNotice) => void;
   /** Takes `tool` off the fleet's denied tools; false where it was not on them. */
   readonly removeDeniedTool: (tool: string) => boolean;
@@ -123,6 +135,25 @@ export const foldersKept = (raw: string | null): SetAside[] | null => {
 
 export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
   const { db, supervisorChoices, deniedToolNames, deniedToolRows } = core;
+
+  /** The kept notices, those that `are` alone, oldest first. */
+  const noticesOf = (are?: SQL): FleetWatchNotice[] => {
+    const { dismissedAt: _, ...columns } = getTableColumns(fleetWatchNotices);
+    return db
+      .select({
+        ...columns,
+        folders: sql<string | null>`${fleetWatchNotices.folders}`,
+      })
+      .from(fleetWatchNotices)
+      .where(are)
+      .orderBy(fleetWatchNotices.at)
+      .all()
+      .map((row) => ({
+        ...row,
+        at: row.at.getTime(),
+        folders: foldersKept(row.folders),
+      }));
+  };
 
   return {
     endFirstRun: () => {
@@ -248,31 +279,43 @@ export const hubSettingsDb = (core: DbCore): HubSettingsDb => {
         .onConflictDoUpdate({ target: toolUpdateSettings.id, set: { updates } })
         .run();
     },
-    watchNotices: () =>
+    keptWatchNotices: () => noticesOf(),
+    watchNotices: () => noticesOf(isNull(fleetWatchNotices.dismissedAt)),
+    dismissWatchNotice: (id) =>
       db
-        .select({
-          ...getTableColumns(fleetWatchNotices),
-          folders: sql<string | null>`${fleetWatchNotices.folders}`,
-        })
-        .from(fleetWatchNotices)
-        .orderBy(fleetWatchNotices.at)
-        .all()
-        .map((row) => ({
-          ...row,
-          at: row.at.getTime(),
-          folders: foldersKept(row.folders),
-        })),
+        .update(fleetWatchNotices)
+        .set({ dismissedAt: new Date() })
+        .where(
+          and(
+            eq(fleetWatchNotices.id, id),
+            isNull(fleetWatchNotices.dismissedAt)
+          )
+        )
+        .returning({ id: fleetWatchNotices.id })
+        .all().length > 0,
     putWatchNotice: (notice) => {
-      const row = { ...notice, at: new Date(notice.at) };
-      db.insert(fleetWatchNotices)
-        .values(row)
-        .onConflictDoUpdate({ target: fleetWatchNotices.instanceId, set: row })
-        .run();
+      const { cause, instanceId, workspaceId } = fleetWatchNotices;
+      db.transaction((tx) => {
+        tx.delete(fleetWatchNotices)
+          .where(
+            and(
+              eq(instanceId, notice.instanceId),
+              eq(cause, notice.cause),
+              notice.workspaceId === null
+                ? isNull(workspaceId)
+                : eq(workspaceId, notice.workspaceId)
+            )
+          )
+          .run();
+        tx.insert(fleetWatchNotices)
+          .values({ ...notice, at: new Date(notice.at) })
+          .run();
+      });
     },
-    dropWatchNotice: (instanceId) =>
+    dropWatchNotice: (id) =>
       db
         .delete(fleetWatchNotices)
-        .where(eq(fleetWatchNotices.instanceId, instanceId))
+        .where(eq(fleetWatchNotices.id, id))
         .returning({ id: fleetWatchNotices.id })
         .all().length > 0,
     getOpenRouterConnection: () => {

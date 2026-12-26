@@ -185,46 +185,66 @@ export const TRIAGE_DECISIONS = [
 export type TriageDecision = (typeof TRIAGE_DECISIONS)[number];
 
 /**
+ * What a needs-you notice tells of, which alone ends it (hub fleet-watch.ts
+ * `isOver`), beside your dismissing it:
+ * - `conversation`: what the session does or waits for. It goes once you act
+ *   on the session or it moves on, and with the session.
+ * - `stuck`: a workspace that can't be retired, while it can't.
+ * - `landing-cut`: a landing of a workspace that was cut off, until its work
+ *   goes on or it is cleared.
+ * - `files`: files set aside from a workspace's path, until you read the
+ *   session or they are gone.
+ * - `origin`: an origin that may be another repository than it was, until its
+ *   machine asks about it no more. About no session.
+ * - `store`: a store of conversations that isn't there and that deletions wait
+ *   for, until it is back or you say it is gone for good.
+ */
+export const NOTICE_CAUSES = [
+  "conversation",
+  "stuck",
+  "landing-cut",
+  "files",
+  "origin",
+  "store",
+] as const;
+export type NoticeCause = (typeof NOTICE_CAUSES)[number];
+
+/** What the hub's word about a workspace's housekeeping tells of (hub workspaces.ts `tellOfHousekeeping`). */
+export type HousekeepingCause = Extract<NoticeCause, "landing-cut" | "stuck">;
+
+/** Whether a notice is about a workspace or its files: it stands whatever becomes of its session, deleted or not, a press on it has an agent take it on, and you may dismiss it. */
+export const isAboutWorkspace = (
+  cause: NoticeCause
+): cause is HousekeepingCause | "files" =>
+  cause === "files" || cause === "landing-cut" || cause === "stuck";
+
+/**
  * A needs-you notice from fleet watch: a triage told you, or a session in a
- * project whose Caw is off showed two signals (no model is woken there).
- * Kept by the hub until you act on the session or it moves on.
+ * project whose Caw is off showed two signals (no model is woken there); or
+ * from the hub, about a session's work or its workspace. Kept by the hub
+ * until its {@link NoticeCause} is over or you dismiss it. A session has one
+ * of each cause at a time, for each workspace.
  */
 export interface FleetWatchNotice {
   /** ms epoch the hub raised it. */
   at: number;
   /** Why, in a sentence or two: the triage's words, or the signals. */
   body: string;
-  /**
-   * The folders it says where to find, set aside from a workspace's path
-   * (agent found-folder.ts): it stands until you read or write to its
-   * session, or they are gone, whatever becomes of the session, its item or
-   * the workspace. Empty where what was kept of them doesn't read. Null for
-   * any other.
-   */
+  /** What it tells of, and what ends it. */
+  cause: NoticeCause;
+  /** Of `files`, the folders it says where to find (agent found-folder.ts); empty where what was kept of them doesn't read. Null for any other. */
   folders: SetAside[] | null;
   id: string;
   instanceId: string;
   machineId: string;
-  /**
-   * The origin that may be another repository than it was, which the person
-   * is asked about (hub changed-origins.ts): it stands while its machine says
-   * so, and is about no session. Null for any other.
-   */
+  /** Of `origin`, the one the person is asked about (hub changed-origins.ts); null for any other. */
   origin: ChangedOrigin | null;
   projectId: string | null;
-  /**
-   * The store of conversations that isn't there and that deletions wait for
-   * (hub gone-stores.ts): one notice for all of them, which stands until the
-   * store is back or the person says it is gone for good. Null for any other.
-   */
+  /** Of `store`, the one deletions wait for (hub gone-stores.ts), one notice for all of them; null for any other. */
   store: GoneStore | null;
   /** The line: its signals, joined with " · ". */
   title: string;
-  /**
-   * The workspace a notice of the hub's own housekeeping tells of (hub
-   * workspaces.ts `settleFailed`): it stands while that workspace does,
-   * past its session's end. Null for a notice about the session itself.
-   */
+  /** The workspace it tells of, or at whose path the files were; null for any other. */
   workspaceId: string | null;
 }
 
