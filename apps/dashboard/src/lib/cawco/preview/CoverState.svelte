@@ -22,7 +22,7 @@
   import { TryAgain } from "#lib/components/ui/try-again/index.js";
 
   let {
-    waiting,
+    waiting: said,
     onretry,
     retrying = false,
   }: {
@@ -31,6 +31,17 @@
     /** A try is under way. */
     retrying?: boolean | undefined;
   } = $props();
+  /** The wait as its owner last named it. */
+  let last: CoverWaiting | undefined;
+  /**
+   * The wait it draws: as it is, and, once its owner names none (the page
+   * drawn, or its start failed), as it was: what still stands here reads it
+   * as it goes (FrameDown.svelte holds its hop so).
+   */
+  const waiting = $derived.by(() => {
+    last = said ?? last;
+    return last as CoverWaiting;
+  });
   /** Late with a way back: said only where there is one. */
   const late = $derived(!!waiting.late && !!onretry);
 </script>
