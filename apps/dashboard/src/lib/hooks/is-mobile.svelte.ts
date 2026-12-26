@@ -32,6 +32,14 @@ export const PHONE_HELD_QUERY =
   "(pointer: coarse) and ((width < 640px) or (height < 640px))";
 
 /**
+ * Where a form that hangs from its trigger on a desk is a bottom sheet:
+ * under the phone line, and on a phone held either way. Turned on its side
+ * a phone is no desk, and the sheet stays the sheet, with whatever stands
+ * open in it.
+ */
+export const SHEET_QUERY = `${PHONE_QUERY}, ${PHONE_HELD_QUERY}`;
+
+/**
  * The app's one narrow line: under 900px wide, or a touch device held
  * upright. The Shell, the session deck and `/config` all ask this, and the
  * Shell keeps the answer in the `cawco-narrow` cookie the server reads.

@@ -82,6 +82,10 @@ export async function machineFs<O extends FsOp>(
   );
 }
 
+/** Whether a machine refused an `fs` op because nothing is at the path: its error's own prefix (agent session.ts). */
+export const saysMissing = (cause: unknown): boolean =>
+  cause instanceof Error && cause.message.startsWith("ENOENT:");
+
 /**
  * What {@link machineRepos} reads: the machine's answer, or `old-daemon`
  * when its CawCo is from before the control and said it has none of it, so

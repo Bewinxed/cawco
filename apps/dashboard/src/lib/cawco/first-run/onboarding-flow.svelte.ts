@@ -56,6 +56,7 @@ import {
   type FoundFolder,
   foldersOn,
   freeModelOn,
+  isFresh,
   OFFERED,
   ownModelOf,
   parentOf,
@@ -125,6 +126,8 @@ export class Onboarding {
   #naming = $state(false);
   /** The folders found on the computer; null until it has answered. */
   folders = $state.raw<FoundFolder[] | null>(null);
+  /** A folder picked by hand that the computer says is not there yet. */
+  #fresh = $state.raw<string | null>(null);
   #signing = $state.raw<SigningIn | null>(null);
   /**
    * The agent being put on the computer from this page: installing from the
@@ -247,6 +250,25 @@ export class Onboarding {
       const reading = new AbortController();
       const home = untrack(() => this.machine?.home);
       detach(this.#readFolders(id, home, reading.signal), "foldersOn");
+      return () => reading.abort(LET_GO);
+    });
+    // Whether one picked by hand is there yet, asked of the computer.
+    const byHand = $derived.by(() => {
+      const { folder } = this.#kept.value;
+      return folder &&
+        this.folders &&
+        !this.folders.some((one) => one.path === folder)
+        ? folder
+        : null;
+    });
+    $effect(() => {
+      const id = online;
+      const path = byHand;
+      if (!(id && path)) {
+        return;
+      }
+      const reading = new AbortController();
+      detach(this.#readPicked(id, path, reading.signal), "isFresh");
       return () => reading.abort(LET_GO);
     });
     // A sign-in a reload left under way is taken up again, once the
@@ -404,6 +426,7 @@ export class Onboarding {
           {
             path: folder,
             name: folder.split("/").filter(Boolean).at(-1) ?? folder,
+            ...(folder === this.#fresh ? { fresh: true } : {}),
           },
           ...found.slice(0, 3),
         ]
@@ -546,6 +569,26 @@ export class Onboarding {
         return;
       }
       const wait = backoffWait(FOLDER_READS, failed + 1);
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+
+  /** Asks the computer whether `path`, picked by hand, is there yet, until it answers. */
+  async #readPicked(
+    machineId: string,
+    path: string,
+    left: AbortSignal
+  ): Promise<void> {
+    for (let failed = 1; !left.aborted; failed += 1) {
+      const fresh = await isFresh(machineId, path);
+      if (left.aborted) {
+        return;
+      }
+      if (fresh !== null) {
+        this.#fresh = fresh ? path : null;
+        return;
+      }
+      const wait = backoffWait(FOLDER_READS, failed);
       await new Promise((resolve) => setTimeout(resolve, wait));
     }
   }

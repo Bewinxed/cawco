@@ -1,7 +1,7 @@
 <script lang="ts" module>
   import type { FsEntry } from "@cawco/core/protocol";
   import { unhandled } from "@cawco/core/unhandled";
-  import { machineFs } from "../stores/machines";
+  import { machineFs, saysMissing } from "../stores/machines";
 
   /** Where a session works, as the Location form edits it. */
   export interface LocationFields {
@@ -53,7 +53,7 @@
           return unhandled("read", read);
       }
     } catch (cause) {
-      if (cause instanceof Error && cause.message.startsWith("ENOENT:")) {
+      if (saysMissing(cause)) {
         return "missing";
       }
       console.warn(failureWords(cause));
@@ -196,8 +196,9 @@
     TabsList,
   } from "#lib/components/ui/fluid-tabs/index.js";
   /**
-   * Location (§1.5, §2.8), the location chip's popover, or on a phone the
-   * sheet's own step (`back`): Repository | Folder.
+   * Location (§1.5, §2.8), a popover's (the location chip's, the first
+   * run's last folder card's), or on a phone a sheet's (`sheet`), New
+   * Session's step or the first run's own: Repository | Folder.
    * Repository picks one of the machine's GitHub repositories, or takes a
    * pasted git URL on any host (RepoPicker), and clones it into the folder
    * the path box names; Folder works in that folder. The path box browses
@@ -241,14 +242,16 @@
     oncommit,
     shown = true,
     asked = false,
+    sheet = false,
     back,
   }: LocationFields & {
     /**
-     * It is a step of the New Session sheet (a phone's), not a popover's: its
-     * Back, which leads the source's line. It fills the sheet under the head,
-     * its folders scrolling in the room left, and its act stands in the form's
-     * foot, over a keyboard.
+     * It fills a phone's sheet under the head, not a popover: its folders
+     * scroll in the room left, and its act stands in the form's foot, over a
+     * keyboard.
      */
+    sheet?: boolean;
+    /** Its Back where it is a step of its sheet, leading the source's line. */
     back?: Snippet;
     /** The folder holds Start: its field takes the focus as the popover opens. */
     asked?: boolean;
@@ -262,8 +265,8 @@
     shown?: boolean;
   } = $props();
   const uid = $props.id();
-  /** Its folders shrink to the step's room; with a repository's list over the field, the step scrolls. */
-  const fits = $derived(back !== undefined && mode === "dir");
+  /** Its folders shrink to the sheet's room; with a repository's list over the field, all of it scrolls. */
+  const fits = $derived(sheet && mode === "dir");
   function commitOnEnter(event: KeyboardEvent) {
     if (event.key === "Enter" && !event.isComposing) {
       event.preventDefault();
@@ -391,7 +394,7 @@
   const repository = $derived(mode === "repo" && !browsing);
   /** Nothing is named, so there is nothing to take. A popover has no act for a repository: Enter closes it. */
   const nothing = $derived(
-    repository ? back !== undefined && !isGitUrl(repo) : !words.trim()
+    repository ? sheet && !isGitUrl(repo) : !words.trim()
   );
   /** The folder the field names is taken, there or not (a start makes it): by the button and by Enter alike. */
   function take() {
@@ -497,7 +500,7 @@
    */
   const said = $derived.by((): { path: string; sentence: string } | null => {
     if (mode === "dir") {
-      return there === false && !(back || browsing)
+      return there === false && !(sheet || browsing)
         ? { path: wanted, sentence: footSays }
         : null;
     }
@@ -530,7 +533,7 @@
   });
 </script>
 
-<!-- Its one act: the folder, or on a step the repository picked. -->
+<!-- Its one act: the folder, or in a sheet the repository picked. -->
 {#snippet use(size?: "sm")}
   <Button {primary} class="flex-none" disabled={nothing} onclick={take} {size}>
     {repository
@@ -580,7 +583,7 @@
     class={[
       "min-w-0 gap-items",
       // Never under its field, its crumbs and a row: with less room than
-      // that (a short phone over its keyboard) the step scrolls.
+      // that (a short phone over its keyboard) the sheet scrolls.
       fits ? ["flex flex-col", browsing ? "min-h-44" : "min-h-0"] : "grid",
     ]}
   >
@@ -740,10 +743,10 @@
                 ]}
               >
                 {#if parentOf(path) && !partial}
+                  <!-- The product's words, in its own face; the names under it are paths. -->
                   <Button
                     align="row"
                     pad="field"
-                    face="path"
                     onclick={() => walk(parentOf(path) ?? path)}
                     tone="muted"
                     variant="ghost"
@@ -820,7 +823,7 @@
                   {/if}
                 {/if}
               </div>
-              {#if !back}
+              {#if !sheet}
                 <!-- The foot stands whole on the popover's floor while what is
                      above it scrolls (the popover is held to the room it has, a
                      phone's above all): it sticks to the surface's foot, the one
@@ -873,15 +876,15 @@
   {/if}
 {/snippet}
 
-{#if back}
+{#if sheet}
   <div
     data-slot="location-step"
     class="flex min-h-0 flex-1 flex-col"
     data-own-drag
   >
     <div class="flex flex-none items-center gap-items pt-sheet-room pb-items">
-      {@render back()}
-      <div class="ms-auto">{@render sources()}</div>
+      {@render back?.()}
+      <div class={back && "ms-auto"}>{@render sources()}</div>
     </div>
     <!-- To its sheet's edges and back to the inset, so a lifted control's
          shadow falls inside its clip, as the form's own body. -->
