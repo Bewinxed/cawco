@@ -4,6 +4,9 @@
  * send its plan to a file.
  */
 export const planModeWords = {
+  /** What a subagent's edit is refused with while the session that started it is in Plan mode. */
+  subagentEdit:
+    "Nothing was changed: the session that started you is in Plan mode, where nothing is edited. Say in your final answer what you would change.",
   /** As the mode is entered, and once as it is left. */
   instructions: {
     selected:

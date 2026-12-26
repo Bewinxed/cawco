@@ -2368,8 +2368,15 @@ class ShellLines {
 }
 
 // The person's own permission rules, kept in force beside CawCo's ask for
-// every command and edit (the agent's opencode-own-rules.ts).
-const keepOwnRules = async (ctx: Context, lines: ShellLines): Promise<void> => {
+// every command and edit (the agent's opencode-own-rules.ts). OpenCode gives a
+// subagent an agent of its own, and with it that agent's rules alone: here
+// its requests are held to those of the session it works for too, Plan mode's
+// among them.
+const keepOwnRules = async (
+  ctx: Context,
+  lines: ShellLines,
+  { parentOf }: Lineage
+): Promise<void> => {
   // How many of each agent's rules are OpenCode's own: the first of its list.
   // Read here because a plugin's transform runs before the configs' rules are
   // added (core/src/plugin/supervisor.ts orders `pre`, packages, `post`).
@@ -2390,17 +2397,30 @@ const keepOwnRules = async (ctx: Context, lines: ShellLines): Promise<void> => {
   // Runs once nothing denies the request (core/src/permission.ts
   // `evaluateInput`). An error here fails the call: it never runs unjudged.
   await ctx.permission.hook("evaluate", async (event) => {
-    const { agent } = await rulesOf(event.sessionID, event.agent);
-    const own = ownVerdict(
-      agent.permissions,
-      defaults.get(agent.id) ?? DEFAULT_RULES,
-      event,
-      lines.of(event)
+    const starter = await parentOf(event.sessionID);
+    const agents = [
+      (await rulesOf(event.sessionID, event.agent)).agent,
+      ...(starter ? [(await rulesOf(starter, undefined)).agent] : []),
+    ];
+    const verdicts = agents.flatMap((agent) => {
+      const verdict = ownVerdict(
+        agent.permissions,
+        defaults.get(agent.id) ?? DEFAULT_RULES,
+        event,
+        lines.of(event)
+      );
+      return verdict ? [{ by: agent.id, verdict }] : [];
+    });
+    const [denied] = verdicts.flatMap(({ by, verdict }) =>
+      verdict.effect === "deny" ? [{ by, message: verdict.message }] : []
     );
-    if (own?.effect === "deny") {
+    if (denied) {
       event.effect = "deny";
-      event.message = own.message;
-    } else if (own && event.effect === "ask") {
+      event.message =
+        starter && denied.by === PLAN_AGENT && event.action === "edit"
+          ? planModeWords.subagentEdit
+          : denied.message;
+    } else if (verdicts.length > 0 && event.effect === "ask") {
       // One an "Always allow" settled is allowed by now, as OpenCode has it.
       event.message = ASKED_BY_RULE;
     }
@@ -2449,7 +2469,7 @@ const plugin: Plugin.Plugin = {
     const here = hereOf(ctx, ctx.location.directory, lineage);
     // Before the fleet's plugins, whose rules are the person's too.
     const lines = new ShellLines();
-    await keepOwnRules(ctx, lines);
+    await keepOwnRules(ctx, lines, lineage);
     await setUpFleetPlugins(ctx, here);
     await wrapShells(ctx, here);
     const events = watchEvents(ctx, here.directory);

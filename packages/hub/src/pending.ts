@@ -150,7 +150,11 @@ export const askEnvelope = (
       ask.id,
       ASK_USER_QUESTION,
       parkedQuestion(ask.id, asked),
-      { ...where, requestKind: "question" }
+      {
+        ...where,
+        requestKind: "question",
+        ...(asked.subagent ? { subagent: asked.subagent } : {}),
+      }
     );
   }
   // A permit is the harness's own prompt, by the harness's tool name.
@@ -158,6 +162,7 @@ export const askEnvelope = (
     return parkedToolAsk(asker, ask.id, asked.tool, asked.input, {
       ...where,
       ...(asked.grants ? { grants: asked.grants } : {}),
+      ...(asked.subagent ? { subagent: asked.subagent } : {}),
       ...(asked.suggestions ? { suggestions: asked.suggestions } : {}),
     });
   }

@@ -80,7 +80,8 @@ const APPROVE = APPROVE_ASKED.extend({ kind: z.literal("approve") });
  * What a `permit` ask asks: the tool call a session's harness asked about,
  * by the harness's own tool name and input, with what its card's "Always
  * allow" would save (`grants`) and the harness's own updates that save it
- * (core `PermissionRequestFrame.grants` and `suggestions`).
+ * (core `PermissionRequestFrame.grants` and `suggestions`), and the subagent
+ * that made it (`subagent`).
  * Approved, it is granted once ({@link sameCall}); nothing runs until the
  * session makes the call again, in the turn that reads the answer.
  */
@@ -89,6 +90,7 @@ const PERMIT_ASKED = z.object({
   input: z.record(z.string(), z.unknown()),
   suggestions: z.array(z.unknown()).optional(),
   grants: z.array(STANDING_GRANT).optional(),
+  subagent: z.string().optional(),
 });
 const PERMIT = PERMIT_ASKED.extend({ kind: z.literal("permit") });
 export type AskedPermit = z.infer<typeof PERMIT>;
@@ -214,6 +216,8 @@ const QUESTION_ASKED = z.object({
    * once to the same form when the session makes that call again.
    */
   form: z.literal(true).optional(),
+  /** The subagent whose call asked that form (core `PermissionRequestFrame.subagent`). */
+  subagent: z.string().optional(),
 });
 const QUESTION = QUESTION_ASKED.extend({ kind: z.literal("question") });
 export type AskedQuestion = z.infer<typeof QUESTION>;
@@ -622,27 +626,32 @@ export const askPersonSaid = ({ answer, asked }: AskRecord): string[] => {
 const PERMIT_INPUT_MAX = answerShare(2000);
 
 /** A permit's call as its answer quotes it, so a session with several waiting knows which. */
-const permitCall = ({ input }: AskedPermit): string => {
+const permitCall = ({ input, subagent }: AskedPermit): string => {
   const text = JSON.stringify(input, null, 2);
   return text.length <= PERMIT_INPUT_MAX
     ? text
-    : `${text.slice(0, PERMIT_INPUT_MAX)}…\n(cut here; the whole input is the refused call's in your conversation)`;
+    : `${text.slice(0, PERMIT_INPUT_MAX)}…\n(cut here; the whole input is the refused call's in ${subagent ? "your subagent's" : "your"} conversation)`;
 };
 
 /** A permit's answer, in words: the call granted once, or declined. */
 const permitAnsweredText = (ask: AskRecord, asked: AskedPermit): string => {
-  const { tool } = asked;
+  const { subagent, tool } = asked;
   const result = ask.answer?.result;
   const call = permitCall(asked);
+  // A subagent's answer comes to the session it works for: its own run may be over.
+  const whose = subagent
+    ? `the ${tool} call of your subagent “${subagent}”`
+    : `the ${tool} call of yours`;
   if (result?.behavior !== "allow") {
     const reason = result?.message.trim() ?? "";
-    return `${answeredBy(ask)} declined the ${tool} call of yours that waited on an answer${reason ? `: ${reason}` : ""}. Leave that call, and the work it was for, undone; don't get it done another way.\n\n${call}`;
+    return `${answeredBy(ask)} declined ${whose} that waited on an answer${reason ? `: ${reason}` : ""}. Leave that call, and the work it was for, undone; don't get it done another way.\n\n${call}`;
   }
+  const make = subagent ? "Make that call yourself" : "Make that call again";
   const again =
     ask.answer?.by.via === "fullSend"
-      ? "Make that call again with the same input: this session is in Full Send now, so it runs without asking."
-      : "Make that call again with the same input in this turn and it runs without asking, once; when this turn ends, the approval lapses and the call asks again. If you no longer need it, leave it.";
-  return `${answeredBy(ask)} approved the ${tool} call of yours that waited on an answer. ${again}\n\n${call}`;
+      ? `${make} with the same input: this session is in Full Send now, so it runs without asking.`
+      : `${make} with the same input in this turn and it runs without asking, once; when this turn ends, the approval lapses and the call asks again. If you no longer need it, leave it.`;
+  return `${answeredBy(ask)} approved ${whose} that waited on an answer. ${again}\n\n${call}`;
 };
 
 /**
@@ -703,7 +712,10 @@ const questionAnsweredText = (ask: AskRecord, asked: AskedQuestion): string => {
     ? ""
     : "\nIf this differs from what you went ahead with, change course.";
   if (asked.form) {
-    return `${answeredBy(ask)} answered ${link}:\n${questionLines(asked.questions, result.answers ?? {})}\nThe call that asked it did not finish. Make it again with the same input in this turn and these answers go to it, once; when this turn ends, they lapse and it asks again.`;
+    const call = asked.subagent
+      ? `The call of your subagent “${asked.subagent}” that asked it did not finish. Make that call yourself`
+      : "The call that asked it did not finish. Make it again";
+    return `${answeredBy(ask)} answered ${link}:\n${questionLines(asked.questions, result.answers ?? {})}\n${call} with the same input in this turn and these answers go to it, once; when this turn ends, they lapse and it asks again.`;
   }
   const by = ask.answer?.by;
   if (by?.via === "words") {

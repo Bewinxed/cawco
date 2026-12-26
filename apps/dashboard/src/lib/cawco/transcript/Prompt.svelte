@@ -215,7 +215,7 @@
       return askWords.browserAskFrom(asker);
     }
     return questions
-      ? askWords.questionFrom(asker)
+      ? askWords.questionFrom(asking)
       : askWords.permissionFrom(who);
   });
 
@@ -257,6 +257,8 @@
         : null)
   );
   const presentation = $derived(request.presentation);
+  /** Who asks a question: a subagent by name, with the session it works for. */
+  const asking = $derived(request.subagent ? presentation.asker : asker);
   /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
   const PLAN_FIELD = "plan";
   /** A plan put to the person before the work starts: its yes is to go ahead. */
@@ -1042,7 +1044,7 @@
     </div>
   {:else if questions}
     {#if !seated}
-      {@render title(`Question from ${asker}`)}
+      {@render title(askWords.questionFrom(asking))}
     {/if}
     <!-- Every box sizes to the card: the body, and what stands in it, may
          shrink below its words' longest run, which then wraps
