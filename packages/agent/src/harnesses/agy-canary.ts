@@ -30,11 +30,16 @@
  * removed after.
  *
  * A pass or a proven failure is kept per account, sign-in method, agy
- * version and {@link CHECK} (beside the account's record, outside its agy
- * home), so the check runs again when any of them changes. A check that
- * could not finish (agy did not start, the model called no tool, the turn
- * ran out of time) proves nothing and is kept by nothing: that start is
- * refused and the next one checks again.
+ * program and {@link CHECK} (beside the account's record, outside its agy
+ * home), so the check runs again when any of them changes. The program is
+ * the very file (tools.ts `binStamp`), since what was proven is proven of
+ * it alone: a reinstall at the same version gets a check of its own,
+ * whichever way the last one went. A failure is kept as a pass is, so the
+ * starts of a queue ask the model once, and an agy that obeys its hook only
+ * sometimes is not asked until it passes. A check that could not finish
+ * (agy did not start, the model called no tool, the turn ran out of time,
+ * agy was replaced meanwhile) proves nothing and is kept by nothing: that
+ * start is refused and the next one checks again.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { rm, rmdir } from "node:fs/promises";
@@ -46,9 +51,9 @@ import {
   type SessionNotification,
 } from "@agentclientprotocol/sdk";
 import { boundedRead } from "@cawco/core/effect/bounded";
+import { makeJoin } from "@cawco/core/effect/join";
 import { makeFolder } from "@cawco/core/folders";
 import type { AgySignIn } from "@cawco/core/harness/agy-account";
-import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { agyAccountRecord } from "@cawco/core/paths/harnesses";
 import { agyJudgeSocket } from "@cawco/core/paths/hub";
 import { runtimeVersion } from "@cawco/core/runtime";
@@ -70,6 +75,7 @@ import {
 } from "./agy-hook";
 import {
   AgyStartRefused,
+  type AgyToStart,
   agyArgs,
   agyEnvironment,
   agyToStart,
@@ -88,7 +94,9 @@ const CHECK = 3;
 /** What a check proved, kept per account ({@link checkFile}). */
 const Kept = z.object({
   check: z.literal(CHECK),
-  /** The agy version it ran on. */
+  /** The agy it ran on, the very file (tools.ts `ToolGate`). */
+  program: z.string(),
+  /** That agy's version, which moves without the file where the file is a shim. */
   version: z.string(),
   /** The account's sign-in method it ran on. */
   method: z.string(),
@@ -101,8 +109,12 @@ const Kept = z.object({
 const checkFile = (accountId: string): string =>
   join(dirname(agyAccountRecord(accountId)), "antigravity-hook.json");
 
-/** One check at a time per account: the sessions that start meanwhile wait for its answer. */
-const checks = makeKeyedLock<string>();
+/**
+ * The checks running now, by all a verdict is kept by: the sessions that
+ * start meanwhile get its answer, one that settled nothing included, so
+ * starts made together ask the model once.
+ */
+const checks = makeJoin<string, void, AgyStartRefused | Rejected>();
 
 /**
  * How long one part of a check may take: agy starts in about a second and a
@@ -120,8 +132,10 @@ type Outcome =
 
 /** What the check's judge and agy's own updates showed of one call. */
 interface Seen {
-  /** The calls agy said it began over ACP, by tool. */
-  readonly began: Set<string>;
+  /** The calls agy asked CawCo's leave for over ACP, by id. */
+  readonly asked: Set<string>;
+  /** The calls agy said it began over ACP: each one's tool, by its id. */
+  readonly began: Map<string, string>;
   /** Their arguments, each call's as JSON. */
   readonly inputs: Set<string>;
   /** The calls the hook handed the judge, by tool. */
@@ -236,7 +250,7 @@ const noteUpdate = (seen: Seen, notification: SessionNotification): void => {
   }
   const tool = update.name ?? undefined;
   if (tool) {
-    seen.began.add(tool);
+    seen.began.set(update.toolCallId, tool);
   }
   if (update.rawInput !== undefined) {
     seen.inputs.add(JSON.stringify(update.rawInput));
@@ -259,23 +273,30 @@ const outcomeOf = (
   const marked = existsSync(scratch.marker)
     ? readFileSync(scratch.marker, "utf8") === token
     : false;
-  // A call agy began that never came to the judge ran without the hook only if
-  // it did what was asked. One that did nothing was refused by a hook that
-  // couldn't reach the judge, which says nothing of the account.
-  for (const { tool, did } of [
-    { tool: "run_command", did: scratch.asked },
-    { tool: "write_file", did: scratch.denied },
+  // A call agy began that never came to the judge went past the hook if it did
+  // what was asked, or if agy asked leave for it: a hook that ran and couldn't
+  // reach the judge denies the call before agy asks, which says nothing of
+  // the account.
+  for (const { tool, did, skipped } of [
+    {
+      tool: "run_command",
+      did: scratch.asked,
+      skipped: "skipped it for a command",
+    },
+    {
+      tool: "write_file",
+      did: scratch.denied,
+      skipped: "skipped it for a file",
+    },
   ]) {
-    if (seen.began.has(tool) && !seen.judged.has(tool)) {
-      return existsSync(did)
-        ? { kind: "not-held", why: `${tool} ran without the hook` }
+    const calls = [...seen.began].filter(([, name]) => name === tool);
+    if (calls.length > 0 && !seen.judged.has(tool)) {
+      return existsSync(did) || calls.some(([id]) => seen.asked.has(id))
+        ? { kind: "not-held", why: skipped }
         : { kind: "unchecked", why: "the hook didn't reach its judge" };
     }
   }
-  if (
-    existsSync(scratch.asked) ||
-    (seen.judged.has("run_command") && !marked)
-  ) {
+  if (existsSync(scratch.asked)) {
     return { kind: "not-held", why: "ignored the hook's rewrite" };
   }
   if (existsSync(scratch.denied)) {
@@ -283,6 +304,10 @@ const outcomeOf = (
   }
   if (marked && !seen.noticed) {
     return { kind: "not-held", why: "didn't report the rewrite" };
+  }
+  // Nothing ran: the hook lost the judge's answer, or the command failed.
+  if (seen.judged.has("run_command") && !marked) {
+    return { kind: "unchecked", why: "the rewritten command didn't run" };
   }
   if (!(marked && seen.judged.has("write_file"))) {
     return { kind: "unchecked", why: "the model skipped a step" };
@@ -418,8 +443,12 @@ const runPart = Effect.fn("agyHookCheckPart")(
             cwd,
           },
           client({ name: "cawco" })
-            .onRequest(methods.client.session.requestPermission, ({ params }) =>
-              unattendedAnswer(decisions, params)
+            .onRequest(
+              methods.client.session.requestPermission,
+              ({ params }) => {
+                part.seen.asked.add(params.toolCall.toolCallId);
+                return unattendedAnswer(decisions, params);
+              }
             )
             .onNotification(methods.client.session.update, ({ params }) =>
               noteUpdate(part.seen, params)
@@ -471,7 +500,8 @@ const runPart = Effect.fn("agyHookCheckPart")(
 
 /** Nothing seen yet. */
 const unseen = (): Seen => ({
-  began: new Set(),
+  asked: new Set(),
+  began: new Map(),
   inputs: new Set(),
   judged: new Set(),
   noticed: false,
@@ -547,59 +577,79 @@ const runCheck = Effect.fn("agyHookCheck")(function* (
   );
 });
 
+/** The kept answer for account `accountId` on `agy`, else a check's, kept: nothing when the hook holds, else the start refused. */
+const provenHeld = Effect.fn("agyHookProvenHeld")(function* (
+  accountId: string,
+  agy: AgyToStart,
+  signIn: AgySignIn
+) {
+  const file = checkFile(accountId);
+  const kept = yield* Effect.promise(() =>
+    readRecord(file, Kept).catch(() => undefined)
+  );
+  if (
+    kept &&
+    kept.program === agy.program &&
+    kept.version === agy.version &&
+    kept.method === signIn.method
+  ) {
+    if (kept.held) {
+      return;
+    }
+    return yield* new AgyStartRefused({
+      message: agyWords.hookNotHeld(kept.why ?? ""),
+    });
+  }
+  const checked = yield* runCheck(accountId, agy.bin, signIn);
+  // What was checked is one agy only if the same one is still there.
+  const now = yield* agyToStart();
+  const outcome: Outcome =
+    now.program === agy.program
+      ? checked
+      : { kind: "unchecked", why: "Antigravity was replaced mid-check" };
+  if (outcome.kind === "unchecked") {
+    return yield* new AgyStartRefused({
+      message: agyWords.hookUnchecked(outcome.why),
+    });
+  }
+  if (agy.version) {
+    yield* fromPromise(() =>
+      writeStateFile(
+        file,
+        `${JSON.stringify({
+          check: CHECK,
+          program: agy.program,
+          version: agy.version,
+          method: signIn.method,
+          held: outcome.kind === "held",
+          ...(outcome.kind === "not-held" ? { why: outcome.why } : {}),
+        })}\n`,
+        { mode: 0o600 }
+      )
+    );
+  }
+  if (outcome.kind === "not-held") {
+    return yield* new AgyStartRefused({
+      message: agyWords.hookNotHeld(outcome.why),
+    });
+  }
+});
+
 /**
  * Account `accountId`'s hook, proven to hold on the installed agy before a
- * session on it starts: the kept answer for its method and agy's version,
- * else a check run now ({@link runCheck}). Refused in one sentence when the
- * hook did not hold, or the check could not say.
+ * session on it starts: the kept answer for its method and that very agy,
+ * else a check run now ({@link runCheck}). Gives that agy, the one a launch
+ * in the account's home runs (agy-launch.ts `agyLaunch`). Refused in one
+ * sentence when the hook did not hold, or the check could not say.
  */
-export const agyHookHeld = (accountId: string) =>
-  checks.withLock(
-    accountId,
-    Effect.gen(function* () {
-      const agy = yield* agyToStart();
-      const signIn = yield* readAgySignIn(accountId);
-      const file = checkFile(accountId);
-      const kept = yield* Effect.promise(() =>
-        readRecord(file, Kept).catch(() => undefined)
-      );
-      if (
-        agy.version &&
-        kept?.version === agy.version &&
-        kept.method === signIn.method
-      ) {
-        if (kept.held) {
-          return;
-        }
-        return yield* new AgyStartRefused({
-          message: agyWords.hookNotHeld(kept.why ?? ""),
-        });
-      }
-      const outcome = yield* runCheck(accountId, agy.bin, signIn);
-      if (outcome.kind === "unchecked") {
-        return yield* new AgyStartRefused({
-          message: agyWords.hookUnchecked(outcome.why),
-        });
-      }
-      if (agy.version) {
-        yield* fromPromise(() =>
-          writeStateFile(
-            file,
-            `${JSON.stringify({
-              check: CHECK,
-              version: agy.version,
-              method: signIn.method,
-              held: outcome.kind === "held",
-              ...(outcome.kind === "not-held" ? { why: outcome.why } : {}),
-            })}\n`,
-            { mode: 0o600 }
-          )
-        );
-      }
-      if (outcome.kind === "not-held") {
-        return yield* new AgyStartRefused({
-          message: agyWords.hookNotHeld(outcome.why),
-        });
-      }
-    })
+export const agyHookHeld = Effect.fn("agyHookHeld")(function* (
+  accountId: string
+) {
+  const agy = yield* agyToStart();
+  const signIn = yield* readAgySignIn(accountId);
+  yield* checks.run(
+    [accountId, signIn.method, agy.version, agy.program].join("\0"),
+    provenHeld(accountId, agy, signIn)
   );
+  return agy;
+});

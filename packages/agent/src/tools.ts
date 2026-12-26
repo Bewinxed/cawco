@@ -397,12 +397,16 @@ const asksHold = async (
   return ran?.code === 0 && ran.stdout.trim() !== "";
 };
 
-/** A need's binary as it stands: its real path, mtime and size. A binary replaced or updated is a new one. */
-const binStamp = async (bin: string): Promise<string | undefined> => {
+/**
+ * A binary as it stands: its real path, inode, change time and size. A binary
+ * replaced or updated is a new one, the same bytes put on again included: an
+ * installer can give a file back its mtime, and never its change time.
+ */
+export const binStamp = async (bin: string): Promise<string | undefined> => {
   try {
     const real = await realpath(bin);
     const info = await stat(real);
-    return `${real}:${info.mtimeMs}:${info.size}`;
+    return `${real}:${info.ino}:${info.ctimeMs}:${info.size}`;
   } catch {
     return undefined;
   }
@@ -1749,7 +1753,7 @@ const nothingToRun = async (
  * OpenCode's, pi's and Codex's sessions go through (Claude Code's is its
  * own, claude-version.ts). Its binary as {@link toolBinary} finds it, and
  * the version the binary that runs ({@link runnable}) says, read once per
- * file (its real path, mtime and size: an update moves or rewrites it) so a
+ * file ({@link binStamp}: an update moves or rewrites it) so a
  * start does not wait on a `--version` each time. `refused` and its
  * sentence when it is missing, has nothing to run, or is not a version the
  * catalog runs (its floor, or its one version), in the error formula with
@@ -1757,6 +1761,8 @@ const nothingToRun = async (
  */
 export interface ToolGate {
   path?: string;
+  /** The very file that runs, as it stands ({@link binStamp}); none when it couldn't be read. */
+  program?: string;
   refused?: "not-installed" | "version";
   version?: string;
   /** The refusal's sentence; set with `refused`. */
@@ -1764,10 +1770,9 @@ export interface ToolGate {
 }
 
 /**
- * The version each binary that runs said ({@link runnable}), by `<real
- * path>:<mtime>:<size>`, until the tools move ({@link toolsMoved}): a
- * package can put the same file back with its tarball's mtime and size and
- * another version, so an install that ended is no stale read's to answer.
+ * The version each binary that runs said ({@link runnable}), by its
+ * {@link binStamp}, until the tools move ({@link toolsMoved}): a shim stays
+ * the same file while an install changes what it runs.
  */
 const gateReads = new Map<string, string>();
 /** The reads of {@link gateReads} running now, by stamp: a second ask joins the first. */
@@ -1803,25 +1808,24 @@ export const toolGate = async (spec: ToolSpec): Promise<ToolGate> => {
       words: `${await nothingToRun(spec, path, run, undefined)}${copyWords(spec, path).others}`,
     };
   }
-  const file = await realpath(run.bin).catch(() => run.bin);
-  const { mtimeMs, size } = await stat(file).catch(() => ({
-    mtimeMs: 0,
-    size: 0,
-  }));
-  const key = `${file}:${mtimeMs}:${size}`;
+  const program = await binStamp(run.bin);
   const generation = gateGeneration;
   const version =
-    gateReads.get(key) ??
-    (await gateReading.runPromise(`${generation}:${key}`, () =>
+    (program && gateReads.get(program)) ??
+    (await gateReading.runPromise(`${generation}:${program ?? run.bin}`, () =>
       probeVersion(spec, path)
     ));
   // None is not kept: the next start asks again.
-  if (version && generation === gateGeneration) {
-    gateReads.set(key, version);
+  if (program && version && generation === gateGeneration) {
+    gateReads.set(program, version);
   }
   sawTool(spec.id, version ?? "unsaid");
   if (toolRuns(spec, version)) {
-    return { path, ...(version ? { version } : {}) };
+    return {
+      path,
+      ...(program ? { program } : {}),
+      ...(version ? { version } : {}),
+    };
   }
   const update = spec.exactVersion
     ? `Install ${spec.name} ${spec.exactVersion}`

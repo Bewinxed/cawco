@@ -156,6 +156,7 @@ import { serveAgyJudge } from "./agy-hook";
 import type { AgyTurnEvent, AgySession as Judged } from "./agy-judge";
 import {
   type AgyChild,
+  agyAsChecked,
   endGroup,
   signedInAt,
   signInAcp,
@@ -627,6 +628,7 @@ class AgySession {
     // Its end, said once the process this start made is known.
     const holder: { agy?: AgyProcess; why?: string } = {};
     const signedIn = await signedInAt(launch.home);
+    await runPromise(agyAsChecked(launch));
     const since = Date.now();
     const { child, connection } = startAcp(
       {
@@ -1934,7 +1936,14 @@ class AgySession {
         this.#endTurn(stopReason, { words: agyWords.emptyTurn });
         return;
       }
-      await this.#restart();
+      try {
+        await this.#restart();
+      } catch (error) {
+        // No agy runs now: the turn ends, and the next send starts one afresh.
+        this.#endTurn(stopReason, { words: saidBy(error) });
+        this.#ctx.failed(error);
+        return;
+      }
       await this.#prompt(uuid, blocks, true, pictures);
       return;
     }

@@ -26,6 +26,7 @@ import { serveAgyJudge } from "../harnesses/agy-hook";
 import { agyImageRunJudge } from "../harnesses/agy-judge";
 import {
   AGY_SPEC,
+  agyAsChecked,
   agyLaunch,
   endGroup,
   readAgySignIn,
@@ -304,10 +305,13 @@ const runAgy = Effect.fn("runAgy")(function* (
   });
   // The account's hook, proven before agy starts, as a session's is: an
   // account whose hook does not hold runs no image either.
-  yield* agyHookHeld(accountId).pipe(Effect.mapError(imageRunFailed));
+  const agy = yield* agyHookHeld(accountId).pipe(
+    Effect.mapError(imageRunFailed)
+  );
   const store = accountStore(accountId);
   const log = join(cwd, RUN_LOG);
   const launch = yield* agyLaunch(
+    agy,
     accountId,
     `image-${crypto.randomUUID()}`,
     {},
@@ -396,6 +400,7 @@ const runAgy = Effect.fn("runAgy")(function* (
   const signedIn = yield* fromPromise(() => signedInAt(launch.home)).pipe(
     Effect.mapError(({ cause }) => imageRunFailed(cause))
   );
+  yield* agyAsChecked(launch).pipe(Effect.mapError(imageRunFailed));
   const startedAt = Date.now();
   const { child, connection } = yield* Effect.acquireRelease(
     Effect.try({
