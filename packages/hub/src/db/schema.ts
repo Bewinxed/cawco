@@ -6562,6 +6562,13 @@ export const artifacts = sqliteTable(
     marksOwed: text("marks_owed"),
     /** The set of {@link marksOwed} last tried and not taken: a start leaves it until the set changes. */
     marksTried: text("marks_tried"),
+    /**
+     * The person's answers it has not sent, as a short name of the set
+     * (artifacts/owed.ts `owedBy`), written as {@link marksOwed} is.
+     */
+    answersOwed: text("answers_owed"),
+    /** The set of {@link answersOwed} last judged and not sent (not whole, or no one to take it): a start leaves it until the set changes. */
+    answersTried: text("answers_tried"),
   },
   (table) => [
     index("artifacts_instance").on(table.instanceId, table.createdAt),
@@ -6587,6 +6594,12 @@ export const artifacts = sqliteTable(
       .on(table.createdAt)
       .where(
         sql`${table.heldFor} is null and (${table.owedSeq} <> ${table.seq} or (${table.marksOwed} is not null and ${table.marksOwed} is not ${table.marksTried}))`
+      ),
+    // What a start sends of the person's answers (db/artifacts.ts `answersToSend`).
+    index("artifacts_answers_to_send")
+      .on(table.createdAt)
+      .where(
+        sql`${table.heldFor} is null and ${table.does} in ('pick', 'judge') and (${table.owedSeq} <> ${table.seq} or (${table.answersOwed} is not null and ${table.answersOwed} is not ${table.answersTried}))`
       ),
     index("artifacts_may_wait")
       .on(table.createdAt)

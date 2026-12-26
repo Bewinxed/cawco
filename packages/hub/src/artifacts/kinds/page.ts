@@ -45,7 +45,8 @@ import {
 } from "../../decision-program";
 import type { PageBuilt } from "../../page-problems";
 
-import { metaOf, stateOf, stillThere } from "../facts";
+import { metaOf, stateOf } from "../doc-state";
+import { stillThere } from "../facts";
 import { testedKeys } from "../overwrite";
 import {
   cardChanges,

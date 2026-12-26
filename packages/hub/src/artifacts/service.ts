@@ -250,13 +250,12 @@ import type {
 } from "./deps";
 import type { FolderReader } from "./design-files";
 import type { DesignFile } from "./design-folder";
+import { metaOf, stateOf } from "./doc-state";
 import { drawnInPage } from "./drawn-in-page";
 import {
   createFacts,
   directionsOf,
   directionsPutOf,
-  metaOf,
-  stateOf,
   stillThere,
 } from "./facts";
 import { createFolderMove } from "./folder-move";
@@ -285,7 +284,7 @@ import {
 import { type NotesSaid, notesSaid } from "./notes-said";
 import { pictureNamed, type ShowsReads, showsSent } from "./option-shows";
 import { answersReplaced } from "./overwrite";
-import { errorsOwed } from "./owed";
+import { errorsOwed, owedBy } from "./owed";
 import { createPageStore } from "./page-store";
 import { folderProblem, folderWeight } from "./preview-folder";
 import { CARD_KEY, commentedOn, type Question, stillAsked } from "./questions";
@@ -4400,7 +4399,11 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * (`meta.notSent`), which brings it back to Needs you with his answers as
    * he gave them, his to send (needs.ts `undelivered`).
    */
-  const answersUntaken = (id: string, why: string): void => {
+  const answersUntaken = (
+    id: string,
+    why: string,
+    tried: string | null
+  ): void => {
     const { backoff, timer } = untaken.get(id) ?? {
       backoff: new Backoff(ANSWER_TRIES),
     };
@@ -4423,11 +4426,34 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return;
     }
     untaken.set(id, { backoff });
+    // No more tries: a start leaves these answers until they change.
+    db.answersTried(id, tried);
     if (getMeta(docs.doc(id), "notSent")?.why !== why) {
       const at = new Date().toISOString();
       docs.transact(id, "hub", (doc) => setMeta(doc, "notSent", { at, why }));
     }
     deps.needsMoved();
+  };
+
+  /**
+   * Asking page `id`, its answers judged and kept on its row, when they are
+   * whole to send ({@link sendsItself}); else the hub's tries for it end,
+   * and a start leaves them until they change.
+   */
+  const wholeToSend = (
+    id: string
+  ): { judged: string | null; row: ArtifactRow } | undefined => {
+    const row = db.get(id);
+    if (!(row && asksPerson(row))) {
+      tryNoMore(id);
+      return;
+    }
+    const { answers: judged } = judge(row);
+    if (sendsItself(row)) {
+      return { judged, row };
+    }
+    tryNoMore(id);
+    db.answersTried(id, judged);
   };
 
   /**
@@ -4448,20 +4474,21 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
     if (docs.writing(id)) {
       return;
     }
-    const row = db.get(id);
-    if (!(row && sendsItself(row))) {
-      tryNoMore(id);
+    const sendable = wholeToSend(id);
+    if (!sendable) {
       return;
     }
+    const { row, judged } = sendable;
     const tell = unheardAnswers(row);
     const to = deps.answersTo(holder(row), row);
     if ("nobody" in to) {
       if (tell) {
-        answersUntaken(id, to.nobody);
+        answersUntaken(id, to.nobody, judged);
         return;
       }
       // Read by a session that has ended since: nothing is left to send.
       tryNoMore(id);
+      db.answersTried(id, judged);
       if (getMeta(docs.doc(id), "notSent")) {
         docs.transact(id, "hub", (doc) => docMeta(doc).delete("notSent"));
         deps.needsMoved();
@@ -4482,16 +4509,24 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         sent instanceof ElysiaStatus &&
         sent.response.code !== "artifact-nothing-new"
       ) {
-        answersUntaken(id, sent.response.detail);
+        answersUntaken(id, sent.response.detail, judged);
       } else {
         tryNoMore(id);
       }
     } catch (error) {
       answersUntaken(
         id,
-        error instanceof Error ? error.message : String(error)
+        error instanceof Error ? error.message : String(error),
+        judged
       );
     }
+  };
+
+  /** What `row` owes, read from its doc now and kept on it. */
+  const judge = (row: ArtifactRow) => {
+    const owes = owedBy(row, docs.doc(row.id), docs.pins(row.id).values());
+    db.setOwed(row.id, owes);
+    return owes;
   };
 
   /** The person writes on page `id` no more: what it held back goes once quiet ({@link sendAnswered}). */
@@ -9193,14 +9228,14 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       resumeOwed(db.marksToDeliver());
       // A page answered whole goes, however long ago: one whose writer had
       // ended waited for a holder before (sendAnswered). Read, it settles.
-      // Only a row that asks the person can be, and each is read on a turn
-      // of its own: every row's facts read in one piece held the loop 7.4 s
-      // on a copy of the live database (2,231 rows, 2026-12-10).
-      for await (const row of everyArtifact()) {
-        if (asksPerson(row)) {
-          await nextTurn();
+      // Only the rows that say they hold an answer not yet judged, each on a
+      // turn of its own.
+      for (const id of db.answersToSend()) {
+        await nextTurn();
+        const sendable = wholeToSend(id);
+        if (sendable) {
           // The hub's own act, as docs.ts names the hub's writes.
-          sendIfWhole(row, "agent");
+          sendIfWhole(sendable.row, "agent");
         }
       }
     },
@@ -9269,27 +9304,22 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
 
     /**
      * Session `instanceId`'s status moved: running, it is told what the
-     * person sent on its artifacts that no session took (their answers,
-     * {@link answersUntaken}; their marks, its rows say, db/artifacts.ts
-     * `marksOf`), which no project holds. What a project holds goes to it
-     * the same way (triggers.ts `statusMoved`).
+     * person sent on its artifacts that it has not had (marks and answers,
+     * its rows say, db/artifacts.ts `owingOf`), which no project holds. What
+     * a project holds goes to it the same way (triggers.ts `statusMoved`).
      */
     statusMoved: (instanceId: string): void => {
       if (deps.instance(instanceId)?.status !== "running") {
         return;
       }
-      const owed = db.marksOf(instanceId);
-      for (const id of owed) {
-        if (!coming(id)) {
-          marked(id);
+      for (const { id, marks } of db.owingOf(instanceId)) {
+        if (coming(id)) {
+          continue;
         }
-      }
-      if (untaken.size === 0) {
-        return;
-      }
-      for (const row of db.ofInstance(instanceId)) {
-        if (untaken.has(row.id) && !owed.includes(row.id)) {
-          answersNow(row.id);
+        if (marks) {
+          marked(id);
+        } else {
+          answersNow(id);
         }
       }
     },
@@ -9336,7 +9366,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
         const why = of.ended;
         docs.transact(id, "hub", (live) => unhear(live, of.pins, why));
         if (of.picks) {
-          answersUntaken(id, why);
+          answersUntaken(id, why, judge(row).answers);
         }
       } else if (now) {
         docs.transact(id, "hub", (live) => holdAgain(live, of));

@@ -1,9 +1,11 @@
 /**
- * What an artifact owes its session (marks.ts delivers it), read from its
- * doc, one rule for the delivery and for what the row keeps of it
- * (schema.ts `artifacts.marksOwed`, written with each update: docs.ts
- * `keep`).
+ * What an artifact owes its session, read from its doc: its marks (marks.ts
+ * delivers them) and the person's answers (service.ts `sendAnswered` sends
+ * them). One rule for the delivery and for what the row keeps of it
+ * (schema.ts `artifacts.marksOwed`, `answersOwed`, written with each update:
+ * docs.ts `keep`).
  */
+import { answersIn } from "@cawco/core/choices";
 import { withoutHeld } from "@cawco/core/comments/deliver";
 import {
   type Pin,
@@ -15,7 +17,8 @@ import {
 import { docMeta, getMeta } from "@cawco/core/doc-meta";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import type { Doc } from "yjs";
-import type { ArtifactRow } from "../db/artifacts";
+import type { ArtifactRow, Owed } from "../db/artifacts";
+import { metaOf, stateOf } from "./doc-state";
 import { sheetOf } from "./served";
 import {
   heardFromBuild,
@@ -93,25 +96,81 @@ export const savesOwed = (row: ArtifactRow, doc: Doc): string[] =>
     ? (getMeta(doc, "saves") ?? [])
     : [];
 
+const digestOf = (set: unknown): string =>
+  Bun.hash(JSON.stringify(set)).toString(36);
+
+/** A short name for one set of marks owed: its pins as each says itself, its errors, its saves. */
+const marksNamedBy = (
+  pins: readonly Pin[],
+  errors: readonly OwedError[],
+  saves: readonly string[]
+): string | null =>
+  pins.length + errors.length + saves.length === 0
+    ? null
+    : digestOf([
+        pins.map((pin) => [
+          pin.id,
+          pinSaid(pin),
+          unheardEntries(pin).map((entry) => entry.id),
+        ]),
+        errors.map(errorKey),
+        saves,
+      ]);
+
+/** The name a row's set has when `errors` alone are owed: what a delivery that a project holds leaves, which no session has. */
+export const errorsAloneDigest = (
+  errors: readonly OwedError[]
+): string | null => marksNamedBy([], errors, []);
+
 /**
  * A short name for the set artifact `row` owes its session, null when it
  * owes nothing: it changes when what is owed does (a new or edited word, a
  * resolve, another error or save), so a set no one took is told apart from
  * one not tried yet.
  */
-export const marksDigest = (
+const marksDigest = (
   row: ArtifactRow,
   doc: Doc,
   pins: Iterable<Pin>
-): string | null => {
-  const owed = pinsOwed(pins).map((pin) => [
-    pin.id,
-    pinSaid(pin),
-    unheardEntries(pin).map((entry) => entry.id),
+): string | null =>
+  marksNamedBy(pinsOwed(pins), errorsOwed(row, doc), savesOwed(row, doc));
+
+/**
+ * A short name for the answers of the person's `doc` has not sent (needs.ts
+ * `answeredWhole` sends none without one), null when there is none: it
+ * changes with an answer, and with what else in the doc decides whether they
+ * go (the agent's closes, a question back after its change, a draft, a
+ * hand-over, a build, an option's media, a source gone). Whether they are whole, and what other rows say (a page
+ * that shows it, a held next version), is read where they are sent.
+ */
+const answersDigest = (doc: Doc): string | null => {
+  const { sentAt } = metaOf(doc);
+  const unsent = Object.entries(answersIn(stateOf(doc)))
+    .filter(([, entry]) => !sentAt || entry.at > sentAt)
+    .map(([key, entry]) => [key, entry.at])
+    .sort();
+  if (unsent.length === 0) {
+    return null;
+  }
+  const meta = docMeta(doc);
+  return digestOf([
+    unsent,
+    meta.get("questionsClosed") ?? null,
+    meta.get("questionsBack") ?? null,
+    meta.get("draft") === true,
+    meta.get("handed") === true,
+    meta.has("unbuilt"),
+    meta.has("mediaOf"),
+    meta.has("sourceGone"),
   ]);
-  const errors = errorsOwed(row, doc).map(errorKey);
-  const saves = savesOwed(row, doc);
-  return owed.length + errors.length + saves.length === 0
-    ? null
-    : Bun.hash(JSON.stringify([owed, errors, saves])).toString(36);
 };
+
+/** What artifact `row`'s row keeps of its `doc`, `pins` its pins. */
+export const owedBy = (
+  row: ArtifactRow,
+  doc: Doc,
+  pins: Iterable<Pin>
+): Owed => ({
+  marks: marksDigest(row, doc, pins),
+  answers: answersDigest(doc),
+});

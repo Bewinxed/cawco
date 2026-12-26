@@ -58,7 +58,13 @@ export const projectPage = sql`${artifacts.kind} = 'page' and ${artifacts.projec
  */
 export type ArtifactRow = Omit<
   StoredArtifact,
-  SourceColumn | "mayWait" | "owedSeq" | "marksOwed" | "marksTried"
+  | SourceColumn
+  | "mayWait"
+  | "owedSeq"
+  | "marksOwed"
+  | "marksTried"
+  | "answersOwed"
+  | "answersTried"
 > & {
   source: PreviewSource;
 };
@@ -130,6 +136,8 @@ export const artifactOf = ({
   owedSeq: _owedSeq,
   marksOwed: _marksOwed,
   marksTried: _marksTried,
+  answersOwed: _answersOwed,
+  answersTried: _answersTried,
   ...row
 }: StoredArtifact): ArtifactRow => {
   const path = sourcePath === null ? {} : { path: sourcePath };
@@ -207,11 +215,23 @@ export interface SourceMoved {
   to: SourceKey | null;
 }
 
-/** What an update's doc owes its session (artifacts/owed.ts `marksDigest`): read when the update `moved` a part that says so, or the row was not judged at its last seq. */
+/** What an artifact's doc owes its session, each as a short name of the set, null when nothing (artifacts/owed.ts `owedBy`). */
+export interface Owed {
+  answers: string | null;
+  marks: string | null;
+}
+
+/** What an update's doc owes its session: read when the update `moved` a part that says so, or the row was not judged at its last seq. */
 export interface OwedRead {
   moved: boolean;
-  read: (row: ArtifactRow) => string | null;
+  read: (row: ArtifactRow) => Owed;
 }
+
+/** {@link Owed} as the row's columns keep it. */
+const owedColumns = ({ marks, answers }: Owed) => ({
+  marksOwed: marks,
+  answersOwed: answers,
+});
 
 /** An artifact's update log as its compaction weighs it (artifacts/docs.ts `logOwesSnapshot`): how many updates, their bytes, and the first's (the snapshot it started from, when it was compacted). */
 export interface LogSize {
@@ -225,6 +245,14 @@ const WALK_ROWS = 100;
 
 /** The rows artifacts/ keeps: the list, and each document's update log. */
 export interface ArtifactsDb {
+  /**
+   * The artifacts that ask the person (needs.ts `asksPerson`) a start sends
+   * the answers of: each that owes answers not yet tried, and each whose doc
+   * moved since the hub last judged it, by `artifacts_answers_to_send`.
+   */
+  readonly answersToSend: () => string[];
+  /** The answers of artifact `id`'s set `tried` were not sent: a start leaves them until the set changes. */
+  readonly answersTried: (id: string, tried: string | null) => void;
   /**
    * Appends one update to an artifact's log at the artifact's next seq, and
    * moves the row's seq, the keys it changed (a page's `state` keys, a
@@ -314,8 +342,6 @@ export interface ArtifactsDb {
   readonly idsOfInstance: (instanceId: string) => string[];
   /** Artifact `id`'s log as its compaction weighs it, read by key without its updates' bytes. */
   readonly logSize: (id: string) => LogSize;
-  /** The artifacts session `instanceId` holds or made that owe marks, none a held next version. */
-  readonly marksOf: (instanceId: string) => string[];
   /**
    * The artifacts a start delivers: each that owes marks not yet tried, and
    * each whose doc moved since the hub last judged it (schema.ts
@@ -346,6 +372,8 @@ export interface ArtifactsDb {
   readonly ofMaker: (instanceId: string) => ArtifactRow[];
   /** A project's artifacts, any of its sessions', newest first. */
   readonly ofProject: (projectId: string) => ArtifactRow[];
+  /** The artifacts session `instanceId` holds or made that owe marks or answers, none a held next version; `marks`, whether it owes marks. */
+  readonly owingOf: (instanceId: string) => { id: string; marks: boolean }[];
   /** Every decision page (kind `page`), none a held next version: what shows other artifacts as its pieces. Oldest first, by its kind. */
   readonly pages: () => ArtifactRow[];
   /** Of {@link pages}, those that may wait on the person: {@link mayWait}'s, and one to try, which waits by its Send and is not marked. */
@@ -391,7 +419,7 @@ export interface ArtifactsDb {
   /** What a workspace on one of `machineIds` serves, oldest first, by its machine; none a held next version. */
   readonly servedOn: (machineIds: ReadonlySet<string>) => ArtifactRow[];
   /** What artifact `id`'s doc, read as it stands, owes its session. */
-  readonly setMarksOwed: (id: string, owed: string | null) => void;
+  readonly setOwed: (id: string, owed: Owed) => void;
   /**
    * Replaces each log with its `snapshot`, a new doc holding the old one's
    * live content alone, and keeps its `retired`, the record of what it let
@@ -620,7 +648,7 @@ export const artifactsDb = (
             updatedAt: new Date(),
             owedSeq: seq,
             ...(owed.moved || row.owedSeq !== row.seq
-              ? { marksOwed: owed.read(artifactOf(row)) }
+              ? owedColumns(owed.read(artifactOf(row)))
               : {}),
           })
           .where(eq(artifacts.id, id))
@@ -1096,9 +1124,33 @@ export const artifactsDb = (
         .where(and(eq(artifacts.id, id), eq(artifacts.marksOwed, tried)))
         .run();
     },
-    marksOf: (instanceId) =>
+    answersTried: (id, tried) => {
+      if (tried === null) {
+        return;
+      }
+      db.update(artifacts)
+        .set({ answersTried: tried })
+        .where(and(eq(artifacts.id, id), eq(artifacts.answersOwed, tried)))
+        .run();
+    },
+    answersToSend: () =>
       db
         .select({ id: artifacts.id })
+        .from(artifacts)
+        .where(
+          and(
+            isNull(artifacts.heldFor),
+            sql`${artifacts.does} in ('pick', 'judge')`,
+            sql`(${artifacts.owedSeq} <> ${artifacts.seq} or (${artifacts.answersOwed} is not null and ${artifacts.answersOwed} is not ${artifacts.answersTried}))`,
+            sql`trim(${artifacts.ask}) <> ''`
+          )
+        )
+        .orderBy(artifacts.createdAt)
+        .all()
+        .map(({ id }) => id),
+    owingOf: (instanceId) =>
+      db
+        .select({ id: artifacts.id, marks: artifacts.marksOwed })
         .from(artifacts)
         .where(
           and(
@@ -1107,11 +1159,11 @@ export const artifactsDb = (
               eq(artifacts.madeBy, instanceId)
             ),
             isNull(artifacts.heldFor),
-            isNotNull(artifacts.marksOwed)
+            or(isNotNull(artifacts.marksOwed), isNotNull(artifacts.answersOwed))
           )
         )
         .all()
-        .map(({ id }) => id),
+        .map(({ id, marks }) => ({ id, marks: marks !== null })),
     marksToDeliver: () =>
       db
         .select({ id: artifacts.id })
@@ -1125,13 +1177,13 @@ export const artifactsDb = (
         .orderBy(artifacts.createdAt)
         .all()
         .map(({ id }) => id),
-    setMarksOwed: (id, owed) => {
+    setOwed: (id, owed) => {
       db.update(artifacts)
-        .set({ marksOwed: owed, owedSeq: sql`${artifacts.seq}` })
+        .set({ ...owedColumns(owed), owedSeq: sql`${artifacts.seq}` })
         .where(
           and(
             eq(artifacts.id, id),
-            sql`(${artifacts.owedSeq} <> ${artifacts.seq} or ${artifacts.marksOwed} is not ${owed})`
+            sql`(${artifacts.owedSeq} <> ${artifacts.seq} or ${artifacts.marksOwed} is not ${owed.marks} or ${artifacts.answersOwed} is not ${owed.answers})`
           )
         )
         .run();

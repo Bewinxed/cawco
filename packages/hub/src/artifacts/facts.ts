@@ -1,8 +1,4 @@
-import {
-  answersIn,
-  type ChoiceEntry,
-  unsentChoices,
-} from "@cawco/core/choices";
+import { answersIn, unsentChoices } from "@cawco/core/choices";
 import { pinsToTell } from "@cawco/core/comments/deliver";
 import { newAnswer, type Pin, seenOf } from "@cawco/core/comments/model";
 import type { DecisionCard } from "@cawco/core/decisions";
@@ -21,12 +17,12 @@ import {
   directionsPut,
 } from "@cawco/core/stage";
 import { isVerifierParent } from "@cawco/core/triggers";
-import { TUNED_MAP, tunedEntryOf } from "@cawco/core/tuned";
 import type { Doc } from "yjs";
 import type { ArtifactRow } from "../db/artifacts";
 import { readKept } from "../decision-program";
 import { boardOf } from "./access";
 import type { ArtifactServiceDeps } from "./deps";
+import { metaOf, stateOf } from "./doc-state";
 import type { ArtifactFacts, ArtifactSessions } from "./needs";
 import { answersOf, noneOpen, type Question, questionsOf } from "./questions";
 
@@ -59,33 +55,6 @@ export const directionsPutOf = (
   row.kind === "component" && "path" in row.source
     ? directionsPut(canvasOf(row.source.path ?? "").spec)
     : [];
-
-/** The doc's `state`, read as entries. */
-/**
- * An artifact's choices as everything reads them: its doc's `state`, and a
- * component's tuned timing (the doc's `tuned` map, core tuned.ts) as the one
- * `tuned` entry, so it goes with a Send as a pick does (a value he is
- * trying out, never an answer by itself: core `answersIn`).
- */
-export const stateOf = (doc: Doc): Record<string, ChoiceEntry> => {
-  const state = Object.fromEntries(doc.getMap<ChoiceEntry>("state").entries());
-  const tuned = tunedEntryOf(doc.getMap(TUNED_MAP).toJSON());
-  return tuned ? { ...state, tuned } : state;
-};
-
-export const metaOf = (doc: Doc) => {
-  const meta = docMeta(doc);
-  const sentAt = meta.get("sentAt") ?? null;
-  return {
-    pageHash: meta.get("pageHash") ?? null,
-    sentAt,
-    ...(sentAt === null
-      ? {}
-      : {
-          sentBy: meta.get("sentBy") ?? ("person" as const),
-        }),
-  };
-};
 
 /** What the person's last Send of the page `doc` keeps waits for on its project still (core held-sends.ts `pageWaits`); null when none does. */
 const pageWaitsOf = (doc: Doc): HeldSends | null => {

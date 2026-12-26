@@ -46,7 +46,14 @@ import type { HubTimer } from "../lifetime";
 import type { ArtifactQuestion, ArtifactServiceDeps } from "./deps";
 import { directionsOf } from "./facts";
 import { heldPictures } from "./held-pictures";
-import { errorKey, errorsOwed, marksDigest, pinsOwed, savesOwed } from "./owed";
+import {
+  errorKey,
+  errorsAloneDigest,
+  errorsOwed,
+  owedBy,
+  pinsOwed,
+  savesOwed,
+} from "./owed";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
 import type { MarksDelivery, MarksOutcome } from "./shapes";
@@ -634,12 +641,12 @@ export const createMarks = (ctx: MarksContext) => {
     const doc = docs.doc(id);
     // What it owes as this delivery reads it, kept on its row: a set tried
     // and not taken is told apart from one written since.
-    const tried = marksDigest(row, doc, docs.pins(id).values());
-    db.setMarksOwed(id, tried);
-    /** This delivery of everything owed done with: what of that very set is still owed (no one took it, or its errors are held on the project, which no session has) is tried once per change, not at every start. It goes as its session next runs, with the person's next mark, or by their Try again, which tries one comment alone and so says nothing of the set. */
+    const owes = owedBy(row, doc, docs.pins(id).values());
+    db.setOwed(id, owes);
+    /** This delivery of everything owed not taken: tried once per change, not at every start. It goes as its session next runs, with the person's next mark, or by their Try again, which tries one comment alone and so says nothing of the set. */
     const leave = () => {
       if (!only) {
-        db.marksTried(id, tried);
+        db.marksTried(id, owes.marks);
       }
     };
     const all = marksOwed(doc);
@@ -723,6 +730,11 @@ export const createMarks = (ctx: MarksContext) => {
     worked.heard(outcome, heardAt);
     errorsHeard(id, errors, outcome);
     savesHeard(id, saves);
+    // Held on the project, no session has the errors: they stay owed, alone,
+    // tried until they change. A comment written meanwhile names another set.
+    if (!("by" in outcome || outcome.send)) {
+      db.marksTried(id, errorsAloneDigest(errors));
+    }
     keepInkPicture(
       row,
       inked
@@ -734,7 +746,6 @@ export const createMarks = (ctx: MarksContext) => {
       owed.map((pin) => pin.id),
       new Set(pins.map((pin) => pin.id))
     );
-    leave();
     return outcome;
   };
   /** A delivery carried these errors: the session has them, unread while their message is ({@link errorsSendMoved}). Held on the project, no session has them, and they stay owed. */

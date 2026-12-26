@@ -23,7 +23,8 @@ import {
   stampWrote,
   unconverted,
 } from "../canvas";
-import { stateOf, stillThere } from "../facts";
+import { stateOf } from "../doc-state";
+import { stillThere } from "../facts";
 import { sceneChanges } from "../page-changes";
 import type {
   ArtifactInput,

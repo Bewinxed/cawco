@@ -95,7 +95,7 @@ import {
 } from "./doc-parts";
 import { drawsOut } from "./draws-out";
 import { createGate, type Gate, type Refuses } from "./gate";
-import { marksDigest } from "./owed";
+import { owedBy } from "./owed";
 import {
   type Shed,
   type ShedInput,
@@ -607,7 +607,7 @@ export const createArtifactDocs = (deps: {
       },
       {
         moved: changed.facts,
-        read: (row) => marksDigest(row, entry.doc, entry.pins.read().values()),
+        read: (row) => owedBy(row, entry.doc, entry.pins.read().values()),
       }
     );
     for (const other of entry.clients) {
