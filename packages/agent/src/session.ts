@@ -194,6 +194,7 @@ import { processLimitSentence } from "@cawco/core/words/sessiond";
 import { spawnWords } from "@cawco/core/words/spawn";
 import { turnWords } from "@cawco/core/words/turns";
 import { workWords } from "@cawco/core/words/work";
+import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import {
   CONTROL_WORKSPACE_WORK_END,
   CutCommitGone,
@@ -1149,7 +1150,10 @@ export class SessionSupervisor {
   readonly #placed = new Map<string, Placed>();
 
   /** Where each session whose last start or takeover carried no word works, as its folder was read then ({@link #placeOf}), as the hub is told it. */
-  readonly #workplacesRead = new Map<string, Parameters<FrameSink>[0]>();
+  readonly #workplacesRead = new Map<
+    string,
+    Extract<FramePayload, { kind: "session_workplace" }>
+  >();
 
   /**
    * The workspaces whose boundary a carried session's commands run in, of
@@ -1609,7 +1613,10 @@ export class SessionSupervisor {
    * through whichever connection is up; the daemon's to fill in. Settles,
    * granted or refused, within the custody bound.
    */
-  launchGrant: (payload: SpawnPayload) => Promise<LaunchGrant> = () =>
+  launchGrant: (
+    payload: SpawnPayload,
+    workplace?: SessionWorkplace
+  ) => Promise<LaunchGrant> = () =>
     Promise.resolve({
       refusal: "This machine's agent has no hub to ask for the launch.",
     });
@@ -3004,12 +3011,16 @@ export class SessionSupervisor {
    * ({@link launchGrant}): its credential, minted now, and its account. A
    * launch held on its way (custody, an update, its queue) so never runs on
    * a credential the hub has since replaced. A refusal is the start's
-   * failure, in the hub's sentence, and the throw says it once.
+   * failure, in the hub's sentence, and the throw says it once. Where the
+   * session was read to work goes with the ask (core `LaunchAsk.workplace`).
    */
   async #granted(
     payload: SpawnPayload
   ): Promise<Exclude<LaunchGrant, { refusal: string }>> {
-    const grant = await this.launchGrant(payload);
+    const grant = await this.launchGrant(
+      payload,
+      this.#workplacesRead.get(payload.instanceId)?.workplace
+    );
     if ("refusal" in grant) {
       throw new Error(grant.refusal);
     }
@@ -3479,6 +3490,8 @@ export class SessionSupervisor {
         );
         await this.#roomForStart(instanceId, kind);
       }
+      // Read before the grant is asked, which takes the reading to the hub.
+      const place = await this.#placeOf(payload, workdir);
       // A launch runs on what the hub grants it now, as its process starts,
       // and on nothing it was sent ({@link #granted}). A reattach launches
       // nothing: its process holds its credential, and runs where it runs.
@@ -3495,11 +3508,6 @@ export class SessionSupervisor {
             instructions: grant.instructions,
           }
         : payload;
-      // A work item's session runs every shell command inside its workspace's
-      // boundary, and does not start without one: the refusal is the spawn's.
-      // A Claude session's account goes with it: the boundary reads that
-      // account's user layer by the paths the session is given.
-      const place = await this.#placeOf(spec, workdir);
       // A launch in a workspace keeps the tool results its harness saves in
       // a folder of its own, which its boundary reads (`Harness.spill`); a
       // reattach launches nothing, and its folder is read already. A harness
@@ -3509,6 +3517,10 @@ export class SessionSupervisor {
           ? await adapter.spill(spec, workdir, place.id)
           : undefined;
       const holder: { session: HarnessSession | null } = { session: null };
+      // A work item's session runs every shell command inside its workspace's
+      // boundary, and does not start without one: the refusal is the spawn's.
+      // A Claude session's account goes with it: the boundary reads that
+      // account's user layer by the paths the session is given.
       const { boundary, ctx } = await this.#sessionContext(
         spec,
         workdir,

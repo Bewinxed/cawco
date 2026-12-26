@@ -1310,8 +1310,9 @@ export const instances = sqliteTable(
     workplace: storedJson(SessionWorkplaceSchema)("workplace"),
     /**
      * Whether a launch of it was ever granted (launches.ts `grantLaunch`):
-     * until one is, no process of it has run anywhere, and its start may make
-     * the folder it names. Null: a row from before this was kept.
+     * until one is, no process of it has run anywhere, its start may make the
+     * folder it names, and what that start reads of it is where it works.
+     * Null: a row from before this was kept, which may have run.
      */
     launched: integer("launched", { mode: "boolean" }),
     /**
@@ -2136,6 +2137,12 @@ export const workspaces = sqliteTable(
      * before work goes on there (workspaces.ts `asItStands`).
      */
     closingAt: timestamp("closing_at"),
+    /**
+     * When its clone last came to stand at `path`: cut, or cut again after it
+     * was put away. A session that began before that did not begin in it.
+     * Null: put away at least once before this was kept, so it is not known.
+     */
+    cutAt: timestamp("cut_at"),
     /**
      * The session its starter was told keeps it, working in its clone
      * (workspaces.ts `guestOf`), by id: said once for each. Null: none told.

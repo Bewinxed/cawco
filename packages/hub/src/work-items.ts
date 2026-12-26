@@ -5520,6 +5520,38 @@ export const createWorkItems = ({
     ];
   };
 
+  /**
+   * A machine read where session `row` works, which the hub had no word of
+   * (core `SessionWorkplace`): kept for the session's life, but where the
+   * hub's own records say the folder may not be the one it was started in,
+   * as for a session from before this was kept. Those are read in none
+   * where a clone of a workspace stands or stood (it may be that one's,
+   * its clone put away), and read in a clone that came to stand there after
+   * the session began, or may have. Its machine goes on reading the folder
+   * at each of their starts.
+   */
+  const keepWorkplace = (
+    row: NonNullable<ReturnType<DbShape["ownedInstance"]>>,
+    workplace: SessionWorkplace
+  ): void => {
+    if (row.workItemId) {
+      return;
+    }
+    const { workspace } = workplace;
+    const doubted = workspace
+      ? db
+          .workspacesNamed(workspace.id)
+          .some((one) => one.cutAt === null || one.cutAt > row.createdAt)
+      : clonesEverHolding(row.machineId, row.cwd).length > 0;
+    if (doubted) {
+      console.info(
+        `[hub] ${row.id}: its machine reads it in ${workspace ? `workspace ${shortId(workspace.id)}, whose clone may have come there after it began` : "no workspace, where one's clone has stood"}, so that is not kept`
+      );
+      return;
+    }
+    db.recordWorkplace(row.id, workplace);
+  };
+
   /** The item a session runs, when it runs one. */
   const itemOf = (
     row: Pick<InstanceRow, "workItemId">
@@ -7519,35 +7551,22 @@ export const createWorkItems = ({
     worksIn,
 
     /**
-     * A machine read where session `row` works, which the hub had no word of
-     * (core `SessionWorkplace`): kept for the session's life, but where the
-     * hub's own records say the folder may not be the one it was started in,
-     * as for a session from before this was kept. Those are read in none
-     * where a clone of a workspace stands or stood (it may be that one's,
-     * its clone put away), and read in a clone cut after the session began.
-     * Its machine goes on reading the folder at each of their starts.
+     * A launch of session `row` is granted, its machine having read that it
+     * works in `workplace` when its spawn had no word. The first launch's
+     * reading is where the session was started, whatever stood there before,
+     * and is kept; a later one's is weighed ({@link keepWorkplace}).
      */
-    keepWorkplace(
+    launchGranted(
       row: NonNullable<ReturnType<DbShape["ownedInstance"]>>,
-      workplace: SessionWorkplace
+      workplace: SessionWorkplace | undefined
     ): void {
-      if (row.workItemId) {
-        return;
+      const read = row.workItemId ? undefined : workplace;
+      if (!db.noteLaunched(row.id, read) && read) {
+        keepWorkplace(row, read);
       }
-      const { workspace } = workplace;
-      const doubted = workspace
-        ? db
-            .workspacesNamed(workspace.id)
-            .some((one) => one.createdAt > row.createdAt)
-        : clonesEverHolding(row.machineId, row.cwd).length > 0;
-      if (doubted) {
-        console.info(
-          `[hub] ${row.id}: its machine reads it in ${workspace ? `workspace ${shortId(workspace.id)}, cut after it began` : "no workspace, where one's clone has stood"}, so that is not kept`
-        );
-        return;
-      }
-      db.recordWorkplace(row.id, workplace);
     },
+
+    keepWorkplace,
 
     /**
      * Whether a session runs where its work item placed it: a delegate, in

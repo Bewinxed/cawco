@@ -571,6 +571,7 @@ export interface WorkRowsDb {
         | "branch"
         | "carry"
         | "closingAt"
+        | "cutAt"
         | "cutFromCommit"
         | "cutFromLanded"
         | "cutFromWorkspace"
@@ -780,7 +781,11 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .all(),
     createWorkspace: (workspace) =>
       db.transaction((tx) => {
-        const row = tx.insert(workspaces).values(workspace).returning().get();
+        const row = tx
+          .insert(workspaces)
+          .values({ cutAt: new Date(), ...workspace })
+          .returning()
+          .get();
         tx.delete(workspaceCreates)
           .where(eq(workspaceCreates.id, workspace.id))
           .run();

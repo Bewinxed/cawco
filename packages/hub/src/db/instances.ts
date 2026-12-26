@@ -1009,8 +1009,13 @@ export interface InstancesDb {
     /** The project holding a folder on a machine (server.ts `projectAtFolder`); default {@link DbShape.projectHolding}. */
     placeAt?: (machineId: string, cwd: string) => string | undefined
   ) => void;
-  /** A launch of session `id` is granted, or it goes on in a folder another ran in: its next start makes no folder (schema `launched`). */
-  readonly noteLaunched: (id: string) => void;
+  /**
+   * A launch of session `id` is granted, or it goes on in a folder another
+   * ran in: whether it is known to be the first (schema `launched`), after
+   * which its starts make no folder. A first one's reading of where it works,
+   * `workplace`, is kept in the same write, so no crash comes between.
+   */
+  readonly noteLaunched: (id: string, workplace?: SessionWorkplace) => boolean;
   /** A stop still owed was refused by its machine, in its words: what the row says while it is tried again ({@link stopRefusalColumn}). */
   readonly noteStopRefused: (id: string, reason: string) => void;
   /**
@@ -1740,12 +1745,27 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .where(and(eq(instances.id, id), isNull(instances.workplace)))
         .run();
     },
-    noteLaunched: (id) => {
-      db.update(instances)
-        .set({ launched: true })
-        .where(eq(instances.id, id))
-        .run();
-    },
+    noteLaunched: (id, workplace) =>
+      db.transaction((tx) => {
+        const first =
+          tx
+            .select({ launched: instances.launched })
+            .from(instances)
+            .where(eq(instances.id, id))
+            .get()?.launched === false;
+        tx.update(instances)
+          .set({
+            launched: true,
+            ...(first && workplace
+              ? {
+                  workplace: sql`COALESCE(${instances.workplace}, ${JSON.stringify(workplace)})`,
+                }
+              : {}),
+          })
+          .where(eq(instances.id, id))
+          .run();
+        return first;
+      }),
     guestsIn: (machineId, { folders, workspace }) => {
       const idsOf = (where: SQL | undefined): string[] =>
         db

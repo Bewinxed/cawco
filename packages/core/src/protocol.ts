@@ -58,6 +58,13 @@ export type AdmissionPayload =
  */
 export interface LaunchAsk {
   processGeneration: string;
+  /**
+   * Where the session works, as its machine read it just now: a launch whose
+   * spawn had no word of it ({@link SpawnPayload.workplace}). It goes with
+   * the ask since no process starts before that is answered: the hub has the
+   * reading of a session's first launch before the session can run.
+   */
+  workplace?: import("./workspace/controls").SessionWorkplace;
 }
 
 /**

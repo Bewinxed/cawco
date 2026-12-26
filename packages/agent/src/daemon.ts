@@ -186,6 +186,7 @@ import {
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
+import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import {
   CONTROL_CLONE_HOLDING,
   CONTROL_FOLDER_LOOK,
@@ -637,7 +638,10 @@ class LaunchAsks {
     this.#machineId = machine;
   }
 
-  ask(payload: SpawnPayload): Promise<LaunchGrant> {
+  ask(
+    payload: SpawnPayload,
+    workplace?: SessionWorkplace
+  ): Promise<LaunchGrant> {
     const { instanceId, processGeneration } = payload;
     if (!processGeneration) {
       return Promise.resolve({
@@ -650,7 +654,7 @@ class LaunchAsks {
       machineId: this.#machineId,
       instanceId,
       requestId,
-      payload: { processGeneration },
+      payload: { processGeneration, ...(workplace ? { workplace } : {}) },
     };
     const granted = Deferred.makeUnsafe<LaunchGrant>();
     const settle = (grant: LaunchGrant) => {
@@ -4151,7 +4155,8 @@ const startDaemon = (rediscover = false) =>
     // A launch asks for its credential and account as it starts; the asks
     // outlive any one connection, as the supervisor does.
     const launchAsks = new LaunchAsks(identity.machineId);
-    supervisor.launchGrant = (payload) => launchAsks.ask(payload);
+    supervisor.launchGrant = (payload, workplace) =>
+      launchAsks.ask(payload, workplace);
     // The connection — and only the connection — is what the loop re-enters.
     // The supervisor above it keeps its sessions and the scanner keeps its
     // dedup set across every reconnect; an interrupt still unwinds through this
