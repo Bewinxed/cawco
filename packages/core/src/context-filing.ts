@@ -80,6 +80,8 @@ export type ContextLine =
        * says it as compaction starts): it did not compact.
        */
       failed?: true;
+      /** The `/compact` that asked for it named a focus, which its harness takes none of (Codex). */
+      focusUntaken?: true;
       /** Whether a filing came since its last compaction, and how it ended; null: none did. */
       filed: FilingStage | null;
       harness: HarnessKind;

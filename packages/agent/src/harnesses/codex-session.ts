@@ -685,6 +685,10 @@ class CodexSession implements HarnessSession {
   #resting = true;
   /** Settled when the running turn ends, for a send that waits for it ({@link #hand}). */
   #ended: Deferred.Deferred<void> | undefined;
+  /** A `/compact` Codex was asked for and has not begun: whether it named a focus, which Codex takes none of. */
+  #compactAsked: { focus: boolean } | undefined;
+  /** What asked for the compaction running now, or the last one; none for one Codex began itself. */
+  #compacting: { focus: boolean } | undefined;
   #turnStartTokens: V2.TokenUsageBreakdown | undefined;
   #tokens: V2.ThreadTokenUsage | undefined;
   #turnError: V2.TurnError | undefined;
@@ -1546,6 +1550,8 @@ class CodexSession implements HarnessSession {
       this.#known(item);
     }
     if (item.type === "contextCompaction") {
+      this.#compacting = this.#compactAsked;
+      this.#compactAsked = undefined;
       this.#emit({ type: "system", subtype: "status", status: "compacting" });
       return;
     }
@@ -1592,7 +1598,10 @@ class CodexSession implements HarnessSession {
         uuid: item.id,
         ...(timestamp ? { timestamp } : {}),
         ...(this.sessionId ? { session_id: this.sessionId } : {}),
-        compact_metadata: { trigger: "manual" },
+        compact_metadata: {
+          trigger: this.#compacting ? "manual" : "auto",
+          ...(this.#compacting?.focus ? { focus_untaken: true } : {}),
+        },
       });
       this.#emit({ type: "system", subtype: "status", status: null });
       return;
@@ -2271,7 +2280,11 @@ class CodexSession implements HarnessSession {
       return;
     }
     const command = commandIn(text.trim());
-    if (command?.name === "compact" && command.args === "") {
+    if (command?.name === "compact") {
+      // Codex compacts by its own prompt: `thread/compact/start` takes the
+      // thread alone, and `compact_prompt` is set as a thread starts (0.180.0).
+      // Words after the command are said not taken with its boundary.
+      this.#compactAsked = { focus: command.args !== "" };
       this.#peer
         .request(
           "thread/compact/start",

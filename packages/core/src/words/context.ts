@@ -127,7 +127,7 @@ export const contextWords = {
     const asked = line.trigger === "manual" ? " as asked" : "";
     return {
       title: `Compacted by ${harness}${asked}${before}, ${filed}`,
-      detail: "What its records hold is listed back to it.",
+      detail: `${line.focusUntaken ? `${harness} takes no focus, so the words after /compact weren’t used. ` : ""}What its records hold is listed back to it.`,
     };
   },
   /** The line's kind, as a note names it. */

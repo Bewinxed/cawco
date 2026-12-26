@@ -59656,6 +59656,10 @@
                 "$ref": "#/components/schemas/CompactionFailure",
                 "description": "How a compaction failed, as its harness typed the error it failed on:\n`kind`, the harness's own sort of it (OpenCode's error `type`, as\n`provider.timeout`), or `unknown` when it gave none; `status`, the\nprovider's HTTP status when there was one; `message`, its words as said."
               },
+              "focus_untaken": {
+                "description": "The `/compact` that asked for it named a focus, and the harness takes none (Codex).",
+                "type": "boolean"
+              },
               "pre_tokens": {
                 "type": "number"
               },

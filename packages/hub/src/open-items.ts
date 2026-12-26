@@ -87,7 +87,7 @@ export const filingPrompt = (
 
 /**
  * The focus the hub's `/compact` carries, on every harness: what its summary
- * keeps. The open items themselves come back from the records after it,
+ * keeps. One that takes no focus (Codex) compacts by its own prompt. The open items themselves come back from the records after it,
  * which every harness lists (the module's doc).
  */
 export const COMPACT_FOCUS =

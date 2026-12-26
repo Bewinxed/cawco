@@ -50,6 +50,7 @@ export type HubLineMessage = NeutralSystemMessage & { uuid: string };
 const COMPACTION_LINE = z.object({
   compact_metadata: z
     .object({
+      focus_untaken: z.boolean().optional(),
       pre_tokens: z.number().optional(),
       trigger: z.string().optional(),
     })
@@ -812,7 +813,11 @@ export const createCompaction = (ctx: CompactionContext) => {
   const compactedBy = (
     row: InstanceRow,
     frame: {
-      compact_metadata?: { pre_tokens?: number; trigger?: string };
+      compact_metadata?: {
+        focus_untaken?: boolean;
+        pre_tokens?: number;
+        trigger?: string;
+      };
       uuid?: string;
     },
     byMove: boolean
@@ -850,6 +855,7 @@ export const createCompaction = (ctx: CompactionContext) => {
       harness: row.harness,
       tokens: frame.compact_metadata?.pre_tokens ?? null,
       trigger: trigger === "auto" || trigger === "manual" ? trigger : null,
+      ...(frame.compact_metadata?.focus_untaken ? { focusUntaken: true } : {}),
     });
   };
 
