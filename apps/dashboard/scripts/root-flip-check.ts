@@ -2,7 +2,8 @@
  * Part of `bun run check`: a word the page writes on html, body or the
  * shell (an attribute, a class, a state such as `:hover`) restyles only the
  * boxes it styles. So a rule that styles one of the three under such a word
- * sets no custom property there, and one that styles html reads no `var()`.
+ * sets no custom property there, one that styles html reads no `var()`, and
+ * one that styles a box inside them finds it by more than its `data-slot`.
  *
  * Every element in the document descends from those three. A custom
  * property that inherits, set on one of them under such a word, changes
@@ -20,6 +21,13 @@
  * edge colours are literals per state for that (scripts/screen-edges.ts);
  * the registered `--edge-*` stand on the two strips alone.
  *
+ * Blink restyles whatever a rule under the word could style, filed by a
+ * class or an attribute's name, never its value. `:root[data-kit-sheet]
+ * [data-slot="edge-bottom"]` was so every element with a `data-slot`: the
+ * mark of each sheet, put on and taken off, restyled 1,202 of a session's
+ * 2,879 elements (21ms in Chromium), and 10 (0.7ms) once the strip was found
+ * by an attribute of its own (`data-screen-edge`).
+ *
  * The colour scheme's own words (`.dark`, `[data-scheme]`) are the one
  * exception: a scheme flip changes every colour token, which every element
  * reads, so it restyles the document by design.
@@ -27,16 +35,20 @@
  * A rule is caught when one of its selectors styles html, body or the
  * shell (its last compound is `:root`, `html`, `body` or
  * `[data-slot="shell"]`) and a compound naming one of them carries anything
- * more than the name: `:root[data-x]`, `html.y`, `:root[data-x] body`.
+ * more than the name: `:root[data-x]`, `html.y`, `:root[data-x] body`; or
+ * when it styles another element, under such a compound, named by its
+ * `data-slot` and nothing else (lib/house-css.ts `named`).
  * At-rules around it (a viewport `@media`) are no word the page writes and
  * are not read. It reads the CSS the build ships (lib/house-css.ts).
  *
- * Prints `file:line: selector --property` per declaration; exits 1 on any.
+ * Prints `file:line: selector --property` per declaration, `file:line:
+ * selector` per rule that finds its box by a slot; exits 1 on any.
  */
 import selectorParser, { type Selector } from "postcss-selector-parser";
 import {
   compoundsOf,
   fullSelector,
+  named,
   placedOnce,
   readHouseCss,
   styleRules,
@@ -80,6 +92,25 @@ const isScheme = (node: SelectorNode): boolean => {
 const onlyNames = (node: SelectorNode): boolean =>
   node.type === "universal" || namesTop([node]);
 
+/** Whether a compound carries a word written on html, body or the shell. */
+const carriesWord = (compound: SelectorNode[]): boolean =>
+  namesTop(compound) &&
+  compound.some((node) => !(onlyNames(node) || isScheme(node)));
+
+/** Whether one complex selector finds a box by its `data-slot` alone, under a word written on html, body or the shell. */
+function findsBySlot(selector: Selector): boolean {
+  const compounds = compoundsOf(selector);
+  const subject = compounds.at(-1) ?? [];
+  return (
+    subject.some(
+      (node) => node.type === "attribute" && node.attribute === "data-slot"
+    ) &&
+    !namesTop(subject) &&
+    !named(subject, () => false) &&
+    compounds.some(carriesWord)
+  );
+}
+
 /** Whether one complex selector styles html, body or the shell under a word written on one of them. */
 function flips(selector: Selector): boolean {
   const compounds = compoundsOf(selector);
@@ -92,19 +123,18 @@ function flips(selector: Selector): boolean {
   if (!namesTop(subject) || pseudoElement) {
     return false;
   }
-  return compounds
-    .filter(namesTop)
-    .some((compound) =>
-      compound.some((node) => !(onlyNames(node) || isScheme(node)))
-    );
+  return compounds.some(carriesWord);
 }
 
-/** The selectors of a list that style a top box under a word written on one. */
-const flipping = (list: string): string[] => {
+/** The selectors of a list `picks` takes. */
+const selectorsThat = (
+  picks: (selector: Selector) => boolean,
+  list: string
+): string[] => {
   const out: string[] = [];
   selectorParser((root) => {
     for (const selector of root.nodes) {
-      if (flips(selector)) {
+      if (picks(selector)) {
         out.push(selector.toString().trim());
       }
     }
@@ -145,7 +175,12 @@ for (const sheet of house.sheets) {
       continue;
     }
     const selector = fullSelector(rule);
-    for (const flipped of flipping(selector)) {
+    for (const text of selectorsThat(findsBySlot, selector)) {
+      for (const place of sheet.places(rule, selector)) {
+        hits.push({ ...place, text });
+      }
+    }
+    for (const flipped of selectorsThat(flips, selector)) {
       const html = stylesHtml(flipped);
       const wrong = declarations.filter(
         (decl) => decl.prop.startsWith("--") || (html && VAR.test(decl.value))
@@ -169,16 +204,16 @@ for (const sheet of house.sheets) {
 const unique = placedOnce(hits, (h) => h.text);
 if (unique.length > 0) {
   console.error(
-    `root-flip: ${unique.length} declaration(s) under a word written on html, body or the shell set a custom property there, or read var() on html, so in Chromium each flip restyles every element under it:`
+    `root-flip: ${unique.length} rule(s) under a word written on html, body or the shell set a custom property there, read var() on html, or find a box by its data-slot alone, so in Chromium each flip restyles the page:`
   );
   for (const h of unique) {
     console.error(`  ${h.file}:${h.line}: ${h.text}`);
   }
   console.error(
-    "Set the property on the element that reads it, under the same word (app.css's screen edges: `:root[…] [data-screen-edge]`), and give html and body literal values per state (scripts/screen-edges.ts) (apps/dashboard/scripts/root-flip-check.ts)."
+    "Set the property on the element that reads it, under the same word (app.css's screen edges: `:root[…] [data-screen-edge]`), give html and body literal values per state (scripts/screen-edges.ts), and find a box by a class or an attribute of its own (apps/dashboard/scripts/root-flip-check.ts)."
   );
   process.exit(1);
 }
 console.log(
-  `root-flip: no word written on html, body or the shell sets a custom property there or reads var() on html (${house.sheets.length} sheets)`
+  `root-flip: no word written on html, body or the shell sets a custom property there, reads var() on html or finds a box by its data-slot alone (${house.sheets.length} sheets)`
 );

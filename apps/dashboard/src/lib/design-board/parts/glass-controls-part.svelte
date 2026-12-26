@@ -312,7 +312,6 @@
                 interactOutsideBehavior="ignore"
                 modal={false}
                 onOpenAutoFocus={(event) => event.preventDefault()}
-                preventScroll={false}
                 trapFocus={false}
               >
                 <Dialog.Header>

@@ -1,6 +1,7 @@
 /**
  * The CSS the house ships, as the build makes it, for the checks that read
- * rules (has-subject-check.ts, root-flip-check.ts):
+ * rules (has-subject-check.ts, root-flip-check.ts,
+ * common-sibling-check.ts):
  *  - each stylesheet that imports `tailwindcss` (an entry), compiled by the
  *    dashboard's Tailwind with every candidate its scanner finds in the
  *    entry's sources, the scan `@tailwindcss/vite` runs: so every utility
@@ -143,6 +144,41 @@ export function compoundsOf(
   }
   return compounds;
 }
+
+/** The selectors an `:is()` or `:where()` gives an element. */
+export const alternatives = (
+  node: selectorParser.Node
+): selectorParser.Selector[] =>
+  node.type === "pseudo" && [":is", ":where"].includes(node.value.toLowerCase())
+    ? node.nodes
+    : [];
+
+/**
+ * Whether a compound names its element by a class, an id, an attribute other
+ * than `data-slot`, or a tag `tags` takes. Blink files a rule under an
+ * attribute's name and never its value, and nearly every element carries a
+ * `data-slot`: what a rule finds by that alone is any of them.
+ */
+export const named = (
+  compound: selectorParser.Node[],
+  tags: (tag: string) => boolean
+): boolean =>
+  compound.some((node) => {
+    if (node.type === "class" || node.type === "id") {
+      return true;
+    }
+    if (node.type === "attribute") {
+      return node.attribute !== "data-slot";
+    }
+    if (node.type === "tag") {
+      return tags(node.value.toLowerCase());
+    }
+    const inside = alternatives(node);
+    return (
+      inside.length > 0 &&
+      inside.every((one) => named(compoundsOf(one).at(-1) ?? [], tags))
+    );
+  });
 
 /* ------------------------------------------------------------ nesting */
 

@@ -209,7 +209,7 @@
      so a sheet or scrim opening restyles these boxes, not the document). -->
 <div
   data-slot="edge-top"
-  data-screen-edge
+  data-screen-edge="top"
   aria-hidden="true"
   class="fixed inset-x-0 -top-2 z-(--layer-edge-fade) h-edge-top pointer-events-none edge-mask-top opacity-(--edge-shown) bg-(--edge-top-background) transition-[background-color,opacity] duration-(--edge-top-durs) ease-out"
   ontransitionend={() => site?.readNext()}
@@ -217,7 +217,7 @@
 ></div>
 <div
   data-slot="edge-bottom"
-  data-screen-edge
+  data-screen-edge="bottom"
   data-keyboard={typing || undefined}
   aria-hidden="true"
   class="fixed inset-x-0 -bottom-2 z-(--layer-edge-fade) h-edge-bottom pointer-events-none edge-mask-bottom opacity-(--edge-shown) coarse:data-keyboard:opacity-0 bg-(--edge-bottom-background) transition-[background-color,opacity] duration-(--edge-bottom-durs) ease-out"

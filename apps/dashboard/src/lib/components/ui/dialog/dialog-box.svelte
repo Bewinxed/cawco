@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * A dialog's own element, drawn through its Content primitive's `child`:
-   * bits-ui then holds the body's lock only while it is open, and lets it go
-   * at once. It stands in the top layer where it renders (ui/top-layer), and
+   * A dialog's own element, drawn through its Content primitive's `child`.
+   * It stands in the top layer where it renders (ui/top-layer), and
    * closing, it lets presses through to the page (floating-presence). Its
    * style is written piece by piece (sheet/own-style): under the phone line
    * it is a sheet, drawn by a transform of its own.

@@ -168,6 +168,7 @@ async function show(pages: HTMLElement): Promise<void> {
   const meta = document.querySelector(".file-meta");
   if (meta) {
     const count = document.createElement("span");
+    count.className = "file-fact";
     count.textContent = words.pages(pdf.numPages);
     meta.firstElementChild?.after(count);
   }

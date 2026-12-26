@@ -3,10 +3,11 @@
  * gives the page back its pointer the moment it is dismissed, not when its
  * close has finished playing.
  *
- * None of them locks the page (`preventScroll` false on every kit menu,
- * context menu, select and popover): a press outside one shuts it and lands
- * on what it was pressed on, as on a page with nothing open. A true modal
- * (a dialog, a sheet) says so with its scrim instead. With bits-ui's lock,
+ * No kit surface locks the page (`preventScroll` false on every menu,
+ * context menu, select, popover, dialog, sheet and drawer): a press outside
+ * a menu shuts it and lands on what it was pressed on, as on a page with
+ * nothing open. A true modal (a dialog, a sheet) says so with its scrim
+ * instead. With bits-ui's lock,
  * `pointer-events: none` on the body (body-scroll-lock.svelte.js), a press
  * outside an open menu only shut it, and the row pressed never took it.
  *
@@ -15,12 +16,7 @@
  * be, open or still closing (`shouldRender`, which bits-ui hands a forceMount
  * child among its props), so the close plays as before.
  *
- * A dialog, alert dialog, sheet or drawer needs no forceMount: bits-ui's
- * dialog content mounts its lock only while open when it is drawn through
- * `child`, and
- * takes `restoreScrollDelay`, which the kit sets to 0. A sheet takes no
- * lock at all (sheet-content `preventScroll`): its scrim is its modality.
- * Each draws its scrim with `pressable`, and its content with
+ * A dialog, alert dialog, sheet or drawer needs no forceMount. Each draws its scrim with `pressable`, and its content with
  * `passThrough` (pass-through.svelte.ts), so a closing one blocks no press.
  */
 

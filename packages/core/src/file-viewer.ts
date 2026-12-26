@@ -198,7 +198,7 @@ const fileHead = (
   file: { name: string; src: string },
   meta: string[]
 ): string =>
-  `<header class="file-head"><h1 class="file-name">${esc(file.name)}</h1><p class="file-meta">${meta.map((part) => `<span>${esc(part)}</span>`).join("")}</p><a class="file-download" href="${esc(file.src)}" download="${esc(file.name)}">${esc(words.download)}</a></header>`;
+  `<header class="file-head"><h1 class="file-name">${esc(file.name)}</h1><p class="file-meta">${meta.map((part) => `<span class="file-fact">${esc(part)}</span>`).join("")}</p><a class="file-download" href="${esc(file.src)}" download="${esc(file.name)}">${esc(words.download)}</a></header>`;
 
 /**
  * The viewer page for `file`: its name, `src` (the address of its own
@@ -230,7 +230,7 @@ export function fileViewerPage(file: {
       break;
     }
     case "other":
-      body = `<main class="file-body file-other"><section id="cawco-file" class="file-card" ${SPOT_ATTR}="file"><p class="file-kind">${esc(kind)}</p><h1 class="file-name">${esc(file.name)}</h1>${size.length > 0 ? `<p class="file-meta"><span>${esc(size[0])}</span></p>` : ""}<p class="file-line">${esc(words.noViewer(kind))}</p><a class="file-download" href="${esc(file.src)}" download="${esc(file.name)}">${esc(words.download)}</a></section></main>`;
+      body = `<main class="file-body file-other"><section id="cawco-file" class="file-card" ${SPOT_ATTR}="file"><p class="file-kind">${esc(kind)}</p><h1 class="file-name">${esc(file.name)}</h1>${size.length > 0 ? `<p class="file-meta"><span class="file-fact">${esc(size[0])}</span></p>` : ""}<p class="file-line">${esc(words.noViewer(kind))}</p><a class="file-download" href="${esc(file.src)}" download="${esc(file.name)}">${esc(words.download)}</a></section></main>`;
       break;
     default:
       body = view satisfies never;

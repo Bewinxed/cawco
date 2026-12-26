@@ -46,7 +46,6 @@
       escapeKeydownBehavior="ignore"
       interactOutsideBehavior="ignore"
       onOpenAutoFocus={(event) => event.preventDefault()}
-      preventScroll={false}
       trapFocus={false}
     >
       <Dialog.Header icon={IconLaptop}>
