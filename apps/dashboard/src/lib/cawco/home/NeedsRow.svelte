@@ -17,6 +17,7 @@
     wait = null,
     href,
     onpress,
+    pressLabel = `Answer ${title}`,
     titleWraps = false,
     held = false,
     peek = false,
@@ -39,6 +40,8 @@
     href?: string;
     /** A press on the row brings its ask up in his conversation instead of opening where it lives. */
     onpress?: () => void;
+    /** What that press does, as a screen reader says it. */
+    pressLabel?: string;
     /** The title is the question itself (Needs you answering in place): it wraps whole, never cut. */
     titleWraps?: boolean;
     /** It stands but cannot be answered yet: dimmed. */
@@ -98,7 +101,7 @@
     <!-- Its ask comes up in his conversation: the press brings it there. -->
     <button
       data-slot="cover"
-      aria-label="Answer {title}"
+      aria-label={pressLabel}
       class="row-fill press-tint focus-inset absolute inset-0 rounded-inherit border-none p-0"
       onclick={onpress}
       {onkeydown}

@@ -1042,6 +1042,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     return heard;
   };
 
+  /** Whether a session would hear {@link tellLiveReportees} of `delegate` now. */
+  const reporteesHear = (delegate: ReportingSession): boolean =>
+    ctx.workItems.reportees(delegate).some((parent) => hears(parent, delegate));
+
   /** One report, to one of the sessions that hears a delegate's reports. */
   const reportTo = (
     parent: InstanceRow,
@@ -1116,6 +1120,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     reportHeard,
     reportHeld,
     reportToParent,
+    reporteesHear,
     tellLiveReportees,
   };
 };

@@ -5131,6 +5131,15 @@ export const FolderCutShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type FolderCutOutput = z.output<typeof FolderCutShape>;
 
+const ReplacedKeptShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ carry: z.string(), paths: z.array(z.string()) }),
+    "ReplacedKept",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export type ReplacedKeptOutput = z.output<typeof ReplacedKeptShape>;
+
 const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -5141,6 +5150,12 @@ const WorkspaceHoldingShape = /* @__PURE__ */ builtOnUse(() =>
       dirty: z.number(),
       excluded: z.array(z.string()).optional(),
       ignored: z.array(z.string()).optional(),
+      landingCut: z
+        .object({
+          folder: z.string(),
+          kept: z.array(ReplacedKeptShape.unwrap()).optional(),
+        })
+        .optional(),
       notBack: z.string().optional(),
       refused: z.string().optional(),
       stashes: z.number(),
@@ -8270,15 +8285,6 @@ const WorkspaceCommitShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const WorkspaceCommitSchema = WorkspaceCommitShape;
 export type WorkspaceCommitOutput = z.output<typeof WorkspaceCommitShape>;
-
-const ReplacedKeptShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({ carry: z.string(), paths: z.array(z.string()) }),
-    "ReplacedKept",
-    "packages/core/src/workspace/controls.ts"
-  )
-);
-export type ReplacedKeptOutput = z.output<typeof ReplacedKeptShape>;
 
 const LandedPartShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

@@ -48,6 +48,7 @@
   import { pairingWords } from "@cawco/core/words/pairing";
   import { APPROVE, DENY, REMOVE } from "@cawco/core/words/permission-lines";
   import { tailnetWords } from "@cawco/core/words/tailnet";
+  import { workWords } from "@cawco/core/words/work";
   import { workPlaceWords } from "@cawco/core/words/work-place";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
   import {
@@ -77,6 +78,7 @@
   import { isTyping } from "#lib/utils/typing.js";
   import CopyBox from "../CopyBox.svelte";
   import ErrorText from "../ErrorText.svelte";
+  import { askNewSession } from "../empty-asks";
   import { answerMachine, answerPairing } from "../hub-auth.svelte";
   import { markColour } from "../mark";
   import RowFault from "../RowFault.svelte";
@@ -384,6 +386,25 @@
   /** The row was chosen: it opens, and the panel closes. */
   const chosen = (): void => onchoose();
 
+  /** A press on a notice about a workspace whose session is deleted: a new session, asked in the notice's words to take it on. One of files set aside asks nothing. */
+  const takenOn = $derived.by(() => {
+    if (item.kind !== "watch" || item.href !== undefined) {
+      return;
+    }
+    const { body, folders, machineId, projectId, title, workspaceId } =
+      item.notice;
+    return workspaceId === null || folders !== null
+      ? undefined
+      : (): void => {
+          onchoose();
+          askNewSession(
+            workWords.takeOn(title, body),
+            null,
+            projectId ? { projectId } : { machineId }
+          );
+        };
+  });
+
   /**
    * One step on the path to HTTPS, laid out: what to do, where or why, and
    * its control, a page to open or its command to copy.
@@ -525,6 +546,8 @@
     {href}
     kind={item.kind}
     onchoose={chosen}
+    onpress={takenOn}
+    pressLabel={takenOn && workWords.takeOnLabel(item.title)}
     {onkeydown}
     share="pane:{item.key}"
     title={item.title}

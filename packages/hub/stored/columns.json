@@ -18476,6 +18476,38 @@
           "type": "string"
         }
       },
+      "landingCut": {
+        "type": "object",
+        "properties": {
+          "folder": {
+            "type": "string"
+          },
+          "kept": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "carry": {
+                  "type": "string"
+                },
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "carry",
+                "paths"
+              ]
+            }
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      },
       "notBack": {
         "type": "string"
       },
@@ -18910,6 +18942,38 @@
             "items": {
               "type": "string"
             }
+          },
+          "landingCut": {
+            "type": "object",
+            "properties": {
+              "folder": {
+                "type": "string"
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "carry": {
+                      "type": "string"
+                    },
+                    "paths": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "carry",
+                    "paths"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "folder"
+            ]
           },
           "notBack": {
             "type": "string"

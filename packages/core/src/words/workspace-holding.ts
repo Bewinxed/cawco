@@ -110,6 +110,8 @@ export const heldWords = {
     `${paths.length} of them deleted in ${folder} by someone else since the work began (${namedAndMore(paths)})`,
   /** Its machine clears nothing that holds work until an update of CawCo has proved itself there. */
   trying: "an update CawCo is still trying out on that computer",
+  /** A landing of it that stopped partway in the person's `folder`. */
+  landingCut: (folder: string) => `an unfinished landing in ${folder}`,
   /** What it holds changed between two readings of it. */
   meanwhile: "files written in it just now",
   /** Its machine would not put it away by itself: nothing makes it again. */
@@ -148,6 +150,7 @@ export const holdingWords = (holding: WorkspaceHolding): string => {
         counted(ignoredFiles, "ignored file", "ignored files"),
       ignoredFolders > 0 &&
         counted(ignoredFolders, "ignored folder", "ignored folders"),
+      holding.landingCut && heldWords.landingCut(holding.landingCut.folder),
       ...(holding.also ?? []),
       holding.strays &&
         `${counted(holding.strays, "entry", "entries")} of its own in a folder that is no git clone`,

@@ -98,6 +98,7 @@ export type ReportingSession = LabelledRow &
     "controlledBy" | "machineId" | "parentInstanceId" | "workItemId"
   > & {
     derivedTitle?: string | null;
+    projectId?: string | null;
   };
 
 /** A folder-sourced skill's PUT body, as the route has read it and the install reads it (`installFromFolder`). */

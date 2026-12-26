@@ -2227,15 +2227,18 @@ export const createPush = ({
             project,
             firstLine(notice.title)
           ),
-          category: PUSH_CATEGORIES.turn,
+          // A deleted session has no page to open and takes no reply.
+          category: row ? PUSH_CATEGORIES.turn : PUSH_CATEGORIES.needs,
           collapseId: `watch-${notice.instanceId}`,
           group: notice.projectId ?? notice.instanceId,
-          data: {
-            kind: "turn",
-            instanceId: notice.instanceId,
-            machineId: notice.machineId,
-            projectId: notice.projectId,
-          },
+          data: row
+            ? {
+                kind: "turn",
+                instanceId: notice.instanceId,
+                machineId: notice.machineId,
+                projectId: notice.projectId,
+              }
+            : { kind: "needs", count: 1 },
         },
       });
       console.log(`[push] fleet watch ${notice.instanceId}: needs you`);

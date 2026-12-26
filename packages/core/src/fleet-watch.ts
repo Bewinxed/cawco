@@ -214,6 +214,9 @@ export interface FleetWatchNotice {
   workspaceId: string | null;
 }
 
+/** A {@link FleetWatchNotice}'s own words. */
+export type NoticeWords = Pick<FleetWatchNotice, "body" | "title">;
+
 /** A folder set aside, and the machine it was set aside on, as it was then: its workspace's row and its session may name another since. */
 export interface SetAside {
   machineId: string;

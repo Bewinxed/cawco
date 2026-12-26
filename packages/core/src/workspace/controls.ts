@@ -485,10 +485,11 @@ export const CONTROL_WORKSPACE_DISCARD = "workspaceDiscard";
  * ({@link WorkspaceArchived} `head`) or a folder's view with its changes. When
  * nothing would bring it back, for whatever reason, or its carry can't be
  * written, nothing is deleted and it answers `held`, the reason among its
- * `also`. A control of its own, so an agent from before it refuses it as a
- * method it does not know, and deletes nothing. Args `[WorkspaceArchive]`
- * (`unlanded` not read); answers {@link WorkspaceArchived}. Only the hub sends
- * it.
+ * `also`; and so it does for one whose landing was cut off
+ * ({@link WorkspaceHolding} `landingCut`). A control of its own, so an agent
+ * from before it refuses it as a method it does not know, and deletes
+ * nothing. Args `[WorkspaceArchive]` (`unlanded` not read); answers
+ * {@link WorkspaceArchived}. Only the hub sends it.
  */
 export const CONTROL_WORKSPACE_PUT_AWAY = "workspacePutAway";
 
@@ -886,6 +887,15 @@ export interface WorkspaceHolding {
   /** For a deleted session's own folder, the files and folders git ignores that no tool makes again (a folder ends in `/`): no launch will put them back. */
   ignored?: string[];
   /**
+   * A landing of it that stopped part way, and the person's `folder` it is in:
+   * part of it may stand there, and going on with the workspace is what
+   * finishes it. So nothing clears it but an order of the person's or a
+   * session's, and its starter, or the person, is told. `kept`, the folder's
+   * own versions of what it was replacing, where there are any. Absent when
+   * there is none, and from an agent of before it was read.
+   */
+  landingCut?: { folder: string; kept?: ReplacedKept[] };
+  /**
    * Why it would not come back as it is once it is cleared: it could not be
    * made again from what a carry would hold (its repository is gone, git
    * can't read it), or files are missing from it already, and the carry that
@@ -926,6 +936,7 @@ export const holdsNothing = (holding: WorkspaceHolding): boolean =>
   holding.dirty === 0 &&
   holding.stashes === 0 &&
   !holding.refused &&
+  !holding.landingCut &&
   !holding.strays &&
   !holding.also?.length &&
   !holding.excluded?.length &&

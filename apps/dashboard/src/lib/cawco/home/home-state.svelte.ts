@@ -421,9 +421,10 @@ interface ActionItem {
  * triage said so, its project's Caw is off, or its deletion keeps failing.
  * Its first line names the session, its second says why (the notice's
  * body). It opens the session while the board holds its row; a notice that
- * outlived its row (a deleted conversation) is titled by the notice and
- * opens nothing, since the session has no page. It leaves once you write to
- * it or it moves on.
+ * outlived its row (a deleted conversation) is titled by the notice, and has
+ * no session to open: one about its workspace opens a new session asked to
+ * take it on (NeedsCard.svelte `takenOn`). It leaves once you write to it or
+ * it moves on, or its workspace is gone on with.
  */
 interface WatchItem {
   cwd: string;

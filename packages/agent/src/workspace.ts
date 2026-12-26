@@ -275,6 +275,7 @@ import {
   ensureView,
   finishRemoval,
   goneSince,
+  halvesOf,
   keepSince,
   type Layer,
   type LayerForm,
@@ -2645,7 +2646,8 @@ const workIn = async (
 /**
  * What the workspace holds that is nowhere else ({@link WorkspaceHolding}),
  * read in its copy once its boundary is closed ({@link closedCloneGit}). A
- * folder's is its change set (layer.ts `workOf`), each path one change: a
+ * folder's is its change set (layer.ts `workOf`), each path one change, and a
+ * landing of it cut off ({@link landingCutIn}): a
  * stage clone's copy of a folder in no repository holds what ran in it wrote
  * that the folder lacks. A
  * repository's: `skip` are paths `git status` passes over, its commits are
@@ -2675,11 +2677,13 @@ const holding = async (
     }
     const work = await workOf(workspace.id, access.layer);
     const gone = await goneSince(access.layer, work);
+    const dirty = countOf(work);
     return {
       ...NOTHING_APART,
       held: {
         ...NOTHING_HELD,
-        dirty: countOf(work),
+        dirty,
+        ...(await landingCutIn(workspace.id, access.layer, dirty)),
         ...(gone.length > 0
           ? {
               also: [
@@ -2758,6 +2762,29 @@ const holding = async (
     },
   };
 };
+
+/**
+ * The landing of workspace `id` that stopped part way, and what it replaced:
+ * its record stands until one ends whole (layer.ts `going`), and some of its
+ * `owed` changes ({@link countOf}: files, links, folders and their
+ * permissions) are not in the person's folder yet, or a file it was writing
+ * lies beside its place. With neither, the agent ended between the last of
+ * it and the record's own end: the folder has all of it.
+ */
+const landingCutIn = async (
+  id: string,
+  layer: Layer,
+  owed: number
+): Promise<Pick<Held, "landingCut">> =>
+  layer.going !== undefined &&
+  (owed > 0 || (await halvesOf(id, layer)).length > 0)
+    ? {
+        landingCut: {
+          folder: layer.folder,
+          ...(layer.kept?.length ? { kept: layer.kept } : {}),
+        },
+      }
+    : {};
 
 /** What a clone that is none for git any more holds: each of its entries, and why, where git says. */
 const heldLoose = async (
@@ -3346,7 +3373,8 @@ export const discardWorkspace = (
 /**
  * {@link CONTROL_WORKSPACE_PUT_AWAY}: as {@link discardWorkspace}, but the
  * clone goes only if what was written brings it back ({@link lostBy}): else
- * the carry goes again, and it is held with why.
+ * the carry goes again, and it is held with why. One whose landing was cut
+ * off is held too, nothing written.
  */
 export const putAwayWorkspace = (
   asked: WorkspaceArchive,
@@ -4151,7 +4179,9 @@ const NOT_ARCHIVED = /^Workspace \S+ was not archived: /u;
 /**
  * What the copy `on` holds, read, and what of it was `saved` before it goes;
  * or, for one that `stays`, what it holds: work a `keep` leaves, and anything
- * that would go by itself with no way back ({@link lostBy}).
+ * that would go by itself with no way back ({@link lostBy}) or with a landing
+ * of it cut off: it would come back with that (layer.ts `keepSince`), but
+ * until someone goes on with it the person's folder is half written.
  */
 const heldOrSaved = async (
   workspace: WorkspaceRef,
@@ -4182,7 +4212,10 @@ const heldOrSaved = async (
     const read = ofCheckout ? { ...found, ignored, marked } : found;
     ({ held } = read);
     const holds = !holdsNothing({ ...held, bytes: 0 });
-    if (holds && goes === "keep") {
+    if (
+      (holds && goes === "keep") ||
+      (goes === "return" && held.landingCut !== undefined)
+    ) {
       return { on: access, stays: held };
     }
     const saved = await savedFirst(workspace, access, request, read, {

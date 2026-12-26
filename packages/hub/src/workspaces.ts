@@ -8,7 +8,7 @@ import type { ControlArgs, ControlName } from "@cawco/core/control-table";
 import { startsAny } from "@cawco/core/delegate-types";
 import { makeJoin } from "@cawco/core/effect/join";
 import { machinePlatform } from "@cawco/core/fleet";
-import type { SetAside } from "@cawco/core/fleet-watch";
+import type { NoticeWords, SetAside } from "@cawco/core/fleet-watch";
 import type { CheckoutMove } from "@cawco/core/injected";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { type MachinePath, MachinePathRefused } from "@cawco/core/machine-path";
@@ -33,6 +33,7 @@ import { MINUTE_MS } from "@cawco/core/time";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import type { MockChange } from "@cawco/core/ui-mocks-record";
 import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
+import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import { workWords } from "@cawco/core/words/work";
@@ -91,6 +92,7 @@ import {
 } from "./db/project-work";
 import type { PutAway } from "./db/stored-types";
 import { handleId } from "./handles";
+import type { ReportingSession } from "./hub-shapes";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import type { MachineCall } from "./machine-answers";
@@ -273,8 +275,12 @@ const machineRefused = (error: unknown): boolean =>
   error.problem.response.code !== MALFORMED_REPLY &&
   !OUTCOME_UNKNOWN.has(error.message);
 
-/** How {@link createWorkspaces}'s close asks a machine: `ifBack`, to clear only what can be made again; `skip`, paths that are no work. */
+/** A landing of a workspace that stopped part way (core `WorkspaceHolding`). */
+type LandingCut = NonNullable<WorkspaceHolding["landingCut"]>;
+
+/** How {@link createWorkspaces}'s close asks a machine: `asked`, whether the person or a session ordered it; `ifBack`, to clear only what can be made again; `skip`, paths that are no work. */
 interface CloseHow {
+  asked: boolean;
   ifBack: boolean;
   skip: string[];
 }
@@ -602,6 +608,11 @@ export type Revived =
 export interface WorkspacesHub {
   /** Whether session `from` hears session `instanceId`, or is above the one that does in its line (reach.ts `above`): whom the hub's notices about that session's workspace go to, and whose `delegate_list` names it. */
   readonly directs: (from: string, instanceId: string) => boolean;
+  /** Whether that word about workspace `workspaceId` still reaches someone: a session that hears `delegate`'s reports takes input, or its notice stands in Needs you. */
+  readonly housekeepingHeard: (
+    delegate: ReportingSession,
+    workspaceId: string
+  ) => boolean;
   /**
    * The Claude account session `instanceId`'s next launch on `machineId`
    * runs on, as the hub's launch grant will name it (`ItemPlacement`'s
@@ -654,7 +665,7 @@ export interface WorkspacesHub {
    * tellOfHousekeeping} tells, and in Needs you until the person has read it.
    */
   readonly tellOfFound: (
-    delegate: InstanceRow,
+    delegate: ReportingSession,
     workspaceId: string,
     words: {
       folder: SetAside;
@@ -674,12 +685,19 @@ export interface WorkspacesHub {
    * week, five of them on one finished delegate (2026-12-07).
    */
   readonly tellOfHousekeeping: (
-    delegate: InstanceRow,
+    delegate: ReportingSession,
     workspaceId: string,
-    words: { headline: string; toSession: string; toPerson: string }
+    words: {
+      headline: string;
+      toPerson: NoticeWords;
+      toSession: string;
+    }
   ) => void;
-  /** That word's notice in Needs you gone, its workspace settled: `instanceId` the session it was told on. */
-  readonly untellOfHousekeeping: (instanceId: string) => void;
+  /** That word's notice in Needs you gone, its workspace settled: `instanceId` the session it was told on. `said`, what it may have said, goes alone from a notice that says more (fleet-watch.ts `untell`). */
+  readonly untellOfHousekeeping: (
+    instanceId: string,
+    said?: readonly NoticeWords[]
+  ) => void;
   /**
    * Of the artifacts a workspace serves, those waiting on the person (what
    * Needs you lists), with the decision pages waiting on him that show one
@@ -736,13 +754,15 @@ export interface WorkspacesDeps extends WorkspacesHub {
   /** Whether `machineId`'s agent is connected now. */
   readonly online: (machineId: string) => boolean;
   readonly report: (
-    row: InstanceRow,
+    row: ReportingSession,
     body: string,
     failed: boolean,
     notice?: boolean,
     headline?: string,
     outputs?: string[]
   ) => void;
+  /** An item's session as its words name it once it is deleted, from the item (work-items.ts `standIn`). */
+  readonly standIn: (item: WorkItemRow) => ReportingSession;
   /** Story files between a project's folder and the trees they are worked on in (ui-mocks.ts). */
   readonly uiMocks: UiMocks;
 }
@@ -753,6 +773,7 @@ export const createWorkspaces = ({
   db,
   directs,
   end,
+  housekeepingHeard,
   landingRuns,
   launchesOn,
   leadFor,
@@ -765,6 +786,7 @@ export const createWorkspaces = ({
   report,
   sendWakes,
   stageRuns,
+  standIn,
   starterGone,
   startsFreed,
   tellOfFound,
@@ -896,18 +918,20 @@ export const createWorkspaces = ({
           ? [cut.cutFromCommit]
           : []
       );
+  /** The session of `item` as a word about its workspace names it: from the item, where the session is deleted ({@link WorkspacesDeps.standIn}). */
+  const workerOf = (item: WorkItemRow): ReportingSession =>
+    db.getInstancesByIds([item.instanceId])[0] ?? standIn(item);
   /** A notice about `workspace` to the session its latest item reports to, as `words` writes it of that item. */
   const workspaceNotice = (
     workspace: WorkspaceRow,
     words: (latest: WorkItemRow) => { headline: string; text: string }
   ): void => {
     const [latest] = db.workItemsIn(workspace.id);
-    const [row] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
-    if (!(latest && row)) {
+    if (!latest) {
       return;
     }
     const { text, headline } = words(latest);
-    report(row, text, false, true, headline);
+    report(workerOf(latest), text, false, true, headline);
   };
   /**
    * Tells the session that started a workspace's work, its latest item's
@@ -1444,17 +1468,18 @@ export const createWorkspaces = ({
    * when its work is to be saved and cleared, what that is, on its row by
    * then: a machine that ends before it answers the clearing leaves the hub
    * knowing what to look for ({@link knownHeld}). That is `more`, when it is
-   * known to have held more than may be left of it.
+   * known to have held more than may be left of it. One whose landing was cut
+   * off is kept too, unless its clearing was `asked` for.
    */
   const staysOrWent = async (
     workspace: WorkspaceRow,
     request: WorkspaceArchive,
-    more: KnownHeld | undefined
+    { asked, more }: Pick<CloseHow, "asked"> & { more: KnownHeld | undefined }
   ): Promise<WorkspaceArchived | KnownHeld> => {
     const read = await call(workspace.machineId, CONTROL_WORKSPACE_ARCHIVE, [
       request,
     ]);
-    if (!read.held || read.held.refused) {
+    if (!read.held || read.held.refused || (read.held.landingCut && !asked)) {
       return read;
     }
     const notBack =
@@ -1493,12 +1518,13 @@ export const createWorkspaces = ({
    * archive, or its clearing (`carry`); or a deleted session's folder's
    * (own-folder-settle.ts `close`). A clone asked to be cleared only if it
    * can be made again (`ifBack`) is read first, and one that can't
-   * ({@link notBackOf}) is kept, `held` saying why.
+   * ({@link notBackOf}), or whose landing was cut off when nobody `asked`, is
+   * kept, `held` saying why.
    */
   const closedOn = async (
     workspace: WorkspaceRow,
     unlanded: WorkspaceUnlanded | "carry",
-    { ifBack, more, skip }: CloseHow & { more: KnownHeld | undefined }
+    { asked, ifBack, more, skip }: CloseHow & { more: KnownHeld | undefined }
   ): Promise<{ answer: WorkspaceArchived; known?: KnownHeld }> => {
     const clears = unlanded === "carry";
     if (isSessionFolder(workspace)) {
@@ -1511,7 +1537,7 @@ export const createWorkspaces = ({
     };
     const first =
       clears && ifBack
-        ? await staysOrWent(workspace, request, more)
+        ? await staysOrWent(workspace, request, { asked, more })
         : undefined;
     if (first && !("holding" in first)) {
       return { answer: first };
@@ -2025,20 +2051,92 @@ export const createWorkspaces = ({
       missingNotice(holding, missing, by);
     }
     const work = heldWork({ ...holding, holding: held });
-    const inHold: ArchivedWorkspace = {
-      workspace: holding,
-      carry: null,
-      held: work,
-    };
-    // Held already, and read again, or gone on with now: nothing new to say.
-    if (workspace.state === "held" || goesOn) {
-      return inHold;
+    // Gone on with now: nothing to say.
+    if (!goesOn) {
+      heldTold(workspace, work);
+    }
+    return { workspace: holding, carry: null, held: work };
+  };
+  /** Says that `workspace` is held with `work`: in the log and to its starter, once, and that its landing was cut off for as long as nobody has heard it ({@link tellLandingCut}). */
+  const heldTold = (workspace: WorkspaceRow, work: HeldWork): void => {
+    if (work.landingCut) {
+      tellLandingCut(workspace, work.landingCut);
+    }
+    // Held already, and read again: nothing new.
+    if (workspace.state === "held") {
+      return;
     }
     console.log(
       `[workspaces] ${workspace.id} on ${work.machine}: held, ${work.holds} (${heldPlace(work)}); ${work.session ? `its session “${work.session.name}” is deleted, and it is listed until it is cleared` : "the session that started its work continues it or clears it"}${work.notBack ? `; it is not cleared by itself, because ${work.notBack}` : ""}`
     );
-    heldNotice(workspace, work);
-    return inHold;
+    if (!work.landingCut) {
+      heldNotice(workspace, work);
+    }
+  };
+  /** What the person reads of held `workspace`'s landing that stopped part way, about its latest item `title`: `gone`, that its session is deleted. */
+  const landingCutYours = (
+    workspace: WorkspaceRow,
+    { folder, kept }: LandingCut,
+    { gone, title }: { gone: boolean; title: string }
+  ): NoticeWords => ({
+    title: workWords.landingCutTitle(title),
+    body: workWords.landingCutYours({
+      folder,
+      gone: gone ? shortId(workspace.id) : null,
+      kept: kept ? folderConflictWords.keptOfStopped(kept, folder) : "",
+      machine: machineName(db, workspace.machineId),
+    }),
+  });
+  /**
+   * The word that a landing of held `workspace` stopped part way, which going
+   * on with it finishes, about its latest item
+   * ({@link tellOfHousekeeping}), a deleted session's among them: once for as
+   * long as someone hears it, and again when whoever did is gone.
+   */
+  const tellLandingCut = (workspace: WorkspaceRow, cut: LandingCut): void => {
+    const [latest] = db.workItemsIn(workspace.id);
+    if (!latest) {
+      return;
+    }
+    const worker = workerOf(latest);
+    if (
+      workspace.holding?.landingCut &&
+      housekeepingHeard(worker, workspace.id)
+    ) {
+      return;
+    }
+    const { folder } = cut;
+    const ws = shortId(workspace.id);
+    tellOfHousekeeping(worker, workspace.id, {
+      headline: workWords.landingCutHeadline(ws, folder),
+      toSession: workWords.landingCutNotice({
+        folder,
+        kept: cut.kept
+          ? folderConflictWords.keptOfStopped(cut.kept, folder)
+          : "",
+        machine: machineName(db, workspace.machineId),
+        title: latest.title,
+        ws,
+      }),
+      toPerson: landingCutYours(workspace, cut, {
+        gone: db.getInstancesByIds([latest.instanceId]).length === 0,
+        title: latest.title,
+      }),
+    });
+  };
+  /** That word is over: `workspace` is gone on with, or cleared. */
+  const landingCutOver = (workspace: WorkspaceRow): void => {
+    const [latest] = db.workItemsIn(workspace.id);
+    const cut = workspace.holding?.landingCut;
+    if (latest && cut) {
+      const { title } = latest;
+      untellOfHousekeeping(
+        latest.instanceId,
+        [false, true].map((gone) =>
+          landingCutYours(workspace, cut, { gone, title })
+        )
+      );
+    }
   };
   /** {@link putAwayOn}, a take of its story files a stopped hub cut short finished where the clone is held by it ({@link takeMocks}). */
   const putAwayWithMocks = async (
@@ -2159,7 +2257,7 @@ export const createWorkspaces = ({
     const { known, left, short, ...answer } = await putAwayWithMocks(
       workspace,
       unlanded,
-      { ifBack, skip }
+      { asked: by !== undefined, ifBack, skip }
     );
     const at = new Date().toISOString();
     if (answer.held) {
@@ -2191,6 +2289,7 @@ export const createWorkspaces = ({
           ...notedLeft(answer),
         ]),
       }) ?? workspace;
+    landingCutOver(workspace);
     workspaceChanged?.(archived);
     const closed: ArchivedWorkspace = {
       also: answer.also,
@@ -2754,8 +2853,7 @@ export const createWorkspaces = ({
     reason: string
   ): void => {
     const [latest] = db.workItemsIn(workspace.id);
-    const [row] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
-    if (!(latest && row)) {
+    if (!latest) {
       return;
     }
     const words = [
@@ -2765,10 +2863,13 @@ export const createWorkspaces = ({
       count,
       reason,
     ] as const;
-    tellOfHousekeeping(row, workspace.id, {
+    tellOfHousekeeping(workerOf(latest), workspace.id, {
       headline: workWords.notRetiredHeadline(shortId(workspace.id)),
       toSession: workWords.notRetiredNotice(...words),
-      toPerson: workWords.notRetiredYours(...words),
+      toPerson: {
+        title: workWords.notRetiredHeadline(shortId(workspace.id)),
+        body: workWords.notRetiredYours(...words),
+      },
     });
   };
   /**
@@ -2978,8 +3079,7 @@ export const createWorkspaces = ({
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: archived, and a folder stood at ${workspace.path} again; ${found ? `it held ${found.holds} and was moved whole to ${found.at}` : "it is gone"}`
     );
     const [latest] = db.workItemsIn(workspace.id);
-    const [row] = latest ? db.getInstancesByIds([latest.instanceId]) : [];
-    if (found && latest && row) {
+    if (found && latest) {
       const told = {
         ...found,
         from: path,
@@ -2987,7 +3087,7 @@ export const createWorkspaces = ({
         title: latest.title,
         ws: shortId(workspace.id),
       };
-      tellOfFound(row, workspace.id, {
+      tellOfFound(workerOf(latest), workspace.id, {
         folder: { machineId, path: found.at },
         headline: foundWords.headline(told.ws),
         toPerson: foundWords.yours(told),
@@ -4644,6 +4744,7 @@ export const createWorkspaces = ({
         holding: null,
         heldAt: null,
       }) ?? workspace;
+    landingCutOver(workspace);
     workspaceChanged?.(active);
     return active;
   };

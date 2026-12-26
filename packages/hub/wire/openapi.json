@@ -54180,6 +54180,24 @@
               "type": "string"
             }
           },
+          "landingCut": {
+            "description": "A landing of it that stopped part way, and the person's `folder` it is in:\npart of it may stand there, and going on with the workspace is what\nfinishes it. So nothing clears it but an order of the person's or a\nsession's, and its starter, or the person, is told. `kept`, the folder's\nown versions of what it was replacing, where there are any. Absent when\nthere is none, and from an agent of before it was read.",
+            "type": "object",
+            "properties": {
+              "folder": {
+                "type": "string"
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReplacedKept"
+                }
+              }
+            },
+            "required": [
+              "folder"
+            ]
+          },
           "machine": {
             "type": "string"
           },
@@ -67759,6 +67777,25 @@
           "removed"
         ]
       },
+      "ReplacedKept": {
+        "description": "The folder's own files a landing replaced, by their paths there, in the carry `carry` on its machine.",
+        "type": "object",
+        "properties": {
+          "carry": {
+            "type": "string"
+          },
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "carry",
+          "paths"
+        ]
+      },
       "RestartHold": {
         "description": "One kind of work a restart would cut now, and what each piece is (a session, a call).",
         "type": "object",
@@ -77387,6 +77424,24 @@
             "items": {
               "type": "string"
             }
+          },
+          "landingCut": {
+            "description": "A landing of it that stopped part way, and the person's `folder` it is in:\npart of it may stand there, and going on with the workspace is what\nfinishes it. So nothing clears it but an order of the person's or a\nsession's, and its starter, or the person, is told. `kept`, the folder's\nown versions of what it was replacing, where there are any. Absent when\nthere is none, and from an agent of before it was read.",
+            "type": "object",
+            "properties": {
+              "folder": {
+                "type": "string"
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ReplacedKept"
+                }
+              }
+            },
+            "required": [
+              "folder"
+            ]
           },
           "notBack": {
             "description": "Why it would not come back as it is once it is cleared: it could not be\nmade again from what a carry would hold (its repository is gone, git\ncan't read it), or files are missing from it already, and the carry that\nhas them is gone. It is cleared only by one who asks again once told\n({@link WorkspaceArchive} `knowing`, {@link OwnFolderRetire} `ifBack`).",

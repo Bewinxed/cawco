@@ -795,6 +795,49 @@ export const workWords = {
   ) =>
     `Couldn’t remove workspace ${ws} (“${title}” on ${machine}) after ${count} tries: ${reason}. Retrying hourly.`,
   /**
+   * That a landing of workspace `ws` stopped part way in the person's
+   * `folder`: the notice to the session its work is for. `kept`, where the
+   * folder's own versions are (core words/folder-conflict.ts `keptOfStopped`), "" for
+   * none.
+   */
+  landingCutNotice: ({
+    folder,
+    kept,
+    machine,
+    title,
+    ws,
+  }: {
+    folder: string;
+    kept: string;
+    machine: string;
+    title: string;
+    ws: string;
+  }) =>
+    `Only part of “${title}” may be in ${folder} on ${machine}: its landing there was cut off.${kept && ` ${kept}`} Going on with workspace ${ws} finishes it (delegate with workspace: "${ws}"). It is kept until then. Clearing it instead (discard_workspace with workspace: "${ws}") saves its files to a carry and leaves ${folder} as it is now.`,
+  /** That notice's headline. */
+  landingCutHeadline: (ws: string, folder: string) =>
+    `The landing of workspace ${ws} in ${folder} was cut off: going on with it finishes it.`,
+  /** The same to the person, in Needs you, when no session hears it. */
+  landingCutTitle: (title: string) => `“${title}” landed only in part`,
+  /** What a new session is asked from such a notice, in the notice's words, where its session is deleted. */
+  takeOn: (title: string, body: string) =>
+    `Take care of this for me. ${title.replace(SENTENCE_END, "")}. ${body}`,
+  /** What the press that opens that session does, as a screen reader says it. */
+  takeOnLabel: (title: string) => `Open New Session for ${title}`,
+  /** `gone`: its workspace, where its session is deleted. */
+  landingCutYours: ({
+    folder,
+    gone,
+    kept,
+    machine,
+  }: {
+    folder: string;
+    gone: string | null;
+    kept: string;
+    machine: string;
+  }) =>
+    `Some of its changes may be missing from ${folder} on ${machine}.${kept && ` ${kept}`} ${gone ? `Its session is deleted: ask an agent to go on with workspace ${gone}.` : "Tell it to finish."}`,
+  /**
    * `discard_workspace` refused (hub work-items.ts `discardFor`) while what
    * the workspace serves waits on the person: `ws` its handle, `links` each
    * waiting artifact by its link. The words name each, then the session's

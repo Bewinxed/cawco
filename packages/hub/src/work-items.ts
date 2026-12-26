@@ -2447,6 +2447,7 @@ export const createWorkItems = ({
       id: item.instanceId,
       machineId: workspace?.machineId ?? "",
       parentInstanceId: item.parentInstanceId,
+      projectId: item.projectId,
       workItemId: item.id,
       title: item.title,
       launchDir: "unknown",
@@ -5945,6 +5946,7 @@ export const createWorkItems = ({
     mayReopen,
     notPaused,
     online,
+    standIn,
     uiMocks,
   });
   const landingRun = createLandingRun({

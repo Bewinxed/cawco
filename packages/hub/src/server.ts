@@ -2418,6 +2418,7 @@ export const createServer = (
     reportHeld,
     reportToParent,
     settleRefusal,
+    reporteesHear,
     tellLiveReportees,
     tellParentOfWait,
     tellPersonAsked,
@@ -9941,7 +9942,12 @@ export const createServer = (
         if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
           watchPort
             .now()
-            ?.tellYou(delegate, words.headline, words.toPerson, workspaceId);
+            ?.tellYou(
+              delegate,
+              words.toPerson.title,
+              words.toPerson.body,
+              workspaceId
+            );
         }
       },
       // Files set aside from a workspace's path: heard the same way, and in
@@ -9957,7 +9963,11 @@ export const createServer = (
             );
         }
       },
-      untellOfHousekeeping: (instanceId) => watchPort.now()?.untell(instanceId),
+      housekeepingHeard: (delegate, workspaceId) =>
+        reporteesHear(delegate) ||
+        db.watchNotices().some((one) => one.workspaceId === workspaceId),
+      untellOfHousekeeping: (instanceId, said) =>
+        watchPort.now()?.untell(instanceId, said),
       // What a workspace serves that waits on the person refuses its archive
       // or discard (workspaces.ts `waitingFrom`); the artifacts service is
       // made above.

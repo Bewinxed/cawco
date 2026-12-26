@@ -87,6 +87,7 @@ import {
   type FleetWatchNotice,
   type FleetWatchSignal,
   type HitClose,
+  type NoticeWords,
   type SetAside,
   TRIAGE_DECISIONS,
   type TriageDecision,
@@ -139,6 +140,7 @@ import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { FleetCauseRow, FleetHitRow, HitRung } from "./db/fleet-watch";
 import { isBlocked } from "./db/project-work";
+import type { ReportingSession } from "./hub-shapes";
 import {
   FLEET_WATCH_LONG_CALL_ORIGIN,
   FLEET_WATCH_ORIGIN,
@@ -452,6 +454,9 @@ interface Watch {
   turn: number;
 }
 
+/** The session a notice is about, as the notice keeps it: one that is deleted has no row. */
+type ToldOf = Pick<ReportingSession, "id" | "machineId" | "projectId">;
+
 export interface FleetWatchDeps {
   /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
   above: (row: InstanceRow) => ReadonlySet<string>;
@@ -658,7 +663,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
   const publishNotices = () => deps.notices(db.watchNotices());
 
   const raiseNotice = (
-    row: InstanceRow,
+    row: ToldOf,
     title: string,
     body: string,
     workspaceId: string | null = null,
@@ -678,7 +683,7 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     db.putWatchNotice(notice);
     publishNotices();
     deps.push(notice);
-    log(row, row.id, `told you: ${title}`);
+    log(rowOf(row.id), row.id, `told you: ${title}`);
   };
 
   /** The person acted on what session `instanceId`'s notice says, or it is so no more: it goes. */
@@ -698,6 +703,16 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
+  /** The notice of files set aside that stands about session `instanceId`, if one does: a session has one notice, so any other goes on in it. */
+  const foundBefore = (instanceId: string): FleetWatchNotice | undefined =>
+    db
+      .watchNotices()
+      .find((one) => one.instanceId === instanceId && one.folders !== null);
+
+  /** What a notice of files set aside says of anything else, after its own body. */
+  const joinedOf = ({ body, title }: NoticeWords): string =>
+    `\n\n${title}. ${body}`;
+
   /**
    * A notice of files set aside from a workspace's path, about the session
    * `row` that worked there: its words are in the conversation too, so
@@ -705,14 +720,15 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    * naming its folders and this one.
    */
   const raiseFound = (
-    row: InstanceRow,
+    row: ToldOf,
     { body, folder, title }: { body: string; folder: SetAside; title: string },
     workspaceId: string
   ) => {
-    const before = db
-      .watchNotices()
-      .find((one) => one.instanceId === row.id && one.folders !== null);
-    deps.line(row.id, `${title}\n${body}`);
+    const before = foundBefore(row.id);
+    // A deleted session has no conversation to say it in.
+    if (db.getInstancesByIds([row.id]).length > 0) {
+      deps.line(row.id, `${title}\n${body}`);
+    }
     raiseNotice(
       row,
       title,
@@ -2445,9 +2461,21 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       }
     },
 
-    /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. */
-    untell(id: string): void {
-      dropNotice(id);
+    /** The hold a notice of the hub's own told of is over (work-items.ts `untellYou`): it goes. One of files set aside stays until it is read, without what else it `said`. */
+    untell(id: string, said: readonly NoticeWords[] = []): void {
+      const before = foundBefore(id);
+      if (!before) {
+        dropNotice(id);
+        return;
+      }
+      const body = said.reduce(
+        (rest, words) => rest.replace(joinedOf(words), ""),
+        before.body
+      );
+      if (body !== before.body) {
+        db.putWatchNotice({ ...before, body });
+        publishNotices();
+      }
     },
 
     /**
@@ -2456,15 +2484,27 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
      * are, when you write to the session or its item ends. One about a
      * workspace (`workspaceId`, workspaces.ts `settleFailed`) outlives its
      * session's end and a hub start ({@link noticeOver}), and goes with
-     * {@link untell} as the workspace settles.
+     * {@link untell} as the workspace settles. Beside one of files set aside
+     * it stands with that, and as long ({@link foundBefore}).
      */
     tellYou(
-      row: InstanceRow,
+      row: ToldOf,
       title: string,
       body: string,
       workspaceId: string | null = null
     ): void {
-      raiseNotice(row, title, body, workspaceId);
+      const before = foundBefore(row.id);
+      if (before) {
+        raiseNotice(
+          row,
+          before.title,
+          `${before.body}${joinedOf({ body, title })}`,
+          workspaceId,
+          before.folders
+        );
+      } else {
+        raiseNotice(row, title, body, workspaceId);
+      }
     },
 
     /** Files set aside from a workspace's path, whose session's reports nobody takes: where they are, until you have read it ({@link raiseFound}). */
