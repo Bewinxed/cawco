@@ -7,10 +7,10 @@
  * its network takes the request without one.
  */
 import { MACHINE_PROOF_HEADER } from "@cawco/core/hub-auth";
+import { readConfig, writeConfig } from "@cawco/core/machine-config";
 import { machineId } from "@cawco/core/machine-id";
 import { machineProofHeaders } from "@cawco/core/machine-key";
 import { Effect } from "effect";
-import { readConfig, writeConfig } from "./config";
 import { toHttpBase } from "./discovery";
 import { fromPromise } from "./rejected";
 

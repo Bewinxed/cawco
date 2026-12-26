@@ -133,6 +133,7 @@ import { parseDelegateWaitNotice } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { createLoopProfiler } from "@cawco/core/loop-profile";
 import { doing, syncSection } from "@cawco/core/loop-watch";
+import { readConfig } from "@cawco/core/machine-config";
 import { machineId as hostMachineId } from "@cawco/core/machine-id";
 import { readMachineKey, writeMachineKey } from "@cawco/core/machine-key";
 import { machineCalled, machineLabel } from "@cawco/core/machine-names";
@@ -7991,6 +7992,54 @@ export const createServer = (
       socketMachines.set(ws.id, message.machineId);
       return true;
     }
+    const unproven = () => refuseOrHold(ws, message, verdict);
+    if (
+      message.machineId === ownMachineIdRead &&
+      !hubAuth.refusalOf(message.machineId)
+    ) {
+      detach(keyOwnAgain(ws, unproven), "own machine's register");
+    } else {
+      unproven();
+    }
+    return false;
+  };
+
+  /**
+   * A register by this hub's own machine's id that proved nothing. When this
+   * computer's agent is this hub's and lacks its key (it was joined to
+   * another hub until now), the key goes where the agent reads it, and it
+   * connects again: no click, as at this hub's start. Else the file holds the
+   * key, or the agent is another hub's, and what registered is no agent of
+   * this hub's: it goes on as `unproven`.
+   */
+  const keyOwnAgain = async (
+    ws: AuthSocket<MachineSocket>,
+    unproven: () => void
+  ): Promise<void> => {
+    const written = await keyOwnMachine().catch((error: unknown) => {
+      console.warn(`[own machine key] failed: ${failureOf(error)}`);
+      return false;
+    });
+    if (!machineNonces.has(ws.id)) {
+      // It closed meanwhile.
+      return;
+    }
+    if (written) {
+      console.info(
+        "[own machine key] this computer's agent came back to this hub without its key: written, and it connects again"
+      );
+      ws.close(4000, "this machine's key was written: connect again with it");
+      return;
+    }
+    unproven();
+  };
+
+  /** A register that proved nothing: refused where the hub knows the machine by a key or the person refused it, else held for the person. */
+  const refuseOrHold = (
+    ws: AuthSocket<MachineSocket>,
+    message: MachineEnvelope<"register">,
+    verdict: "unknown" | "wrong"
+  ): void => {
     if (verdict === "wrong") {
       const fault = connectWords.keyNotProven(
         message.payload.hostname ?? "This computer"
@@ -8002,7 +8051,7 @@ export const createServer = (
       // waiting to join, ends on (agent daemon.ts `refusedByHub`).
       sendToMachine(ws, refusalFrame(message, fault, "register"));
       ws.close(4403, "machine key not proven");
-      return false;
+      return;
     }
     // One the person refused is refused again at once, in the same words,
     // never held for them a second time (hub-auth.ts `refusals`).
@@ -8012,12 +8061,11 @@ export const createServer = (
         `[hub-auth] register refused: the person refused machine ${message.machineId} (from ${socketAddress(ws)})`
       );
       refuseSocket(ws, message.machineId, refused);
-      return false;
+      return;
     }
     if (waitingSockets.get(ws.id) !== message.machineId) {
       holdWaiting(ws, message);
     }
-    return false;
   };
 
   /**
@@ -8163,17 +8211,34 @@ export const createServer = (
     }
   };
   /**
+   * Whether this computer's agent is pointed at this hub, by the id of the
+   * hub it last connected to or was told to join, whether or not that one
+   * took it (agent hub-proof.ts `recordJoinedHub`, cli joined-hub.ts). By its
+   * id, so any name or address this computer has for its hub counts. None on
+   * record (a first install, before its hub is up; a record that can't be
+   * read) is this hub's.
+   */
+  const agentIsOurs = async (): Promise<boolean> => {
+    const joined = (await readConfig())?.hubId;
+    return joined === undefined || joined === hubId();
+  };
+  /**
    * This hub's own machine's key where its agent reads it: no click for the
    * hub's own machine. The key it has stays, from start to start, as any
-   * machine's does; the file is written when it doesn't hold it.
+   * machine's does; the file is written when it doesn't hold it, and only
+   * while the agent is this hub's: joined to another, the file holds the key
+   * that hub gave it. Answers whether it was written.
    */
-  const keyOwnMachine = async (): Promise<string> => {
-    const own = await hostMachineId();
-    const key = hubAuth.machineKeyFor(own);
-    if (!keyFileHolds(key)) {
-      await writeMachineKey(key);
+  const keyOwnMachine = async (): Promise<boolean> => {
+    if (!(await agentIsOurs())) {
+      return false;
     }
-    return own;
+    const key = hubAuth.machineKeyFor(await ownMachineId);
+    if (keyFileHolds(key)) {
+      return false;
+    }
+    await writeMachineKey(key);
+    return true;
   };
 
   hubAuth.setHooks({
@@ -8195,7 +8260,8 @@ export const createServer = (
       // its agent too, connected or not.
       detach(
         (async () => {
-          const own = await keyOwnMachine();
+          await keyOwnMachine();
+          const own = await ownMachineId;
           for (const id of registry.machineIds()) {
             const socket = registry.agent(id);
             if (!socket || id === own) {

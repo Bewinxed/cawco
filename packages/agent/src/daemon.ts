@@ -101,6 +101,7 @@ import { capLaunchdLogs, sweepLaunchdLogs } from "@cawco/core/launchd";
 import { endProcess } from "@cawco/core/listeners";
 import { createLoopProfiler, loopMinute } from "@cawco/core/loop-profile";
 import { phase, syncSection, watchLoop } from "@cawco/core/loop-watch";
+import { readConfig, writeConfig } from "@cawco/core/machine-config";
 import { machineId } from "@cawco/core/machine-id";
 import {
   type InboundRefusal,
@@ -297,7 +298,6 @@ import {
   shieldBrowser,
 } from "./browser/shield";
 import { buildInfo } from "./build";
-import { readConfig, writeConfig } from "./config";
 import {
   commandLane,
   folderMoveDropLane,

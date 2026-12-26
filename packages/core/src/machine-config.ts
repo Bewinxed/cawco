@@ -1,8 +1,8 @@
 import { join } from "node:path";
-import { cawcoConfigDir } from "@cawco/core/paths/roots";
-import { writeStateFile } from "@cawco/core/state-file";
+import { cawcoConfigDir } from "./paths/roots";
+import { writeStateFile } from "./state-file";
 
-/** Machine configuration shared by the CLI and daemon. */
+/** This machine's configuration, read by the CLI, its agent and a hub that runs on it. */
 export interface CliConfig {
   /**
    * The id of the hub this machine joined (hub hub-id.ts), recorded the
