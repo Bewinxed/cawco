@@ -51,6 +51,9 @@ export const hubFailureWords = {
    */
   unknownFields: (on: string, fields: string[]) =>
     `The request's ${on} has ${fieldList(fields)}, which this route doesn't take.`,
+  /** The hub's 422 for a file sent without its name (hub routes/files.ts `POST /api/files`): the header it goes in, and how it is written. */
+  fileUnnamed:
+    "The file came without its name: send it in the `X-File-Name` header, URI-encoded.",
   /**
    * A view's `Query()` given arguments its tool doesn't take (core
    * views-library `viewToolArgsFaults`): `call` names it as the view writes

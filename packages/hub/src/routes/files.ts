@@ -3,6 +3,7 @@
  */
 
 import { pdfjsFile } from "@cawco/core/file-viewer";
+import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { Elysia, problem, t } from "elysia";
 import type { HubLifetimeShape } from "../lifetime";
 import {
@@ -12,6 +13,7 @@ import {
   storedFilePath,
   storeFile,
 } from "../media";
+import { schemaRefusal } from "../refusal";
 import { viewedFile } from "../viewed-file";
 
 export const fileRoutes = (lifetime: Pick<HubLifetimeShape, "run">) =>
@@ -38,7 +40,12 @@ export const fileRoutes = (lifetime: Pick<HubLifetimeShape, "run">) =>
       "/api/files",
       {
         parse: "none",
-        headers: t.Object({ "x-file-name": t.String({ minLength: 1 }) }),
+        headers: t.Object({
+          "x-file-name": t.String({
+            minLength: 1,
+            error: schemaRefusal(hubFailureWords.fileUnnamed),
+          }),
+        }),
         detail: {
           requestBody: {
             required: true,

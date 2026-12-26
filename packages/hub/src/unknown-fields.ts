@@ -7,6 +7,9 @@
  * are another branch's own. This reads the request's value against the
  * route's schema instead: a field is unknown when no branch at its place
  * declares it, so the 422 names exactly what the caller sent wrong.
+ * Headers and cookies Elysia leaves open: every request carries some no
+ * route names, so theirs are never unknown, and a refusal over one of them
+ * is the schema's own (refusal.ts `schemaRefusal`).
  */
 
 import { ValidationError } from "elysia";
@@ -81,7 +84,12 @@ const unknownFields = (schema: unknown, value: unknown, at = ""): string[] => {
 export const unknownFieldsOf = (
   error: unknown
 ): { fields: string[]; on: string } | null => {
-  if (!(error instanceof ValidationError) || error.status !== 422) {
+  if (
+    !(error instanceof ValidationError) ||
+    error.status !== 422 ||
+    error.type === "headers" ||
+    error.type === "cookie"
+  ) {
     return null;
   }
   // A TypeBox schema is read against the value; a Standard Schema's (zod's
