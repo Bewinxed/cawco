@@ -235,6 +235,7 @@ import {
 import { withAccountReads } from "../provider-usage";
 import { asThrown, fromPromise, type Rejected } from "../rejected";
 import { fenced } from "../restart";
+import { ServersAtRest } from "../session-servers";
 import type { ProcessExit, SessiondClient } from "../sessiond-client";
 import { listStandIns } from "../stand-ins";
 import { OpencodeServerFactsSchema } from "../stored-shapes";
@@ -552,6 +553,9 @@ const startInputs = async (launch: ServerLaunch): Promise<string> => {
  * woken or moved straight back, and no longer is memory held for nobody.
  */
 const SERVER_IDLE_MS = 5 * 60_000;
+
+/** How often a command that keeps its session on a replaced server is looked for again. Ours: the look reads every folder that server has loaded and the machine's processes, and nobody waits on the session's move. */
+const WORK_LOOK_MS = 15_000;
 /** How many of a stored session's newest messages are read for the model it last answered on ({@link OpencodeHarness.storedRun}). Ours: a turn's tool calls stand between two answers. */
 const STORED_RUN_TAIL = 40;
 
@@ -3761,9 +3765,9 @@ class OpencodeHarness implements Harness<"opencode"> {
    * account while a turn began) has its conversation brought home first.
    *
    * While work it left in the background runs on the old server, the session
-   * stays there ({@link #staying}), and what it is sent is read there: a
-   * subagent's end is told on that server alone, and so is a command's on
-   * another home's. Nothing keeps it on an account it was moved off: a
+   * stays there ({@link #staying}), and what it is sent is read there: its
+   * end is told on that server alone, and ends with it, as a build half done
+   * does. A server at rest is no such work ({@link #worksBehind}). Nothing keeps it on an account it was moved off: a
    * subagent that still runs there is ended, as the move ended its turn.
    *
    * Something on its way to the old server ({@link #handing}) keeps it there
@@ -3821,9 +3825,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       const leavesAccount = elsewhere && from.account !== slot.account;
       if (
         !leavesAccount &&
-        (elsewhere
-          ? await this.#runsBehind(old, sessionId, session.workspace)
-          : await this.#subagentRuns(old, sessionId))
+        (await this.#worksBehind(session, sessionId, old, elsewhere))
       ) {
         this.#staying.set(session.instanceId, old.procId);
         return;
@@ -3925,40 +3927,85 @@ class OpencodeHarness implements Harness<"opencode"> {
     return running.length > 0;
   }
 
+  /** Each session's servers at rest on the replaced server it stays on ({@link #worksBehind}), with that server's name, and until when its commands there count as work unasked. */
+  readonly #resting = new WeakMap<
+    OpencodeSession,
+    { procId: string; servers: ServersAtRest; worksUntil: number }
+  >();
+
   /**
-   * Whether `sessionId` of `workspace` left work running on `identity`: a
-   * subagent's turn, or a command of its or a subagent's in the background
-   * ({@link #runsOn}), of which one that names no session may be its, unless
-   * it is another workspace's.
+   * Whether work of `session`'s that would be lost with it runs on `identity`,
+   * the server it is to leave: a subagent's turn, or a command that is no
+   * server at rest ({@link ServersAtRest}), which is ended with `identity`,
+   * and the session told. A workspace's command keeps it only on another home's
+   * server: CawCo's plugin holds it inside, and a server goes on with the
+   * plugin it started with.
    */
-  async #runsBehind(
-    identity: ServerIdentity,
+  async #worksBehind(
+    session: OpencodeSession,
     sessionId: string,
-    workspace: string | undefined
+    identity: ServerIdentity,
+    elsewhere: boolean
   ): Promise<boolean> {
     if (await this.#subagentRuns(identity, sessionId)) {
       return true;
     }
+    let resting = this.#resting.get(session);
+    if (resting?.procId !== identity.procId) {
+      resting = {
+        procId: identity.procId,
+        servers: new ServersAtRest(session.instanceId, identity.pid),
+        worksUntil: 0,
+      };
+      this.#resting.set(session, resting);
+    }
+    if (Date.now() < resting.worksUntil) {
+      return true;
+    }
+    const runs = await this.#commandsBehind(
+      identity,
+      sessionId,
+      elsewhere ? session.workspace : undefined
+    );
+    if (runs === 0 || runs <= (await resting.servers.count())) {
+      return false;
+    }
+    resting.worksUntil = Date.now() + WORK_LOOK_MS;
+    return true;
+  }
+
+  /**
+   * How many commands of `sessionId`'s or a subagent's of it run in the
+   * background on `identity` ({@link #runsOn}), of which one that names no
+   * session may be its: those of `workspace`, when it is named, among them,
+   * another workspace's never.
+   */
+  async #commandsBehind(
+    identity: ServerIdentity,
+    sessionId: string,
+    workspace: string | undefined
+  ): Promise<number> {
     const runs = (await this.#runsOn(identity)).filter(
       (run) => run.workspace === undefined || run.workspace === workspace
     );
     if (runs.length === 0) {
-      return false;
+      return 0;
     }
     const children = await allSessions(this.#clientForGeneration(identity), {
       parentID: sessionId,
     });
     const own = new Set([sessionId, ...children.map(({ id }) => id)]);
-    return runs.some(
+    return runs.filter(
       ({ sessionID }) => sessionID === undefined || own.has(sessionID)
-    );
+    ).length;
   }
 
   /**
    * The server session `sessionId` of `workspace`, whose home is `to`, opens
-   * on while work it left in the background runs there: one of another home of
+   * on while work it left in the background runs there: one that its home's
+   * active one replaced, or one of another home of
    * its account's, where another build ran it and its conversation still is.
-   * It is brought home once that has ended ({@link #migrate}). Nothing for a
+   * It goes on from there once that has ended ({@link #migrate}). Nothing for a
    * session that goes to another account.
    */
   async #staysOn(
@@ -3968,14 +4015,20 @@ class OpencodeHarness implements Harness<"opencode"> {
   ): Promise<ServerIdentity | undefined> {
     const home = (await readHomes())[sessionId] ?? "";
     const { account, view } = homeParts(home);
-    if (home === to || account !== homeParts(to).account) {
+    if (account !== homeParts(to).account) {
       return;
     }
     const slot = this.#slotOf(account, view);
     for (const identity of await slot.owner.liveGenerations()) {
       if (
         !isV1(identity) &&
-        (await this.#runsBehind(identity, sessionId, workspace))
+        identity.procId !== (home === to && slot.owner.active?.procId) &&
+        ((await this.#subagentRuns(identity, sessionId)) ||
+          (await this.#commandsBehind(
+            identity,
+            sessionId,
+            home === to ? undefined : workspace
+          )) > 0)
       ) {
         return identity;
       }
@@ -4389,9 +4442,9 @@ class OpencodeHarness implements Harness<"opencode"> {
     const client = this.#clientForGeneration(identity);
     /**
      * What a session may have left running in its background ({@link
-     * #runsOn}). Not asked of one this build started and replaced: its
-     * sessions went on to the one in its place, and what they left behind
-     * ends with it and is told them ({@link #tellLostJobs}).
+     * #runsOn}). Of one this build started and replaced, only what a session
+     * left that hasn't gone on to the one in its place: what one that has left
+     * behind ends with it and is told it ({@link #tellLostJobs}).
      */
     const background = async (): Promise<string | undefined> => {
       const replaced =
@@ -4401,7 +4454,10 @@ class OpencodeHarness implements Harness<"opencode"> {
         !identity.stray &&
         opencodeServerServes(identity.procId)
       ) {
-        return;
+        const left = await this.#leftWaiting(identity);
+        return left > 0
+          ? `${left} background command(s) run on it for a session that comes back to them`
+          : undefined;
       }
       const runs = await this.#runsOn(identity);
       return runs.length > 0
@@ -4462,6 +4518,37 @@ class OpencodeHarness implements Harness<"opencode"> {
         workspace,
       })),
     ];
+  }
+
+  /** How many commands outside workspaces run in the background on `identity`, a replaced server, for a session this agent has on no other. */
+  async #leftWaiting(identity: ServerIdentity): Promise<number> {
+    const client = this.#clientForGeneration(identity);
+    const wentOn = async (sessionID: string): Promise<boolean> => {
+      for (let id: string | undefined = sessionID; id !== undefined;) {
+        for (const [instanceId, session] of this.#sessions) {
+          if (session.sessionId === id) {
+            return (
+              this.#sessionOwners.get(instanceId)?.procId !== identity.procId
+            );
+          }
+        }
+        const asked: string = id;
+        id = answerOf(
+          await askOpencode((options) => heldSession(client, asked, options)),
+          `session ${asked}`
+        )?.parentID;
+      }
+      return false;
+    };
+    const left = await Promise.all(
+      (await this.#runsOn(identity)).map(
+        async ({ sessionID, workspace }) =>
+          workspace === undefined &&
+          sessionID !== undefined &&
+          !(await wentOn(sessionID))
+      )
+    );
+    return left.filter(Boolean).length;
   }
 
   /** What each 1.x server was last seen running, so a wait on one is said once per change. */

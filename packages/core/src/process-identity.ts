@@ -79,6 +79,11 @@ const RUSAGE_INFO_V0 = 0;
 const RUSAGE_SIZE = 96;
 /** `ri_phys_footprint`, in bytes: after the uuid and seven counters (`ri_user_time` … `ri_resident_size`), 16 + 7 × 8. */
 const RUSAGE_FOOTPRINT = 72;
+/** `RUSAGE_INFO_V1`: V0's fields, then what its ended children used (`ri_child_user_time`, `ri_child_system_time`), in Mach ticks as its own is (<sys/resource.h>). */
+const RUSAGE_INFO_V1 = 1;
+const RUSAGE_V1_SIZE = 144;
+const RUSAGE_CHILD_USER = 96;
+const RUSAGE_CHILD_SYSTEM = 104;
 /** `pti_total_user` and `pti_total_system`, in Mach absolute time units. */
 const TASKINFO_USER = 16;
 const TASKINFO_SYSTEM = 24;
@@ -444,6 +449,19 @@ const darwinCpuMicroseconds = (pid: number): number | undefined => {
   const ticks =
     Number(view.getBigUint64(TASKINFO_USER, true)) +
     Number(view.getBigUint64(TASKINFO_SYSTEM, true));
+  return Math.floor((ticks * machNanos()) / 1000);
+};
+
+/** macOS: the CPU time `pid`'s ended children used, and theirs, in microseconds; undefined when the kernel will not say. */
+const darwinEndedMicroseconds = (pid: number): number | undefined => {
+  const usage = new Uint8Array(RUSAGE_V1_SIZE);
+  if (lib().symbols.proc_pid_rusage(pid, RUSAGE_INFO_V1, usage) !== 0) {
+    return;
+  }
+  const view = new DataView(usage.buffer);
+  const ticks =
+    Number(view.getBigUint64(RUSAGE_CHILD_USER, true)) +
+    Number(view.getBigUint64(RUSAGE_CHILD_SYSTEM, true));
   return Math.floor((ticks * machNanos()) / 1000);
 };
 
@@ -1487,10 +1505,12 @@ const SOCKET_LINK = /^socket:\[(\d+)\]$/u;
 
 /** Where `lsof -F` begins a file of the process it named: `f`, its descriptor. */
 const LSOF_FILE = /^f/mu;
-/** A `lsof -Fn` line naming a TCP address: `n127.0.0.1:43663`. */
-const LSOF_ADDRESS = /^n.*:(\d+)$/u;
+/** A `lsof -Fn` line naming a TCP address, its own port caught: `n127.0.0.1:43663`, `n127.0.0.1:43663->127.0.0.1:50112`. */
+const LSOF_ADDRESS = /^n[^>]*:(\d+)(?:->|$)/u;
 /** A `lsof -FT` line of a listening socket. */
 const LSOF_LISTENS = "TST=LISTEN";
+/** A `lsof -FT` line of a connected one. */
+const LSOF_CONNECTED = "TST=ESTABLISHED";
 
 /** `/proc/<pid>/status`'s resident set, in kB. */
 const VM_RSS = /^VmRSS:\s+(\d+) kB$/mu;
@@ -1560,6 +1580,8 @@ export async function cpuTimeUsed(pid: number): Promise<number | undefined> {
 /** A process as {@link treeCpuTimes} reads it. */
 interface CpuRow {
   cpu: () => number | undefined;
+  /** What its children that have ended used, and theirs. */
+  ended: () => number | undefined;
   pgid: number;
   pid: number;
   ppid: number;
@@ -1573,22 +1595,28 @@ const readCpuRows = async (): Promise<CpuRow[]> => {
       ppid: info.ppid,
       pgid: info.pgid,
       cpu: () => darwinCpuMicroseconds(info.pid),
+      ended: () => darwinEndedMicroseconds(info.pid),
     }));
   }
   const read = await Promise.all(
     (await linuxPids()).map(async (pid): Promise<CpuRow | undefined> => {
       const fields = (await linuxStat(pid))?.fields;
-      if (fields?.[12] === undefined) {
+      if (fields?.[14] === undefined) {
         return;
       }
-      const used =
-        ((Number(fields[11]) + Number(fields[12])) * 1_000_000) /
-        LINUX_TICKS_PER_SECOND;
+      // `utime` and `stime`, then the same of the children it waited for
+      // (`cutime`, `cstime`).
+      const [used, ended] = [11, 13].map(
+        (at) =>
+          ((Number(fields[at]) + Number(fields[at + 1])) * 1_000_000) /
+          LINUX_TICKS_PER_SECOND
+      );
       return {
         pid,
         ppid: Number(fields[1]),
         pgid: Number(fields[2]),
         cpu: () => used,
+        ended: () => ended,
       };
     })
   );
@@ -1622,9 +1650,12 @@ const sharedCpuRows = (): Promise<CpuRow[]> => {
  * from each process's `stat`; on macOS from the one `kern.proc.all`
  * sysctl, asking only those processes for their task. As the machine stood
  * within the last second ({@link sharedCpuRows}). Empty when none is left.
+ * `withEnded` adds to each what its children that have ended used: a command
+ * that begins and ends between two looks shows in no other way.
  */
 export async function treeCpuTimes(
-  leader: number
+  leader: number,
+  withEnded = false
 ): Promise<Map<number, number>> {
   const rows = await sharedCpuRows();
   const children = new Map<number, number[]>();
@@ -1644,7 +1675,7 @@ export async function treeCpuTimes(
   for (const row of rows) {
     const used = under.has(row.pid) ? row.cpu() : undefined;
     if (used !== undefined) {
-      times.set(row.pid, used);
+      times.set(row.pid, used + (withEnded ? (row.ended() ?? 0) : 0));
     }
   }
   return times;
@@ -1653,8 +1684,14 @@ export async function treeCpuTimes(
 /** The whitespace between a `/proc/net/tcp` row's fields. */
 const PROC_NET_FIELDS = /\s+/u;
 
-/** Linux: {@link listeningPorts}; throws when a part of it can't be read. */
-const linuxListening = async (pid: number): Promise<number[]> => {
+/** A process's TCP sockets, by their own ports: those it listens on, and those of its open connections, a server's among them each on the port it was reached at. */
+export interface PortsHeld {
+  connected: number[];
+  listening: number[];
+}
+
+/** Linux: {@link portsHeld}; throws when a part of it can't be read. */
+const linuxPorts = async (pid: number): Promise<PortsHeld> => {
   const fds = await readdir(`/proc/${pid}/fd`).catch(unlessGone([]));
   const links = await Promise.all(
     // A descriptor closed since it was listed is none.
@@ -1666,7 +1703,8 @@ const linuxListening = async (pid: number): Promise<number[]> => {
       return inode ? [inode] : [];
     })
   );
-  const ports = new Set<number>();
+  const listening = new Set<number>();
+  const connected = new Set<number>();
   for (const table of ["tcp", "tcp6"]) {
     // No table for a kernel without IPv6.
     const text = await readFile(`/proc/${pid}/net/${table}`, "utf8").catch(
@@ -1677,57 +1715,74 @@ const linuxListening = async (pid: number): Promise<number[]> => {
       const [, local, , state, , , , , , inode] = line
         .trim()
         .split(PROC_NET_FIELDS);
-      if (state === "0A" && local && inodes.has(inode ?? "")) {
-        ports.add(Number.parseInt(local.slice(local.lastIndexOf(":") + 1), 16));
+      if (!(local && inodes.has(inode ?? ""))) {
+        continue;
+      }
+      const port = Number.parseInt(local.slice(local.lastIndexOf(":") + 1), 16);
+      if (state === "0A") {
+        listening.add(port);
+      } else if (state === "01") {
+        connected.add(port);
       }
     }
   }
-  return [...ports];
+  return { connected: [...connected], listening: [...listening] };
 };
 
 /**
- * macOS: {@link listeningPorts}, off all `lsof` holds of the process: asked
- * for listening sockets alone, it says nothing and exits 1 both for a
+ * macOS: {@link portsHeld}, off all `lsof` holds of the process: asked
+ * for TCP sockets alone, it says nothing and exits 1 both for a
  * process with none and for one it could not read. Asked for everything, it
  * names the process it read (`p<pid>`), then each file (`f`), a socket's
  * address (`n`) and its state (`TST=`) with it.
  */
-const darwinListening = (pid: number): number[] | undefined => {
+const darwinPorts = (pid: number): PortsHeld | undefined => {
   const ran = Bun.spawnSync(
     ["lsof", "-nP", "-w", "-p", String(pid), "-FpfnT"],
     { env: hostEnvironment() }
   );
   const [named, ...files] = ran.stdout.toString().split(LSOF_FILE);
   if (named?.trim() !== `p${pid}`) {
-    return darwinKinfo(pid) ? undefined : [];
+    return darwinKinfo(pid) ? undefined : { connected: [], listening: [] };
   }
-  const ports = files.flatMap((file) => {
-    const fields = file.split("\n");
-    const address = fields.find((field) => LSOF_ADDRESS.test(field));
-    const port = address && LSOF_ADDRESS.exec(address)?.[1];
-    return port && fields.includes(LSOF_LISTENS) ? [Number(port)] : [];
-  });
-  return [...new Set(ports)];
+  const portsIn = (state: string): number[] => [
+    ...new Set(
+      files.flatMap((file) => {
+        const fields = file.split("\n");
+        const address = fields.find((field) => LSOF_ADDRESS.test(field));
+        const port = address && LSOF_ADDRESS.exec(address)?.[1];
+        return port && fields.includes(state) ? [Number(port)] : [];
+      })
+    ),
+  ];
+  return {
+    connected: portsIn(LSOF_CONNECTED),
+    listening: portsIn(LSOF_LISTENS),
+  };
 };
 
 /**
- * The TCP ports `pid` listens on: on Linux the LISTEN rows (`st` 0A) of its
+ * The TCP ports `pid` listens on and is connected at: on Linux the LISTEN
+ * (`st` 0A) and ESTABLISHED (01) rows of its
  * network namespace's `/proc/<pid>/net/tcp{,6}` whose socket inode is one of
- * its own open descriptors; on macOS `lsof`'s listening TCP sockets of the
- * process. Empty when it is gone or listens on nothing; undefined when that
- * could not be read, which says neither.
+ * its own open descriptors; on macOS `lsof`'s TCP sockets of the
+ * process. None when it is gone; undefined when that could not be read, which
+ * says neither.
  */
-export async function listeningPorts(
-  pid: number
-): Promise<number[] | undefined> {
+export async function portsHeld(pid: number): Promise<PortsHeld | undefined> {
   try {
     return process.platform === "linux"
-      ? await linuxListening(pid)
-      : darwinListening(pid);
+      ? await linuxPorts(pid)
+      : darwinPorts(pid);
   } catch {
     // A table or a descriptor that can't be read, an `lsof` that isn't there.
   }
 }
+
+/** The TCP ports `pid` listens on ({@link portsHeld}): none when it is gone or listens on nothing; undefined when that could not be read. */
+export const listeningPorts = async (
+  pid: number
+): Promise<number[] | undefined> => (await portsHeld(pid))?.listening;
 
 /** A process a record names as its writer: its pid, its start, and the boot it ran in. */
 export const ProcessMarkerSchema = z.object({
