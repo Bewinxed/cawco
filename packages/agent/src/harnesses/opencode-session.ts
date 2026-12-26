@@ -61,6 +61,7 @@ import type { EffortLevel, ModelInfo } from "@cawco/core/harness/kinds";
 import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
 import type { PermissionMode } from "@cawco/core/harness/modes";
 import { OPENCODE } from "@cawco/core/harness/opencode";
+import { commandIn } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { machineLabel } from "@cawco/core/machine-names";
@@ -316,26 +317,6 @@ const refusalType = (error: unknown): string | undefined =>
 const WHITESPACE_RE = /\s+/u;
 const MCP_USAGE = "Usage: /mcp connect|disconnect <server>";
 
-/** Where a slash command's name ends. */
-const WHITESPACE = /\s/u;
-
-/** `/name rest` → its parts; undefined for anything that is not a slash command. */
-const parseCommand = (
-  text: string
-): { name: string; args: string } | undefined => {
-  if (!text.startsWith("/") || text.length === 1) {
-    return;
-  }
-  const rest = text.slice(1);
-  // Its name ends at the first whitespace: the hub hands every send with its
-  // reminder block after its text (sends.ts `presenced`), so a bare
-  // `/compact` arrives as "/compact\n\n<system-reminder>…".
-  const sp = rest.search(WHITESPACE);
-  return sp === -1
-    ? { name: rest, args: "" }
-    : { name: rest.slice(0, sp), args: rest.slice(sp + 1) };
-};
-
 /** A send's text, and the person's words in it (core skill-words.ts `personWords`). */
 interface Worded {
   readonly said: readonly string[];
@@ -344,7 +325,7 @@ interface Worded {
 
 /** The person's words `said` past the command the first of them opens with: what stands in its arguments. */
 const argsSaid = ([opening = "", ...rest]: readonly string[]): string[] =>
-  [parseCommand(opening)?.args ?? opening, ...rest]
+  [commandIn(opening)?.args ?? opening, ...rest]
     .map((words) => words.trim())
     .filter(Boolean);
 
@@ -3947,7 +3928,7 @@ export class OpencodeSession implements HarnessSession {
     // Idle or busy, every send is admitted at once: OpenCode's inbox keeps it
     // and delivers it at the running turn's next step, which is when it is read.
     this.#ctx.busy(true);
-    const command = parseCommand(text);
+    const command = commandIn(text);
     if (command) {
       detach(
         this.#commandOrPrompt(command, { text, said }, files, messageID, uuid),
@@ -4194,7 +4175,7 @@ export class OpencodeSession implements HarnessSession {
 
   /** A `/name` send: OpenCode's command, a skill, `/compact`, `/mcp`, or else a plain prompt. */
   async #commandOrPrompt(
-    command: { name: string; args: string },
+    command: { args: string; name: string; rest: string },
     words: Worded,
     files: { uri: string; name: string }[],
     messageID: string,
@@ -4222,8 +4203,19 @@ export class OpencodeSession implements HarnessSession {
       this.#prompt(words, files, messageID, uuid);
       return;
     }
-    const args = { text: command.args, said: argsSaid(words.said) };
-    await this.#runCommand({ ...command, args }, files, messageID, uuid, skill);
+    // A skill's words are a prompt, CawCo's among them; a command's are what
+    // its template puts to use, in a shell line too: the sender's alone.
+    const args = {
+      text: skill ? command.rest : command.args,
+      said: argsSaid(words.said),
+    };
+    await this.#runCommand(
+      { args, name: command.name },
+      files,
+      messageID,
+      uuid,
+      skill
+    );
   }
 
   /** A known command, or a skill by its id, run as the send `uuid` (message `messageID`). */

@@ -197,6 +197,15 @@ appended words name the shell as another way to a CawCo tool
 a harness's own commands carry the session's identity (agent
 `harnesses/command-env.ts` `commandEnv`).
 
+**Commands in a message.** The hub puts its own words behind a person's (where
+they are, what waits on them), and they are no part of a command. A command is
+read off a send, and handed to a harness that runs it itself, by core
+`injected.ts` `commandIn`, which gives its arguments as the sender wrote them:
+`/compact` on every harness but Antigravity, whose `agy acp` hands it to the
+model as words, pi's own commands, templates and `/skill:`, OpenCode's
+commands and `/mcp`, and the commands Claude Code lists as its own. Words a
+model reads keep the hub's behind them, a skill's too.
+
 **Running.** A session reads running, and its work item too, on its
 `system`/`init` frame naming its conversation (hub
 `agent-socket/session-signals.ts`): Claude Code's CLI says it, and pi's,
