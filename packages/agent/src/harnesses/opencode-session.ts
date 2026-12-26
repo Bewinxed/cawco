@@ -208,6 +208,7 @@ import {
   type OpencodeRule,
   SHELL_UNREAD,
 } from "./opencode-rules";
+import type { ServerIdentity } from "./opencode-server";
 import {
   codeModeCalls,
   compactBoundary,
@@ -1231,10 +1232,10 @@ export interface OpencodeSessionOptions {
    */
   ready: Promise<McpNotConnected[]>;
   registerChild: (childId: string, callID: string) => void;
+  /** The server the session runs on now: what its commands run under. */
+  server: () => Pick<ServerIdentity, "pid" | "procId">;
   /** Whether the server the session runs on ended, or ends now: what failed on it failed with it. */
   serverLost: () => Promise<boolean>;
-  /** The pid of the server the session runs on now: what its commands run under. */
-  serverPid: () => number | undefined;
   sessionId: string;
   /** The forms open in its folder that OpenCode filed under no session ({@link NO_SESSION}), read as it is taken back. */
   sharedForms: (forms: readonly FormInfo[]) => void;
@@ -1298,17 +1299,54 @@ export const isGate = (event: V2Event): event is GateEvent =>
 /** What a subagent is called on its asks until OpenCode has said what it was started as. */
 const SUBAGENT = "Subagent";
 
-/** The background job a completion note is about, by its `metadata` ({@link OpencodeSession} `#background`); undefined for any other note. */
-const backgroundJobOf = (
-  metadata: Record<string, unknown> | undefined
-): string | undefined => {
-  if (metadata?.source === "shell" && typeof metadata.shellID === "string") {
-    return `shell:${metadata.shellID}`;
-  }
-  if (metadata?.source === "subagent" && typeof metadata.childID === "string") {
-    return `subagent:${metadata.childID}`;
+/** A command a send of the person's moved aside (opencode-plugin-module.ts `asideShell`). */
+interface MovedAside {
+  /** CawCo's plugin's id of it, which its answer and its end's note name. */
+  id: string;
+  /** The server it runs on, by its keeper's name: its plugin alone knows of it, and tells its end. */
+  server: string;
+  /** OpenCode's own id of it, where OpenCode runs it and not a workspace's executor: past its call's timeout OpenCode tells its end. */
+  shellID: string | undefined;
+}
+
+/** {@link MovedAside} as a session's `#background` holds it, `aside:<server>:<id>[:<shellID>]`; undefined for any other job. */
+const movedAsideOf = (job: string): MovedAside | undefined => {
+  const [kind, server, id, shellID] = job.split(":");
+  return kind === "aside" && server && id ? { id, server, shellID } : undefined;
+};
+
+/** What the session was told background job `job` is called. */
+const idOfJob = (job: string): string =>
+  movedAsideOf(job)?.id ?? job.slice(job.indexOf(":") + 1);
+
+/** Whether a note with `metadata` tells the end of background job `job` ({@link OpencodeSession} `#background`). */
+const tellsEndOf = (
+  metadata: Record<string, unknown> | undefined,
+  job: string
+): boolean => {
+  const aside = movedAsideOf(job);
+  switch (metadata?.source) {
+    case "cawco-shell":
+      return aside !== undefined && aside.id === metadata.id;
+    case "shell":
+      return aside
+        ? aside.shellID !== undefined && aside.shellID === metadata.shellID
+        : job === `shell:${metadata.shellID}`;
+    case "subagent":
+      return job === `subagent:${metadata.childID}`;
+    default:
+      return false;
   }
 };
+
+/** A shell command a session left running in the background. */
+export interface CommandBehind {
+  id: string;
+  /** Its name among the session's jobs ({@link OpencodeSession.jobsLost}). */
+  job: string;
+  /** The server it runs on, of one moved aside ({@link MovedAside}); undefined for one OpenCode's servers are asked of by its `id`. */
+  server: string | undefined;
+}
 
 export class OpencodeSession implements HarnessSession {
   /** Set when the agent attaches to a session its server already held (opencode.ts). */
@@ -1393,7 +1431,7 @@ export class OpencodeSession implements HarnessSession {
 
   /** Its server's process: what its commands run under (agent left-running.ts). */
   processId(): Promise<number | undefined> {
-    return Promise.resolve(this.#serverPid());
+    return Promise.resolve(this.#server().pid);
   }
 
   /**
@@ -1460,7 +1498,7 @@ export class OpencodeSession implements HarnessSession {
   readonly #isConfigGateHeld: (joinsTurn?: boolean) => boolean;
   readonly #readActivity: () => Promise<boolean>;
   readonly #lifeOf: (client: OpencodeClient) => ServerLife;
-  readonly #serverPid: () => number | undefined;
+  readonly #server: OpencodeSessionOptions["server"];
   readonly #serverLost: () => Promise<boolean>;
   readonly #missing: (error: unknown) => Promise<Error>;
   /** The messages the inbox held as this handle opened, each until its send is handed over again ({@link #messageOf}). */
@@ -1488,6 +1526,8 @@ export class OpencodeSession implements HarnessSession {
   /** Each tool call's name and input, by call id, from its start. */
   readonly #toolNames = new Map<string, string>();
   readonly #toolInputs = new Map<string, unknown>();
+  /** OpenCode's id of the command each running `shell` call started, by the call's: its progress says it (2.6.7). */
+  readonly #shellIds = new Map<string, string>();
   readonly #toolsEmitted = new Map<string, "called" | "resolved">();
   /** A Code Mode program's calls drawn and not yet answered; closed with the turn when no answer comes. */
   readonly #codeModeOpen = new Set<string>();
@@ -1624,7 +1664,7 @@ export class OpencodeSession implements HarnessSession {
     this.#isConfigGateHeld = options.isConfigGateHeld;
     this.#readActivity = options.readActivity;
     this.#lifeOf = options.lifeOf;
-    this.#serverPid = options.serverPid;
+    this.#server = options.server;
     this.#serverLost = options.serverLost;
     this.#missing = options.missing;
     this.#admitted = new Set(options.inbox);
@@ -2105,6 +2145,9 @@ export class OpencodeSession implements HarnessSession {
         }
         break;
       case "session.tool.progress":
+        if (typeof event.data.metadata.shellID === "string") {
+          this.#shellIds.set(event.data.id, event.data.metadata.shellID);
+        }
         this.#toolProgress(
           event.data.assistantMessageID,
           event.data.id,
@@ -2117,7 +2160,7 @@ export class OpencodeSession implements HarnessSession {
         const { id, assistantMessageID } = event.data;
         this.#waitEnded(this.#runningTools, id);
         if (event.type === "session.tool.success") {
-          this.#backgrounded(event.data.metadata);
+          this.#backgrounded(id, event.data.metadata);
         }
         this.#toolUse(assistantMessageID, id);
         this.#toolProgress(
@@ -2341,14 +2384,22 @@ export class OpencodeSession implements HarnessSession {
    * OpenCode 2.0's shell tool called with `background: true`, or a subagent
    * it started there, answers
    * with `status: "running"` and the job's id in its result's metadata
-   * (`shellID`, or the subagent's `sessionID`).
+   * (`shellID`, or the subagent's `sessionID`). A command a send moved aside
+   * answers with the id CawCo's plugin gave it ({@link MovedAside}).
    */
-  #backgrounded(metadata: Record<string, unknown> | undefined): void {
-    if (metadata?.status !== "running") {
-      return;
-    }
+  #backgrounded(
+    callID: string,
+    metadata: Record<string, unknown> | undefined
+  ): void {
     let job: string | undefined;
-    if (typeof metadata.shellID === "string") {
+    if (typeof metadata?.background === "string") {
+      const shellID = this.#shellIds.get(callID);
+      job = ["aside", this.#server().procId, metadata.background]
+        .concat(shellID ?? [])
+        .join(":");
+    } else if (metadata?.status !== "running") {
+      return;
+    } else if (typeof metadata.shellID === "string") {
       job = `shell:${metadata.shellID}`;
     } else if (typeof metadata.sessionID === "string") {
       job = `subagent:${metadata.sessionID}`;
@@ -2363,21 +2414,31 @@ export class OpencodeSession implements HarnessSession {
    * A job in the background ended: OpenCode puts its completion note in the
    * session's inbox (`session.inbox.enqueued`, a `synthetic` item) and its
    * history (a `synthetic` message), whose metadata names it (`source`
-   * `shell` with its `shellID`, `subagent` with its `childID`); that note
-   * starts the session's next turn.
+   * `shell` with its `shellID`, `subagent` with its `childID`), as CawCo's
+   * plugin puts one for a command a send moved aside (`cawco-shell` with its
+   * `id`); that note starts the session's next turn.
    */
   #backgroundEnded(metadata: Record<string, unknown> | undefined): void {
-    const job = backgroundJobOf(metadata);
-    if (job && this.#background.delete(job)) {
-      keepBackground(this.#opencodeSessionId(), this.#background);
+    const ended = [...this.#background].filter((job) =>
+      tellsEndOf(metadata, job)
+    );
+    if (ended.length === 0) {
+      return;
     }
+    for (const job of ended) {
+      this.#background.delete(job);
+    }
+    keepBackground(this.#opencodeSessionId(), this.#background);
   }
 
-  /** Its shell commands in the background, by OpenCode's id of each. */
-  get commandsBehind(): string[] {
-    return [...this.#background].flatMap((job) =>
-      job.startsWith("shell:") ? [job.slice("shell:".length)] : []
-    );
+  /** Its shell commands in the background. */
+  get commandsBehind(): CommandBehind[] {
+    return [...this.#background].flatMap((job) => {
+      const aside = movedAsideOf(job);
+      return aside || job.startsWith("shell:")
+        ? [{ id: idOfJob(job), job, server: aside?.server }]
+        : [];
+    });
   }
 
   /** Whether a job of its runs in the background, as far as it heard. */
@@ -2416,11 +2477,10 @@ export class OpencodeSession implements HarnessSession {
       "what waits in the session's inbox"
     );
     for (const job of jobs) {
-      const id = job.slice(job.indexOf(":") + 1);
+      const id = idOfJob(job);
       const note = waiting.find(
         (item) =>
-          item.type === "synthetic" &&
-          backgroundJobOf(item.payload.metadata) === job
+          item.type === "synthetic" && tellsEndOf(item.payload.metadata, job)
       );
       if (note?.type !== "synthetic") {
         this.#jobEndedWithServer(
@@ -2454,7 +2514,7 @@ export class OpencodeSession implements HarnessSession {
     if (!this.#background.delete(job)) {
       return;
     }
-    const id = job.slice(job.indexOf(":") + 1);
+    const id = idOfJob(job);
     this.#ctx.frame(
       noticeMessage({
         subtype: WORK_ENDED,
@@ -2830,6 +2890,7 @@ export class OpencodeSession implements HarnessSession {
         this.#toolsEmitted.delete(id);
         this.#toolNames.delete(id);
         this.#toolInputs.delete(id);
+        this.#shellIds.delete(id);
       }
     }
     this.#completion = undefined;

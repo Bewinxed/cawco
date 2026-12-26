@@ -155,6 +155,7 @@ import type {
   OpencodeAccountsHost,
   OpencodeOwnCredential,
 } from "../agent-ports";
+import { sessionCommandsBelow } from "../boundary/processes";
 import { CHROME_DEVTOOLS } from "../browser/door";
 import { toolVersion } from "../capabilities";
 import { gitIn, infoExcludeOf } from "../checkout-exclude";
@@ -239,6 +240,7 @@ import {
   answerOf,
   assertPluginLoaded,
   at,
+  type BackgroundRun,
   backgroundRuns,
   CAWCO_MCP_SERVER,
   endRun,
@@ -3758,19 +3760,22 @@ class OpencodeHarness implements Harness<"opencode"> {
     const activity = this.#activity(identity);
     const client = this.#clientForGeneration(identity);
     /**
-     * What a session may have left running in the background of one no record
-     * named, or of one on record under a name this build doesn't write, as
-     * another release's is. One that won't say throws, and is let be.
+     * What a session may have left running in its background ({@link
+     * #runsOn}). Not asked of one this build started and replaced: its
+     * sessions went on to the one in its place, and what they left behind
+     * ends with it and is told them ({@link #tellLostCommands}).
      */
     const background = async (): Promise<string | undefined> => {
-      if (!identity.stray && opencodeServerServes(identity.procId)) {
+      const replaced =
+        this.#slotOfGeneration(identity)?.owner.active !== undefined;
+      if (
+        replaced &&
+        !identity.stray &&
+        opencodeServerServes(identity.procId)
+      ) {
         return;
       }
-      const bornMs = await this.#serverOwner.startedAtMs(identity);
-      const runs = answerOf(
-        await askOpencode((options) => backgroundRuns(client, bornMs, options)),
-        "what runs in the background"
-      );
+      const runs = await this.#runsOn(identity);
       return runs.length > 0
         ? `${runs.length} background command(s) run on it`
         : undefined;
@@ -3801,6 +3806,34 @@ class OpencodeHarness implements Harness<"opencode"> {
       return "its two readings were less than 2 s apart";
     }
     return pending();
+  }
+
+  /**
+   * THE ONE ANSWER to what runs behind the server `identity`, outside any
+   * turn's say: what the server itself says ({@link backgroundRuns}), and the
+   * commands of workspaces' sessions, which CawCo's plugin runs there and the
+   * server lists nowhere, read off the machine's processes ({@link
+   * sessionCommandsBelow}) and so the same for a server any build of CawCo
+   * started. Those name their workspace and no session: a server of an
+   * account runs the sessions of many. They end with the server, and within
+   * ten minutes at most (opencode-plugin-module.ts `runShell`). A server that
+   * won't say throws, and nothing is decided.
+   */
+  async #runsOn(identity: ServerIdentity): Promise<BackgroundRun[]> {
+    const client = this.#clientForGeneration(identity);
+    const bornMs = await this.#serverOwner.startedAtMs(identity);
+    const [said, commands] = await Promise.all([
+      askOpencode((options) => backgroundRuns(client, bornMs, options)),
+      sessionCommandsBelow(identity.pid),
+    ]);
+    return [
+      ...answerOf(said, "what runs in the background"),
+      ...commands.map(({ pid, workspace }) => ({
+        id: `pid ${pid}`,
+        sessionID: undefined,
+        workspace,
+      })),
+    ];
   }
 
   /** What each 1.x server was last seen running, so a wait on one is said once per change. */
@@ -5956,8 +5989,9 @@ class OpencodeHarness implements Harness<"opencode"> {
    * holds any more, its end unsaid by OpenCode ({@link
    * OpencodeSession.jobsLost}): its server was replaced, or ended while
    * this agent was away. A command that has ended and is still held is
-   * OpenCode's to tell. A server that won't say fails this, and nothing is
-   * told: the next reconcile asks again.
+   * OpenCode's to tell, and one moved aside its server's plugin's, for as
+   * long as that server runs. A server that won't say fails this, and nothing
+   * is told: the next reconcile asks again.
    */
   async #tellLostCommands(session: OpencodeSession): Promise<void> {
     const { sessionId, commandsBehind } = session;
@@ -5970,16 +6004,12 @@ class OpencodeHarness implements Harness<"opencode"> {
       session.instanceId
     )) {
       const client = this.#clientForGeneration(identity);
-      const bornMs = await this.#serverOwner.startedAtMs(identity);
-      const runs = answerOf(
-        await askOpencode((options) => backgroundRuns(client, bornMs, options)),
-        "what runs in the background"
-      );
-      for (const { id } of runs) {
+      for (const { id } of await this.#runsOn(identity)) {
         held.add(id);
       }
-      for (const id of commandsBehind) {
+      for (const { id, server } of commandsBehind) {
         if (
+          server === undefined &&
           !held.has(id) &&
           answerOf(
             await askOpencode((options) =>
@@ -5992,8 +6022,16 @@ class OpencodeHarness implements Harness<"opencode"> {
         }
       }
     }
+    const running = await Promise.all(
+      this.#slots().map((slot) => slot.owner.liveGenerations())
+    );
+    const servers = new Set(running.flat().map(({ procId }) => procId));
     await session.jobsLost(
-      commandsBehind.filter((id) => !held.has(id)).map((id) => `shell:${id}`)
+      commandsBehind
+        .filter(({ id, server }) =>
+          server === undefined ? !held.has(id) : !servers.has(server)
+        )
+        .map(({ job }) => job)
     );
   }
 
@@ -7251,8 +7289,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         ),
       serverLost: () =>
         this.#serverLost(this.#sessionOwners.get(ctx.instanceId) ?? identity),
-      serverPid: () =>
-        (this.#sessionOwners.get(ctx.instanceId) ?? identity).pid,
+      server: () => this.#sessionOwners.get(ctx.instanceId) ?? identity,
       prepareDispatch: (forTurn) => this.#prepareDispatch(session, forTurn),
     });
     this.#sessionOwners.set(ctx.instanceId, identity);

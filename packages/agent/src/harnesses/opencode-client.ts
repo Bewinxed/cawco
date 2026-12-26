@@ -361,11 +361,13 @@ export const subagentsRunning = async (
 export interface BackgroundRun {
   id: string;
   sessionID: string | undefined;
+  /** The workspace whose session left it, of a command run through its executor, which names no session (opencode.ts `runsOn`). */
+  workspace?: string;
 }
 
 /**
- * What `client`'s server runs in the background now, `bornMs` its process's
- * start. A command is asked of the server itself, whose `shell.list` names
+ * What `client`'s server says it runs in the background now, `bornMs` its
+ * process's start. A command is asked of the server itself, whose `shell.list` names
  * what it runs in a folder: in each it has loaded, and in the folder of a
  * session whose command `job.list` calls running, for one that runs in
  * OpenCode's own daemon goes on once its folder is let go (2.6.7:
@@ -384,9 +386,9 @@ export interface BackgroundRun {
  * call lists: an image or a video being made, a script. A subagent runs a
  * turn, which `session.active` says.
  *
- * A workspace's own commands are not in it yet: CawCo's plugin runs those,
- * and OpenCode lists none that a message moved aside
- * (opencode-plugin-module.ts `asideShell`).
+ * A command of a workspace's session is not in it: CawCo's plugin runs those,
+ * and OpenCode knows of none. opencode.ts `runsOn` adds them, and is what to
+ * ask.
  */
 export const backgroundRuns = async (
   client: OpencodeClient,

@@ -301,6 +301,46 @@ export const executors = (
     .map((one) => one.pid);
 };
 
+/** The workspace whose executor `argv` is, running a session's command (exec.ts `execScript`): its shell, itself and `--session`; undefined for anything else. */
+const runsSessionCommandOf = (argv: readonly string[]): string | undefined => {
+  const exec = argv[argv.indexOf("--session") - 1] ?? "";
+  const id = basename(dirname(exec));
+  return exec === join(workspacesDir(), id, "exec") ? id : undefined;
+};
+
+/** A command of a workspace's session, as the machine's processes show it. */
+export interface SessionCommand {
+  /** Its executor's. */
+  readonly pid: number;
+  readonly workspace: string;
+}
+
+/**
+ * The commands of workspaces' sessions that run below process `root`, the
+ * server a harness runs them from. An executor lives exactly as long as its command: a process the command left behind
+ * keeps none, and none outlasts the command as a file it wrote might. What
+ * else goes through one (an MCP server, a hook) doesn't call itself a
+ * session's.
+ */
+export const sessionCommandsBelow = async (
+  root: number
+): Promise<SessionCommand[]> => {
+  const below = inTree(await processLineage(), root);
+  const found = await Promise.all(
+    below.map(async ({ pid, ppid }) => {
+      const args = await processArgs(pid);
+      const workspace = args && runsSessionCommandOf(args.argv);
+      return workspace === undefined ? [] : [{ pid, ppid, workspace }];
+    })
+  );
+  const executing = found.flat();
+  const pids = new Set(executing.map(({ pid }) => pid));
+  // A subshell of an executor has its arguments.
+  return executing
+    .filter(({ ppid }) => !pids.has(ppid))
+    .map(({ pid, workspace }) => ({ pid, workspace }));
+};
+
 /** What runs in a boundary for its sessions ({@link workRunning}): nothing, with both empty. */
 export interface Running {
   /** Its commands, each by its executor's pid, or, of a Codex session's, which its exec-server starts with no executor, by its own. */
