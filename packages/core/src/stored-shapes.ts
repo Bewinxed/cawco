@@ -8138,6 +8138,7 @@ export type IgnoredSavedOutput = z.output<typeof IgnoredSavedShape>;
 const WorkspaceArchivedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      also: z.array(z.string()).optional(),
       carry: z.string().nullable(),
       forOlder: z.array(CarryLeftShape.unwrap()).optional(),
       head: WorkspaceCutShape.unwrap().optional(),
@@ -8232,6 +8233,7 @@ const WorkspaceLandedShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       answer: z.string().optional(),
+      back: z.array(z.string()).optional(),
       changed: z.array(ChangedPathShape.unwrap()),
       conflicts: z.array(WorkspaceConflictShape.unwrap()),
       folder: z.string(),

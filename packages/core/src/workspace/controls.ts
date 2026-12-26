@@ -405,6 +405,8 @@ export interface ReplacedKept {
 export interface WorkspaceLanded {
   /** This answer's id: what the hub says it has, at the next landing. None from an agent before it was asked. */
   answer?: string;
+  /** The files that landed though someone had deleted them there since the delegate began, as the delegate settled it: with a finished landing alone. Absent when there is none, and from an agent of before a deletion was told. */
+  back?: string[];
   /** What landed: with a finished landing, all since the last finished one the hub has; with a conflict, since the last answer it has. */
   changed: ChangedPath[];
   /** What holds the rest off: every open conflict, or the one met on the way. */
@@ -795,6 +797,8 @@ export interface WorkspaceArchive {
  * cut again starts ({@link WorkspaceCut}).
  */
 export interface WorkspaceArchived {
+  /** Of a folder workspace's changed files now in `carry`, what else its starter is told, in words ({@link WorkspaceHolding} `also`): those the person has deleted there. Absent when there is nothing, and from an agent of before it was read. */
+  also?: string[];
   carry: string | null;
   /** What of its carry an agent of 0.1.22 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
   forOlder?: CarryLeft[];

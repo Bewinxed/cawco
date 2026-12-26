@@ -138,6 +138,7 @@ import {
 import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
+import { listNames, namesFile, namesListed, stopNames } from "./begun-names";
 import {
   type Bytes,
   bytesOf,
@@ -206,6 +207,8 @@ const HISTORY = {
   behind: z.array(z.string()).optional(),
   /** The paths a landing is putting in F, on record before the first is touched: the next one counts what of them went when that one was cut short. */
   going: z.array(ChangedPathSchema).optional(),
+  /** The files the delegate changed that F had, by path, as its last carry was written ({@link keepSince}): one that is gone from F since was deleted there. */
+  had: z.array(z.string()).optional(),
   /** What the files that landing is putting there are called until each is whole ({@link stagingName}). */
   staging: z.string().optional(),
   /** The person's versions its landings replaced, each saved in a carry first, that no report the hub has named yet. */
@@ -215,10 +218,13 @@ const HISTORY = {
   /**
    * What its landings did that no report the hub has says yet
    * (folder-landing.ts): the paths they put in F, in order, the first `told`
-   * of them in an answer that sent the rest back, and what they left.
+   * of them in an answer that sent the rest back, and what they left; and
+   * `back`, the files that someone had deleted in F and the delegate settled
+   * to have there.
    */
   landings: z
     .object({
+      back: z.array(z.string()).optional(),
       changed: z.array(ChangedPathSchema),
       left: z.array(z.string()),
       told: z.number(),
@@ -270,6 +276,8 @@ const LayerSchema = z.object({
   modules: z.enum(["linked", "own"]).optional(),
   /** Overlay: each filesystem's layers. */
   mounts: z.array(LayerMountSchema).optional(),
+  /** Overlay: the list of the files F had as the view began (begun-names.ts); none for a view an agent before it made. */
+  names: z.string().optional(),
   /** Where the delegate works: F itself (overlay), or the clone (copy). */
   path: z.string(),
   ...HISTORY,
@@ -1998,6 +2006,7 @@ export const makeLayer = async (
       kind,
       made: false,
       mounts,
+      names: namesFile(dir),
       path: folder,
       places: await placesAt(
         folder,
@@ -2007,6 +2016,11 @@ export const makeLayer = async (
     };
     await writeLayer(id, layer);
     await ensureView(id, layer);
+    const { denied } = await leftOutOf(id, layer);
+    listNames(namesFile(dir), folder, {
+      at: mounts.map(({ at }) => at),
+      left: [LINKED_MODULES, ...denied].filter((one) => one !== ""),
+    });
     return layer;
   }
   const base = join(layerDir(id), "base");
@@ -2074,6 +2088,7 @@ export const removeLayer = async (id: string, layer: Layer): Promise<void> => {
       `workspace ${id}'s view still holds pid ${left.join(", ")} after SIGKILL, so its layer was not removed`
     );
   }
+  await stopNames(layer.names);
   if (layer.form === "copy" && (await readLayer(id))) {
     const removing = removingOf(layer.path);
     await removeTree(removing);
@@ -2859,6 +2874,16 @@ export const keepSince = async (
   { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
   const { base, going, kept, landings, modes, places, said } = layer;
+  const scan = scanOf(layer, respelled);
+  const had: string[] = [];
+  for (const { change, path } of changed) {
+    if (
+      change === "write" &&
+      ((await entryIn(layer.folder, path)) || (await stoodThere(scan, path)))
+    ) {
+      had.push(path);
+    }
+  }
   const { shown, staging, started, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
@@ -2883,6 +2908,7 @@ export const keepSince = async (
     file,
     JSON.stringify({
       going,
+      had,
       kept,
       landings,
       modes,
@@ -2974,7 +3000,7 @@ export const asItBegan = async (
     }
     const info = await entryIn(layer.folder, rel);
     if (!info) {
-      return true;
+      return !then.had?.includes(rel);
     }
     return info.isDirectory()
       ? await isBegun(scan, rel)
@@ -3807,16 +3833,23 @@ export interface Scan {
   /** Linux: F's mount points now, and those its view was made over, by path from F. */
   readonly mounted:
     { begun: ReadonlySet<string>; now: ReadonlySet<string> } | undefined;
+  /** Whether F had a file or link at a path as the view began, where that was listed (begun-names.ts); read once, when it is first asked. */
+  readonly names: () => ReturnType<typeof namesListed>;
   /** Each folder found to be the one it was ({@link placeOf}), by path. */
   readonly places: Record<string, string>;
 }
 
 export const scanOf = (layer: Layer, respelled: readonly Respelled[]): Scan => {
+  let names: ReturnType<typeof namesListed> | undefined;
   const scan = {
     begun: begunAs(respelled),
     files: new Map(),
     folders: new Map(),
     layer,
+    names: () => {
+      names ??= namesListed(layer.names);
+      return names;
+    },
     places: {},
   };
   // A copy's base tells each file by its content, wherever it came from.
@@ -4162,10 +4195,65 @@ export const differsFromFolder = async (
   return !a.equals(b);
 };
 
+/** What a copy's base has at `rel`, by the names the delegate began with: by that very name, as one its disk only opens for it is another path's. */
+const inBase = async (
+  { begun, layer }: Scan,
+  rel: string
+): Promise<Entry | undefined> => {
+  const had = begun(rel);
+  return layer.base &&
+    (await heldAt(layer.base, had)) &&
+    (await isCalled(layer.base, had))
+    ? await entryAt(nameIn(layer.base, had))
+    : undefined;
+};
+
+/**
+ * Whether F, which has nothing at `rel` now, had something there that the
+ * delegate began with, or that a landing of this workspace put there: someone
+ * else took it away since. What a landing took away itself is none of these.
+ */
+const stoodThere = async (scan: Scan, rel: string): Promise<boolean> => {
+  const { had, landed, wrote } = scan.layer;
+  const left = wrote?.[rel];
+  if (left !== undefined && !left.startsWith(FOLDER_STAMP)) {
+    return true;
+  }
+  for (let at = rel; at; at = folderOf(at)) {
+    if (landed?.[at] === "gone") {
+      return false;
+    }
+  }
+  return (
+    had?.includes(rel) ||
+    (await inBase(scan, rel)) !== undefined ||
+    (await scan.names())(bytesOf(rel))
+  );
+};
+
+/** The files the delegate changed, of its change set, that someone else took away from F since ({@link stoodThere}). */
+export const goneSince = async (
+  layer: Layer,
+  { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
+): Promise<string[]> => {
+  const scan = scanOf(layer, respelled);
+  const gone: string[] = [];
+  for (const { change, path } of changed) {
+    if (
+      change === "write" &&
+      !(await entryIn(layer.folder, path)) &&
+      (await stoodThere(scan, path))
+    ) {
+      gone.push(path);
+    }
+  }
+  return gone;
+};
+
 /**
  * Whether F's `rel` is a file or link someone else changed since the
- * delegate's start, or a folder it is in ({@link fileStands}), or on the Mac
- * took away or put a folder in place of.
+ * delegate's start, or took away ({@link stoodThere}), or a folder it is in
+ * ({@link fileStands}), or on the Mac put a folder in place of.
  */
 export const changedInFolder = async (
   scan: Scan,
@@ -4173,22 +4261,14 @@ export const changedInFolder = async (
 ): Promise<boolean> => {
   const { layer } = scan;
   const info = await entryIn(layer.folder, rel);
-  if (layer.form === "overlay" || (info && !info.isDirectory())) {
-    return (
-      info !== undefined &&
-      !info.isDirectory() &&
-      (await fileStands(scan, rel, info)) === "other"
-    );
+  if (!info) {
+    return await stoodThere(scan, rel);
   }
-  // By that very name: one the base's disk only opens for it is another path's.
-  const had = scan.begun(rel);
-  const then =
-    layer.base &&
-    (await heldAt(layer.base, had)) &&
-    (await isCalled(layer.base, had))
-      ? await entryAt(nameIn(layer.base, had))
-      : undefined;
-  return then !== undefined && !(info && then.kind === "dir");
+  if (!info.isDirectory()) {
+    return (await fileStands(scan, rel, info)) === "other";
+  }
+  const then = await inBase(scan, rel);
+  return then !== undefined && then.kind !== "dir";
 };
 
 /**
