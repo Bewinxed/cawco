@@ -1269,6 +1269,10 @@ export const createHubAuth = ({
     return key;
   };
 
+  /** The key `machineId` is known by, or a new one when it has none the hub can read. */
+  const machineKeyFor = (machineId: string): string =>
+    db.machineKey(machineId) ?? mintMachineKey(machineId);
+
   /** What a machine's register on `socket` proves: its key's answer to this socket's nonce, a wrong one, or no key on file. */
   const proveSocket = (
     machineId: string,
@@ -1740,6 +1744,7 @@ export const createHubAuth = ({
     holdSocket,
     holdsMachine,
     keyringOf,
+    machineKeyFor,
     mintMachineKey,
     mode,
     pairingOff,

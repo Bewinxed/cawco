@@ -77,6 +77,7 @@ const main = Effect.gen(function* () {
     pending,
     lifetime,
   });
+  yield* Effect.promise(() => server.keyAtStart());
   server.listen({
     hostname: BIND_HOST,
     port: HUB_PORT,
