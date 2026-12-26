@@ -31,7 +31,26 @@ const HARNESS_LINE = new RegExp(
 const STATUS = /\b(?:status|http|error)(?: code)?\W{0,4}([45]\d\d)\b/iu;
 const TIMEOUT = /timed? ?out|ETIMEDOUT/iu;
 const REFUSED = /ECONNREFUSED|connection refused/iu;
-const MARKUP = /[{}<>]|https?:\/\//u;
+/** Where a reply's body begins in raw words: a tag, or a JSON object or list. A bracket on its own is words ("Expected '}'"). */
+const BODY = /<[!?/]?[a-z][^<>]*>|\{\s*(?:"|\})|\[\s*[{"\]]/iu;
+/** A URL of any scheme, with the host it names: what stands before it, up to the last "@" ahead of the path, and what comes after can be a key. */
+const URLS =
+  /\b[a-z][a-z\d+.-]*:\/\/(?:[^\s/?#<>]*@)?(\[[\da-f:.]*\]|[^\s/?#@:"'<>]*)[^\s"'<>)]*/giu;
+/** What words cut short of a body end on. */
+const LEFT_OPEN = /[\s:,(-]+$/u;
+/** An error's class name with nothing said after it. */
+const NAME_ALONE = /^(?:\w*Error:?\s*)*$/u;
+
+/** What `raw` says in words: up to the body it carries, each URL by its host; none when that is nothing, or an error's name alone. */
+const inWords = (raw: string): string | undefined => {
+  const at = raw.search(BODY);
+  const words = (at < 0 ? raw : raw.slice(0, at))
+    .replace(URLS, "$1")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .replace(LEFT_OPEN, "");
+  return NAME_ALONE.test(words) ? undefined : words;
+};
 
 /**
  * CawCo's own 502 and 503 on the way to a remote MCP server: the hub's
@@ -64,7 +83,7 @@ export const isOwnAnswer = (raw: string): boolean => OWN_ANSWER.test(raw);
 export const isServerDown = (status: number): boolean =>
   (status >= 502 && status <= 504) || (status >= 520 && status <= 529);
 
-/** The reason a run of raw words gives; none when they are markup or a URL with no code in it. */
+/** The reason a run of raw words gives; none when they are a body alone, with no code in it. */
 function faultReason(raw: string): FaultReason | undefined {
   const own = raw.trim();
   if (saysUnopened(own) || saysUnknown(own) || saysLeftOut(own)) {
@@ -83,8 +102,8 @@ function faultReason(raw: string): FaultReason | undefined {
   if (REFUSED.test(raw)) {
     return { word: "refused" };
   }
-  const text = raw.replace(/\s+/gu, " ").trim();
-  return text && !MARKUP.test(text) ? { text: quote(text) } : undefined;
+  const text = inWords(raw);
+  return text ? { text: quote(text) } : undefined;
 }
 
 /** The status a gateway answered for a remote MCP server that is down, read from `raw`; none when it says anything else. */
