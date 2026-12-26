@@ -75,6 +75,7 @@ import {
   BuiltCanvasSchema,
   BuiltSheetsSchema,
 } from "@cawco/core/control-replies";
+import { failureOf } from "@cawco/core/detach";
 import {
   type BackoffTries,
   backoffSchedule,
@@ -2524,6 +2525,36 @@ async function sheetWeight(
 }
 
 /**
+ * {@link copyBack}; where it refuses, the clone's files are as they were
+ * again, and `stage` is told so ({@link pagesLooked}): it wrote them a
+ * moment before, and Vite's watcher (chokidar) drops a second change of one
+ * file within 50 ms of the first, so the open page would go on drawing what
+ * was refused.
+ */
+const copiedBack = async (
+  stage: Stage,
+  workspace: WorkspaceRef,
+  tree: Tree,
+  files: Parameters<typeof copyBack>[2],
+  isTuned: boolean
+): Promise<void> => {
+  try {
+    await copyBack(workspace, tree, files, { isTuned });
+  } catch (error) {
+    if (error instanceof StageRefusal) {
+      const changed = files.map(({ at }) => relative(stage.root, at));
+      await pagesLooked(stage, [], { added: [], changed, removed: [] }).catch(
+        (untold: unknown) =>
+          console.warn(
+            `[stage] ${stage.dir || "."}: it wasn't told that ${changed.join(", ")} went back: ${failureOf(untold)}`
+          )
+      );
+    }
+    throw error;
+  }
+};
+
+/**
  * A write to a sheet's story file (core `SheetWrite`, `files` from the
  * clone's root; the stage writes the one holding the story it names), made
  * by its stage inside the workspace's boundary: the
@@ -2568,7 +2599,7 @@ export async function writeSheet(
             stories.map((story) => standsAt(tree, story))
           );
           const made = await written();
-          await copyBack(workspace, tree, before, { isTuned: false });
+          await copiedBack(stage, workspace, tree, before, false);
           return made;
         })
       : await written();
@@ -2625,11 +2656,12 @@ async function keepTune(
       ? await inCloneTurn(tree.boundary.id, async () => {
           const made = await written();
           const files = new Set(made.tuned.map((one) => one.file));
-          await copyBack(
+          await copiedBack(
+            stage,
             workspace,
             tree,
             [...files].map((file) => ({ at: join(stage.root, file) })),
-            { isTuned: true }
+            true
           );
           return made;
         })
