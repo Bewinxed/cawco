@@ -28,6 +28,8 @@ export interface Check {
 
 interface Outcome {
   check: Check;
+  /** The CPU time it spent, undefined when it did not end by itself. */
+  cpu?: number;
   ok: boolean;
   output: string;
   seconds: number;
@@ -42,8 +44,9 @@ interface Outcome {
 const run = async (check: Check): Promise<Outcome> => {
   const started = performance.now();
   const said: string[] = [];
-  const outcome = (why: string, output: string): Outcome => ({
+  const outcome = (why: string, output: string, cpu?: number): Outcome => ({
     check,
+    ...(cpu === undefined ? {} : { cpu }),
     ok: why === "ok",
     why,
     seconds: (performance.now() - started) / 1000,
@@ -61,11 +64,15 @@ const run = async (check: Check): Promise<Outcome> => {
         said.join("\n")
       );
     }
-    const { code, stdout, stderr } = ran.value;
+    const { code, cpuSeconds, stdout, stderr } = ran.value;
     if (code === 0 && check.stamp) {
       await keepPass(check.stamp.file, check.stamp.key);
     }
-    return outcome(code === 0 ? "ok" : `exit ${code}`, `${stdout}${stderr}`);
+    return outcome(
+      code === 0 ? "ok" : `exit ${code}`,
+      `${stdout}${stderr}`,
+      cpuSeconds
+    );
   } catch (error) {
     return outcome(
       `did not start: ${error instanceof Error ? error.message : String(error)}`,
@@ -88,8 +95,10 @@ const keepPass = async (file: string, key: string): Promise<void> => {
 
 const report = (outcome: Outcome): void => {
   const status = outcome.ok ? "ok" : `FAILED: ${outcome.why}`;
+  const cpu =
+    outcome.cpu === undefined ? "" : `, ${outcome.cpu.toFixed(1)} CPU-s`;
   console.log(
-    `── ${outcome.check.name} · ${outcome.seconds.toFixed(1)}s · ${status}`
+    `── ${outcome.check.name} · ${outcome.seconds.toFixed(1)}s${cpu} · ${status}`
   );
   if (outcome.output) {
     console.log(outcome.output);

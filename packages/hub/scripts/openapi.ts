@@ -64,9 +64,15 @@ import {
   type HubRoute,
   routesFor,
 } from "./agent-calls";
+import {
+  declarationOf,
+  hubReferences,
+  makeDeclarations,
+} from "./hub-declarations";
 import { hubInProcess } from "./hub-in-process";
-import { baseRefOf, checkGate, outsideInputs } from "./openapi-inputs";
+import { baseRefOf } from "./openapi-inputs";
 import { inOneOrder, unionsOrderDecides } from "./openapi-order";
+import { untypedAnswers } from "./route-answers";
 import {
   type Baseline,
   nightliesAhead,
@@ -90,18 +96,15 @@ import {
 } from "./wire-compat";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["packages/", "tsconfig.base.json"];
+export const checkReads = [
+  "packages/",
+  "golar.config.ts",
+  "tsconfig.base.json",
+  "tsconfig.paths.json",
+];
 
 const check = process.argv.includes("--check");
-// Before the hub and the program are built: a check whose inputs are the
-// ones it last passed with has nothing new to find (openapi-inputs.ts).
-const gate = check ? await checkGate(process.argv) : undefined;
-if (gate?.fresh) {
-  console.log(
-    "openapi:check: inputs unchanged since its last pass (scripts/openapi-inputs.ts), skipped"
-  );
-  process.exit(0);
-}
+makeDeclarations();
 
 const HUB = resolve(import.meta.dir, "..");
 const OUT = resolve(HUB, "../..", WIRE_RECORD);
@@ -197,6 +200,7 @@ const operationIds = new Set(ids);
 // a conditional type infers the return and then relates the whole function to
 // it, every route's types compared with themselves (1.8 million
 // instantiations, a third of the type work), where a call just answers it.
+const ROUTES = "Routes";
 const PARAMETER = /^\{(.+)\}$/u;
 const routesFile = join(scratch, "routes.ts");
 writeFileSync(
@@ -206,7 +210,7 @@ writeFileSync(
     "declare const create: typeof createServer;",
     "declare const nothing: never;",
     "const hub = create(nothing);",
-    `type Routes = (typeof hub)["~Routes"];`,
+    `export type ${ROUTES} = (typeof hub)["~Routes"];`,
     "type Sent<R> = { [K in keyof R]: [R[K]] extends [undefined] ? null : R[K] };",
     ...operations.map(({ path, method, op }) => {
       const keys = path
@@ -216,7 +220,7 @@ writeFileSync(
       const at = [...keys, method, "response"]
         .map((key) => `[${JSON.stringify(key)}]`)
         .join("");
-      return `export type ${op.operationId} = Sent<Routes${at}>;`;
+      return `export type ${op.operationId} = Sent<${ROUTES}${at}>;`;
     }),
   ].join("\n")
 );
@@ -236,6 +240,9 @@ const socket = socketFrames();
  * component, described as Elysia describes it.
  */
 const VALIDATION_BODY = "ValidationErrorResponse";
+
+/** zod's own declarations. */
+const ZOD = /\/node_modules\/zod\//u;
 
 /** What the schema generator reads by name: its own `inspect`'s four kinds. */
 type Declaration =
@@ -295,11 +302,28 @@ const declaredAt = (
 ): Declaration => {
   const node = byName
     .get(name)
-    ?.find((one) => one.getSourceFile().fileName === file);
+    ?.find((one) => one.getSourceFile().fileName === declarationOf(file));
   if (!node) {
     throw new Error(`The hub's program declares no ${name} in ${file}`);
   }
   return node;
+};
+
+/** The alias `name` in the generated file. */
+const aliasOf = (
+  program: ts.Program,
+  name: string
+): ts.TypeAliasDeclaration => {
+  const alias = program
+    .getSourceFile(routesFile)
+    ?.statements.find(
+      (one): one is ts.TypeAliasDeclaration =>
+        ts.isTypeAliasDeclaration(one) && one.name.text === name
+    );
+  if (!alias) {
+    throw new Error(`${routesFile} declares no ${name}`);
+  }
+  return alias;
 };
 
 /** The operations' aliases in the generated file, `Sent` and `Routes` aside. */
@@ -342,6 +366,21 @@ const generatorOf = (checker: ts.TypeChecker, asked: Declaration[]) => {
       own[name] = symbol;
     }
   }
+  // An enum is named by the type its property is declared as. A declaration
+  // file writes a zod schema's shape out, so a property of what it infers is
+  // declared as the schema's class (`scope: z.ZodEnum<…>`), no name of the
+  // value's: with none, the value's own alias names it, or its owner.
+  const read: ts.TypeChecker = {
+    ...checker,
+    getSymbolAtLocation: (node) => {
+      const symbol = checker.getSymbolAtLocation(node);
+      return symbol?.declarations?.some((one) =>
+        ZOD.test(one.getSourceFile().fileName)
+      )
+        ? undefined
+        : symbol;
+    },
+  };
   const subclasses = new Proxy<Record<string, string[]>>(
     {},
     {
@@ -352,7 +391,7 @@ const generatorOf = (checker: ts.TypeChecker, asked: Declaration[]) => {
       },
     }
   );
-  return new JsonSchemaGenerator(symbols, types, own, subclasses, checker, {
+  return new JsonSchemaGenerator(symbols, types, own, subclasses, read, {
     ...getDefaultArgs(),
     ref: true,
     aliasRef: false,
@@ -370,28 +409,25 @@ const generatorOf = (checker: ts.TypeChecker, asked: Declaration[]) => {
  * collected before the agents' sources are read below.
  */
 const readDefinitions = (): Record<string, Schema> => {
-  const program = ts.createProgram([routesFile, ...socket.files], {
-    ...config.options,
-    composite: false,
-    declaration: false,
-    emitDeclarationOnly: false,
-    noEmit: true,
-    // TypeScript 6 defaults an unset rootDir to the tsconfig directory. This
-    // no-emit program also owns generated aliases under tmpdir(), so its root
-    // must explicitly include both the repository and the scratch directory.
-    rootDir: parse(HUB).root,
+  const program = ts.createProgram({
+    rootNames: [routesFile, ...socket.files],
+    // The hub and what it imports, by the declarations the type check wrote.
+    projectReferences: hubReferences(config),
+    options: {
+      ...config.options,
+      composite: false,
+      declaration: false,
+      emitDeclarationOnly: false,
+      noEmit: true,
+      // TypeScript 6 defaults an unset rootDir to the tsconfig directory. This
+      // no-emit program also owns generated aliases under tmpdir(), so its root
+      // must explicitly include both the repository and the scratch directory.
+      rootDir: parse(HUB).root,
+    },
   });
   // The heap's next limit is set from what its last whole collection kept, so
   // what parsing left behind goes before the type work starts.
   Bun.gc(true);
-  const unrecorded = outsideInputs(
-    program.getSourceFiles().map((file) => file.fileName)
-  );
-  if (unrecorded.length) {
-    throw new Error(
-      `The hub's program reads files scripts/openapi-inputs.ts does not record as inputs; add their directory there:\n${unrecorded.join("\n")}`
-    );
-  }
   const routeErrors = ts
     .getPreEmitDiagnostics(program, program.getSourceFile(routesFile))
     .map((d) => ts.flattenDiagnosticMessageText(d.messageText, "\n"));
@@ -400,6 +436,16 @@ const readDefinitions = (): Record<string, Schema> => {
   }
 
   const checker = program.getTypeChecker();
+  const untyped = untypedAnswers(
+    checker,
+    checker.getTypeAtLocation(aliasOf(program, ROUTES)),
+    hubRoutes
+  );
+  if (untyped.length) {
+    throw new Error(
+      `${untyped.join("\n")}\nonly a protocol endpoint whose client is not ours answers what Eden cannot type (scripts/route-answers.ts)`
+    );
+  }
   const byName = declarationsOf(program, checker, [
     ...socket.frames,
     VALIDATION_BODY,
@@ -412,7 +458,7 @@ const readDefinitions = (): Record<string, Schema> => {
       .get(name)
       ?.map((node) => node.getSourceFile().fileName)
       .find((path) => !path.includes("/node_modules/"));
-    if (named !== file) {
+    if (named !== declarationOf(file)) {
       throw new Error(
         `${name} is marked @socketFrame in ${file}, but the program declares another ${name} first, in ${named}: give one of them another name`
       );
@@ -1973,7 +2019,6 @@ if (check) {
     }
     process.exit(1);
   }
-  await gate?.record();
   console.log(
     `${relative(resolve(HUB, "../.."), dirname(OUT))}: the wire record is up to date`
   );

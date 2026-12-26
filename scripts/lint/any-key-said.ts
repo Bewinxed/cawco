@@ -44,6 +44,11 @@ const TAKES_KEYS = new Set([
   "safeExtend",
   "strictObject",
 ]);
+/** What a file this rule can report on holds: any other is asked no type (golar.config.ts). */
+export const TAKES_AN_OBJECT = new RegExp(
+  `\\b(?:${[...TAKES_KEYS].join("|")})\\b`,
+  "u"
+);
 /** What a schema's chain says of a missing key: that it may be, that it may not, or what stands in for it. */
 const SAYS = new Set([
   "catch",

@@ -103,6 +103,14 @@ const ALLOWED: { file: string; text: string; why: string }[] = [
 const MESSAGE =
   "A platform object patched: every reader of this name takes it for the browser's own. Write a function of our own and call it by name; a story answers the page's reads through standHub (hub-fixture.ts). A patch round a named engine limitation is listed in ALLOWED with its bug or spec line (scripts/lint/no-platform-patch.ts).";
 
+/**
+ * What a file this rule can report on holds: a member written (`x.y =`,
+ * `x[y] =`, either in parentheses or cast), or a call that defines or assigns
+ * one. Any other is asked no type (golar.config.ts).
+ */
+export const WRITES_A_MEMBER =
+  /(?:\.\s*[\w$#]+|\]|\))[\s!)]*(?:\?\?|\|\||&&)?=(?![=>])|\b(?:defineProperty|defineProperties|assign)\b/u;
+
 /** The operators that write their left side. */
 const WRITES = new Set<SyntaxKind>([
   SyntaxKind.EqualsToken,

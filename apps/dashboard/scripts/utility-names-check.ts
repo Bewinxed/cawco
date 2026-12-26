@@ -21,7 +21,11 @@ import { __unstable__loadDesignSystem } from "@tailwindcss/node";
 import { repoFiles } from "../../../scripts/lib/repo-files";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["apps/dashboard/src/", "node_modules/"];
+export const checkReads = [
+  "apps/dashboard/src/",
+  "apps/dashboard/typography.config.ts",
+  "node_modules/",
+];
 
 const DASHBOARD = join(import.meta.dir, "..");
 const SRC = join(DASHBOARD, "src");

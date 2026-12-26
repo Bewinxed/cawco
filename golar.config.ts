@@ -25,10 +25,10 @@
  * files the switch check reads, the mock-import rule (scripts/lint/no-mock-import.ts)
  * over the same, and the throw rule (scripts/lint/success-throw-heard.ts) over
  * the dashboard's source, each with the fixtures that prove it (scripts/lint/fixtures). The
- * files are those git tracks or would track, narrowed to the list
- * file `CAWCO_CHECK_FILES` holds (one repository path a line) when it is set,
- * and to one part of the repository when `CAWCO_GOLAR_PART` names it
- * (scripts/lint/golar-lint.ts runs the dashboard's and the rest apart).
+ * files are those git tracks or would track, narrowed to the lists the
+ * file at `CAWCO_CHECK_FILES` holds, one for each kind of rule, when it is
+ * set, and to one part when `CAWCO_GOLAR_PART` names it (scripts/lint/
+ * golar-lint.ts runs the dashboard's, the rest and the fixtures apart).
  *
  * Golar runs under Node, from the repository's root: it does not run under
  * Bun (auvred/golar#31).
@@ -40,17 +40,24 @@ import { getEnvironmentData, isMainThread } from "node:worker_threads";
 import "@golar/svelte";
 import { defineConfig } from "golar/unstable";
 import { mockFilesOf } from "./scripts/lib/ui-mocks.ts";
-import { anyKeySaid } from "./scripts/lint/any-key-said.ts";
+import { anyKeySaid, TAKES_AN_OBJECT } from "./scripts/lint/any-key-said.ts";
 import { closedTextColumn } from "./scripts/lint/closed-text-column.ts";
 import { edenAnswersRead } from "./scripts/lint/eden-answers-read.ts";
+import type { LintLists } from "./scripts/lint/golar-lint.ts";
 import { hubPathByHand } from "./scripts/lint/hub-path-by-hand.ts";
 import { importHandled } from "./scripts/lint/import-handled.ts";
 import { noFetchAlias } from "./scripts/lint/no-fetch-alias.ts";
 import { noMockImport } from "./scripts/lint/no-mock-import.ts";
-import { noPlatformPatch } from "./scripts/lint/no-platform-patch.ts";
+import {
+  noPlatformPatch,
+  WRITES_A_MEMBER,
+} from "./scripts/lint/no-platform-patch.ts";
 import { problemKept } from "./scripts/lint/problem-kept.ts";
 import { successThrowHeard } from "./scripts/lint/success-throw-heard.ts";
-import { switchExhaustiveness } from "./scripts/lint/switch-exhaustiveness.ts";
+import {
+  SWITCHES,
+  switchExhaustiveness,
+} from "./scripts/lint/switch-exhaustiveness.ts";
 
 /** Where the dashboard's files stand. */
 const DASHBOARD = "apps/dashboard/";
@@ -86,8 +93,19 @@ const SUCCESS_THROW_FIXTURES = `${LINT_FIXTURES}success-throw.ts`;
 /** The keys of any value whose schema leaves unsaid whether they may be missing. */
 const ANY_KEY_FIXTURES = `${LINT_FIXTURES}any-key.ts`;
 
+// Golar loads this config for `golar tsc` too, which lints nothing: the lists
+// below are read, and the design rules' Tailwind and Svelte's parser loaded,
+// for `golar lint` alone. A lint worker thread hears its mode from Golar's
+// environment data (golar cli.js `golar-env`).
+const linting = isMainThread
+  ? process.argv.includes("lint")
+  : (getEnvironmentData("golar-env") as { mode?: string } | undefined)?.mode ===
+    "lint";
+
 /** The files `globs` name that git tracks or would track, and the mock files that stand for one (scripts/lib/ui-mocks.ts). */
-const tracked = (...globs: string[]): string[] => [
+const tracked = (...globs: string[]): string[] =>
+  linting ? listed(globs) : [];
+const listed = (globs: string[]): string[] => [
   ...execFileSync(
     "git",
     [
@@ -105,18 +123,36 @@ const tracked = (...globs: string[]): string[] => [
   ...mockFilesOf(globs),
 ];
 
+/**
+ * The files each kind of rule judges (scripts/check.ts): a rule that reads a
+ * file alone, a design rule, which reads the dashboard's other files too, and
+ * one that asks for a type. Every file when unset.
+ */
 const LIST = process.env.CAWCO_CHECK_FILES;
 const only = LIST
-  ? new Set(readFileSync(LIST, "utf8").split("\n").filter(Boolean))
+  ? (JSON.parse(readFileSync(LIST, "utf8")) as LintLists)
   : undefined;
-/** The part of the repository this run lints (scripts/lint/golar-lint.ts `PARTS`): the dashboard's files, every other one, or every file when unset. */
+/** The part this run lints (scripts/lint/golar-lint.ts): the dashboard's files, every other one, the fixtures, or all of them when unset. */
 const part = process.env.CAWCO_GOLAR_PART;
-const inPart = (path: string): boolean =>
-  part === undefined || path.startsWith(DASHBOARD) === (part === "dashboard");
-const within = (paths: string[]): string[] =>
-  paths.filter(
-    (path) => (only === undefined || only.has(path)) && inPart(path)
+const partOf = (path: string): string =>
+  path.startsWith(DASHBOARD) ? "dashboard" : "rest";
+/** Those of `paths` this run's part holds and the rules of `kind` judge. */
+const within = (kind: keyof LintLists, paths: string[]): string[] => {
+  const judged = only && new Set(only[kind]);
+  return paths.filter(
+    (path) =>
+      (part ?? partOf(path)) === partOf(path) &&
+      (judged === undefined || judged.has(path))
   );
+};
+/** Those of `paths` whose text holds what a rule that asks for a type asks about: `asks`, its own word for it. */
+const asking = (paths: string[], asks: RegExp): string[] =>
+  within("types", paths).filter((path) =>
+    asks.test(readFileSync(path, "utf8"))
+  );
+/** The planted mistakes `glob` names, which their own run lints. */
+const planted = (glob: string): string[] =>
+  (part ?? "fixtures") === "fixtures" ? [glob] : [];
 
 /** What a file's name may hold that a glob group could read as its own. */
 const NOT_PLAIN = /[^\w.-]/gu;
@@ -151,82 +187,66 @@ const globsOf = (paths: string[]): string[] => {
   );
 };
 
-const switched = within(
-  tracked(
-    "apps/dashboard/src/**/*.ts",
-    "apps/dashboard/src/**/*.svelte",
-    "apps/dashboard/scripts/**/*.ts",
-    "apps/cawrier/src/**/*.ts",
-    "packages/*/src/**/*.ts",
-    "packages/*/src/**/*.tsx",
-    "packages/*/scripts/**/*.ts",
-    "scripts/**/*.ts",
-    "site/src/**/*.ts"
-  )
+const switched = tracked(
+  "apps/dashboard/src/**/*.ts",
+  "apps/dashboard/src/**/*.svelte",
+  "apps/dashboard/scripts/**/*.ts",
+  "apps/cawrier/src/**/*.ts",
+  "packages/*/src/**/*.ts",
+  "packages/*/src/**/*.tsx",
+  "packages/*/scripts/**/*.ts",
+  "scripts/**/*.ts",
+  "site/src/**/*.ts"
 ).filter((path) => !path.startsWith(LINT_FIXTURES));
 // Every caller of the hub but the hub itself: the dashboard, the scripts,
 // and the agent's, the CLI's and core's source (scripts/lint/hub-path-by-hand.ts).
-const hubCallers = within(
-  tracked(
-    "apps/dashboard/src/**/*.ts",
-    "apps/dashboard/src/**/*.svelte",
-    "packages/agent/src/**/*.ts",
-    "packages/agent/src/**/*.tsx",
-    "packages/cli/src/**/*.ts",
-    "packages/core/src/**/*.ts",
-    "scripts/**/*.ts"
-  )
+const hubCallers = tracked(
+  "apps/dashboard/src/**/*.ts",
+  "apps/dashboard/src/**/*.svelte",
+  "packages/agent/src/**/*.ts",
+  "packages/agent/src/**/*.tsx",
+  "packages/cli/src/**/*.ts",
+  "packages/core/src/**/*.ts",
+  "scripts/**/*.ts"
 ).filter((path) => !path.startsWith(LINT_FIXTURES));
 // The hub's source, whose helpers return Elysia's problems (scripts/lint/problem-kept.ts).
-const hub = within(tracked("packages/hub/src/**/*.ts"));
+const hub = tracked("packages/hub/src/**/*.ts");
 // The hub's tables, whose closed sets are storedEnum columns (scripts/lint/closed-text-column.ts).
-const schema = within(tracked("packages/hub/src/db/schema.ts"));
-const designed = within(
-  tracked("apps/dashboard/src/**/*.ts", "apps/dashboard/src/**/*.svelte")
+const schema = tracked("packages/hub/src/db/schema.ts");
+const designed = tracked(
+  "apps/dashboard/src/**/*.ts",
+  "apps/dashboard/src/**/*.svelte"
 );
 // The preview overlay's and the agent's pages' source, whose sheets are CSS
 // written in TS (scripts/lint/design/shadows.mjs `shadowsInScriptCss`), but
 // the tokens the build writes for the preview's own page: the ladder's shadows
 // themselves, held to it by their own check (apps/dashboard/scripts/tokens.ts).
-const scriptSheets = within(
-  tracked(
-    "packages/preview/src/**/*.ts",
-    "packages/agent/src/**/*.ts",
-    "packages/agent/src/**/*.tsx"
-  ).filter((path) => path !== "packages/preview/src/own-page-tokens.ts")
-);
+const scriptSheets = tracked(
+  "packages/preview/src/**/*.ts",
+  "packages/agent/src/**/*.ts",
+  "packages/agent/src/**/*.tsx"
+).filter((path) => path !== "packages/preview/src/own-page-tokens.ts");
 // The product's source the dev-hooks rule reads: the dashboard's and core's
 // (scripts/lint/design/dev-hooks.mjs), whose tooling the rule leaves out.
-const product = within(
-  tracked(
-    "apps/dashboard/src/**/*.ts",
-    "apps/dashboard/src/**/*.svelte",
-    "packages/core/src/**/*.ts"
-  )
+const product = tracked(
+  "apps/dashboard/src/**/*.ts",
+  "apps/dashboard/src/**/*.svelte",
+  "packages/core/src/**/*.ts"
 );
 // The code a page runs, whose dynamic imports must be heard when they fail
 // (scripts/lint/import-handled.ts) and which patches no platform object
 // (scripts/lint/no-platform-patch.ts): the dashboard's, core's and the
 // preview overlay's source.
-const paged = within(
-  tracked(
-    "apps/dashboard/src/**/*.ts",
-    "apps/dashboard/src/**/*.svelte",
-    "packages/core/src/**/*.ts",
-    "packages/preview/src/**/*.ts"
-  )
+const paged = tracked(
+  "apps/dashboard/src/**/*.ts",
+  "apps/dashboard/src/**/*.svelte",
+  "packages/core/src/**/*.ts",
+  "packages/preview/src/**/*.ts"
 );
 // The product's words, every string of which a person reads
 // (scripts/lint/design/separators.mjs).
-const words = within(tracked("packages/core/src/words/**/*.ts"));
+const words = tracked("packages/core/src/words/**/*.ts");
 
-// The design rules load Tailwind's design system and Svelte's parser: only
-// `golar lint` reads them, not `golar tsc`. A lint worker thread hears its
-// mode from Golar's environment data (golar cli.js `golar-env`).
-const linting = isMainThread
-  ? process.argv.includes("lint")
-  : (getEnvironmentData("golar-env") as { mode?: string } | undefined)?.mode ===
-    "lint";
 const designModule = linting
   ? await import("./scripts/lint/design/index.mjs")
   : null;
@@ -241,63 +261,105 @@ export default defineConfig({
   lint: {
     use: [
       {
-        files: [...globsOf(switched), SWITCH_FIXTURES],
+        files: [
+          ...globsOf(asking(switched, SWITCHES)),
+          ...planted(SWITCH_FIXTURES),
+        ],
         rules: [switchExhaustiveness],
       },
       {
-        files: [...globsOf(switched), ANY_KEY_FIXTURES],
+        files: [
+          ...globsOf(asking(switched, TAKES_AN_OBJECT)),
+          ...planted(ANY_KEY_FIXTURES),
+        ],
         rules: [anyKeySaid],
       },
       {
-        files: [...globsOf(switched), MOCK_IMPORT_FIXTURES],
+        files: [
+          ...globsOf(within("changed", switched)),
+          ...planted(MOCK_IMPORT_FIXTURES),
+        ],
         rules: [noMockImport],
       },
       {
-        files: [...globsOf(designed), DESIGN_FIXTURES],
+        files: [
+          ...globsOf(within("design", designed)),
+          ...planted(DESIGN_FIXTURES),
+        ],
         rules: design,
       },
       {
-        files: [...globsOf(designed), ...globsOf(words), SEPARATOR_FIXTURES],
+        files: [
+          ...globsOf(within("changed", [...designed, ...words])),
+          ...planted(SEPARATOR_FIXTURES),
+        ],
         rules: separators,
       },
       {
-        files: [...globsOf(scriptSheets), SCRIPT_CSS_FIXTURES],
+        files: [
+          ...globsOf(within("changed", scriptSheets)),
+          ...planted(SCRIPT_CSS_FIXTURES),
+        ],
         rules: scriptCss,
       },
       {
-        files: [...globsOf(product), DEV_HOOK_FIXTURES],
+        files: [
+          ...globsOf(within("design", product)),
+          ...planted(DEV_HOOK_FIXTURES),
+        ],
         rules: devHooks,
       },
       {
-        files: [...globsOf(hubCallers), HUB_PATH_FIXTURES],
+        files: [
+          ...globsOf(within("changed", hubCallers)),
+          ...planted(HUB_PATH_FIXTURES),
+        ],
         rules: [hubPathByHand],
       },
       {
-        files: [...globsOf(hubCallers), FETCH_ALIAS_FIXTURES],
+        files: [
+          ...globsOf(within("changed", hubCallers)),
+          ...planted(FETCH_ALIAS_FIXTURES),
+        ],
         rules: [noFetchAlias],
       },
       {
-        files: [...globsOf(paged), IMPORT_FIXTURES],
+        files: [
+          ...globsOf(within("changed", paged)),
+          ...planted(IMPORT_FIXTURES),
+        ],
         rules: [importHandled],
       },
       {
-        files: [...globsOf(paged), PLATFORM_PATCH_FIXTURES],
+        files: [
+          ...globsOf(asking(paged, WRITES_A_MEMBER)),
+          ...planted(PLATFORM_PATCH_FIXTURES),
+        ],
         rules: [noPlatformPatch],
       },
       {
-        files: globsOf(hub),
+        files: globsOf(within("types", hub)),
         rules: [problemKept],
       },
       {
-        files: [...globsOf(schema), CLOSED_TEXT_FIXTURES],
+        files: [
+          ...globsOf(within("types", schema)),
+          ...planted(CLOSED_TEXT_FIXTURES),
+        ],
         rules: [closedTextColumn],
       },
       {
-        files: [...globsOf(designed), EDEN_ANSWERS_FIXTURES],
+        files: [
+          ...globsOf(within("changed", designed)),
+          ...planted(EDEN_ANSWERS_FIXTURES),
+        ],
         rules: [edenAnswersRead],
       },
       {
-        files: [...globsOf(designed), SUCCESS_THROW_FIXTURES],
+        files: [
+          ...globsOf(within("changed", designed)),
+          ...planted(SUCCESS_THROW_FIXTURES),
+        ],
         rules: [successThrowHeard],
       },
     ],

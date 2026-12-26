@@ -42,10 +42,6 @@ import {
   styleRules,
 } from "./lib/house-css";
 
-// Read at run time beyond its imports (lib/house-css.ts); check.ts keys the
-// check on them.
-export const checkReads = ["apps/dashboard/", "node_modules/"];
-
 /** The words of the colour scheme, whose flip restyles every element by design. */
 const SCHEME_CLASSES = new Set(["dark"]);
 const SCHEME_ATTRIBUTES = new Set(["data-scheme"]);

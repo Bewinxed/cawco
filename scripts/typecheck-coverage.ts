@@ -15,68 +15,21 @@
  * SvelteKit's generated config, so `svelte-kit sync` runs before this (the
  * runner, scripts/check.ts, runs it first).
  */
-import { dirname, join, relative } from "node:path";
+import { dirname, relative } from "node:path";
 import ts from "typescript";
-import { repoFiles } from "./lib/repo-files";
+import {
+  configOf,
+  projectsByFile,
+  projects as projectsOf,
+  SOLUTION,
+} from "./lib/projects";
+import { ROOT, repoFiles } from "./lib/repo-files";
 
-const ROOT = join(import.meta.dir, "..");
-/** Configs projects extend, which check nothing themselves. */
-const SHARED = [
-  "tsconfig.base.json",
-  "tsconfig.paths.json",
-  "tsconfig.browser.json",
-];
-/** The solution the type check builds: every project, and no file of its own. */
-const SOLUTION = "tsconfig.json";
-
-const tracked = async (...patterns: string[]): Promise<string[]> =>
-  (await Bun.$`git -C ${ROOT} ls-files -- ${patterns}`.text())
-    .split("\n")
-    .filter(Boolean);
-
-const projects = (await tracked("tsconfig*.json", "**/tsconfig*.json")).filter(
-  (path) => path !== SOLUTION && !SHARED.some((config) => path.endsWith(config))
-);
-
-/** `.svelte` files as Golar's Svelte plugin (golar.config.ts) adds them to a project's files. */
-const SVELTE: ts.FileExtensionInfo = {
-  extension: ".svelte",
-  isMixedContent: true,
-  scriptKind: ts.ScriptKind.Deferred,
-};
-
-const parse = (project: string): ts.ParsedCommandLine => {
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    join(ROOT, project),
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (diagnostic) => {
-        throw new Error(
-          `${project}: ${ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n")}`
-        );
-      },
-    },
-    undefined,
-    undefined,
-    [SVELTE]
-  );
-  if (!parsed) {
-    throw new Error(`${project} did not parse`);
-  }
-  return parsed;
-};
-
-const owners = new Map<string, string[]>();
-for (const project of projects) {
-  for (const file of parse(project).fileNames) {
-    const path = relative(ROOT, file);
-    owners.set(path, [...(owners.get(path) ?? []), project]);
-  }
-}
+const projects = projectsOf();
+const owners = projectsByFile(projects);
 
 const referenced = new Set(
-  (parse(SOLUTION).projectReferences ?? []).map((reference) =>
+  (configOf(SOLUTION).projectReferences ?? []).map((reference) =>
     relative(ROOT, ts.resolveProjectReferencePath(reference))
   )
 );

@@ -30,23 +30,28 @@
  * Every component goes through the project's preprocess and compiler options
  * as vite.config.ts gives them to sveltekit() (`vitePreprocess()`,
  * `experimental.async`), then `compile` with `dev: true` and
- * `css: "external"`; one that does not compile fails. A directory argument
- * checks that tree's `.svelte` files instead (an older checkout's `src`).
+ * `css: "external"`; one that does not compile fails. Each is judged alone,
+ * so files named to it are the ones it reads, and {@link PLANTED}.
  */
 import { readFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import { compile, preprocess } from "svelte/compiler";
 import { ROOT, repoFiles } from "../../../scripts/lib/repo-files";
 import { besideOf } from "../../../scripts/lib/ui-mocks";
 
-// Read at run time beyond its imports; check.ts keys the check on them.
-export const checkReads = ["apps/dashboard/", "**/*.svelte"];
+// Read at run time beyond its imports: the components, the sheets a
+// `<style>` imports, and the configs Vite and PostCSS find where the check
+// runs, the repository's root; check.ts keys the check on them.
+export const checkReads = [
+  "**/*.svelte",
+  "**/*.css",
+  "vite.config.*",
+  "postcss.config.*",
+];
 
 /** The dashboard's own components, whose style rules are the product's. */
-const SRC = process.argv[2]
-  ? resolve(process.argv[2])
-  : join(ROOT, "apps/dashboard/src");
+const SRC = join(ROOT, "apps/dashboard/src");
 /** A `class:` directive written on purpose: the design lint's planted mistakes, which prove its rules read a class set by one. */
 const PLANTED = join(ROOT, "scripts/lint/fixtures/design/planted.svelte");
 const PLANTED_CODE = "class_directive_deprecated";
@@ -128,13 +133,17 @@ async function check(path: string): Promise<void> {
   }
 }
 
-const paths = process.argv[2]
-  ? [...new Bun.Glob("**/*.svelte").scanSync(SRC)].map((name) =>
-      join(SRC, name)
-    )
-  : repoFiles(["*.svelte"]).map((name) => join(ROOT, name));
+const named = process.argv.slice(2);
+const paths = [
+  ...new Set([
+    ...(named.length > 0 ? named : repoFiles(["*.svelte"])).map((name) =>
+      join(ROOT, name)
+    ),
+    PLANTED,
+  ]),
+];
 await Promise.all(paths.map(check));
-if (!(process.argv[2] || planted)) {
+if (!planted) {
   console.error(
     `svelte-compiled-check: ${relative(process.cwd(), PLANTED)} must be caught (${PLANTED_CODE}): the compiler's warnings are not being read, or the file no longer needs its exemption`
   );

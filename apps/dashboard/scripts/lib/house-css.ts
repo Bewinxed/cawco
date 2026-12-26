@@ -16,9 +16,9 @@
  * published: its rules have no place, and a check passes over them (the
  * owner's call on 2026-11-19).
  *
- * It reads apps/dashboard/ and the installed Tailwind (its scanner by path)
- * beyond its imports: a check that uses it declares both in its own
- * `checkReads`, which check.ts keys it on.
+ * It reads the dashboard, every sheet of the house's and the installed
+ * Tailwind (its scanner by path) beyond its imports: {@link checkReads},
+ * which check.ts keys each check that uses it on.
  */
 import { readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,6 +30,14 @@ import selectorParser from "postcss-selector-parser";
 import { compile as compileSvelte } from "svelte/compiler";
 import { repoFiles } from "../../../../scripts/lib/repo-files";
 import { besideOf, withMocks } from "../../../../scripts/lib/ui-mocks";
+
+/** @public What a check that uses this reads; scripts/check.ts reads it off the syntax (scripts/lib/check-inputs.ts). */
+export const checkReads = [
+  "apps/dashboard/",
+  "apps/**/*.css",
+  "packages/**/*.css",
+  "node_modules/",
+];
 
 const DASHBOARD = join(import.meta.dir, "../..");
 const ROOT = join(DASHBOARD, "../..");

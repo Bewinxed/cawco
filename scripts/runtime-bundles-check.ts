@@ -19,8 +19,9 @@ import { loadScript, PREVIEW_SCRIPTS } from "../packages/preview/src/proxy";
 export const checkReads = [
   "apps/dashboard/",
   "design/",
-  "packages/agent/src/",
-  "packages/core/src/",
+  "packages/",
+  "assets/",
+  "apps/apple/Packages/CawCoKit/Sources/CawCoDesign/Resources/Fonts/",
 ];
 
 const started = performance.now();

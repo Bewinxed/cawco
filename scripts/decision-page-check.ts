@@ -25,7 +25,13 @@ import {
 
 // Read at run time beyond its imports: the host's components and sheet,
 // and the house faces' files; check.ts keys the check on them.
-export const checkReads = ["apps/dashboard/", "design/", "packages/"];
+export const checkReads = [
+  "apps/dashboard/",
+  "design/",
+  "packages/",
+  "assets/",
+  "apps/apple/Packages/CawCoKit/Sources/CawCoDesign/Resources/Fonts/",
+];
 
 const QUESTION = "What does a customer pay for?";
 const OPTIONS = ["Per seat", "Per machine"];

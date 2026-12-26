@@ -85,13 +85,21 @@ import {
   uiNightCss,
 } from "./lib/ladder";
 
-// Read at run time beyond its imports; check.ts keys the check on them.
+// Read at run time beyond its imports, the files it makes among them;
+// check.ts keys the check on them.
 export const checkReads = [
+  "apps/dashboard/src/lib/tokens/",
+  "apps/dashboard/src/design.css",
+  "apps/dashboard/src/app.css",
+  "packages/preview/src/own-page.ts",
+  "packages/preview/src/own-page-tokens.ts",
+];
+/** The sheets whose root and theme it reads, from the repository's root. */
+const SHEETS = [
   "apps/dashboard/src/lib/tokens/theme.css",
   "apps/dashboard/src/design.css",
   "apps/dashboard/src/lib/tokens/libraries.css",
   "apps/dashboard/src/app.css",
-  "packages/preview/src/own-page.ts",
 ];
 
 const DASHBOARD = join(import.meta.dir, "..");
@@ -455,7 +463,7 @@ const rungOf = (name: string): Decl[] => {
 /** Every custom property the stylesheets declare on the root or in @theme, by name. */
 const rootValues = (() => {
   const values = new Map<string, string>();
-  for (const sheet of checkReads.filter((read) => read.endsWith(".css"))) {
+  for (const sheet of SHEETS) {
     postcss
       .parse(readFileSync(join(DASHBOARD, "../..", sheet), "utf8"))
       .walkDecls((decl) => {

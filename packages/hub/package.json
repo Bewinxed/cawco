@@ -24,7 +24,8 @@
     "fmt": "bun ../../scripts/fmt.ts .",
     "forgotten-names-places": "bun scripts/forgotten-names-places.ts",
     "lifted-columns": "bun scripts/lifted-columns.ts",
-    "migrations:check": "bun scripts/migrations-check.ts && bun scripts/migrations-check.ts --fixture lists",
+    "migrations:check": "bun scripts/migrations-check.ts",
+    "migrations:check:lists": "bun scripts/migrations-check.ts --fixture lists",
     "openapi": "BUN_JSC_heapGrowthMaxIncrease=0.5 bun scripts/openapi.ts",
     "openapi:check": "BUN_JSC_heapGrowthMaxIncrease=0.5 bun scripts/openapi.ts --check",
     "owed-notices": "bun scripts/owed-notices.ts",
@@ -37,8 +38,10 @@
     "session-plans": "bun scripts/session-plans.ts",
     "skills:check": "bun scripts/skills-check.ts",
     "start": "HOST=${HOST:-127.0.0.1} CAWCO_NO_MDNS=1 CAWCO_DB_PATH=${CAWCO_DB_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}/cawco-dev/cawco.db} bun src/index.ts",
+    "stored-compat:check": "bun scripts/stored-compat.ts --check",
     "stored-shapes": "bun scripts/stored-shapes.ts && bun scripts/stored-shapes.ts --dashboard && bun scripts/stored-compat.ts",
-    "stored-shapes:check": "bun scripts/stored-shapes.ts --check && bun scripts/stored-shapes.ts --check --dashboard && bun scripts/stored-compat.ts --check",
+    "stored-shapes:check": "bun scripts/stored-shapes.ts --check",
+    "stored-shapes:check:dashboard": "bun scripts/stored-shapes.ts --check --dashboard",
     "tracker-baselines": "bun scripts/tracker-baselines.ts"
   },
   "dependencies": {

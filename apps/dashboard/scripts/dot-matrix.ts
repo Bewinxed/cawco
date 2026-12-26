@@ -48,6 +48,9 @@ import {
 import { N, PATTERNS, STATUSES } from "./lib/dot-matrix/statuses";
 import { writeOrCheck } from "./lib/generated";
 
+// The sheets it makes, held to what it makes; check.ts keys the check on them.
+export const checkReads = ["apps/dashboard/src/lib/tokens/"];
+
 const OUT = "src/lib/tokens/dot-matrix.css";
 const MARKS = "src/lib/tokens/agent-mark.css";
 

@@ -2732,6 +2732,50 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/CreatedState`.
+    public enum CreatedState: OpenEnum {
+        case drawn
+        case empty
+        case failed
+        case unseen
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "drawn": self = .drawn
+            case "empty": self = .empty
+            case "failed": self = .failed
+            case "unseen": self = .unseen
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .drawn: "drawn"
+            case .empty: "empty"
+            case .failed: "failed"
+            case .unseen: "unseen"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.drawn, .empty, .failed, .unseen]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/DamagedRowRemedy`.
     public enum DamagedRowRemedy: OpenEnum {
         case archive
@@ -4203,50 +4247,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.custom, .desk, .phone, .tablet]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/FrameState`.
-    public enum FrameState: OpenEnum {
-        case drawn
-        case empty
-        case failed
-        case unseen
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "drawn": self = .drawn
-            case "empty": self = .empty
-            case "failed": self = .failed
-            case "unseen": self = .unseen
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .drawn: "drawn"
-            case .empty: "empty"
-            case .failed: "failed"
-            case .unseen: "unseen"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.drawn, .empty, .failed, .unseen]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)
