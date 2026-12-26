@@ -244,7 +244,7 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
       scan(attempt);
     },
 
-    /** `machineId`'s word on `key`: its ceremony's phone heard or its end, which stop every scan, or macOS refusing it Bluetooth. */
+    /** `machineId`'s word on `key`: its ceremony's phone heard or its end (its take-over's too), which stop every scan, or macOS refusing it Bluetooth. */
     heard(
       machineId: string,
       key: BrowserKey,
@@ -264,15 +264,6 @@ export const createPasskeyRelay = (deps: PasskeyRelayDeps) => {
         stopScanning(attempt);
       }
       tell(key, status);
-    },
-
-    /** The take-over of `key` ended, or its browser stopped: no more scanning. */
-    stop(key: BrowserKey): void {
-      const attempt = attempts.get(key);
-      if (attempt) {
-        attempts.delete(key);
-        stopScanning(attempt);
-      }
     },
   };
 };

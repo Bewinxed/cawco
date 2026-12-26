@@ -35,6 +35,11 @@ export function dismissPasskeyQr(key: BrowserKey): void {
   active.delete(key);
 }
 
+/** Every passkey QR let go as the hub is reached again: it sends each one that still stands, and an end told while the line was down was not heard. */
+export function forgetPasskeyQrs(): void {
+  active.clear();
+}
+
 /** The active passkey QR for a browser, if any and not expired. */
 export function activePasskeyQr(
   key: BrowserKey | undefined

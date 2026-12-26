@@ -57,8 +57,6 @@ interface Page {
 interface Watch {
   closed: boolean;
   devtools: string;
-  /** The page a take-over brought to the front, while it stands. */
-  front?: string;
   /** Who hears this browser's origin change: the registry, which tells the hub. */
   heard: (key: BrowserKey) => void;
   /** The host it was opened on: a browser moved into a container (same ports) is watched afresh. */
@@ -75,6 +73,8 @@ interface Watch {
 }
 
 const watches = new Map<BrowserKey, Watch>();
+/** The page a take-over brought to each browser's front, by target id, while the take-over stands: kept through a link that closed and before the browser is watched, as a daemon that starts restores its take-overs first. */
+const fronts = new Map<BrowserKey, string>();
 const frontMovers = new Set<(key: BrowserKey) => void>();
 
 /** Hears the page in front move to another (cdp-watch.ts, whose screencast follows it). */
@@ -100,9 +100,10 @@ const originOf = (url: string): string | undefined => {
 };
 
 /** The page shown: the one a take-over brought to the front, else the newest made or moved. */
-const shownPage = (watch: Watch): string | undefined => {
-  if (watch.front && watch.pages.has(watch.front)) {
-    return watch.front;
+const shownPage = (key: BrowserKey, watch: Watch): string | undefined => {
+  const front = fronts.get(key);
+  if (front && watch.pages.has(front)) {
+    return front;
   }
   let newest: [string, Page] | undefined;
   for (const entry of watch.pages) {
@@ -118,7 +119,7 @@ const show = (key: BrowserKey, watch: Watch): void => {
   if (watch.closed) {
     return;
   }
-  const shown = shownPage(watch);
+  const shown = shownPage(key, watch);
   const page = shown ? watch.pages.get(shown) : undefined;
   const origin = page ? originOf(page.url) : undefined;
   if (shown !== watch.shown) {
@@ -184,9 +185,6 @@ const linked = (key: BrowserKey, watch: Watch) =>
         typeof targetId === "string"
       ) {
         moved = watch.pages.delete(targetId);
-        if (watch.front === targetId) {
-          watch.front = undefined;
-        }
       }
       if (moved) {
         show(key, watch);
@@ -198,7 +196,6 @@ const linked = (key: BrowserKey, watch: Watch) =>
         // move onto the same port) lists its own.
         watch.link = undefined;
         watch.pages.clear();
-        watch.front = undefined;
         show(key, watch);
       }
       Deferred.doneUnsafe(closed, Effect.void);
@@ -303,10 +300,13 @@ export const syncOrigins = (
 
 /** A take-over brought `targetId` to the front of `key` (shield.ts); null when it ended. */
 export const setFront = (key: BrowserKey, targetId: string | null): void => {
-  const watch = watches.get(key);
-  if (!watch) {
-    return;
+  if (targetId) {
+    fronts.set(key, targetId);
+  } else {
+    fronts.delete(key);
   }
-  watch.front = targetId ?? undefined;
-  show(key, watch);
+  const watch = watches.get(key);
+  if (watch) {
+    show(key, watch);
+  }
 };

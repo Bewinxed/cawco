@@ -81,7 +81,7 @@ import {
 } from "./cdp-takeover";
 import { endWatch, watchView } from "./cdp-watch";
 import { nekoLogin } from "./container-host";
-import { frontTarget, setFront } from "./front-origin";
+import { frontTarget, onFrontMoved, setFront } from "./front-origin";
 import { type Gate, gateOf } from "./gate";
 import { restoreWindows } from "./own-size";
 import { PasskeyBridge } from "./passkey-bridge";
@@ -1321,20 +1321,17 @@ const openPasskeyBridge = async (
   }
   take.passkey = PasskeyBridge.open(
     `http://127.0.0.1:${portsOf(record).devtools}`,
-    ({ fidoUri, rpOrigin }) => {
-      passkeyFailing.delete(key);
-      passkeyQr({
-        kind: "passkey_qr",
-        machineId,
-        key,
-        fidoUri,
-        rpOrigin,
-        raisedAt: Date.now(),
-      });
-      console.info(`[browser] ${key}: passkey QR made for ${rpOrigin}`);
-    },
-    (status) => passkeyStatus({ kind: "passkey_status", key, status }),
-    said
+    {
+      front: () => frontTarget(key),
+      onFail: said,
+      onQr: (qr) => {
+        passkeyFailing.delete(key);
+        passkeyQr({ kind: "passkey_qr", machineId, key, ...qr });
+        console.info(`[browser] ${key}: passkey QR for ${qr.rpOrigin}`);
+      },
+      onStatus: (status) =>
+        passkeyStatus({ kind: "passkey_status", key, status }),
+    }
   ).catch((error: unknown): undefined => {
     said(error);
   });
@@ -1354,6 +1351,24 @@ export const heardPasskeyAdvert = async (
   serviceData: Buffer
 ): Promise<boolean> =>
   (await held.get(key)?.passkey)?.advert(serviceData) ?? false;
+
+onFrontMoved((key) => {
+  held
+    .get(key)
+    ?.passkey?.then((bridge) => bridge?.frontMoved())
+    .catch(() => undefined);
+});
+
+/**
+ * Every take-over's passkey ceremony, or that it has none, told to the hub
+ * again as the machine registers: a hub that restarted knows of no
+ * ceremony, and one this machine ended while its line was down still shows.
+ */
+export const replayPasskeys = (): void => {
+  for (const take of held.values()) {
+    take.passkey?.then((bridge) => bridge?.say()).catch(() => undefined);
+  }
+};
 
 const tellHub = (
   { machineId, shield }: ShieldPorts,
@@ -1410,6 +1425,9 @@ export const restoreShields = async (ports: ShieldPorts): Promise<void> => {
     // Handed back as the last daemon ended: the watch finishes it.
     if (take.handedBack) {
       continue;
+    }
+    if (take.targetId) {
+      setFront(record.key, take.targetId);
     }
     viewFor(record.key, record, take);
     hearVisits(record.key, record, take);

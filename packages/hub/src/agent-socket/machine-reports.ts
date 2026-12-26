@@ -204,7 +204,7 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
         ...body,
         machineId: message.machineId,
       });
-      ctx.passkeyRelay.stop(body.key);
+      ctx.passkeyRelay.heard(message.machineId, body.key, "ended");
       return "stop";
     }
     return "continue";

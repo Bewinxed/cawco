@@ -299,6 +299,7 @@ import {
   carrySignIns,
   handBackBrowser,
   heardPasskeyAdvert,
+  replayPasskeys,
   shieldBrowser,
 } from "./browser/shield";
 import { readForHub } from "./browser/sign-in-browsers";
@@ -2542,6 +2543,7 @@ const attach = (
     supervisor.replayOpenAsks();
     supervisor.replaySessionAddresses();
     supervisor.replaySpawnFailures();
+    replayPasskeys();
     /**
      * CUSTODY OFF THE REGISTER ACK (design §7, step 4).
      *

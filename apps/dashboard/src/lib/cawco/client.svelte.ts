@@ -90,7 +90,7 @@ import {
 } from "./stores/needs.svelte";
 import { takeProjectOffer, takeProjectOffers } from "./stores/offers.svelte";
 import { readOwnTools } from "./stores/own-tools.svelte";
-import { takePasskeyQr } from "./stores/passkey-qr.svelte";
+import { forgetPasskeyQrs, takePasskeyQr } from "./stores/passkey-qr.svelte";
 import { takePasskeyStatus } from "./stores/passkey-relay.svelte";
 import { plansState } from "./stores/plans.svelte";
 import {
@@ -624,6 +624,7 @@ export function startClient(): () => void {
     onConnect: [
       presenceAgain,
       forgetSuggestions,
+      forgetPasskeyQrs,
       readFleet,
       () => detach(readInstalls(), "readInstalls"),
       rereadFollowed,
