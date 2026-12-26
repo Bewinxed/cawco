@@ -6,6 +6,7 @@
    * card's host: a press keeps the pick, Other's line keeps his own words as
    * his answer, a note is kept as typed. Start again (`again`) clears them.
    */
+  import type { CardWriting } from "@cawco/core/card-writing";
   import {
     type ChoiceChange,
     type ChoiceEntry,
@@ -18,16 +19,31 @@
   import Option from "./Option.svelte";
   import { DECISION_HOST, type DecisionHost } from "./page.svelte";
 
-  let { card, again = 0 }: { card: DecisionCard; again?: number } = $props();
+  let {
+    card,
+    again = 0,
+    noted = "",
+  }: {
+    card: DecisionCard;
+    again?: number;
+    /** The note on it as CawCo's composer left it (core `commentEntry`); with one, the card's words are the composer's to write. */
+    noted?: string;
+  } = $props();
 
   /** What the page keeps, by the card's id: as the overlay keeps it. */
   let kept = $state<Record<string, ChoiceEntry>>({});
   $effect.pre(() => {
     String(again);
+    const note = noted;
     untrack(() => {
       kept = {};
+      if (note) {
+        keep({ choice: card.id, pageHash: "page", note });
+      }
     });
   });
+  /** The field CawCo's composer would stand over: here its place alone. */
+  let writing = $state.raw<CardWriting | null>(null);
   /** A change kept as the overlay keeps one (core `changedEntry`). */
   const keep = (change: ChoiceChange): Promise<void> => {
     kept = {
@@ -49,6 +65,13 @@
     }),
     pick: (choice, options) => {
       keep({ choice, pageHash: "page", options });
+    },
+    writer: {
+      able: () => noted !== "",
+      ask: (choice, field) => {
+        writing = writing ? null : { choice, field };
+      },
+      now: () => writing,
     },
   });
   const drawn = $derived(cardProps(card));

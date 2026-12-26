@@ -45,11 +45,18 @@ export function heardFromHost(event: MessageEvent): boolean {
 }
 
 /** Posts `message` to the host's origin; before its hello, once the hello comes. */
-export function toHost(message: unknown): void {
+export function toHost(message: unknown, pressed = false): void {
   if (hostOrigin === null) {
     if (waiting.length < WAITING_MAX) {
       waiting.push(message);
     }
+    return;
+  }
+  if (pressed) {
+    window.parent.postMessage(message, {
+      includeUserActivation: true,
+      targetOrigin: hostOrigin,
+    } as WindowPostMessageOptions);
     return;
   }
   window.parent.postMessage(message, hostOrigin);

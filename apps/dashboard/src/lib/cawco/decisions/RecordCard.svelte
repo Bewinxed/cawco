@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { RecordCard } from "@cawco/core/decisions";
+  import { plainReferences } from "@cawco/core/reference-faces";
   import type { StageKind } from "@cawco/core/views";
   /**
    * One card of a decided page, settled: the record is the cards the person
@@ -25,6 +26,7 @@
   import { IconChevronDown, IconUser } from "#lib/icons.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import AskedWords from "../AskedWords.svelte";
+  import SaidWithFiles from "../transcript/SaidWithFiles.svelte";
 
   let {
     card,
@@ -116,7 +118,7 @@
     {:else if card.ownWords}
       <!-- As the page drew it: Other, the card's last option, and what was
            written on its line. -->
-      <p
+      <div
         data-slot="chosen"
         class="flex max-w-full min-w-0 flex-wrap items-center gap-x-items gap-y-inside"
       >
@@ -125,12 +127,13 @@
               >{card.options.length + 1}</Kbd
             >{/if}<span data-slot="record-card-label">{parkedWords.other}</span>
         </span>
-        <span
-          data-slot="own-words"
-          class="type-body min-w-0 wrap-anywhere whitespace-pre-wrap text-tx"
-          dir="auto">{card.note}</span
-        >
-      </p>
+        <div data-slot="own-words" class="min-w-0">
+          <SaidWithFiles
+            entry={card.note}
+            of={plainReferences(card.question)}
+          />
+        </div>
+      </div>
     {:else}
       <p data-slot="open-card" class="type-label max-w-full text-tx-2">
         {words.leftOpen}
@@ -144,7 +147,7 @@
       </Facts>
     {/if}
     {#if card.note && !card.ownWords}
-      <p
+      <div
         data-slot="note"
         class="mark-line type-body flex w-full items-start gap-items text-tx"
       >
@@ -155,12 +158,13 @@
             data-box><IconUser class="size-icon-16" /></span
           ></span
         >
-        <span
-          data-slot="words"
-          class="min-w-0 flex-auto wrap-anywhere whitespace-pre-wrap"
-          dir="auto">{card.note}</span
-        >
-      </p>
+        <div data-slot="words" class="min-w-0 flex-auto">
+          <SaidWithFiles
+            entry={card.note}
+            of={plainReferences(card.question)}
+          />
+        </div>
+      </div>
     {/if}
     {#if card.tasks.length > 0}
       <p

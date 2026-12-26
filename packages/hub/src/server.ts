@@ -368,6 +368,7 @@ import { boardOf } from "./artifacts/access";
 import { createDesignFiles } from "./artifacts/design-files";
 import { createArtifactDocs } from "./artifacts/docs";
 import { createArtifactLane } from "./artifacts/lane";
+import { notesDelta } from "./artifacts/notes-said";
 import { artifactPictures, artifactSend } from "./artifacts/page-posts";
 import { PageStores } from "./artifacts/page-stores";
 import { artifactRoutes } from "./artifacts/routes";
@@ -5552,6 +5553,7 @@ export const createServer = (
         heard = told.held ? { held: "machine" } : { by: to.session.id };
       } else {
         const routed = await triggers.route(to.route.projectId, {
+          ...notesDelta(to.route.text, responses.notes(responses.since)),
           kind: "person-request",
           thing: {
             kind: "artifact",
@@ -5559,7 +5561,6 @@ export const createServer = (
             name: `the ${artifact.kind} ${artifactLink(artifact.id, artifact.title || artifact.name)}`,
           },
           what: to.route.what,
-          delta: to.route.text,
           who: "you",
           ...(artifact.instanceId
             ? {
@@ -11104,7 +11105,10 @@ export const createServer = (
       if (!artifact) {
         return false;
       }
-      const told = await signalResponses(session, artifact, { since });
+      const told = await signalResponses(session, artifact, {
+        notes: (from) => artifacts.notesOf(artifact, from),
+        since,
+      });
       if (!told.ok) {
         return false;
       }

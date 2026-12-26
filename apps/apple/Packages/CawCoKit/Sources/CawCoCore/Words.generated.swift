@@ -3331,9 +3331,14 @@ public enum Words {
         public static let making = "Making tasks…"
 
         /// The docked note for the session that wrote the page.
-        public static let note = "Add a note…"
+        public enum NoteHint {
+            public static let full = "Add a note for the session"
 
-        public static let noteLabel = "Add a note for the session"
+            public static let short = "Add a note"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["full": full, "short": short]
+        }
 
         /// A card's own note: its act (`what` the card names it, else a note), its field's name, its placeholder.
         public static func addNote(what: String) -> String {
@@ -3345,6 +3350,30 @@ public enum Words {
         public static let noteField = "Note"
 
         public static let notePlaceholder = "Anything to add"
+
+        /// The same field in the composer, its check, and Other's line in it.
+        public enum CardNoteHint {
+            public static let full = "Anything to add"
+
+            public static let short = "Anything to add"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["full": full, "short": short]
+        }
+
+        public static let keepNote = "Done"
+
+        /// Words kept on a card, pressed to write on.
+        public static let editWords = "Edit"
+
+        public enum OwnWordsHint {
+            public static let full = "Your answer"
+
+            public static let short = "Your answer"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["full": full, "short": short]
+        }
 
         public static let send = "Send"
 

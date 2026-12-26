@@ -52,6 +52,12 @@ export const decisionsWords = {
   aNote: "a note",
   noteField: "Note",
   notePlaceholder: "Anything to add",
+  /** The same field in the composer, its check, and Other's line in it. */
+  cardNoteHint: { full: "Anything to add", short: "Anything to add" },
+  keepNote: "Done",
+  /** Words kept on a card, pressed to write on. */
+  editWords: "Edit",
+  ownWordsHint: { full: "Your answer", short: "Your answer" },
   send: "Send",
   /** A page's Send, by how many answers go. */
   sendAnswers: (count: number) =>

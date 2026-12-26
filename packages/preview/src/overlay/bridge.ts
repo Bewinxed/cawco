@@ -5,12 +5,14 @@
  * (page-state.ts); a framed preview of anything else keeps none (framed.ts).
  */
 
+import type { CardField } from "@cawco/core/card-writing";
 import type { ChoiceChange, ChoiceEntry } from "@cawco/core/choices";
 import {
   isReferenceHref,
   OPEN_REFERENCE_ASK,
 } from "@cawco/core/reference-href";
 
+import type { CardWritingListener } from "./card-writing";
 import { witness } from "./witness";
 import { watchWriting } from "./writing";
 
@@ -42,6 +44,8 @@ declare global {
       note: (choice: string, text: string) => Promise<void>;
       /** His answer to card `choice` in his own words, with no pick (its Other line). */
       words: (choice: string, text: string) => Promise<void>;
+      /** Asks for card `choice`'s `field` to be written in CawCo's own composer, over the place the card keeps it (core card-writing.ts), on a press of the person's; whether it was asked. */
+      write: (choice: string, field: CardField) => boolean;
       set: (key: string, value: unknown) => Promise<void>;
       /** What the person is typing under `key`, a note of its choice's or a value, not kept by `note` or `set` until they rest: on their device meanwhile, so none of it is lost if the page goes. */
       typing: (key: string, typed: Typing) => void;
@@ -53,6 +57,8 @@ declare global {
         (event: "sent", listener: SentListener): () => void;
         /** Why a write of the person's was refused, in the bounds' or the hub's words, as each is refused; the picks heard next are the ones kept. */
         (event: "refused", listener: RefusedListener): () => void;
+        /** Whether CawCo's own composer writes the page's cards, and the field it is writing: told now and as it changes. */
+        (event: "writing", listener: CardWritingListener): () => void;
       };
       /**
        * Asks the person for a machine and a folder on it, with CawCo's own
@@ -115,6 +121,8 @@ export interface BridgeDeps {
   send: (text: string, control?: string) => Promise<void>;
   /** What the person is typing, not written yet. */
   typing: (change: ChoiceChange) => void;
+  /** A card's field written in the host's composer; whether it was asked. */
+  write: (choice: string, field: CardField) => boolean;
 }
 
 /** Stands `window.cawco`: once, before any script of the page's. Answers its `choose`, for a press the overlay hears itself (pick.ts). */
@@ -140,6 +148,7 @@ export function standBridge(deps: BridgeDeps): Window["cawco"]["choose"] {
         change({ choice, pageHash: pageHash(), note: text }),
       words: (choice: string, text: string) =>
         change({ choice, pageHash: pageHash(), words: text }),
+      write: (choice: string, field: CardField) => deps.write(choice, field),
       set: (key: string, value: unknown) =>
         change({ choice: key, pageHash: pageHash(), value }),
       typing: (key: string, typed: Typing) =>

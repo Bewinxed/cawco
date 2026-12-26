@@ -374,6 +374,7 @@
             bind:line={pageLine}
             name={shown.name}
             title={shown.title}
+            writer={shown.writer?.instanceId ?? null}
           />
         {/if}
       </SkeletonOf>

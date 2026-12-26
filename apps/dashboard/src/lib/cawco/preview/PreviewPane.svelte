@@ -82,6 +82,7 @@
   import CommentsButton from "./CommentsButton.svelte";
   import CommentsCard from "./CommentsCard.svelte";
   import CoverState from "./CoverState.svelte";
+  import { CardWritings } from "./card-writing.svelte";
   import { ChangeTour, lineOfActivity } from "./change-tour.svelte";
   import { CommentKit } from "./comment-kit.svelte";
   import { HELD_NOTE, NEXT_COMMENT } from "./comment-rows";
@@ -464,7 +465,14 @@
     post: (message) => previewFrame.post(message),
     fleet: paneSubject.fleet,
   });
+  /** A decision card's words, written in the composer over its page. */
+  const cardWritings = new CardWritings({
+    frame: () => previewFrame.iframe,
+    post: (message) => previewFrame.post(message),
+    wanted: commentKit.loadKit,
+  });
   const pageWire = new PageWire({
+    cardWritings,
     paneQuestions,
     instanceId: () => instanceId,
     onScreen: () => onScreen,
@@ -2233,6 +2241,25 @@
     {/if}
     {#if !(pinThread.pageHung || paneSubject.isCanvas)}
       {@render composerCard(cardRoom)}
+    {/if}
+    {#if cardWritings.now && commentKit.kit && paneDoc.doc && paneDoc.view && paneSubject.artifactId}
+      {const CardNote = $derived(commentKit.kit.CardNote)}
+      {const writing = $derived(cardWritings.now)}
+      {#key `${writing.choice} ${writing.field}`}
+        <CardNote
+          bind:this={cardWritings.note}
+          artifactId={paneSubject.artifactId}
+          box={cardWritings.box}
+          doc={paneDoc.doc}
+          entry={paneDoc.view.choices[writing.choice]}
+          onover={cardWritings.over}
+          post={previewFrame.post}
+          room={cardRoom}
+          sheet={paneLayout.floatSheet}
+          to={{ session: instanceId }}
+          {writing}
+        />
+      {/key}
     {/if}
     <!-- The drawn pin's card (`drawnPin`); each pin's card is its own, so
          another's never moves to it. The pointer resting on a pill draws

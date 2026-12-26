@@ -136,7 +136,6 @@ import type { ExternalActor, ExternalState } from "@cawco/core/external-items";
 import { isFleetProject } from "@cawco/core/fleet-project";
 import { outsideFences } from "@cawco/core/markdown-code";
 import type { OutsiderRule } from "@cawco/core/outsiders";
-import { commentAbroad } from "@cawco/core/task-comment-files";
 import type { Stage, TaskSummary } from "@cawco/core/task-views";
 import { secondsOf } from "@cawco/core/time";
 import {
@@ -156,6 +155,7 @@ import {
 import { unhandled } from "@cawco/core/unhandled";
 import type { StageKind } from "@cawco/core/views";
 import { connectionsWords } from "@cawco/core/words/connections";
+import { commentAbroad } from "@cawco/core/words-with-files";
 import { githubProjects as listProjects } from "@cawco/providers/github/board";
 import type { GitHubClient } from "@cawco/providers/github/client";
 import { githubIssueState, githubSync } from "@cawco/providers/github/sync";

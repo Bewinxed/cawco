@@ -1053,11 +1053,13 @@ export function parseUndelivered(
  * The person sent their picks on one of the session's artifacts (hub
  * artifacts/service.ts `send`, the page's `cawco.send`): the session reads
  * them itself, with `artifact_read` from `since`. Picks never travel as the
- * person's words. Sent under the system origin
+ * person's words; what they wrote beside them does (`said`). Sent under the system origin
  * {@link import("./harness/kinds").ARTIFACT_ORIGIN}; a transcript draws it as one
  * quiet line ({@link import("./harness").ARTIFACT_RESPONSES}).
  */
 export interface ArtifactResponses extends ArtifactComments {
+  /** What they wrote on its questions, word for word, a section each (hub artifacts/notes-said.ts); none for picks alone. */
+  said?: string;
   /** The `seq` to read from: the last one the session was told of. */
   since: number;
 }
@@ -1068,8 +1070,9 @@ export const artifactResponsesNotice = ({
   name,
   title,
   since,
+  said = "",
 }: ArtifactResponses): string =>
-  `${markerTag("artifact-responses", { id, kind, name, title, since })}[CawCo] The ${kind} "${name}" has new responses since ${since}. Read them with artifact_read({ id: "${id}", since: ${since} }).`;
+  `${markerTag("artifact-responses", { id, kind, name, title, since })}[CawCo] The ${kind} "${name}" has new responses since ${since}. Read them with artifact_read({ id: "${id}", since: ${since} }).${said && ` What they wrote on it:\n\n${said}`}`;
 
 /** An artifact's responses notice read back into what it names. */
 export function parseArtifactResponses(text: string): ArtifactResponses | null {

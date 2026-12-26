@@ -8,8 +8,8 @@
  */
 import type { ExternalComment } from "@cawco/core/external-items";
 import type { HeldSends } from "@cawco/core/held-sends";
-import { commentEntry } from "@cawco/core/task-comment-files";
 import { HOUR_MS } from "@cawco/core/time";
+import { commentEntry } from "@cawco/core/words-with-files";
 import { hub } from "#lib/platform/hub.js";
 import type { TaskComment } from "../project-tasks";
 import { COCKPIT } from "../spawn/fixtures/new-session-fleet";

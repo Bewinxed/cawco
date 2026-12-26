@@ -819,6 +819,7 @@ export class PreviewFrame {
                 title: this.#deps.paneSubject.artifact.title,
               },
               sync: artifactSyncPath(this.#deps.paneSubject.artifact.id),
+              writesCards: !this.#deps.inset(),
             }
           : {}),
       } satisfies FrameSays,

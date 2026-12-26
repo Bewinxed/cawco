@@ -1,13 +1,13 @@
 /**
  * A picture or a file the person attached to a comment on a task, found by
  * the path its line in the task's file gives it (`/api/files/<sha256>`, core
- * task-comment-files.ts): readable by whoever reads the project's tasks, so
+ * words-with-files.ts): readable by whoever reads the project's tasks, so
  * only one a task file of that project names.
  */
 import { existsSync } from "node:fs";
 import { fileHash } from "@cawco/core/attachments";
 import type { CommentAttachment } from "@cawco/core/comments/model";
-import { attachedIn } from "@cawco/core/task-comment-files";
+import { attachedIn } from "@cawco/core/words-with-files";
 import { ElysiaStatus, problem } from "elysia";
 import { storedFilePath } from "./media";
 import {

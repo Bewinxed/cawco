@@ -25,6 +25,7 @@ export class CommentKit {
    * transcript's turns), which no pane loads before its first frame.
    */
   kit = $state.raw<{
+    CardNote: typeof import("./CardNote.svelte").default;
     CommentComposer: typeof import("./CommentComposer.svelte").default;
     CommentRail: typeof import("./CommentRail.svelte").default;
     PinCard: typeof import("./PinCard.svelte").default;
@@ -37,6 +38,7 @@ export class CommentKit {
 
   loadKit = (): Promise<void> => {
     this.kitLoading ??= Promise.all([
+      import("./CardNote.svelte"),
       import("./CommentComposer.svelte"),
       import("./CommentRail.svelte"),
       import("./PinCard.svelte"),
@@ -44,8 +46,9 @@ export class CommentKit {
       import("./ThreadSheet.svelte"),
       import("./comment-drafts.svelte"),
     ])
-      .then(([composer, rail, card, float, sheet, kept]) => {
+      .then(([note, composer, rail, card, float, sheet, kept]) => {
         this.kit = {
+          CardNote: note.default,
           CommentComposer: composer.default,
           CommentRail: rail.default,
           PinCard: card.default,

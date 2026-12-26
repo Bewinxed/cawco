@@ -86,7 +86,6 @@ import {
 } from "@cawco/core/project-suggestions";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { markdownLink, taskLink } from "@cawco/core/references";
-import { commentEntry, commentParts } from "@cawco/core/task-comment-files";
 import type { TaskEdge } from "@cawco/core/task-edges";
 import type {
   BuiltOn,
@@ -123,6 +122,7 @@ import { judgedWords } from "@cawco/core/words/judged";
 import { checkWords } from "@cawco/core/words/routine-check";
 import { taskLinkWords } from "@cawco/core/words/task-links";
 import { workWords } from "@cawco/core/words/work";
+import { commentEntry, commentParts } from "@cawco/core/words-with-files";
 import { quote } from "@cawco/providers/quote";
 import { linkOfUrl } from "@cawco/providers/registry";
 import { Effect } from "effect";

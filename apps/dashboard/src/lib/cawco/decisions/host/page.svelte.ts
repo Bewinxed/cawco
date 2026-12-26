@@ -5,6 +5,7 @@
  * artifacts its Canvas and Preview pieces show, as the hub served them
  * (hub decision-program.ts `programHost`, preview.ts `servePage`).
  */
+import type { CardField, CardWriting } from "@cawco/core/card-writing";
 import type { ChoiceEntry } from "@cawco/core/choices";
 import { PICTURES_TAG, type PictureSize } from "@cawco/core/decisions-library";
 import type { DecisionMedia, SaidShape, Scheme } from "@cawco/core/stage";
@@ -288,6 +289,11 @@ export interface Bridge {
       event: "refused",
       listener: (reason: string, choice?: string) => void
     ): () => void;
+    /** Whether CawCo's own composer writes the page's cards, and the field it is writing (overlay card-writing.ts). */
+    (
+      event: "writing",
+      listener: (able: boolean, now: CardWriting | null) => void
+    ): () => void;
   };
   /** Opens an artifact where a chip of it opens (the host's `openReference`): the refusal's words, or null once it opened. */
   open: (artifact: string) => Promise<string | null>;
@@ -300,9 +306,24 @@ export interface Bridge {
   typing?: (key: string, typed: { note: string } | { value: unknown }) => void;
   /** His answer to card `choice` in his own words, with no pick (its Other line). */
   words: (choice: string, text: string) => Promise<void>;
+  /** Asks for card `choice`'s `field` to be written in CawCo's own composer, over the place the card keeps it (core card-writing.ts); whether it was asked. */
+  write: (choice: string, field: CardField) => boolean;
 }
 
 export const bridge = (): Bridge | null => window.cawco ?? null;
+
+/** Whether CawCo's own composer writes this page's cards, and the field it is writing. */
+const writer = $state<{ able: boolean; now: CardWriting | null }>({
+  able: false,
+  now: null,
+});
+/** Hears it from now on. */
+export const hearWriting = (): void => {
+  bridge()?.on("writing", (able, now) => {
+    writer.able = able;
+    writer.now = now;
+  });
+};
 
 /** Who hears why the last write under each key wasn't kept ({@link keeps}). */
 const askers = new Map<string, (reason: string) => void>();
@@ -384,6 +405,18 @@ export interface DecisionHost {
   row?: () => RowDrawn | null;
   /** With `row`: who hears the widths of the media the card's options share, and the widest of them as the host knows it before any is drawn. */
   shared?: { hear: MediaWidths; widest: () => number };
+  /**
+   * CawCo's own composer, where whoever shows the page has one to stand over
+   * it: the card's note and his own words are written there, over the place
+   * the card keeps them (core card-writing.ts), with files and names the
+   * page can't reach. Without it the card has its own plain field: a page in
+   * the iPhone and Mac app, whose host has no composer to stand there yet.
+   */
+  writer?: {
+    able: () => boolean;
+    ask: (choice: string, field: CardField) => void;
+    now: () => CardWriting | null;
+  };
 }
 
 /** The context a card finds its host under; none on a decision page. */
@@ -394,6 +427,11 @@ const PAGE_HOST: DecisionHost = {
   bare: false,
   bridge,
   picks: () => picks.now,
+  writer: {
+    able: () => writer.able,
+    ask: (choice, field) => bridge()?.write(choice, field),
+    now: () => writer.now,
+  },
 };
 
 /** The host a card stands in: the one its parent provides, else the page's. Call it in the card's script. */
