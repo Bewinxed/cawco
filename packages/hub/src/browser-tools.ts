@@ -14,6 +14,11 @@
  * page open there is refused, in words naming what to do, and the person
  * never hears of it.
  *
+ * An ask for a sign-in (`sign_in`) names who the agent would have keep it
+ * (core `SignInShare`), and its card offers the person that choice; their
+ * pick stands. Every other ask shows none: a payment, a CAPTCHA, a code or a
+ * consent leaves nothing to keep.
+ *
  * Take over (browsers.ts `/takeover`) takes the ask off every screen as
  * answered, and the private period starts. What keeps the agent out of the
  * browser through it is the browser's gate on its machine, closed from the
@@ -28,7 +33,12 @@
 
 import type { BrowserAskFrame } from "@cawco/core/act-asks";
 import type { AskedBrowser, AskRecord } from "@cawco/core/asks";
-import type { BrowserKey } from "@cawco/core/browser";
+import type {
+  BrowserKey,
+  SharedBrowserKey,
+  SignInHandedBack,
+  SignInShare,
+} from "@cawco/core/browser";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { browserAskWords } from "@cawco/core/words/browser";
 import { z } from "zod";
@@ -65,14 +75,15 @@ export interface BrowserAsksDeps {
     "act" | "acted" | "oneAtATime" | "outcome" | "standing"
   >;
   /**
-   * The browser the session uses and its artifact in the session's panel
+   * The browser the session shares, the one it uses and its artifact in the session's panel
    * (browsers.ts): its project's on its machine, else its machine's. Throws
    * the sentence when the session has no browser to ask about.
    */
   readonly browserFor: (actor: InstanceRow) => {
     artifactId: string;
-    key: BrowserKey;
+    key: SharedBrowserKey;
     machineId: string;
+    uses: BrowserKey;
   };
   /**
    * The person handed back the browser session `instanceId`'s ask had them
@@ -106,39 +117,67 @@ const takeOvers = (
     ask.asked.kind === "browser" ? [{ ask, asked: ask.asked }] : []
   );
 
+/** The browser the person holds for a taken ask: the one it was taken over in, else the one its page was open in. */
+const heldFor = ({ browser, pinned, taken }: AskedBrowser): BrowserKey =>
+  taken?.key ?? pinned ?? browser.key;
+
 export const createBrowserAsks = (deps: BrowserAsksDeps) => {
   const asks = {
     /** Puts `actor`'s browser ask to the person, and answers the words the call says; the browser's problem when it has no page to pin it to. */
     async ask(
       actor: InstanceRow,
-      input: { origin: string; reason: string; site: string },
+      input: {
+        origin: string;
+        reason: string;
+        sign_in?: { who: SignInShare; why?: string };
+        site: string;
+      },
       toolUseId?: string
     ): Promise<string | ProblemsOf<ReturnType<BrowserAsksDeps["pageOf"]>>> {
       deps.asks.oneAtATime(actor, "browser");
-      const { key, machineId, artifactId } = deps.browserFor(actor);
+      const { key, machineId, artifactId, uses } = deps.browserFor(actor);
       // Pinned before the person hears of it: an ask about a page the agent
       // has not open would hand them some other tab.
-      const targetId = await deps.pageOf(actor, key, machineId, input.origin);
+      const targetId = await deps.pageOf(actor, uses, machineId, input.origin);
       if (typeof targetId !== "string") {
         return targetId;
       }
-      const { origin, reason, site } = input;
+      const { origin, reason, sign_in: signIn, site } = input;
       return deps.asks.act(
         actor,
         {
           kind: "browser",
-          browser: { artifactId, key, machineId, origin, reason, site },
+          browser: {
+            artifactId,
+            key,
+            machineId,
+            origin,
+            reason,
+            site,
+            ...(signIn
+              ? {
+                  share: {
+                    share: signIn.who,
+                    ...(signIn.why ? { why: signIn.why } : {}),
+                  },
+                }
+              : {}),
+          },
           targetId,
+          ...(uses === key ? {} : { pinned: uses }),
         },
         toolUseId
       );
     },
 
     /** The ask `requestId` and the page it is pinned to, while the person has yet to hand back (taken or not). */
-    get(
-      requestId: string
-    ):
-      (BrowserAskFrame & { instanceId: string; targetId: string }) | undefined {
+    get(requestId: string):
+      | (BrowserAskFrame & {
+          instanceId: string;
+          pinned?: BrowserKey;
+          targetId: string;
+        })
+      | undefined {
       const found = takeOvers(deps.asks.standing("browser")).find(
         ({ ask }) => ask.id === requestId
       );
@@ -146,14 +185,15 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         found && {
           ...found.asked.browser,
           instanceId: found.ask.instanceId,
+          ...(found.asked.pinned ? { pinned: found.asked.pinned } : {}),
           targetId: found.asked.targetId,
         }
       );
     },
 
-    /** The person took ask `requestId`: off every screen, its session told as they hand back. */
-    taken(requestId: string): void {
-      deps.asks.acted(requestId);
+    /** The person took ask `requestId`, holding `taken` for it: off every screen, its session told as they hand back. */
+    taken(requestId: string, taken: AskedBrowser["taken"]): void {
+      deps.asks.acted(requestId, taken);
     },
 
     /**
@@ -162,9 +202,9 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
      */
     takenOn(machineId: string): BrowserKey[] {
       return takeOvers(deps.asks.standing("browser")).flatMap(
-        ({ ask, asked: { browser } }) =>
-          ask.state === "answered" && browser.machineId === machineId
-            ? [browser.key]
+        ({ ask, asked }) =>
+          ask.state === "answered" && asked.browser.machineId === machineId
+            ? [heldFor(asked)]
             : []
       );
     },
@@ -175,23 +215,44 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
      * whose ask had it taken over is told, with the page's origin alone.
      * With `requestId`, that ask's session whatever browser it named, its
      * take-over heard of here for the first time included. `stopped`: the
-     * browser no longer runs, and its page went with it.
+     * browser no longer runs, and its page went with it. `signIn`: what came
+     * of a sign-in; `notCarried`, why one for every project did not reach
+     * the session's own browser.
      */
     handedBack(
       machineId: string,
       key: BrowserKey,
       {
+        notCarried,
         origin,
         requestId,
+        signIn,
         stopped,
-      }: { origin: string | null; requestId?: string; stopped: boolean }
+      }: {
+        notCarried?: string;
+        origin: string | null;
+        requestId?: string;
+        signIn?: SignInHandedBack;
+        stopped: boolean;
+      }
     ): void {
+      const said = (): string => {
+        if (stopped) {
+          return browserAskWords.handedBackStopped;
+        }
+        if (notCarried) {
+          return browserAskWords.notCarried(notCarried);
+        }
+        return signIn
+          ? browserAskWords.signedIn(signIn)
+          : browserAskWords.handedBack(origin);
+      };
       for (const { ask, asked } of takeOvers(deps.asks.standing("browser"))) {
         const { browser } = asked;
         const its =
           ask.id === requestId ||
           (ask.state === "answered" &&
-            browser.key === key &&
+            heldFor(asked) === key &&
             browser.machineId === machineId);
         if (!its) {
           continue;
@@ -199,13 +260,7 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         if (ask.state === "open") {
           deps.asks.acted(ask.id);
         }
-        if (
-          deps.asks.outcome(ask.id, {
-            said: stopped
-              ? browserAskWords.handedBackStopped
-              : browserAskWords.handedBack(origin),
-          })
-        ) {
+        if (deps.asks.outcome(ask.id, { said: said() })) {
           deps.handedBack(ask.instanceId, ask.id, browser, origin);
         }
       }
@@ -254,6 +309,26 @@ const BROWSER_ASK_DEFINITION = defineTool(
           "origin is the page's origin alone, scheme and host (and port): https://github.com, never a path or query.",
       })
       .describe("The page's origin, e.g. https://github.com."),
+    sign_in: z
+      .object({
+        who: z
+          .enum(["agent", "project", "everyone"])
+          .describe(
+            "agent: you alone, until this chat ends. project: every agent of your project here, or, in a chat with no project, every such chat on this machine. everyone: every project's agents."
+          ),
+        why: z
+          .string()
+          .trim()
+          .min(1)
+          .optional()
+          .describe(
+            'Why it should not be project, in one sentence to the person, e.g. "I only need your calendar once."'
+          ),
+      })
+      .optional()
+      .describe(
+        "When the step is a sign-in: who should be able to use it after. project unless the work gives a reason for less or more; the person picks."
+      ),
   },
   sentence
 );

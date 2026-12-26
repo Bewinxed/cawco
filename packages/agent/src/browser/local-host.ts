@@ -33,6 +33,7 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import {
   identifiedPid,
   isAlive,
+  signal,
   signalGroup,
   spawnedPid,
 } from "@cawco/core/signal";
@@ -44,6 +45,7 @@ import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { resolveBin, toolEnv } from "../tools";
 import { doorProxyUrl, doorSpki, openDoor } from "./dashboard-door";
+import { closeChromium } from "./sign-ins";
 import {
   type BrowserHost,
   type BrowserRecord,
@@ -474,12 +476,19 @@ export class LocalHost implements BrowserHost {
     return { ...next, state: "live" };
   }
 
+  /**
+   * Its Chromium asked to close itself, its sign-ins on its disk (sign-ins.ts
+   * `closeChromium`), or told to end where its DevTools is silent; its whole
+   * group is killed when it doesn't.
+   */
   async stop(record: BrowserRecord): Promise<void> {
     const pid = record.local ? await identifiedPid(record.local) : undefined;
     if (!pid) {
       return;
     }
-    signalGroup(pid, "SIGTERM");
+    if (!(await closeChromium(this.devtoolsUrl(record), pid))) {
+      signal(pid, "SIGTERM");
+    }
     await until(() => !isAlive(pid), {
       deadline: Date.now() + STOP_MS,
       every: POLL_MS,

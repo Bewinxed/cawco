@@ -13,7 +13,6 @@
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
   import { isRecord } from "@cawco/core/is-record";
-  import { faviconUrl } from "@cawco/core/tool-presentation";
   import { passkeyWords } from "@cawco/core/words/browser";
   import { commonWords } from "@cawco/core/words/common";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
@@ -22,10 +21,11 @@
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { IconClose, IconKey, IconLaptop, IconPhone } from "#lib/icons.js";
+  import { IconClose, IconLaptop, IconPhone } from "#lib/icons.js";
   import { appear } from "#lib/platform/arrives.js";
   import { sessionProjectName } from "../home/home-state.svelte";
   import { sendToHub } from "../hub/socket.svelte";
+  import SiteIcon from "../SiteIcon.svelte";
   import { sessionLabel } from "../session-name";
   import { sessionAgentMark } from "../session-status";
   import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
@@ -95,10 +95,6 @@
   const project = $derived(
     frame.asked ? sessionProjectName(frame.asked.instanceId) : undefined
   );
-  /** The site's own icon, as the hub serves it. */
-  const icon = $derived(site && faviconUrl(site.hostname));
-  /** The icon that did not load. */
-  let broken = $state<string>();
 
   const relay = $derived(passkeyStatus(browserKey));
   /** The phone read the code, and the sign-in goes on there. */
@@ -145,19 +141,7 @@
   >
     <div class="flex items-center gap-items">
       <IconTile size="lg">
-        {#if icon && icon !== broken}
-          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: onerror is an image-load callback: a site with no icon shows the key -->
-          <img
-            class="block size-icon-20 rounded-xs"
-            alt=""
-            onerror={() => {
-              broken = icon;
-            }}
-            src={icon}
-          />
-        {:else}
-          <IconKey class="size-icon-20 text-tx-2" />
-        {/if}
+        <SiteIcon class="size-icon-20" host={site?.hostname} />
       </IconTile>
       <div class="min-w-0 flex-auto">
         <h3 class="m-0 type-title text-pretty wrap-anywhere text-tx">

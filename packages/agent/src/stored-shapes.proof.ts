@@ -7,6 +7,7 @@
 import type { MediaMeasurement as MediaMeasurementType } from "./browser/media-forwarding";
 import type {
   BrowserRecord as BrowserRecordType,
+  HeldSignIn as HeldSignInType,
   MachineNetwork as MachineNetworkType,
 } from "./browser/state";
 import type { ClaudeFleetSidecar as ClaudeFleetSidecarType } from "./fleet";
@@ -49,6 +50,7 @@ import type {
   FleetPlaceSetOutput,
   FleetSidecarOutput,
   GitFactsOutput,
+  HeldSignInOutput,
   LegacyFleetSidecarOutput,
   MachineNetworkOutput,
   MadeFolderOutput,
@@ -100,6 +102,7 @@ const prove = <Proofs extends true[]>(): Proofs | undefined => undefined;
 prove<
   [
     Same<MachineNetworkOutput, MachineNetworkType>,
+    Same<HeldSignInOutput, HeldSignInType>,
     Same<BrowserRecordOutput, BrowserRecordType>,
     Same<ClaudeFleetSidecarOutput, ClaudeFleetSidecarType>,
     Same<SetHarnessConfigOutput, SetHarnessConfigType>,

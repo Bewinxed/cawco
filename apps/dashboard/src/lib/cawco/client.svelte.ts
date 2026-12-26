@@ -66,7 +66,7 @@ import {
   type Machine,
   patchBoardRows,
 } from "./stores/board.svelte";
-import { takeBrowsers } from "./stores/browsers.svelte";
+import { takeBrowsers, takeKeptSignIns } from "./stores/browsers.svelte";
 import { hearChanging } from "./stores/changing.svelte";
 import {
   noteCommandFailure,
@@ -564,6 +564,7 @@ export function startClient(): () => void {
     // Something that needs the person, shown on the desk tab they use.
     onFrame("desk_alert", (frame) => showDeskAlert(frame, instanceIndex)),
     onFrame("browser_list", takeBrowsers),
+    onFrame("kept_sign_ins", takeKeptSignIns),
     onFrame("passkey_qr", takePasskeyQr),
     onFrame("passkey_status", takePasskeyStatus),
     // The stream relay's journey moved: every place that draws it follows.

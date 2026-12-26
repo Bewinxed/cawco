@@ -244,6 +244,7 @@ typeOverrides:
     SetChangeTableChange: OpenEnums.SetChangeTableChange
     SetItemRowKind: OpenEnums.SetItemRowKind
     SettingSource: OpenEnums.SettingSource
+    SignInShare: OpenEnums.SignInShare
     SigninKind: OpenEnums.SigninKind
     SigninState: OpenEnums.SigninState
     SlashCommandKind: OpenEnums.SlashCommandKind

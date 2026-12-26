@@ -92,7 +92,7 @@ export const connectAskedWords = (
 
 /** What a `browser_ask` call answers at once: the take-over asked for, how its answer comes, and that the browser is theirs meanwhile. */
 export const browserAskedWords = (ask: { id: string; link: string }): string =>
-  `Asked the person as ${ask.link} (request ${ask.id}). Leave that page as it is, and carry on with work that needs no browser: from their take-over until they hand it back, your browser tools are refused. The answer arrives as a message that names it: the browser handed back, or their decline. ${ACT_ENDS}`;
+  `Asked the person as ${ask.link} (request ${ask.id}). Leave that page as it is, and carry on with work that needs no browser: from their take-over until they hand it back, your browser tools may be refused. The answer arrives as a message that names it: the browser handed back, or their decline. ${ACT_ENDS}`;
 
 /** A recommendation in one line: the option by its label, why, and what its asker is unsure of; an older question's names the option alone. */
 export const recommendedWords = (recommended: {

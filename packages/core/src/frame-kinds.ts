@@ -77,6 +77,7 @@ const FRAME_KINDS: ReadonlySet<string> = new Set(
     "passkey_advert",
     "passkey_qr",
     "browser_list",
+    "kept_sign_ins",
     "passkey_status",
     "stream_relay",
     "stream_relay.journey",

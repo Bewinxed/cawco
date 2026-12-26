@@ -1,6 +1,7 @@
 import type {
   BrowserHostKind,
   BrowserKey,
+  BrowserSignIn,
   BrowserState,
 } from "@cawco/core/browser";
 import { and, eq, notInArray } from "drizzle-orm";
@@ -15,6 +16,8 @@ export interface StoredBrowser {
   machineId: string;
   name: string;
   projectId: string | null;
+  /** The sign-ins it holds for one agent alone or for every project. */
+  signIns: BrowserSignIn[];
   state: BrowserState;
   /** Who holds it privately: the asking workspace, `""` when nobody asked; null while nobody does. */
   takeover: { by: string; requestId: string | null; since: number } | null;
@@ -52,6 +55,7 @@ const stored = (row: typeof browsers.$inferSelect): StoredBrowser => ({
   host: row.host,
   state: row.state,
   lastUsedAt: row.lastUsedAt.getTime(),
+  signIns: row.signIns ?? [],
   takeover:
     row.takeoverBy === null
       ? null
@@ -76,6 +80,7 @@ const upsert = (
     takeoverBy: row.takeover?.by ?? null,
     takeoverRequestId: row.takeover?.requestId ?? null,
     takeoverSince: row.takeover ? new Date(row.takeover.since) : null,
+    signIns: row.signIns.length > 0 ? row.signIns : null,
     lastUsedAt: new Date(row.lastUsedAt),
     updatedAt: new Date(),
   };

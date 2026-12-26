@@ -70,7 +70,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
-import type { BrowserKey } from "@cawco/core/browser";
+import type { BrowserKey, SharedBrowserKey } from "@cawco/core/browser";
 import { gatedPageScript } from "@cawco/core/browser-gate";
 import {
   boundedRead,
@@ -101,8 +101,14 @@ import { runFork, runPromise } from "../daemon-runtime";
 import { withFeedbackLine } from "../feedback-line";
 import { CdpCalls, DevtoolsVersion } from "./cdp-calls";
 import { isDashboardOrigin } from "./dashboard-door";
-import type { Uncarried } from "./sign-ins";
-import { browserDir, type SignedInTraceBrowser } from "./state";
+import type { SignedInTraceBrowser, Uncarried } from "./sign-ins";
+import {
+  agentKey,
+  browserDir,
+  endBrowser,
+  leadsTo,
+  readBrowser,
+} from "./state";
 
 /** What a refusal says, one sentence each. */
 const GATE_WORDS = {
@@ -398,11 +404,24 @@ const tokenOf = async (id: string, given: string): Promise<boolean> => {
   );
 };
 
-/** The browser gate id `id`'s sessions use: its project's, else its machine's. */
+/**
+ * The browser gate id `id`'s sessions use, one at a time: its own, while it
+ * holds a sign-in the person gave this agent alone (sign-in-browsers.ts),
+ * else the one it shares ({@link sharedKeyOf}).
+ */
 export const keyOfWorkspace = async (
   id: string,
   machine: string
-): Promise<BrowserKey> => {
+): Promise<BrowserKey> =>
+  leadsTo(await readBrowser(agentKey(id)))
+    ? agentKey(id)
+    : sharedKeyOf(id, machine);
+
+/** The browser gate id `id` shares: its project's, else its machine's. */
+export const sharedKeyOf = async (
+  id: string,
+  machine: string
+): Promise<SharedBrowserKey> => {
   const project = await readRecord(workspaceProjectFile(id), z.string()).catch(
     () => undefined
   );
@@ -484,6 +503,8 @@ export interface GateDeps {
    */
   devtools: (wake: boolean, alone: boolean) => Promise<string | undefined>;
   key: BrowserKey;
+  /** An agent's page stands on `origin`, a site's: heard once each while this gate stands. */
+  seen: (origin: string) => void;
   /**
    * A browser of its own for one trace (browsers.ts `traceBrowserOf`),
    * launched as this one is and holding a copy of its sign-ins: a trace
@@ -528,6 +549,8 @@ interface Watch {
   done: boolean;
   ready: Promise<void>;
   socket?: WebSocket;
+  /** The run of Chromium it watches, by its address. */
+  readonly url: string;
   /** The gate's calls on it, once it is open: a page's mark goes on its session here. */
   wire?: CdpCalls;
 }
@@ -573,6 +596,8 @@ export class Gate {
   readonly #driven = new Map<string, string>();
   /** Each door's closed pages opening again ({@link restore}), by its id: one at a time. */
   readonly #restoring = makeJoin<string, void>();
+  /** The origins an agent's page stood on since this gate was made ({@link GateDeps.seen}). */
+  readonly #stoodOn = new Set<string>();
   #watch: Watch | undefined;
   /** The doors whose pages are opening again now, each of which needs the watch: a page loads once its mark is on it. */
   #reopening = 0;
@@ -590,12 +615,14 @@ export class Gate {
     return this.#links.size > 0;
   }
 
-  /** Cuts every connection: its browser is gone. */
-  stop(): void {
+  /** Its browser is gone: every connection cut, and nothing more written of it, once a save under way has landed. */
+  async stop(): Promise<void> {
+    this.#stopped = true;
     for (const link of this.#links) {
       link.close(1001, GATE_WORDS.stopped);
     }
     this.#unwatch();
+    await this.#saving.run(() => Promise.resolve());
   }
 
   /**
@@ -804,7 +831,75 @@ export class Gate {
     ) {
       this.#owners.addresses[targetId] = url;
       this.#save();
+      const { origin } = new URL(url);
+      if (!this.#stoodOn.has(origin)) {
+        this.#stoodOn.add(origin);
+        this.#deps.seen(origin);
+      }
     }
+  }
+
+  /**
+   * Door `id` moves to another browser of this machine: its connections
+   * here are cut, as a take-over cuts them (its tool connects again, to the
+   * other), and it is let go here ({@link forget}). Answers the addresses of
+   * the pages it had, the one it drove last last, for {@link takePages}.
+   */
+  async leave(id: string): Promise<string[]> {
+    await this.#load();
+    for (const link of this.#links) {
+      if (link.workspace === id) {
+        link.close(SHIELD_CLOSE, SHIELD_CLOSE_WORDS);
+      }
+    }
+    const url = await this.#browserUrl(false).catch(() => undefined);
+    const wired = url ? await dialCalls(url) : undefined;
+    let pages: string[];
+    try {
+      pages = [
+        ...(this.#owners.closed[id]?.pages ?? []),
+        ...this.#pagesOf(
+          Object.keys(this.#owners.targets).filter(
+            (target) => this.#owners.targets[target] === id
+          ),
+          this.#driven.get(id),
+          wired ? await this.#listed(wired.calls) : new Map()
+        ),
+      ];
+    } finally {
+      wired?.socket.close();
+    }
+    await this.forget(id, false);
+    return pages;
+  }
+
+  /** Page `targetId`, opened on `url` for door `id` by the daemon itself, is its: the one it goes on with. */
+  give(targetId: string, id: string, url: string): void {
+    this.own(targetId, id);
+    this.#seenOn(targetId, url);
+    this.drove(id, targetId);
+  }
+
+  /** The addresses of the pages door `id` has here, open or kept to open again as it connects. */
+  async pagesKept(id: string): Promise<string[]> {
+    await this.#load();
+    return [
+      ...(this.#owners.closed[id]?.pages ?? []),
+      ...this.#pagesOf(
+        Object.keys(this.#owners.targets).filter(
+          (target) => this.#owners.targets[target] === id
+        ),
+        this.#driven.get(id),
+        new Map()
+      ),
+    ];
+  }
+
+  /** Door `id` came from another browser with `pages` ({@link leave}): they open again here as it connects ({@link restore}). */
+  async takePages(id: string, pages: string[]): Promise<void> {
+    await this.#load();
+    this.#keepClosed(id, pages);
+    this.#save();
   }
 
   /** Whether no door but `id` holds a connection: a wake for it may make its container again (browsers.ts `RulesAt`). */
@@ -927,12 +1022,31 @@ export class Gate {
       this.#deps.used(true);
     }
     this.#arrived(link.workspace);
-    const url = await this.#browserUrl(true, this.#alone(link.workspace));
+    const address = () => this.#browserUrl(true, this.#alone(link.workspace));
+    let url = await address();
+    for (;;) {
+      try {
+        return await this.#attachTo(url, link.workspace);
+      } catch (error) {
+        // An address names one run of Chromium. One that ended as the agent
+        // connected (restarted in place, browsers.ts `reviveBrowser`) has
+        // given way to another, which the wake waits for; the same run is
+        // one that refuses the agent.
+        const now = this.#links.has(link) ? await address() : url;
+        if (now === url) {
+          throw error;
+        }
+        url = now;
+      }
+    }
+  }
+
+  /** Workspace `id`'s connection to the run of Chromium at `url`, its pages from before it last ended open again before it lists any. */
+  async #attachTo(url: string, id: string): Promise<WebSocket> {
     await this.#watching(url);
-    // Its pages from before it last ended, open again before it lists any.
-    await this.restore(link.workspace).catch((error: unknown) =>
+    await this.restore(id).catch((error: unknown) =>
       console.warn(
-        `[browser] ${this.key}: ${link.workspace}'s pages did not open again: ${String(error)}`
+        `[browser] ${this.key}: ${id}'s pages did not open again: ${String(error)}`
       )
     );
     return dial(url);
@@ -965,6 +1079,8 @@ export class Gate {
 
   /** What the owners' file holds, as this gate last wrote it. */
   #saved: string | undefined;
+  /** Its browser is gone, and its folder with it ({@link stop}). */
+  #stopped = false;
 
   #ownersFile(): string {
     return join(browserDir(this.key), "gate.json");
@@ -985,11 +1101,18 @@ export class Gate {
     return this.#loaded;
   }
 
+  /** Who owns each page, and the address each was last seen on or taken to, as they stand now: the file is behind them while saves wait ({@link #save}). */
+  async owned(): Promise<Pick<Owners, "addresses" | "targets">> {
+    await this.#load();
+    return this.#owners;
+  }
+
+  /** The owners kept, as they stand once the save before has landed: many changes at once are one write behind it. */
   #save(): void {
-    const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
     this.#saving
       .run(async () => {
-        if (body !== this.#saved) {
+        const body = `${JSON.stringify(this.#owners, null, 2)}\n`;
+        if (body !== this.#saved && !this.#stopped) {
           await writeStateFile(this.#ownersFile(), body, { mode: 0o600 });
           this.#saved = body;
         }
@@ -1326,12 +1449,16 @@ export class Gate {
   // -- the watch -------------------------------------------------------------
 
   #watching(url: string): Promise<void> {
+    // One of another run's address watches a Chromium that has ended.
+    if (this.#watch && this.#watch.url !== url) {
+      this.#unwatch();
+    }
     this.#watch ??= this.#startWatch(url);
     return this.#watch.ready;
   }
 
   #startWatch(url: string): Watch {
-    const watch: Watch = { done: false, ready: Promise.resolve() };
+    const watch: Watch = { done: false, ready: Promise.resolve(), url };
     const tabsAttached: Promise<unknown>[] = [];
     watch.ready = (async () => {
       await this.#load();
@@ -3189,10 +3316,11 @@ export const gateOf = (key: BrowserKey): Gate | undefined => gates.get(key);
 /** Every browser this process serves a gate for. */
 export const servedGates = (): BrowserKey[] => [...gates.keys()];
 
-/** Stops the gate of `key` (its browser removed). */
-export const stopGate = (key: BrowserKey): void => {
-  gates.get(key)?.stop();
+/** Stops the gate of `key` (its browser removed), done once it writes nothing more. */
+export const stopGate = async (key: BrowserKey): Promise<void> => {
+  const gate = gates.get(key);
   gates.delete(key);
+  await gate?.stop();
 };
 
 /** Door `id`'s pages closed on every browser of this machine ({@link Gate.forget}), kept to open again when `keep`. */
@@ -3218,6 +3346,43 @@ const forgetOnEvery = async (id: string, keep: boolean): Promise<void> => {
  */
 export const closeWorkspaceBrowsers = (id: string): Promise<void> =>
   forgetOnEvery(id, true);
+
+/**
+ * Door `id` moved from browser `from` to browser `to` of this machine, where
+ * its pages open again as it connects ({@link Gate.restore}); not `but`,
+ * which is open there already.
+ */
+export const moveDoor = async (
+  id: string,
+  from: BrowserKey,
+  to: BrowserKey,
+  but?: string
+): Promise<void> => {
+  const pages = (await gateOf(from)?.leave(id)) ?? [];
+  const moved = pages.filter((page) => page !== but);
+  if (moved.length > 0) {
+    await gateOf(to)?.takePages(id, moved);
+  }
+  console.info(
+    `[browser] ${id} moved from ${from} to ${to}, ${moved.length} page(s) to open again there`
+  );
+};
+
+/**
+ * Door `id` is done with its own browser (its chat ended for good, or it
+ * holds no sign-in of its own any more): the browser is over, its profile
+ * with it, and the door is back on the one it shares, with its pages.
+ * Nothing for a door with none.
+ */
+export const leaveOwnBrowser = async (id: string): Promise<void> => {
+  const own = agentKey(id);
+  const record = await readBrowser(own);
+  if (!record || record.over) {
+    return;
+  }
+  await moveDoor(id, own, await sharedKeyOf(id, await machineId()));
+  await endBrowser(own);
+};
 
 /** Door `id` gone for good (its session forgotten): its pages closed, and nothing kept of them. */
 export const dropWorkspaceBrowsers = (id: string): Promise<void> =>

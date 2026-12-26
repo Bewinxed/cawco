@@ -15,7 +15,7 @@ import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import { until } from "@cawco/core/until";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
-import { closeWorkspaceBrowsers } from "../browser/gate";
+import { closeWorkspaceBrowsers, leaveOwnBrowser } from "../browser/gate";
 import { closeGithubDoor } from "../github-door";
 import { endStores } from "../host-stores";
 import { closeGitDoor } from "../hub-git";
@@ -267,6 +267,8 @@ export const stopNow = async (ref: WorkspaceRef): Promise<number[]> => {
   // Its sessions' connections to the project's browser cut, and its pages
   // there closed, kept to open again as a clone cut again of it comes back
   // to them (browser/gate.ts `restore`).
+  // A sign-in the person gave its agent alone goes with its own browser.
+  await leaveOwnBrowser(ref.id);
   await closeWorkspaceBrowsers(ref.id);
   const held = await readHeld(ref.id).catch(() => undefined);
   const boundaries = [...(held ? [held] : []), ...(await readRetiring(ref.id))];

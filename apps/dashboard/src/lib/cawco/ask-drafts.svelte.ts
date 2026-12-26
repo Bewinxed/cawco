@@ -18,6 +18,7 @@
  */
 
 import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
+import { SIGN_IN_SHARE } from "@cawco/core/asks";
 import { detach } from "@cawco/core/detach";
 import { type ParkedItem, parkedId, parkedOver } from "@cawco/core/parked";
 import { questionsOf } from "@cawco/core/question";
@@ -48,6 +49,8 @@ const QuestionDraftSchema = z.object({
   otherAt: z.number().nullable(),
   /** The person's own words for each question, as the entry each is answered with (core words-with-files.ts), whether they are its answer now or not. */
   others: z.record(z.string(), z.string()),
+  /** Who the person picked to keep a browser ask's sign-in; none until they pick. */
+  share: SIGN_IN_SHARE.optional(),
 });
 type QuestionDraft = z.output<typeof QuestionDraftSchema>;
 

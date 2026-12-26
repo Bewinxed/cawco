@@ -6,6 +6,10 @@ const counted = (one: string, more: string) => (count: number) =>
 
 /** What the hub keeps sealed, counted (hub db/seal-at-rest.ts). */
 export const sealedWords = {
+  browserSignIns: counted(
+    "browser sign-in every project has",
+    "browser sign-ins every project has"
+  ),
   cloudflare: counted("Cloudflare token", "Cloudflare tokens"),
   connections: counted("connection", "connections"),
   jev: counted("Jev key", "Jev keys"),

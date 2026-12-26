@@ -1,4 +1,15 @@
+import { andList } from "@cawco/providers/names";
+import type { SignInHandedBack, SignInShare } from "../browser";
 import { commonWords } from "./common";
+
+/** Who can use a sign-in besides the agent it was made for, as that agent is told it. */
+const KEEPERS: Record<SignInShare, string> = {
+  agent:
+    "It is yours alone. You have a browser of your own from here, which your browser tool now reaches in place of the one you shared; what that one was signed in to elsewhere is copied into it, and it goes when this chat ends.",
+  project: "Every agent that shares your browser can use it.",
+  everyone:
+    "Every project's agents can use it: it is in your browser now, and reaches the others as their browsers run.",
+};
 
 /**
  * A browser artifact's view in the panel (Projects spec §5.11, "The view"):
@@ -95,6 +106,40 @@ export const browserFaultWords = {
 };
 
 /**
+ * Settings › Browsers' list of the sites the person signed in to for their
+ * agents (hub kept-sign-ins.ts), and signing the agents out of one.
+ */
+export const agentSignInWords = {
+  title: "Sign-ins",
+  /** Who can use one: every project, a project by its name, the chats with none on a machine, or one chat by its name. */
+  everyone: "All projects",
+  projectless: (machine: string) => `Chats without a project on ${machine}`,
+  only: (chat: string) => `Only “${chat}”`,
+  /** One whose chat's name the hub no longer has. */
+  onlyOne: "Only one agent",
+  /** When, and through which other site (an identity provider's). */
+  since: (ago: string, through: readonly string[]) =>
+    `Signed in ${ago}${through.length > 0 ? ` through ${andList(through)}` : ""}`,
+  none: "No sign-ins yet. Sites you sign in to for an agent appear here.",
+  signOut: "Sign out",
+  signingOut: "Signing out…",
+  /** The button, as a screen reader names it. */
+  signOutOf: (site: string) => `Sign agents out of ${site}`,
+  askTitle: (site: string, one: boolean) =>
+    `Sign ${one ? "the agent" : "agents"} out of ${site}?`,
+  /** What follows for the agents, the other sites it reaches, and what it leaves alone. */
+  askBody: (one: boolean, through: readonly string[]): string[] => [
+    `${one ? "It" : "They"}'ll need to ask you to sign in again.${through.length > 0 ? ` This also signs ${one ? "it" : "them"} out of ${andList(through)}.` : ""}`,
+    "You'll stay signed in on your own devices.",
+  ],
+  /** A row signed out of: where an agent is signed in still, and when that ends. */
+  leftAway: (machines: readonly string[]) =>
+    `${andList(machines)} ${machines.length === 1 ? "is" : "are"} offline. Agents there will be signed out when ${machines.length === 1 ? "it's" : "they're"} back online.`,
+  leftHere: (machines: readonly string[]) =>
+    `Couldn't sign out on ${andList(machines)}. Retrying automatically.`,
+};
+
+/**
  * The passkey QR overlay in the take-over view: a FIDO URI from the
  * browser's page, rendered as a QR for the person's phone to scan.
  */
@@ -146,13 +191,30 @@ export const passkeyWords = {
 export const browserAskWords = {
   handedBack: (origin: string | null) =>
     `They handed the browser back${origin ? `, on ${origin}` : "; it did not say which origin it was on"}. Go on in your browser tool.`,
+  /** A sign-in's hand-back: the sites it is on, who else can use it, and the pages the agent has now. */
+  signedIn: ({ pages, share, sites }: SignInHandedBack) =>
+    [
+      sites.length > 0
+        ? `They handed the browser back, and what they did on ${andList(sites)} is kept.`
+        : "They handed the browser back, and no site kept anything: you are likely not signed in.",
+      sites.length > 0 ? KEEPERS[share] : "",
+      pages.length > 0
+        ? `Your pages now: ${andList(pages)}.`
+        : "You have no page open now.",
+      "Go on in your browser tool.",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  /** A sign-in every project gets, which did not reach the asker's browser. */
+  notCarried: (why: string) =>
+    `They signed in for every project, but it did not reach your browser yet: ${why} Your browser tool works meanwhile; ask again with browser_ask if the page still needs a sign-in.`,
   /** The browser stopped in the person's hands, or its machine stopped it because it could not be handed back. */
   handedBackStopped:
     "The browser stopped while they had it, so what they did there may not be finished. Your browser tool starts it again and opens your pages again.",
   noPage: (origin: string) =>
     `You have no page open on ${origin} in your browser, so there is nothing to hand over. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   noBrowser: (origin: string) =>
-    `Your project's browser isn't running on this machine, so you have no page open on ${origin}. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
+    `Your browser isn't running on this machine, so you have no page open on ${origin}. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   pageClosed:
     "The page the agent asked about was closed before you took over. Decline it, so the agent knows to open the page again and ask again.",
 };
