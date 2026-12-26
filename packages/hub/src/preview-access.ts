@@ -560,7 +560,8 @@ export const passOf = (
 };
 
 /**
- * Why the lock refuses `request`, whatever pass it carries: a preview answers
+ * Why the lock refuses `request`, whatever pass it carries, for the journal
+ * (`refused`) and for whoever made it (`words`): a preview answers
  * its own pages alone (core browser-gate.ts `crossSiteRefusal`). Null for one
  * a page of this origin made, a navigation (a dashboard's frame, a link), and
  * a client that is no page, which says neither `Sec-Fetch-Site` nor `Origin`.
@@ -570,22 +571,35 @@ export const passOf = (
  * Where it says nothing (plain http, a socket), its `Origin` names the host
  * and port this one was reached at, here or at the hop before (the agent's
  * relay, hub-loopback.ts), a listener's own scheme being no part of it: an
- * upgrade is read as it came (tailnet-https.ts `asReached`).
+ * upgrade is read as it came (tailnet-https.ts `asReached`). An `Origin` of
+ * `null` alone names no page, and the answer says so.
  */
-export const strangersRequest = (request: Request): string | null => {
+export const strangersRequest = (
+  request: Request
+): { refused: string; words: string } | null => {
   const { headers, method, url } = request;
   const at = new URL(url);
   const origin = headers.get("origin");
   const from = origin === null ? undefined : URL.parse(origin)?.host;
+  const site = headers.get("sec-fetch-site");
   const own =
-    headers.get("sec-fetch-site") === "same-origin" ||
+    site === "same-origin" ||
     from === at.host ||
     (from !== undefined && from === firstHop(headers, "x-forwarded-host"));
-  return crossSiteRefusal(
+  const refused = crossSiteRefusal(
     method,
     (name) => headers.get(name),
     own && origin !== null ? origin : at.origin
   );
+  if (!refused) {
+    return null;
+  }
+  return origin === "null" && site === null
+    ? {
+        refused: "a request that names no page (Origin: null)",
+        words: previewWords.pageUnnamed,
+      }
+    : { refused, words: previewWords.ownPagesOnly };
 };
 
 /** What a kept file's key names. */
