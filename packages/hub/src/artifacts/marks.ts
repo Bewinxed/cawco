@@ -50,7 +50,12 @@ import { heldPictures } from "./held-pictures";
 import type { createPageStore } from "./page-store";
 import { servedOf, sheetOf } from "./served";
 import type { MarksDelivery, MarksOutcome } from "./shapes";
-import { heardWith, type OwedError, storyErrorsOwed } from "./story-errors";
+import {
+  heardFromBuild,
+  heardWith,
+  type OwedError,
+  storyErrorsOwed,
+} from "./story-errors";
 import { warned } from "./warned";
 
 /**
@@ -735,7 +740,8 @@ export const createMarks = (ctx: MarksContext) => {
     const staged = stage?.errors ?? [];
     return [
       ...[...staged, ...unbuiltOwed(row, doc)].filter(
-        (error) => !already.has(errorKey(error))
+        (error) =>
+          !(already.has(errorKey(error)) || heardFromBuild(error, already))
       ),
       ...storyErrorsOwed(row.id, meta.get("faults"), staged, already),
     ];

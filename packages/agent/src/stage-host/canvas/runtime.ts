@@ -47,6 +47,7 @@
  */
 
 import type { CanvasDial } from "@cawco/core/canvas-dial";
+import { newId } from "@cawco/core/comments/model";
 import { MutationWatch } from "@cawco/core/realm";
 import type { SectionPlan } from "@cawco/core/section-plan";
 import {
@@ -56,6 +57,7 @@ import {
   canvasSpecOf,
   fileStoryRef,
   MEASURE_PARAM,
+  MET_PATH,
   namedKept,
   type PageBy,
   type PageError,
@@ -70,6 +72,7 @@ import {
   type SheetOnPage,
   type SheetRead,
   type StageError,
+  type StageMet,
   type StageSaid,
   type Story,
   type StoryThrew,
@@ -225,6 +228,23 @@ const specOf = (params: URLSearchParams): CanvasSpec => {
 };
 
 export const bridge = (): Bridge | undefined => window.cawco;
+
+/** Where a tab keeps this page's own id ({@link pageId}), through its reloads. */
+const PAGE_ID_KEY = "cawco-canvas-page";
+let ownId: string | undefined;
+/** This page's own id, which its live stage knows what it met by (core `StageMet`): the tab's, or this load's where the browser keeps no storage for it. */
+const pageId = (): string => {
+  if (ownId === undefined) {
+    ownId = newId();
+    try {
+      ownId = sessionStorage.getItem(PAGE_ID_KEY) ?? ownId;
+      sessionStorage.setItem(PAGE_ID_KEY, ownId);
+    } catch {
+      // No storage here: the id is this load's alone.
+    }
+  }
+  return ownId;
+};
 
 /** The states files a page sweeps as it opens, in order (page.ts `sweeps`): none on the panel's page in its frame. */
 const sweepsOf = (
@@ -920,6 +940,35 @@ function framePage(
 
   /* --- Sections ----------------------------------------------------------- */
 
+  /** The word on its way to the stage: each waits for the one before it, so a throw never lands after the word that its story draws again. */
+  let telling: Promise<unknown> = Promise.resolve();
+  /** Its live stage told how `story` of `section` (none: the states file itself) came out here, at each load and each draw (core `MET_PATH`): what of it is news to the design's agent is the stage's to say, which holds what every page met and knows whether the files moved. */
+  const tellStage = (
+    { file }: Section,
+    story: string | null,
+    error: PageError | null
+  ) => {
+    if (by !== "panel" || built) {
+      return;
+    }
+    const word: StageMet = { error, file, page: pageId(), story };
+    const at = new URL(
+      MET_PATH.slice(MET_PATH.lastIndexOf("/") + 1),
+      location.href
+    );
+    telling = telling
+      .then(() =>
+        fetch(at, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(word),
+        })
+      )
+      .catch(() => {
+        // The stage is away: the page loads again as it comes back, and says it then.
+      });
+  };
+
   /** Who the design's agent hears of a failure of `stories` from (fault.ts `CardFault.told`). */
   const toldFrom = (stories: string[]): CardFault["told"] => {
     if (by === "stage") {
@@ -954,6 +1003,10 @@ function framePage(
       told: toldFrom(over ? [fileStoryRef(section.file, over.story)] : []),
     });
     card.dataset.cawcoFile = section.file;
+    // A problem the stage worded is its own already.
+    if (kind === "page") {
+      tellStage(section, over?.story ?? null, error);
+    }
     return card;
   }
 
@@ -1444,6 +1497,7 @@ function framePage(
         section.interactions.set(story.name, ["rest"]);
       }
     }
+    tellStage(section, null, null);
     mode()?.shown(section);
     quietly(said(section));
     later();
@@ -1807,6 +1861,7 @@ function framePage(
     argsOf,
     csfOf,
     dressBody,
+    drew: (section, story) => tellStage(section, story, null),
     errorsNow: shared.pageErrors,
     failedCard,
     fills: (section, story) => screenFilled.has(fillKey(section.file, story)),

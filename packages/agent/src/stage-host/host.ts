@@ -87,6 +87,7 @@ import {
   filesNamed,
   GENERATION_PARAM,
   HEALTH_PATH,
+  MET_PATH,
   MODULES_PATH,
   OWN_PATH,
   PACKS_PATH,
@@ -122,6 +123,7 @@ import {
   STORY_FILE,
   type StageError,
   type StageFramework,
+  type StageMet,
   type StageSaid,
   type StageToolchain,
   type StageWritten,
@@ -155,6 +157,7 @@ import { TUNE_PATH, tuneAskOf } from "@cawco/core/stage-tune";
 import {
   PostedReportSchema,
   SheetWriteSchema,
+  StageMetSchema,
 } from "@cawco/core/stored-shapes";
 import { otherStatesName } from "@cawco/core/ui-mocks";
 import { lastLines } from "@cawco/core/words/helpers";
@@ -2062,8 +2065,9 @@ function keepDrawing(
  */
 async function keepReport(body: unknown): Promise<void> {
   const report: PostedReport = PostedReportSchema.parse(body);
-  keepUnloaded(report.unloaded, report.sections);
-  keepThrew(report.threw, report.sections);
+  const standing = await metStanding();
+  keepUnloaded(report.unloaded, report.sections, standing);
+  keepThrew(report.threw, report.sections, standing);
   keepDrawing(report.sections, report.drawing);
   for (const drawn of report.sections) {
     if (!storyFile(drawn.file)) {
@@ -5120,6 +5124,15 @@ async function serveStage(
     );
     return;
   }
+  if (path === MET_PATH && req.method === "POST") {
+    await bodyOf(req)
+      .then(keepMet)
+      .then(
+        () => json(res, 200, { ok: true }),
+        (error) => refusedWith(res, error)
+      );
+    return;
+  }
   if (path === RENDERED_PATH && req.method === "POST") {
     await bodyOf(req)
       .then(keepReport)
@@ -5279,6 +5292,12 @@ function keepMissing(files: string[]): void {
   }
 }
 
+/** Whether the stage has its own word on states file `file` (at `abs`): missing, or a module that doesn't compile, which stands over any page's. */
+const stagesOwn = (file: string, abs: string): boolean =>
+  [stageErrors.get(abs), stageErrors.get(storyAt(file))].some(
+    (each) => each && each.kind !== "page"
+  );
+
 /**
  * Each section a page couldn't load (`unloaded`: an import naming an export
  * its module lacks, a throw as its module ran), kept as its states file's
@@ -5286,32 +5305,32 @@ function keepMissing(files: string[]): void {
  * page's stack names a place; and each a page posted drawn lets its go.
  * Vite never hears of these: it served every module, and the browser
  * refused them as it linked or ran them. The stage's own word on a section
- * (missing, a compile error) stands over a page's.
+ * (missing, a compile error) stands over a page's, and one a person's page
+ * met in the files as they stand (`standing`, {@link metStanding}) is left as
+ * that page said it.
  */
-function keepUnloaded(unloaded: SectionUnloaded[], drawn: PageSection[]): void {
+function keepUnloaded(
+  unloaded: SectionUnloaded[],
+  drawn: PageSection[],
+  standing: ReadonlySet<string>
+): void {
   let changed = false;
   for (const one of unloaded) {
     const file = storyFile(one.file);
     if (!file) {
       continue;
     }
-    const kept = stageErrors.get(resolve(root, file));
-    const own = [kept, stageErrors.get(storyAt(file))];
-    if (own.some((each) => each && each.kind !== "page")) {
+    const abs = resolve(root, file);
+    if (standing.has(abs) || stagesOwn(file, abs)) {
       continue;
     }
-    const next = pageProblem(file, one.error);
-    if (!Bun.deepEquals(kept, next)) {
-      stageErrors.set(resolve(root, file), next);
-      changed = true;
-    }
+    changed = readerSays(abs, pageProblem(file, one.error)) || changed;
   }
   for (const section of drawn) {
     const file = storyFile(section.file);
     const abs = file ? resolve(root, file) : null;
-    if (abs && stageErrors.get(abs)?.kind === "page") {
-      stageErrors.delete(abs);
-      changed = true;
+    if (abs && !standing.has(abs) && stageErrors.get(abs)?.kind === "page") {
+      changed = readerSays(abs) || changed;
     }
   }
   if (changed) {
@@ -5326,19 +5345,21 @@ const threwKey = (abs: string, story: string): string => `${abs}#${story}`;
  * Each story a page's drawing threw (`threw`), kept as a `page` problem of
  * its states file naming the story, so its agent is told as of a section's
  * (hub marks.ts `errorsOwed`); and every other story of a section the page
- * posted lets its go, the post having drawn it.
+ * posted lets its go, the post having drawn it. One in `standing` is left,
+ * as {@link keepUnloaded} leaves it.
  */
-function keepThrew(threw: StoryThrew[], drawn: PageSection[]): void {
+function keepThrew(
+  threw: StoryThrew[],
+  drawn: PageSection[],
+  standing: ReadonlySet<string>
+): void {
   let changed = false;
   const now = new Map<string, StageError>();
   for (const one of threw) {
     const file = storyFile(one.file);
-    if (file) {
-      const problem = pageProblem(file, one.error);
-      now.set(threwKey(resolve(root, file), one.story), {
-        ...problem,
-        message: stageRenderWords.storyThrew(one.story, problem.message),
-      });
+    const key = file && threwKey(resolve(root, file), one.story);
+    if (file && key && !standing.has(key)) {
+      now.set(key, threwProblem(file, one.story, one.error));
     }
   }
   for (const section of drawn) {
@@ -5348,21 +5369,111 @@ function keepThrew(threw: StoryThrew[], drawn: PageSection[]): void {
     }
     const prefix = threwKey(resolve(root, file), "");
     for (const key of [...stageErrors.keys()]) {
-      if (key.startsWith(prefix) && !now.has(key)) {
-        stageErrors.delete(key);
-        changed = true;
+      if (key.startsWith(prefix) && !(now.has(key) || standing.has(key))) {
+        changed = readerSays(key) || changed;
       }
     }
   }
   for (const [key, problem] of now) {
-    if (!Bun.deepEquals(stageErrors.get(key), problem)) {
-      stageErrors.set(key, problem);
-      changed = true;
-    }
+    changed = readerSays(key, problem) || changed;
   }
   if (changed) {
     tellErrors();
   }
+}
+
+/**
+ * Each problem a person's page met ({@link keepMet}), by its key in
+ * {@link stageErrors}: its states file, and the content it was met in. While
+ * that content stands, another page that meets it, or words it in another
+ * browser's way, tells nobody again. It is that page's (`page`) to take back
+ * while the content stands, since another browser may draw what throws there;
+ * once the content moves, any page that draws it lets it go, or the stage's
+ * own reader says how it reads.
+ */
+const met = new Map<string, { file: string; hash: string; page: string }>();
+
+/** The keys of those that stand: the stage's problem there still, met in the files as they are now. */
+async function metStanding(): Promise<Set<string>> {
+  const standing = new Set<string>();
+  for (const [key, { file, hash }] of [...met]) {
+    if (
+      stageErrors.get(key)?.kind === "page" &&
+      (await contentHash(file)) === hash
+    ) {
+      standing.add(key);
+    }
+  }
+  return standing;
+}
+
+/** The problem at `key` is the stage's own reader's word now: kept as `problem`, or let go (none). Whether anything changed. */
+function readerSays(key: string, problem?: StageError): boolean {
+  met.delete(key);
+  if (!problem) {
+    return stageErrors.delete(key);
+  }
+  if (Bun.deepEquals(stageErrors.get(key), problem)) {
+    return false;
+  }
+  stageErrors.set(key, problem);
+  return true;
+}
+
+/** Keeps what a person's page met ({@link StageMet}; unchecked until here), where the stage holds no problem there already; or lets go what such a page met, now that one draws it. */
+async function keepMet(body: unknown): Promise<void> {
+  const said: StageMet = StageMetSchema.parse(body);
+  const file = storyFile(said.file);
+  if (!file) {
+    return;
+  }
+  const abs = resolve(root, file);
+  const key = said.story === null ? abs : threwKey(abs, said.story);
+  // Most draws: nothing was met there, and no file is read for them.
+  if (said.error === null && !met.has(key)) {
+    return;
+  }
+  const hash = await contentHash(file);
+  const kept = met.get(key);
+  if (said.error === null) {
+    if (!kept || (kept.page !== said.page && kept.hash === hash)) {
+      return;
+    }
+    met.delete(key);
+    if (stageErrors.get(key)?.kind === "page") {
+      stageErrors.delete(key);
+      tellErrors();
+    }
+    return;
+  }
+  // The stage's own word stands over a page's, and so does the first page's while the files are as it met them.
+  if (
+    stagesOwn(file, abs) ||
+    (stageErrors.has(key) && (!kept || kept.hash === hash))
+  ) {
+    return;
+  }
+  met.set(key, { file, hash, page: said.page });
+  stageErrors.set(
+    key,
+    said.story === null
+      ? pageProblem(file, said.error)
+      : threwProblem(file, said.story, said.error)
+  );
+  tellErrors();
+}
+
+/** Story `story` of states file `file` as a page's drawing of it threw. */
+function threwProblem(
+  file: string,
+  story: string,
+  error: PageError
+): StageError {
+  const problem = pageProblem(file, error);
+  return {
+    ...problem,
+    message: stageRenderWords.storyThrew(story, problem.message),
+  };
 }
 
 /** States file `file`'s (from the toolchain root) section as a page couldn't load it: the page's error, placed in the source and framed where its stack names a place. */

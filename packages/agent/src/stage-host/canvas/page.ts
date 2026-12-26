@@ -841,9 +841,11 @@ export interface Page {
     story: Story,
     fills: boolean
   ) => void;
+  /** The card a section whose module didn't load says it in. */
+  /** Story `story` of `section` stands drawn, with nothing thrown: a live stage lets go of what this page met of it. */
+  drew: (section: Section, story: string) => void;
   /** The page's own errors, the newest 20, and a line saying how many more there were. */
   errorsNow: () => PageError[];
-  /** The card a section whose module didn't load says it in. */
   /** What stands where a section that didn't load would, or its story `story` that threw (fault.ts): its Try again runs `again`. */
   failedCard: (
     section: Section,

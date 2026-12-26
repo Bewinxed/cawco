@@ -38,7 +38,7 @@ export interface CardFault {
   /** The states file it is of, which its agent is told where the error names no place. */
   file: string;
   title: string;
-  /** Who its agent hears it from: this page, of the build it draws; its `live` stage, by itself; null on the agent's own render, which it reads. */
+  /** Who its agent hears it from: this page, of the build it draws; its `live` stage, which this page tells (runtime.ts `tellStage`); null on the agent's own render, which it reads. */
   told: BuiltHere | "live" | null;
 }
 
