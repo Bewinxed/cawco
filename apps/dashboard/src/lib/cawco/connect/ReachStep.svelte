@@ -344,6 +344,16 @@
       ? connect.fields.target.slice(0, connect.fields.target.indexOf("@"))
       : "its login user"
   );
+
+  /**
+   * The step's acts, held at the foot of what scrolls: over a phone's
+   * keyboard the step is taller than the room left, and its button stays in
+   * sight. The row stands on the body's own foot padding, and what runs on
+   * under it fades out over the step's gap above it. The body brings a field
+   * into view clear of it (`data-sticky-foot`, Dialog.Content).
+   */
+  const ACTS =
+    "sticky -bottom-inset z-1 -mb-inset flex items-center justify-end gap-items ground-here pb-inset before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:h-items before:bg-linear-to-b/srgb before:from-ground-clear before:to-ground-here";
 </script>
 
 <div class="flex flex-col gap-items">
@@ -544,7 +554,7 @@
           </p>
           <Checklist />
           <!-- A disabled Add machine says why in words beside it. -->
-          <div class="flex items-center justify-end gap-items">
+          <div class={ACTS} data-sticky-foot>
             {#if noKey}
               <p
                 id="connect-add-waits"
@@ -695,7 +705,7 @@
             </p>
           {/if}
           <!-- A disabled Copy command says why in words beside it. -->
-          <div class="flex items-center justify-end gap-items">
+          <div class={ACTS} data-sticky-foot>
             {#if copyWaits}
               <p
                 id="connect-copy-waits"

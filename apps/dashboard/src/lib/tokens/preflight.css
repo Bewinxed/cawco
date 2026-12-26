@@ -178,6 +178,7 @@
 :where(.before\:h-1)::before,
 :where(.before\:h-10)::before,
 :where(.before\:h-fade-len)::before,
+:where(.before\:h-items)::before,
 :where(.before\:h-px)::before,
 :where(.before\:hidden)::before,
 :where(.before\:inset-0)::before,
