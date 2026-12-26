@@ -71,6 +71,15 @@ const errorKey = (error: OwedError): string =>
   error.previewed ??
   `${error.kind}:${error.file}:${error.line}:${error.column}:${error.message}`;
 
+/** Of the problems `heard` of a design, those its stage still stands on (`staged`): what is left of them once a new build of it is drawn. */
+export const heardStanding = (
+  heard: readonly string[],
+  staged: readonly StageError[]
+): string[] => {
+  const standing = new Set(staged.map(errorKey));
+  return heard.filter((key) => standing.has(key));
+};
+
 /** Each problem's heading in a delivery, by its kind, before its place. */
 const ERROR_HEADING: Record<NonNullable<StageError["kind"]>, string> = {
   missing: "States file missing:",
