@@ -138,6 +138,13 @@ export type ReadFault =
       hubAway?: true;
       message: string;
       reason: "failed";
+      /**
+       * The hub runs another version than this page, which the message says
+       * whole. `page-old`: this page's update alone reads it, and stands in
+       * the composer's row (pane-said.svelte.ts). `misread`: the answer came
+       * in a shape this page can't use, and another try may read it.
+       */
+      version?: "misread" | "page-old";
     }
   /**
    * The session's machine refuses the harness CLI its conversation is read

@@ -403,7 +403,7 @@
         run={fork}
       />
       {#if running && row}
-        <ContextMenu.Item onSelect={() => stopOnRow(row.id, row.machineId)}>
+        <ContextMenu.Item onSelect={() => stopOnRow(row.id)}>
           <IconStop />
           <span>{activity === "working" ? "Stop mid-turn" : "Stop"}</span>
         </ContextMenu.Item>

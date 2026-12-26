@@ -185,13 +185,15 @@ const designed = within(
   tracked("apps/dashboard/src/**/*.ts", "apps/dashboard/src/**/*.svelte")
 );
 // The preview overlay's and the agent's pages' source, whose sheets are CSS
-// written in TS (scripts/lint/design/shadows.mjs `shadowsInScriptCss`).
+// written in TS (scripts/lint/design/shadows.mjs `shadowsInScriptCss`), but
+// the tokens the build writes for the preview's own page: the ladder's shadows
+// themselves, held to it by their own check (apps/dashboard/scripts/tokens.ts).
 const scriptSheets = within(
   tracked(
     "packages/preview/src/**/*.ts",
     "packages/agent/src/**/*.ts",
     "packages/agent/src/**/*.tsx"
-  )
+  ).filter((path) => path !== "packages/preview/src/own-page-tokens.ts")
 );
 // The product's source the dev-hooks rule reads: the dashboard's and core's
 // (scripts/lint/design/dev-hooks.mjs), whose tooling the rule leaves out.

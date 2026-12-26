@@ -111,7 +111,7 @@ export const createTreeStops = ({
 }: TreeStopDeps) => {
   /**
    * The request a person's Stop of a session with nothing under it waits
-   * on, by session: its end's own receipt (server.ts `stopFromDashboard`).
+   * on, by session: its end's own receipt (server.ts `stopByPerson`).
    */
   const receipts = new Map<string, string>();
 

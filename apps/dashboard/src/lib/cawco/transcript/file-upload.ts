@@ -4,13 +4,16 @@
  * send carries the reference the hub answers. An XHR rather than `fetch`,
  * because only it says how far an upload has gone.
  */
+
 import type { FileAttachment } from "@cawco/core/attachments";
 import { PAGE_KEY_HEADER } from "@cawco/core/page-key";
+import { HUB_WIRE_HEADER } from "@cawco/core/stream";
 import { hubPath } from "@cawco/hub/client";
 import { z } from "zod";
 import { hub } from "#lib/platform/hub.js";
 import {
   answerOf,
+  fromHub,
   HUB_UNREACHABLE,
   HUB_UNREACHABLE_HEADER,
   HubUnreachable,
@@ -52,11 +55,15 @@ export function uploadFile(
         status: request.status,
         headers: {
           "content-type": request.getResponseHeader("content-type") ?? "",
-          [HUB_UNREACHABLE_HEADER]:
-            request.getResponseHeader(HUB_UNREACHABLE_HEADER) ?? "",
+          ...Object.fromEntries(
+            [HUB_UNREACHABLE_HEADER, HUB_WIRE_HEADER].flatMap((header) => {
+              const said = request.getResponseHeader(header);
+              return said === null ? [] : [[header, said]];
+            })
+          ),
         },
       });
-      hubData(answerOf(answer), refusedOrUnreached)
+      hubData(answerOf(fromHub(answer)), refusedOrUnreached)
         .then((stored) => {
           const { ref, size, mediaType } = z
             .object({

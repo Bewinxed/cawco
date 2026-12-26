@@ -113,6 +113,8 @@ export type SettleStage = "accepted" | "applied";
 
 /** One operator action, from the click to the hub's last word on it. */
 export interface CommandRecord {
+  /** Asked as a web request ({@link CommandWay}): that request's own end settles it, never the ack timeout. */
+  asked?: boolean;
   /** When it was submitted. */
   at: number;
   /** When the stage last moved — what pruning and "how long has this been out" read. */
@@ -847,12 +849,21 @@ export interface StreamEffects {
   submitted?: () => void;
 }
 
+/**
+ * How a command reaches the hub. As an envelope on the socket (`payload`,
+ * exactly what the corresponding relay op takes), its acks frames on the
+ * same socket; or as a web request (`ask`), answered on that request: a stop
+ * and an answer, which a person may need from a page built for an older wire,
+ * whose socket it reads nothing more from. `ask` resolves to the hub's
+ * refusal in its words, or null once it is done, and rejects when no answer
+ * came.
+ */
+type CommandWay = { ask: () => Promise<string | null> } | { payload: unknown };
+
 export interface CommandSubmission {
   commandId: string;
   kind: CommandKind;
   machineId: string;
-  /** Exactly the payload the corresponding relay op takes today. */
-  payload: unknown;
   sessionId: string;
   /**
    * Where this kind's protocol stops talking: `'accepted'` for `send`,
@@ -863,6 +874,7 @@ export interface CommandSubmission {
   settlesAt: SettleStage;
   /** The command's local half. */
   streamEffects?: StreamEffects;
+  way: CommandWay;
 }
 
 /**
@@ -877,9 +889,18 @@ export function submitCommand(
   host: StreamHost,
   submission: CommandSubmission
 ): string {
-  const { commandId, sessionId, machineId, kind, payload } = submission;
+  const { commandId, sessionId, machineId, kind, way } = submission;
   const now = host.now();
   const record = openRecord(state, submission, now);
+  if ("ask" in way) {
+    record.effects = submission.streamEffects;
+    record.asked = true;
+    record.effects?.submitted?.();
+    settleAsked(state, host, commandId, way.ask);
+    sweepCommands(state, now, host);
+    return commandId;
+  }
+  const { payload } = way;
   const envelope: CommandEnvelope = {
     type: "command",
     commandId,
@@ -897,6 +918,12 @@ export function submitCommand(
     record.envelope = envelope;
   }
   submission.streamEffects?.submitted?.();
+  if (kind === "send" && stopOut(state, sessionId)) {
+    record.undelivered = true;
+    record.waiting = true;
+    sweepCommands(state, now, host);
+    return commandId;
+  }
   // Through {@link dispatch}, so a socket that shuts between the readiness
   // check and the write is a refusal wearing its own exception rather than a
   // throw out of the function that promised not to throw.
@@ -916,11 +943,54 @@ export function submitCommand(
   return commandId;
 }
 
+/**
+ * A stop of the session's turn is out, unanswered. The words sent after it
+ * wait for its answer: the stop goes as a request and they on the socket, so
+ * words that overtook it would be cut with the turn they were to follow.
+ */
+const stopOut = (state: StreamState, sessionId: string): boolean =>
+  Object.values(state.commands).some(
+    (record) =>
+      record.kind === "interrupt" &&
+      record.sessionId === sessionId &&
+      !isSettled(record)
+  );
+
+/** Settles a command asked as a web request by that request's own end, then lets go the words that waited on it ({@link stopOut}). */
+async function settleAsked(
+  state: StreamState,
+  host: StreamHost,
+  commandId: string,
+  ask: () => Promise<string | null>
+): Promise<void> {
+  try {
+    const refusal = await ask();
+    noteCommandAck(
+      state,
+      {
+        type: "command.ack",
+        commandId,
+        ...(refusal === null
+          ? { stage: "applied" }
+          : { stage: "failed", reason: refusal }),
+      },
+      host.now(),
+      host
+    );
+  } catch (error) {
+    const record = state.commands[commandId];
+    if (record) {
+      advanceStage(record, "failed", host.now(), messageOf(error), host);
+    }
+  }
+  resumePendingSends(state, host);
+}
+
 /** Replays retained sends under their original ids, oldest first. */
 export function resumePendingSends(state: StreamState, host: StreamHost): void {
   const pending = Object.values(state.commands)
     .flatMap((record) =>
-      record.envelope && !isSettled(record)
+      record.envelope && !isSettled(record) && !stopOut(state, record.sessionId)
         ? [{ record, envelope: record.envelope }]
         : []
     )
@@ -1017,6 +1087,10 @@ function noteCommandAck(
   return advanceStage(record, ack.stage, now, ack.reason, host);
 }
 
+/** Whether an ack is owed on the socket: a command that went on it and is not settled, never one still held here or asked as a web request. */
+const awaitsAck = (record: CommandRecord): boolean =>
+  !(isSettled(record) || record.waiting || record.asked);
+
 /**
  * Keeps the tracker bounded, and calls off commands nothing ever answered.
  *
@@ -1042,10 +1116,10 @@ export function sweepCommands(
     // here would retro-declare a message that landed a failure — visibly, once
     // the transcript renders the send's own record.
     if (!isSettled(record)) {
-      if (record.waiting) {
-        continue;
-      }
-      if (now - record.changedAt >= COMMAND_ACK_TIMEOUT_MS) {
+      if (
+        awaitsAck(record) &&
+        now - record.changedAt >= COMMAND_ACK_TIMEOUT_MS
+      ) {
         if (record.kind === "send" && host) {
           record.waiting = true;
           resumePendingSends(state, host);
@@ -1093,7 +1167,7 @@ export function sweepCommands(
 function nextAckDeadline(state: StreamState): number | null {
   let due: number | null = null;
   for (const record of Object.values(state.commands)) {
-    if (isSettled(record) || record.waiting) {
+    if (!awaitsAck(record)) {
       continue;
     }
     const deadline = record.changedAt + COMMAND_ACK_TIMEOUT_MS;

@@ -64,6 +64,13 @@ export const hubFailureWords = {
   unreachable:
     "The dashboard couldn't reach the hub: the request got no answer. Check that the hub's machine is up and this device is online, then try again.",
   /**
+   * An answer this page couldn't use, of a hub on another version than the
+   * page's (one rolled back while the page stood, or updated ahead of the
+   * dashboard that served it).
+   */
+  otherVersion:
+    "This page couldn't read the hub's answer: the two run different versions of CawCo. Try again once the update finishes.",
+  /**
    * A new project's prompt that got no answer: what, why, what is kept, the
    * way back. It may have reached the hub, and goes again under the id it
    * went as, which the hub takes as the same ask.

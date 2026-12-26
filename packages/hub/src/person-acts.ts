@@ -7,8 +7,9 @@
  * in the words its refusal says.
  *
  * - approving a harness's permission prompt or answering the person's asks:
- *   the dashboard's socket (relay-control.ts `relayPermissionAnswer`, which
- *   answers only on a person's dashboard) and an approved action's approval;
+ *   a page's request (routes/pending.ts), the app's socket
+ *   (relay-control.ts `relayPermissionAnswer`, which answers only on a
+ *   person's dashboard) and an approved action's approval;
  * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
  * - a session handed to another, or taken back, from its menu (control.ts);
  * - a session's away note put away (away-notes.ts `putAway`): nothing takes
@@ -81,6 +82,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
   {
     method: "*",
     path: /^\/api\/actions\/[^/]+\/(?:approve|deny)$/u,
+    words: PERMISSION,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/asks\/[^/]+\/answer$/u,
     words: PERMISSION,
   },
   {

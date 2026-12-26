@@ -124,10 +124,11 @@ export interface HubContext
     ProjectLocateMember,
     Pick<
       ReturnType<typeof createRelayControl>,
-      "allowGranted" | "withdrawUnshown"
+      "allowGranted" | "interruptByPerson" | "withdrawUnshown"
     >,
     Pick<
       ReturnType<typeof createSends>,
+      | "commandAwayWords"
       | "decideCustody"
       | "deliverSend"
       | "handAgain"

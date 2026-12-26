@@ -113,7 +113,10 @@ export function servedBoard(): ServedBoard<ProjectRow> | null {
 
 /** The served board while the socket's first snapshot is not in: its rows, pulses and machines are the ones drawn. */
 const servedLive = (): ServedBoard<ProjectRow> | null =>
-  boardState.liveRead ? null : servedBoard();
+  boardState.liveRead ? null : (servedMoved ?? servedBoard());
+
+/** The served board with a row moved by the hub's answer to this page ({@link takeRest}); null while none has. */
+let servedMoved = $state.raw<ServedBoard<ProjectRow> | null>(null);
 
 /** The served rows (the board's, then the older ones its stored list holds) looked up by id and by session, built once per board (on the server, once per request). */
 const servedIndexes = new WeakMap<
@@ -436,6 +439,57 @@ export function takePulse(instanceId: string, pulse: SessionPulse): void {
   } else {
     pulses.set(instanceId, new Pulse(pulse));
     pulsesAdded += 1;
+  }
+}
+
+/** What the board held of a session as something was asked of it ({@link takeRest}). */
+export interface HeldOf {
+  readonly pulseAt: number | undefined;
+  readonly row: BoardRow | undefined;
+}
+
+export const heldOf = (instanceId: string): HeldOf => ({
+  pulseAt: pulseOf(instanceId)?.at,
+  row: instanceIndex.byId.get(instanceId),
+});
+
+/**
+ * The hub answered that a session's turn is over, or, with `status`, that the
+ * session is: its pulse rests and its row says so, unless the board has said
+ * something newer of either since `held`, which is then the truth. On a page
+ * that hears the board this only comes first; one built for an older wire
+ * hears no more of it, and this answer is all it is told.
+ */
+export function takeRest(
+  instanceId: string,
+  held: HeldOf,
+  status?: InstanceRow["status"]
+): void {
+  const pulse = pulseOf(instanceId);
+  if (pulse && pulse.at === held.pulseAt) {
+    takePulse(instanceId, {
+      activity: "idle",
+      at: pulse.at,
+      busy: false,
+      currentTool: null,
+      instanceId,
+      runningSubagents: status ? 0 : pulse.runningSubagents,
+    });
+  }
+  if (!status || instanceIndex.byId.get(instanceId) !== held.row) {
+    return;
+  }
+  const served = servedLive();
+  const row = rowsById.get(instanceId);
+  if (served) {
+    servedMoved = {
+      ...served,
+      instances: served.instances.map((one) =>
+        one.id === instanceId ? { ...one, status } : one
+      ),
+    };
+  } else if (row) {
+    patchBoardRows([{ ...row, status }], []);
   }
 }
 

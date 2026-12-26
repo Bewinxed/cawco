@@ -699,12 +699,26 @@ import type { TailnetServing } from "./tailnet-https";
  *    item's `byPerson`, an ingress's `github.repo` and `github.resources`,
  *    the `pipeline` block page, and `/api/machines/ssh`. A page built for 143
  *    may read one, so it reloads first.
+ * 145: every web answer of the hub's says its wire ({@link HUB_WIRE_HEADER}).
+ *    A page built for 145 takes an answer without it for another server's
+ *    once it knows its hub is on 145 or later.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 144;
+export const WIRE_PROTOCOL = 145;
+
+/**
+ * The hub's wire on each web answer it gives, whatever the answer (a refusal,
+ * a file, no body): it says the hub gave it, where a sign-in page or a captive
+ * network in between carries none, and which version's shapes its data has
+ * (`openapi:check` fails a change to an answer an older page could not read
+ * unless {@link WIRE_PROTOCOL} rises).
+ */
+export const HUB_WIRE_HEADER = "x-cawco-wire";
+/** The first wire whose hub says it on its answers ({@link HUB_WIRE_HEADER}). */
+export const WIRE_SAID_SINCE = 145;
 
 /**
  * The dashboard socket's address parameter a page names the board it holds

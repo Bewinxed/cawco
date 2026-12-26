@@ -6,16 +6,14 @@
 import type { Bounded } from "@cawco/core/bounded";
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
-import type { StopRequest } from "@cawco/core/protocol";
-import { unhandled } from "@cawco/core/unhandled";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { controlWords } from "@cawco/core/words/control";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { hub } from "#lib/platform/hub.js";
-import { hubDone, hubRefusal } from "#lib/platform/hub-read.js";
-import { newId } from "#lib/platform/id.js";
-import { answered, ask, rereadHub, send } from "../hub/socket.svelte";
-import { instanceIndex } from "./board.svelte";
+import { hubDone, hubRefusal, hubStatus } from "#lib/platform/hub-read.js";
+import { connectionStore, rereadHub } from "../hub/socket.svelte";
+import { stoppedNote } from "../transcript/local";
+import { heldOf, instanceIndex, takeRest } from "./board.svelte";
 import { machineControl } from "./machines";
 import {
   clearTurnPhase,
@@ -23,6 +21,7 @@ import {
   sessionsState,
   trackWorking,
 } from "./sessions.svelte";
+import { addNote } from "./transcripts.svelte";
 
 /**
  * The harness key a spawn resumes an instance under. The hub row is the one
@@ -56,32 +55,33 @@ export function harnessOfSession(instanceId: string): HarnessKind {
 }
 
 /**
- * Stops a running session. Nothing about it changes here until its machine
- * answers: then it is stopped (its turn, tool and parked asks settle), and a
- * refusal is thrown in the machine's words for the row that asked to say. A
- * stop nobody answered in time is `unanswered`: the session is left as it is.
+ * Asks the hub to stop a session, or with `discard` to throw it away
+ * (`POST /api/instances/:id/stop`): a request answered on itself, so a page
+ * built for an older wire stops a session too, and is told what came of it.
+ * Nothing about it changes here until its machine answers: then it is ended
+ * (its turn and tool settle, its row says so), and a refusal, or no answer in
+ * time, is thrown in the hub's words for whoever asked to say.
  */
-export async function stopSession(
-  instanceId: string,
-  machineId: string
-): Promise<Bounded<void>> {
-  const requestId = newId();
-  const payload: StopRequest = { instanceId, requestId };
+async function endSession(instanceId: string, discard: boolean): Promise<void> {
+  const held = heldOf(instanceId);
+  const status = await hubStatus(
+    hub.api.instances({ id: instanceId }).stop.post({ discard }),
+    (refused) => hubRefusal(refused, sidebarWords.notKnownStoppedThen)
+  );
+  settleStopped(instanceId);
+  // 202: recorded, and ending once the sessions it started have.
+  const ended = discard ? "discarded" : "stopped";
+  takeRest(instanceId, held, status === 202 ? "stopping" : ended);
+  if (!discard && connectionStore.olderWire) {
+    // The hub's line comes on the socket, which such a page reads nothing from.
+    addNote(session(instanceId), stoppedNote(instanceId));
+  }
+}
+
+/** Stops a running session ({@link endSession}). */
+export async function stopSession(instanceId: string): Promise<void> {
   try {
-    const stopped = await ask(
-      requestId,
-      () => send({ verb: "stop", machineId, instanceId, requestId, payload }),
-      answered
-    );
-    switch (stopped.kind) {
-      case "answered":
-        settleStopped(instanceId);
-        return stopped;
-      case "unanswered":
-        return stopped;
-      default:
-        unhandled("read", stopped);
-    }
+    await endSession(instanceId, false);
   } finally {
     detach(rereadHub(), "rereadHub");
   }
@@ -90,32 +90,13 @@ export async function stopSession(
 /**
  * Throws a spin-off away: the session stops, its transcript goes, and its
  * folder with it while nothing in that would be lost. Resolves once the agent
- * confirms it.
+ * confirms it: a refused discard, or one nobody answered, leaves the session
+ * as it was.
  */
-export async function discardSession(
-  instanceId: string,
-  machineId: string
-): Promise<Bounded<void>> {
-  const requestId = newId();
-  const payload: StopRequest = { instanceId, discard: true, requestId };
+export async function discardSession(instanceId: string): Promise<void> {
   try {
-    const discarded = await ask(
-      requestId,
-      () => send({ verb: "stop", machineId, instanceId, requestId, payload }),
-      answered
-    );
-    switch (discarded.kind) {
-      case "answered":
-        // Gone on the machine's word, not before: a refused discard, or one
-        // nobody answered, leaves the session as it was.
-        settleStopped(instanceId);
-        delete sessionsState.sessions[instanceId];
-        return discarded;
-      case "unanswered":
-        return discarded;
-      default:
-        unhandled("read", discarded);
-    }
+    await endSession(instanceId, true);
+    delete sessionsState.sessions[instanceId];
   } finally {
     await rereadHub();
   }

@@ -5,7 +5,7 @@
  * again, restored to its composer, or withdrawn.
  */
 
-import { ASK_USER_QUESTION, RESOLVE_PERMISSION } from "@cawco/core/ask-tools";
+import { ASK_USER_QUESTION } from "@cawco/core/ask-tools";
 import type { SendAttachment } from "@cawco/core/attachments";
 import {
   type ImageMediaType,
@@ -20,7 +20,6 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import type { ControlPayload, SendPayload } from "@cawco/core/protocol";
 import { questionsOf } from "@cawco/core/question";
 import {
-  CONTROL_INTERRUPT,
   CONTROL_SET_EFFORT,
   CONTROL_SET_MODEL,
   CONTROL_SET_PERMISSION_MODE,
@@ -30,7 +29,13 @@ import { unhandled } from "@cawco/core/unhandled";
 import { SvelteMap } from "svelte/reactivity";
 import { z } from "zod";
 import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
-import { failureWords as messageOf } from "#lib/platform/hub-read.js";
+import { hub } from "#lib/platform/hub.js";
+import {
+  type HubAsked,
+  hubAct,
+  hubRefusal,
+  failureWords as messageOf,
+} from "#lib/platform/hub-read.js";
 import { newId } from "#lib/platform/id.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import { endAskDrafts } from "../ask-drafts.svelte";
@@ -47,6 +52,7 @@ import {
 } from "../send-store";
 import {
   type CommandRecord,
+  type CommandSubmission,
   failLocally,
   SETTLED_COMMAND_LIMIT,
   SETTLED_COMMAND_TTL_MS,
@@ -64,7 +70,7 @@ import { routedToParent } from "../transcript/present";
 import { speakerName } from "../transcript/speaker";
 import type { Message } from "../types";
 import { hearSettled } from "./asks.svelte";
-import { instanceIndex } from "./board.svelte";
+import { heldOf, instanceIndex, pulseOf, takeRest } from "./board.svelte";
 import type { CommandRequest } from "./command-request";
 import {
   commandRecord,
@@ -563,13 +569,74 @@ function answeredHere(requestId: string): boolean {
   return record !== null && record.stage !== "failed";
 }
 
+/** Which page and tab a command came from: the hub's lines name it, so an act is read against what its own tab showed. */
+type Provenance = NonNullable<SendPayload["provenance"]>;
+
+/** What the hub said to a request ({@link wayOf}): null once done, else its refusal in its own words. */
+const refusalIn = (asked: HubAsked<number>): string | null =>
+  asked.ok ? null : hubRefusal(asked.refused).message;
+
+/**
+ * How each kind reaches the hub (stream.ts `CommandWay`). Stopping a turn and
+ * answering an ask are web requests, on every page: a turn running wrong and
+ * a session held on an answer cannot wait for a page built for an older wire
+ * to update, and a request's answer comes back on itself whatever the wire
+ * became, where a frame's shape is the wire's to change. Every other kind can
+ * wait, and goes as an envelope.
+ */
+function wayOf(
+  request: CommandRequest,
+  instanceId: string,
+  commandId: string,
+  provenance: Provenance
+): CommandSubmission["way"] {
+  switch (request.kind) {
+    case "interrupt":
+      return {
+        ask: async () =>
+          refusalIn(
+            await hubAct(
+              hub.api.instances({ id: instanceId }).interrupt.post(provenance)
+            )
+          ),
+      };
+    case "permission.answer": {
+      const { requestId, result } = request.intent;
+      const act = lastInput.current === "key" ? "key" : "press";
+      return {
+        ask: async () =>
+          refusalIn(
+            await hubAct(
+              hub.api
+                .asks({ id: requestId })
+                .answer.post({ act, instanceId, result })
+            )
+          ),
+      };
+    }
+    case "send":
+    case "send.withdraw":
+    case "set-effort":
+    case "set-model":
+    case "set-permission-mode":
+      return {
+        payload: {
+          ...wirePayload(request, instanceId, commandId),
+          provenance,
+        },
+      };
+    default:
+      return unhandled("command kind", request);
+  }
+}
+
 /**
  * The wire payload for a kind: exactly what the hub's relay operation for it
  * takes. `requestId` is the command id — the correlation the control path
  * already has, reused rather than a second one invented alongside it.
  */
 function wirePayload(
-  request: CommandRequest,
+  request: Exclude<CommandRequest, { kind: "interrupt" | "permission.answer" }>,
   instanceId: string,
   commandId: string
 ): SendPayload | ControlPayload | { sendId: string } {
@@ -598,19 +665,6 @@ function wirePayload(
         ...extras,
       };
     }
-    case "permission.answer": {
-      const { requestId, result } = request.intent;
-      return {
-        ...controlPayload(RESOLVE_PERMISSION, [
-          requestId,
-          result,
-          { act: lastInput.current === "key" ? "key" : "press" },
-        ]),
-        requestId,
-      };
-    }
-    case "interrupt":
-      return controlPayload(CONTROL_INTERRUPT, []);
     case "set-model":
       return controlPayload(CONTROL_SET_MODEL, [request.intent.model]);
     case "set-permission-mode":
@@ -717,7 +771,7 @@ export function submitCommand(
     answers.set(requestId, commandId);
   }
 
-  let payload: object;
+  let way: CommandSubmission["way"];
   let effects: StreamEffects | undefined;
   try {
     // `provenance` rides inside the payload rather than as a new envelope field —
@@ -731,10 +785,7 @@ export function submitCommand(
       clientId: currentClientId(),
       presenceId: presenceClientId(),
     };
-    payload = {
-      ...wirePayload(request, instanceId, commandId),
-      provenance,
-    };
+    way = wayOf(request, instanceId, commandId, provenance);
     effects = streamEffectsFor(instanceId, request, commandId);
   } catch (error) {
     // THE CONTRACT THIS FUNCTION SHARES WITH THE LEDGER: it never throws.
@@ -780,7 +831,7 @@ export function submitCommand(
     machineId,
     kind,
     settlesAt,
-    payload,
+    way,
     streamEffects: effects,
   });
   return id;
@@ -1331,14 +1382,26 @@ function streamEffectsFor(
         },
       };
     }
-    case "interrupt":
+    case "interrupt": {
+      const held = heldOf(instanceId);
       return {
         submitted: () => {
           target.busy = false;
           clearTurnPhase(target);
           trackWorking(target);
         },
+        // Taken, the turn is over here too. Refused, it runs on as its
+        // machine last said, and Stop stands to be pressed again.
+        settled: (stage) => {
+          if (stage === "failed") {
+            target.busy = pulseOf(instanceId)?.busy ?? false;
+          } else {
+            takeRest(instanceId, held);
+          }
+          trackWorking(target);
+        },
       };
+    }
     case "permission.answer": {
       const { requestId } = request.intent;
       // The ask stands, its pressed answer pending, until the hub has taken

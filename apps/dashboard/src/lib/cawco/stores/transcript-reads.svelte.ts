@@ -18,10 +18,13 @@ import { TRANSCRIPT_OLDER_PAGE } from "#lib/config.js";
 import { hub } from "#lib/platform/hub.js";
 import {
   deadlineIn,
+  failureClause,
   type HubFailure,
   hubAsk,
   hubFailure,
   machineAway,
+  misread,
+  pageOutOfDate,
   type Refused,
   refusalClause,
 } from "#lib/platform/hub-read.js";
@@ -319,15 +322,30 @@ export function faultMessage(fault: ReadFault): string {
 }
 
 /**
- * Why a read that never reached an answer failed, in one sentence: the
- * read's own limit says itself; anything else the network threw is said by
- * what it means, not by the browser's words for it.
+ * Why a read that brought nothing failed, in one sentence: the read's own
+ * limit says itself, and so does an answer this page can't read; anything
+ * else the network threw is said by what it means, not by the browser's
+ * words for it.
  */
-function thrownReason(error: unknown): string {
-  if (error instanceof Error && error.message === READ_LIMIT_SENTENCE) {
-    return READ_LIMIT_SENTENCE;
+function thrownFault(error: unknown): Extract<ReadFault, { reason: "failed" }> {
+  if (pageOutOfDate(error)) {
+    return {
+      reason: "failed",
+      version: "page-old",
+      message: failureClause(error),
+    };
   }
-  return "The hub couldn't be reached";
+  if (misread(error)) {
+    return {
+      reason: "failed",
+      version: "misread",
+      message: failureClause(error),
+    };
+  }
+  if (error instanceof Error && error.message === READ_LIMIT_SENTENCE) {
+    return { reason: "failed", message: READ_LIMIT_SENTENCE };
+  }
+  return { reason: "failed", message: "The hub couldn't be reached" };
 }
 
 /** Why a page read ended with nothing, said the way the pane says it. */
@@ -698,6 +716,10 @@ function readAgainOn(viewId: string, fault: ReadFault): void {
       (machine) =>
         machine.machineId === fault.machineId && machine.status === "online"
     );
+  if (fault.reason === "failed" && fault.version === "page-old") {
+    // Asked again, it says the same: the page's update reads it.
+    return;
+  }
   if (fault.reason === "failed" || listedOnline) {
     readAgainLater(viewId);
   } else if (
@@ -879,9 +901,9 @@ async function readNewestPage(
     if (cancel.aborted) {
       return { ok: true, skipped: true };
     }
-    const message = thrownReason(error);
-    readFailed(target, { reason: "failed", message });
-    return { ok: false, reason: "failed", message };
+    const fault = thrownFault(error);
+    readFailed(target, fault);
+    return { ok: false, reason: "failed", message: fault.message };
   } finally {
     // A read that was replaced leaves `loading` to the one that replaced it.
     if (!cancel.aborted) {
@@ -934,7 +956,7 @@ async function olderPage(
   } catch (error) {
     return {
       again: true,
-      fault: { reason: "failed", message: thrownReason(error) },
+      fault: thrownFault(error),
     };
   }
 }

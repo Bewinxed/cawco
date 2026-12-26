@@ -2,7 +2,7 @@
  * Every request the dashboard sends through Eden's client (`hub.api…`,
  * `hubThrough(fetch).api…`, a seam's `client.api…`, ending in its verb:
  * `.get()`, `.post(…)`) is read where it is made, by one of hub-read.ts's
- * readers: `hubData`, `hubDone`, `hubAsk`, `hubRead`, `hubReached` or
+ * readers: `hubData`, `hubDone`, `hubStatus`, `hubAct`, `hubAsk`, `hubRead`, `hubReached` or
  * `hubFileRead`, `hubFileAsk`, as
  * their first argument (through a `?:` or parentheses). So no caller holds
  * Eden's answer itself: none returns a refusal as data, reads a body that
@@ -35,12 +35,14 @@ const READERS = new Set([
   "hubAsk",
   "hubRead",
   "hubReached",
+  "hubStatus",
+  "hubAct",
   "hubFileRead",
   "hubFileAsk",
 ]);
 
 const MESSAGE =
-  "An Eden request read outside hub-read's readers: hand the call itself to hubData, hubDone, hubAsk, hubRead, hubReached, or for a file hubFileRead or hubFileAsk (apps/dashboard/src/lib/platform/hub-read.ts), so its refusal and its body are read by one rule.";
+  "An Eden request read outside hub-read's readers: hand the call itself to hubData, hubDone, hubStatus, hubAct, hubAsk, hubRead, hubReached, or for a file hubFileRead or hubFileAsk (apps/dashboard/src/lib/platform/hub-read.ts), so its refusal and its body are read by one rule.";
 
 /** Whether `call` sends a request through Eden: its verb on a chain that passes through `.api`. */
 const sendsThroughEden = (call: Node): boolean => {

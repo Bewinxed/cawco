@@ -11,7 +11,7 @@
  * its Blob ({@link fileOf}).
  */
 import { type HubClient, hubClient } from "@cawco/hub/client";
-import { fileOf, readable } from "./hub-read";
+import { fileOf, fromHub, readable } from "./hub-read";
 import { heldWhileLeaving } from "./leaving";
 import { keyedFetch } from "./page-key";
 
@@ -19,7 +19,9 @@ export const hubThrough = (through?: typeof fetch): HubClient =>
   hubClient(
     "",
     (url, init) =>
-      heldWhileLeaving(() => (through ?? keyedFetch)(url, init).then(readable)),
+      heldWhileLeaving(() =>
+        (through ?? keyedFetch)(url, init).then(fromHub).then(readable)
+      ),
     // A file answer is its Blob (hub-read.ts `fileOf`), not what Eden reads
     // by its type.
     { onResponse: fileOf }

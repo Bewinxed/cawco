@@ -10,6 +10,7 @@ import { hubPath } from "@cawco/hub/client";
 import { hub } from "#lib/platform/hub.js";
 import {
   answerOf,
+  fromHub,
   hubData,
   refusedOrUnreached,
 } from "#lib/platform/hub-read.js";
@@ -58,5 +59,5 @@ export const viewTool = async (
       }
     )
   );
-  return await hubData(answerOf(response), refusedOrUnreached);
+  return await hubData(answerOf(fromHub(response)), refusedOrUnreached);
 };

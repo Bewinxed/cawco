@@ -103,6 +103,7 @@ import type { HubAuthDb } from "./db/hub-auth";
 import { hidden } from "./hidden";
 import type { RecordHubEvent } from "./hub-record";
 import type { RouteSet } from "./machine-answers";
+import type { AnswerFrom } from "./pending";
 import {
   FLEET_SETTING_WORDS,
   fleetSettingWrite,
@@ -401,6 +402,22 @@ export const browserName = (userAgent: string | null): string => {
   const os = SYSTEMS.find(([pattern]) => pattern.test(ua))?.[1];
   return os ? `${browser} on ${os}` : browser;
 };
+
+/**
+ * Where the person's own client asks from, as an answer it gives is said to
+ * every other screen: a page (`page`, the origin it sent) or the app, its
+ * paired device's name when it has one, and a page's browser, which the
+ * answer's record keeps.
+ */
+export const askedFrom = (
+  page: string | null | undefined,
+  device: { name: string } | null | undefined,
+  userAgent: string | null | undefined
+): AnswerFrom => ({
+  via: page ? "page" : "app",
+  ...(page && userAgent ? { client: browserName(userAgent) } : {}),
+  ...(device ? { name: device.name } : {}),
+});
 
 /** A client's own name for itself, on one line. */
 const cleanName = (name: string | undefined, fallback: string): string =>

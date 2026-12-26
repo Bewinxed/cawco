@@ -9,6 +9,8 @@
 export const sidebarWords = {
   /** A session renamed, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`). */
   notRenamedThen: "so it was not renamed.",
+  /** A session's Stop or Discard with no word from the hub: what is known of it (`hubRefusal`). */
+  notKnownStoppedThen: "so whether it stopped is not known. Try again.",
   /** A scratch session kept, refused by the hub: what came of it (`hubRefusal`). */
   notKeptThen: "so it was not kept.",
   /** A session removed, refused by the hub: what came of it (`hubRefusal`). */

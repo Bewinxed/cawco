@@ -7,14 +7,21 @@ import type {
   ArtifactNeedsFrame,
   ArtifactNeedsRead,
 } from "@cawco/core/artifact-needs";
+import { ANSWER_ACTS } from "@cawco/core/asks";
+import { pageOrigin } from "@cawco/core/browser-gate";
 import type { ParkedAsk } from "@cawco/core/frames";
 import type { NeedsRowsRead } from "@cawco/core/needs-rows";
 import type { Envelope } from "@cawco/core/protocol";
+import { PermissionResultSchema } from "@cawco/core/stored-shapes";
 
 import { Elysia, problem, t } from "elysia";
 import { AskCard } from "../ask-presentation";
+import { addressOf } from "../client-address";
+import { askedFrom } from "../hub-auth";
 import type { HubContext } from "../hub-context";
 import { askCollapseId, turnCollapseId } from "../notifications";
+import { answerPermission } from "../pending";
+import { ANSWER_UNREAD } from "../relay-control";
 
 export const pendingRoutes = ({
   archiveView,
@@ -22,6 +29,7 @@ export const pendingRoutes = ({
   askShown,
   db,
   handoffs,
+  hubAuth,
   needsRows,
   notifications,
   pending,
@@ -32,6 +40,7 @@ export const pendingRoutes = ({
   | "askShown"
   | "db"
   | "handoffs"
+  | "hubAuth"
   | "needsRows"
   | "notifications"
   | "pending"
@@ -159,6 +168,48 @@ export const pendingRoutes = ({
         set.headers["X-Content-Type-Options"] = "nosniff";
         set.headers["Cache-Control"] = "private, max-age=86400";
         return new Blob([read.bytes]);
+      }
+    )
+    // The person's answer to a session's ask, from a page: answered once the
+    // session has it, or with why it does not, on the request itself, so a
+    // page that reads nothing more off its socket hears it too
+    // (routes/person-stops.ts). The person's act alone (person-acts.ts).
+    .post(
+      "/api/asks/:id/answer",
+      {
+        body: t.Object({
+          act: t.Optional(t.UnionEnum(ANSWER_ACTS)),
+          instanceId: t.String({ minLength: 1 }),
+          result: t.Unknown(),
+        }),
+      },
+      async ({ params, body, request, server, status }) => {
+        const result = PermissionResultSchema.safeParse(body.result);
+        if (!result.success) {
+          return problem(422, { code: "answer-unread", detail: ANSWER_UNREAD });
+        }
+        const caller = hubAuth.callerOf(request, addressOf(server, request));
+        try {
+          const refused = await answerPermission(
+            pending,
+            body.instanceId,
+            params.id,
+            result.data,
+            {
+              ...askedFrom(
+                pageOrigin(Object.fromEntries(request.headers)),
+                "device" in caller ? caller.device : null,
+                request.headers.get("user-agent")
+              ),
+              ...(body.act ? { act: body.act } : {}),
+            }
+          );
+          return refused ?? status(204);
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          console.error(`[hub] answer to ask ${params.id} failed: ${detail}`);
+          return problem(409, { code: "answer-not-taken", detail });
+        }
       }
     )
     // The tasks waiting on the person by themselves, newest first
