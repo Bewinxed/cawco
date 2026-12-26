@@ -184,6 +184,13 @@ import {
   readCarried,
 } from "./clone-history";
 import {
+  closedAgain,
+  closedToGo,
+  hadMode,
+  ownPermissions,
+  whileRead,
+} from "./closed-entries";
+import {
   answerFile,
   cutShortOf,
   keepPutBack,
@@ -725,6 +732,7 @@ const clearEachUnfinished = async (): Promise<void> => {
   const ids = await readdir(workspacesDir()).catch(() => []);
   for (const id of ids) {
     try {
+      await closedAgain(id);
       if (await finishBegun(id)) {
         continue;
       }
@@ -3235,14 +3243,17 @@ const markedInCopy = async (
   const others: Bytes[] = [];
   const isTheirs = new Set<Bytes>();
   for (const [path, mode] of modes) {
-    const [copy, theirs] = await Promise.all(
-      [changes, folder].map((dir) => statAt(pathIn(bytesOf(dir), path)))
-    );
+    const [copyAt, at] = [changes, folder].map((dir) =>
+      pathIn(bytesOf(dir), path)
+    ) as [Bytes, Bytes];
+    const [copy, theirs] = await Promise.all([statAt(copyAt), statAt(at)]);
     // An older agent puts what is in a folder in the one that is there.
     const isIn = theirs?.isDirectory() === true;
     const plain = isIn ? theirs : (copy ?? theirs);
     const isPlain =
-      plain !== undefined && mode <= 0o777 && permissionsOf(plain) === mode;
+      plain !== undefined &&
+      mode <= 0o777 &&
+      ownPermissions(plain === theirs ? at : copyAt, plain) === mode;
     if (!copy && isPlain) {
       isTheirs.add(path);
     }
@@ -3268,14 +3279,16 @@ const writtenMarks = async (
 ): Promise<Marks> => {
   const { attributes, modes } = await marksOf(
     bytesOf(from),
-    paths.map(bytesOf)
+    paths.map(bytesOf),
+    (entry) => hadMode(textOf(pathIn(bytesOf(from), entry)))
   );
   const own = bytesOf(folder);
   const kept = await Promise.all(
     modes.map(async ([path, mode]): Promise<Marks["modes"]> => {
       const at = pathIn(bytesOf(under), path);
       const theirs = await statAt(pathIn(own, at));
-      return theirs?.isDirectory() && permissionsOf(theirs) === mode
+      return theirs?.isDirectory() &&
+        ownPermissions(pathIn(own, at), theirs) === mode
         ? []
         : [[at, mode]];
     })
@@ -3924,7 +3937,12 @@ const notOpenedIn = async (
  * A clone CawCo does not run git in ({@link refusedClone}) is kept unread.
  * With no `access`, nothing of it is read: it holds nothing and is removed.
  */
-const readAndClose = async (
+const readAndClose = (
+  ...asked: Parameters<typeof closeRead>
+): Promise<WorkspaceArchived> =>
+  whileRead(asked[3].id, () => closeRead(...asked));
+
+const closeRead = async (
   workspace: WorkspaceRef,
   layer: Layer,
   access: CopyAccess | undefined,
@@ -3969,11 +3987,8 @@ const readAndClose = async (
       held: await keepHeld(workspace, kept.on, kept.stays),
     };
   }
-  const {
-    held,
-    ignored,
-    saved: { carry, forOlder, head },
-  } = kept;
+  const { held, ignored, saved } = kept;
+  const { carry, forOlder, head } = saved;
   const answer: WorkspaceArchived = {
     ...(layer.kind === "folder" && held.also ? { also: held.also } : {}),
     carry,
@@ -3984,6 +3999,7 @@ const readAndClose = async (
   if (access) {
     await noteAnswer(request.id, answer);
   }
+  await closedToGo(request.id);
   const cached = await removeCopy(workspace, layer);
   console.info(
     `[workspace] ${request.id}: archived; its ${goneFolder(layer, held.strays)}, state, scratch dir, module folder and ${cached} other cache folders of its own are gone${head ? `; it is made again at ${shortSha(head.commit)} on origin's ${head.branch}${(carry ?? head.carry) ? `, from its carry ${carry ?? head.carry}` : ""}` : ""}`

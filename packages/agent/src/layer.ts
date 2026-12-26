@@ -98,7 +98,7 @@ import {
 } from "node:fs/promises";
 import { constants, homedir, release } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
-import { unlessGone } from "@cawco/core/absent";
+import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { cloneDenies } from "@cawco/core/clone-denies";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
@@ -149,6 +149,15 @@ import {
   realPathOf,
   targetAt,
 } from "./byte-names";
+import {
+  asItself,
+  closedInCopies,
+  hadMode,
+  openedFor,
+  openedWay,
+  readable,
+  whileRead,
+} from "./closed-entries";
 import { runPromise } from "./daemon-runtime";
 import { FRAMEWORK_NAMES } from "./folder-inventory";
 import {
@@ -1866,6 +1875,10 @@ export const basedOn = async (
       if (await heldAt(from, path)) {
         await makeFolder(dirname(into));
         allCloned(await clone({ from: join(from, path), into }), into);
+        const had = hadMode(join(from, path));
+        if (had !== undefined) {
+          await chmod(diskName(into), had);
+        }
       }
     });
   };
@@ -1905,20 +1918,22 @@ const cloneFolder = async (
   await makeFolder(path, { mode: 0o755, exclusive: true });
   await makeFolder(base, { mode: 0o700 });
   const kept = await keptOut();
-  await withCloner(async (clone) => {
-    for (const into of [path, base]) {
-      allCloned(
-        await clone({
-          from: folder,
-          into,
-          isMade: true,
-          kept,
-          skip: [LINKED_MODULES],
-        }),
-        into
-      );
-    }
-  });
+  await closedInCopies(folder, [path, base], () =>
+    withCloner(async (clone) => {
+      for (const into of [path, base]) {
+        allCloned(
+          await clone({
+            from: folder,
+            into,
+            isMade: true,
+            kept,
+            skip: [LINKED_MODULES],
+          }),
+          into
+        );
+      }
+    })
+  );
   const modules = await lstat(join(folder, LINKED_MODULES)).catch(
     () => undefined
   );
@@ -2328,12 +2343,13 @@ export const heldAt = async (folder: string, rel: string): Promise<boolean> => {
 };
 
 /** What F has at its own `rel` ({@link heldAt}); undefined when it has nothing there, whatever a link on the way leads to: that is no file of F's. */
-export const entryIn = async (folder: string, rel: string) =>
-  (await heldAt(folder, rel))
-    ? await lstat(diskName(nameIn(folder, rel)), { bigint: true }).catch(
-        () => undefined
-      )
+export const entryIn = async (folder: string, rel: string) => {
+  const path = nameIn(folder, rel);
+  const info = (await heldAt(folder, rel))
+    ? await lstat(diskName(path), { bigint: true }).catch(() => undefined)
     : undefined;
+  return info && asItself(path, info);
+};
 
 /** What {@link entryIn} reads of an entry. */
 type Found = NonNullable<Awaited<ReturnType<typeof entryIn>>>;
@@ -2524,6 +2540,7 @@ const entryAt = async (path: string): Promise<Entry | undefined> => {
   if (!info) {
     return;
   }
+  asItself(path, info);
   let kind: Entry["kind"] = "other";
   if (info.isSymbolicLink()) {
     kind = "link";
@@ -2642,6 +2659,7 @@ const hiddenIn = async (
  * deleted too, and a file or link of F's that a dir took the place of.
  */
 const upperChanges = async (
+  id: string,
   folder: string,
   at: string,
   upper: string,
@@ -2654,7 +2672,9 @@ const upperChanges = async (
     const names = await namesAt(nameIn(upper, dir));
     const hides = over || (dir !== "" && isOpaque(nameIn(upper, dir)));
     if (dir) {
-      walk.folders.push(wayFrom(folder, nameIn(at, dir)));
+      const rel = wayFrom(folder, nameIn(at, dir));
+      walk.folders.push(rel);
+      await openedWay(id, folder, rel);
       await lowerDeletes(walk, nameIn(at, dir), names, hides);
     }
     for (const name of names) {
@@ -2663,10 +2683,13 @@ const upperChanges = async (
       if (skip(rel)) {
         continue;
       }
-      const info = await lstat(diskName(nameIn(upper, inner)));
+      const info = await lstat(diskName(nameIn(upper, inner)), {
+        bigint: true,
+      });
+      await openedFor(id, nameIn(upper, inner), info);
       if (info.isDirectory()) {
         await down(inner, hides);
-      } else if (info.isCharacterDevice() && info.rdev === 0) {
+      } else if (isWhiteout(info)) {
         walk.changes.push({ path: rel, change: "delete" });
       } else if (info.isFile() || info.isSymbolicLink()) {
         walk.changes.push({ path: rel, change: "write" });
@@ -2700,6 +2723,7 @@ const sameEntry = (now: Entry | undefined, then: Entry | undefined): boolean =>
  * and the other is new.
  */
 const copyChanges = async (
+  id: string,
   path: string,
   { base, folder }: { base: string; folder: string },
   skip: (rel: string) => boolean
@@ -2724,6 +2748,7 @@ const copyChanges = async (
       respelled.push({ isFolder, path: rel, was });
     }
     if (isFolder) {
+      await readable(id, nameIn(path, rel), now);
       folders.push(rel);
       if (then && then.kind !== "dir") {
         changes.push({ path: rel, change: "delete" });
@@ -2734,6 +2759,7 @@ const copyChanges = async (
       (now?.kind === "file" || now?.kind === "link") &&
       (isRespelled || !sameEntry(now, then))
     ) {
+      await readable(id, nameIn(path, rel), now);
       changes.push({ path: rel, change: "write" });
     }
     return { isFolder };
@@ -3245,10 +3271,10 @@ export const caughtUp = async (id: string, layer: Layer): Promise<Layer> => {
  * such a path by another name is `refused`, and said: it is the delegate's
  * own doing, where what stands at the path itself is the sandbox's.
  */
-export const changeSetOf = async (
-  id: string,
-  layer: Layer
-): Promise<ChangeSet> => {
+export const changeSetOf = (id: string, layer: Layer): Promise<ChangeSet> =>
+  whileRead(id, () => readChangeSet(id, layer));
+
+const readChangeSet = async (id: string, layer: Layer): Promise<ChangeSet> => {
   const left = await leftOutOf(id, layer);
   const { denied } = left;
   const skip = notCarried(denied, asWritten);
@@ -3259,7 +3285,7 @@ export const changeSetOf = async (
   if (layer.form === "overlay") {
     const all = await Promise.all(
       (layer.mounts ?? []).map((mount) =>
-        upperChanges(layer.folder, mount.at, mount.upper, skip)
+        upperChanges(id, layer.folder, mount.at, mount.upper, skip)
       )
     );
     const hidden = await hiddenIn(
@@ -3276,6 +3302,7 @@ export const changeSetOf = async (
       folders,
       respelled,
     } = await copyChanges(
+      id,
       layer.path,
       { base: layer.base, folder: layer.folder },
       skip
@@ -3288,6 +3315,7 @@ export const changeSetOf = async (
     // own, which the copy mirrors (stage-clone.ts), and no change of its.
     candidates = (
       await copyChanges(
+        id,
         layer.path,
         { base: layer.folder, folder: layer.folder },
         (rel) => skip(rel) || remadeInCopy(rel)
@@ -3297,6 +3325,11 @@ export const changeSetOf = async (
     throw new Error(
       `${layer.path} is a repository's clone, which lands by git, with no base to read changes against`
     );
+  }
+  for (const over of new Set(
+    [...candidates.map(({ path }) => folderOf(path)), ...folders].sort()
+  )) {
+    await openedWay(id, layer.folder, over);
   }
   const spared = await sparing(
     layer.folder,
@@ -3379,7 +3412,7 @@ export const delegateMode = async (
   const info = from
     ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
     : undefined;
-  return info?.isDirectory() ? modeOf(info) : undefined;
+  return from && info?.isDirectory() ? modeOf(asItself(from, info)) : undefined;
 };
 
 /** Whether the delegate made its folder at `rel`: it is no copy of one F had. */
@@ -3749,10 +3782,13 @@ export const versionStamp = async (
   const mine = from
     ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
     : undefined;
-  if (!mine || isWhiteout(mine)) {
+  if (!(from && mine) || isWhiteout(mine)) {
     return "gone";
   }
-  return mine.isDirectory() ? "folder" : stampOf(mine);
+  if (mine.isDirectory()) {
+    return "folder";
+  }
+  return stampOf(asItself(from, mine));
 };
 
 /** Whether the delegate has a folder at `rel`, by that very name: one its disk only opens for it is another path's. */
@@ -4204,13 +4240,12 @@ export const differsFromFolder = async (
   rel: string
 ): Promise<boolean> => {
   const target = nameIn(layer.folder, rel);
-  const there = (await heldAt(layer.folder, rel))
-    ? await lstat(diskName(target)).catch(() => undefined)
-    : undefined;
+  const there = await entryIn(layer.folder, rel);
   const from = delegateFile(layer, rel);
-  const mine = from
-    ? await lstat(diskName(from)).catch(() => undefined)
+  const found = from
+    ? await lstat(diskName(from), { bigint: true }).catch(() => undefined)
     : undefined;
+  const mine = from && found && asItself(from, found);
   if (!(there && mine && from)) {
     return true;
   }
@@ -4224,12 +4259,24 @@ export const differsFromFolder = async (
   if (!(mine.isFile() && there.isFile()) || mine.size !== there.size) {
     return true;
   }
-  // biome-ignore lint/suspicious/noBitwiseOperators: a mode's permission bits
-  if ((mine.mode & 0o7777) !== (there.mode & 0o7777)) {
+  if (modeOf(mine) !== modeOf(there)) {
     return true;
   }
-  const [a, b] = await Promise.all([readFile(from), readFile(target)]);
-  return !a.equals(b);
+  const [a, b] = await Promise.all([
+    readFile(diskName(from)),
+    readFile(diskName(target)).catch(unlessClosed),
+  ]);
+  // What F's says can't be told where it is closed: one a landing put there has the time of the delegate's, to the millisecond.
+  return b === undefined
+    ? mine.mtimeNs / 1_000_000n !== there.mtimeNs / 1_000_000n
+    : !a.equals(b);
+};
+
+/** For a read of a file of F's: nothing where its owner has closed it; any other failure stands. */
+const unlessClosed = (error: unknown): undefined => {
+  if (errnoCode(error) !== "EACCES") {
+    throw error;
+  }
 };
 
 /** What a copy's base has at `rel`, by the names the delegate began with: by that very name, as one its disk only opens for it is another path's. */
