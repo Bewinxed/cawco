@@ -440,6 +440,20 @@ const SCHEMAS = {
     }),
   ]),
   abandon: tuple([text]),
+  commitMakers: tuple([
+    object({
+      commits: array(
+        object({
+          at: count,
+          clone: texts,
+          madeAt: count,
+          sha: text,
+          subject: string(),
+        })
+      ),
+      sessions: texts,
+    }),
+  ]),
   queryTranscripts: tuple([
     object({
       author: optional(TranscriptAuthor),

@@ -190,6 +190,7 @@ import {
 } from "@cawco/core/relaunch";
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
+  CONTROL_COMMIT_MAKERS,
   CONTROL_FOLDER_FILES,
   CONTROL_FOLDER_WORK,
   CONTROL_GET_SESSION_INFO,
@@ -418,6 +419,7 @@ import { readOnHub } from "./claude-settings-notes";
 import { addressOf, clientAddressOf } from "./client-address";
 import { createClock } from "./clock";
 import type { ClosureContext } from "./closure-context";
+import { createCommitMakers } from "./commit-makers";
 import { createCompaction } from "./compaction";
 import {
   ARTIFACTS_ROOT,
@@ -9950,6 +9952,33 @@ export const createServer = (
     "made refresh",
     linkedResults.refresh.pipe(Effect.repeat(Schedule.spaced(MADE_REFRESH)))
   );
+  // Who made each commit (commit-makers.ts), by what the machines'
+  // transcript indexes say of the commands that ran.
+  const commitMakers = createCommitMakers({
+    ask: async (machineId, ask) => {
+      const answer = await hubRead(
+        machineId,
+        CONTROL_COMMIT_MAKERS,
+        [ask],
+        "who made a commit"
+      );
+      if (answer.kind === "unanswered" || !answer.value.ok) {
+        throw new Error(searchMiss(answer));
+      }
+      if (!answer.value.result) {
+        throw new Error("its answer named no commits");
+      }
+      return answer.value.result;
+    },
+    db,
+    lifetime,
+    online: () =>
+      db
+        .namedMachines()
+        .map(({ machineId }) => machineId)
+        .filter((machineId) => registry.agent(machineId)),
+    runOnMachine: (machineId, cwd, cmd) => runOnMachine(machineId, cwd, cmd),
+  });
   const workItems = createWorkItems({
     // A finish_item's artifacts, named as its session names them.
     artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
@@ -9985,6 +10014,7 @@ export const createServer = (
     resolveHanded: (caller, input) => handedInputs.resolve(caller, input),
     // What workspaces read of the hub (workspaces.ts `WorkspacesHub`).
     forWorkspaces: {
+      commitMakers,
       directs: (from, instanceId) => {
         const [row] = db.getInstancesByIds([instanceId]);
         return row !== undefined && reach.above(row).has(from);
@@ -10068,6 +10098,7 @@ export const createServer = (
     },
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
+      commitMakers,
       madeLines: madeLinesOf,
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,
@@ -10082,9 +10113,7 @@ export const createServer = (
         }
         lifetime.fork(
           "kept-both tasks",
-          Effect.promise(() =>
-            keptBothTasks.file(projectId, kept, item.instanceId, item.taskId)
-          )
+          Effect.promise(() => keptBothTasks.file(projectId, kept, item.taskId))
         );
       },
     },
@@ -10578,6 +10607,7 @@ export const createServer = (
   });
   // Both copies a landing kept, filed for the person (kept-both-tasks.ts).
   const keptBothTasks = createKeptBothTasks({
+    makers: commitMakers,
     tasks,
     sessionTitle: (instanceId) =>
       db.getInstancesByIds([db.instanceIdOf(instanceId)])[0]?.title ?? null,
@@ -10587,6 +10617,7 @@ export const createServer = (
     db,
     lifetime,
     machineName,
+    makers: commitMakers,
     online: (machineId) => Boolean(registry.agent(machineId)),
     runOnMachine: (machineId, cwd, cmd, timeoutMs) =>
       runOnMachine(machineId, cwd, cmd, timeoutMs),

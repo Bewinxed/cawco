@@ -5,11 +5,14 @@
  * package's tsconfig `include`.
  */
 import type {
+  CommitMade as CommitMadeType,
+  CommitsMade as CommitsMadeType,
   DocAuthor as DocAuthorType,
   LogCell as LogCellType,
   LogHeld as LogHeldType,
   LogRows as LogRowsType,
   LogWords as LogWordsType,
+  MakerSession as MakerSessionType,
   PlaceKind as PlaceKindType,
 } from "@cawco/jsonl-parser";
 import type { HookScheme as HookSchemeType } from "@cawco/providers/connection/descriptor";
@@ -134,6 +137,7 @@ import type {
   WorkspaceTool as WorkspaceToolType,
 } from "./capabilities";
 import type { CommandResult as CommandResultType } from "./commands/controls";
+import type { CommitMakersAnswer as CommitMakersAnswerType } from "./commit-makers";
 import type {
   ConnectionState as ConnectionStateType,
   GhAccount as GhAccountType,
@@ -615,6 +619,9 @@ import type {
   ClippedEdgeOutput,
   CommandAckStageOutput,
   CommandResultOutput,
+  CommitMadeOutput,
+  CommitMakersAnswerOutput,
+  CommitsMadeOutput,
   CompactNamedKindOutput,
   CompactStageOutput,
   ComponentDocOutput,
@@ -828,6 +835,7 @@ import type {
   MachineStateOutput,
   MadeCommentOutput,
   MadeOutput,
+  MakerSessionOutput,
   MayStartOutput,
   McpHttpServerConfigOutput,
   McpPlatformOutput,
@@ -1270,6 +1278,10 @@ prove<
     Same<OwnToolsOutput, OwnToolsType>,
     Same<ClaudeModelUsageOutput, ClaudeModelUsageType>,
     Same<CommandResultOutput, CommandResultType>,
+    Same<CommitMadeOutput, CommitMadeType>,
+    Same<MakerSessionOutput, MakerSessionType>,
+    Same<CommitsMadeOutput, CommitsMadeType>,
+    Same<CommitMakersAnswerOutput, CommitMakersAnswerType>,
     Same<McpStdioServerConfigOutput, McpStdioServerConfigType>,
     Same<McpSSEServerConfigOutput, McpSSEServerConfigType>,
     Same<McpHttpServerConfigOutput, McpHttpServerConfigType>,

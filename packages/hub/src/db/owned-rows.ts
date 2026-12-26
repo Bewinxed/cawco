@@ -32,6 +32,7 @@ import {
   cardSettlings,
   changingQuestions,
   chosenModes,
+  commitMakers,
   completedTurns,
   connectionProjects,
   contextCompactions,
@@ -306,6 +307,8 @@ export const OWNED_ROWS = [
   // Kept: the spend admission.ts reads of an account's window since its
   // reading (`db.turnUsage.list`), whoever spent it; pruned after 14 days.
   { column: turnUsage.instanceId, fold: "move", carry: STAYS.record },
+  // Whose each commit is, for as long as the commit stands.
+  { column: commitMakers.instanceId, fold: "move", carry: STAYS.record },
   // Kept too: a day's counts, read for the starting sets by the session's
   // project and type (db/capability-calls.ts `bySession`); old days go.
   { column: capabilityCalls.instanceId, fold: "custom", carry: STAYS.record },
@@ -563,6 +566,7 @@ export const OWNED_ROWS = [
   { column: instances.projectId, foldProject: "custom" },
   { column: workItems.projectId, foldProject: "custom" },
   { column: projectNotes.projectId, foldProject: "move" },
+  { column: commitMakers.projectId, foldProject: "move" },
   { column: rules.scopeProjectId, foldProject: "move" },
   { column: taskTriggers.projectId, foldProject: "custom" },
   { column: eventRoutes.projectId, foldProject: "move" },

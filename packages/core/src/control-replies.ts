@@ -88,6 +88,7 @@ import {
   CONTROL_CANCEL_COMMAND,
   CONTROL_RUN_COMMAND,
 } from "./commands/controls";
+import type { CommitMakersAnswer } from "./commit-makers";
 import type {
   GhAccount,
   GhRepoList,
@@ -213,6 +214,7 @@ import {
   CONTROL_ABANDON,
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_CARRY_SESSIONS,
+  CONTROL_COMMIT_MAKERS,
   CONTROL_CONTEXT_USAGE,
   CONTROL_FLEET_SETTINGS,
   CONTROL_FOLDER_CHANGED,
@@ -320,6 +322,7 @@ import {
   CarriedSignInSchema,
   CarrySessionOutcomeSchema,
   CommandResultSchema,
+  CommitMakersAnswerSchema,
   ConfigInspectionSchema,
   ContextUsageSchema,
   ContinuationReadSchema,
@@ -725,6 +728,7 @@ const CONTROLS = {
     TranscriptTurnsSchema.nullable()
   ),
   [CONTROL_TRANSCRIPT_PLACES]: reply<TranscriptPlaces>(TranscriptPlacesSchema),
+  [CONTROL_COMMIT_MAKERS]: reply<CommitMakersAnswer>(CommitMakersAnswerSchema),
   [CONTROL_QUERY_TRANSCRIPTS]: reply<TranscriptLogAnswer>(
     TranscriptLogAnswerSchema
   ),

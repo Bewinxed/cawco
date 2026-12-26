@@ -46,13 +46,17 @@
  * taken right after it, in the same turn, so the next landing's look sees
  * them.
  *
- * Every commit either landing puts on origin carries one `Agent-Logs-Url`
- * trailer, the link to the session that made it at the moment it was made
- * ({@link stampCommand}): CawCo's own `cawco:session/…` link, which names
- * no machine or network, as a commit leaves the person's machines. The key
- * is the one GitHub's Copilot coding agent writes ("the
- * agent's commits link back to the agent session logs by including an
- * `Agent-Logs-Url` trailer in the commit message",
+ * Every commit either landing puts on origin whose session the hub knows
+ * carries one `Agent-Logs-Url` trailer, the link to the session that made it
+ * at the moment it was made ({@link STAMP}): CawCo's own `cawco:session/…`
+ * link, which names no machine or network, as a commit leaves the person's
+ * machines. Which session made it is the hub's one rule to say
+ * (commit-makers.ts, asked once before the first rebase,
+ * {@link LandingDeps.makers}), and never whoever lands it: a commit nobody is
+ * known to have made gets no link, and one whose link names a session that
+ * can't have made it loses it. The key is the one GitHub's Copilot coding
+ * agent writes ("the agent's commits link back to the agent session logs by
+ * including an `Agent-Logs-Url` trailer in the commit message",
  * github.blog/changelog/2026-03-20-trace-any-copilot-coding-agent-commit-to-its-session-logs).
  * The hub stamps it in the rebase it runs anyway, so it holds for every
  * harness alike and for commits no hook sees (`--no-verify`, a cherry-pick,
@@ -61,6 +65,11 @@
 
 import { closedFolders } from "@cawco/core/closed-folders";
 import type { CommandResult } from "@cawco/core/commands/controls";
+import {
+  COMMIT_MAKER_SHELL,
+  COMMIT_MAKERS_ENV,
+  NO_MAKER,
+} from "@cawco/core/commit-makers";
 import {
   keepBothAttributesCommand,
   keepBothConfig,
@@ -139,13 +148,14 @@ interface Busy {
 }
 
 export interface LandingDeps {
-  /**
-   * The session whose commits these are, linked on each by its
-   * `Agent-Logs-Url` trailer ({@link stampCommand}).
-   */
-  instanceId: string;
   /** The hub's lifetime: a push or fetch tried again waits on its clock ({@link triedOnFault}). */
   lifetime: HubLifetimeShape;
+  /**
+   * Who made the commits HEAD holds and `upstream` does not, as the rebase
+   * onto it reads them (core commit-makers.ts `COMMIT_MAKERS_ENV`); empty
+   * when it can't be said.
+   */
+  makers: (upstream: string) => Promise<string>;
   /** The workspace's story files: `check`, the words on what keeps them from going, before the push; `take`, once the commits are on the branch. */
   mocks?: {
     check: () => Promise<string | undefined>;
@@ -492,23 +502,26 @@ export const statusCommand = (skip: string[] = []): string =>
   } && { ${NOT_OPENED} 2>/dev/null || :; }; }`;
 
 /**
- * The shell `git rebase --exec` runs after each commit it makes: HEAD's
- * message through `git interpret-trailers --if-exists replace` with
- * `Agent-Logs-Url: cawco:session/<id>?at=<HEAD's author date>`, its session's link at the
- * moment the commit was made, and HEAD amended only when that changed it.
+ * The shell `git rebase --exec` runs after each commit it makes: where the
+ * hub says which session made HEAD (core commit-makers.ts
+ * `COMMIT_MAKER_SHELL`), HEAD's message through `git interpret-trailers
+ * --if-exists replace` with `Agent-Logs-Url: cawco:session/<id>?at=<HEAD's
+ * author date>`, that session's link at the moment the commit was made;
+ * where it says the session HEAD links can't have made it, the link taken
+ * out (`--trim-empty`, git-interpret-trailers(1): "if the <value> part of any
+ * trailer contains only whitespace, the whole trailer will be removed");
+ * where it says nothing, nothing. HEAD is amended only when that changed it.
  * The date is git's strict ISO 8601 (`%aI`) with its `+` written `%2B`, as
  * a query string reads `+` as a space; the dashboard opens the session at
  * the first record stored at or after it (open-at.svelte.ts `rowAt`). So a
- * commit without the trailer gains one; one carrying another link has it
- * replaced; one already carrying this link as its last is left as it is,
+ * commit whose session is known gains its link in place of any other; one already carrying this link as its last is left as it is,
  * the same commit, since neither a rebase nor an amend changes the author
  * date (`git help rebase`: only `--ignore-date` does), so stamping again (a
  * turn's rebase, a second landing) adds nothing and moves nothing.
  * Every other trailer stays where it was. The amend is the commit's message
  * alone: author, tree and parents kept.
  */
-const stampCommand = (instanceId: string): string =>
-  `m=$(git log -1 --format=%B) && t=$(git log -1 --format=%aI | sed 's/+/%2B/') && s=$(printf '%s\\n' "$m" | git interpret-trailers --if-exists replace --trailer ${shellQuote(`${SESSION_TRAILER}: ${referenceHref("session", instanceId)}?at=`)}"$t") && { test "$m" = "$s" || printf '%s\\n' "$s" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; }`;
+const STAMP = `${COMMIT_MAKER_SHELL}; w=$(commit_maker HEAD); if [ -n "$w" ]; then if [ "$w" = ${NO_MAKER} ]; then l=; else l=" ${referenceHref("session", "")}$w?at=$(git log -1 --format=%aI | sed 's/+/%2B/')"; fi; m=$(git log -1 --format=%B) && s=$(printf '%s\\n' "$m" | git interpret-trailers --trim-empty --if-exists replace --trailer "${SESSION_TRAILER}:$l") && { test "$m" = "$s" || printf '%s\\n' "$s" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; }; fi`;
 
 /**
  * What a landing's report names as its commits (landing-run.ts
@@ -581,11 +594,11 @@ const KEEP_BOTH = keepBothConfig()
   .join(" ");
 
 /**
- * HEAD's own commits rebased onto `upstream` and stamped with `url`
- * ({@link stampCommand}), in a worktree of their own, so the workspace's
- * working tree is never written: its output ends with {@link HEAD_MARK} and
- * the rebased commit, which {@link landedRebase} then moves the workspace to
- * in one step. `keepBase` keeps them on the commit they start from, with
+ * HEAD's own commits rebased onto `upstream` and stamped with their
+ * sessions' links ({@link STAMP}, by `makers`), in a worktree of their own,
+ * so the workspace's working tree is never written: its output ends with
+ * {@link HEAD_MARK} and the rebased commit, which {@link landedRebase} then
+ * moves the workspace to in one step. `keepBase` keeps them on the commit they start from, with
  * their merges (`--keep-base --rebase-merges`), for a branch pushed as it is.
  *
  * A `git rebase` in the workspace's own worktree checks out the commit it
@@ -621,14 +634,15 @@ const KEEP_BOTH = keepBothConfig()
  */
 const stampedRebase = (
   upstream: string,
-  instanceId: string,
+  makers: string,
   keepBase = false
 ): string =>
   [
+    `export ${COMMIT_MAKERS_ENV}=${shellQuote(makers)}`,
     `w=$(mktemp -d "\${TMPDIR:-/tmp}/cawco-rebase.XXXXXX") || exit 1`,
     `trap 'git worktree remove --force "$w" >/dev/null 2>&1 || { rm -rf "$w"; git worktree prune; }' EXIT`,
     `git worktree add --quiet --no-checkout --detach "$w" HEAD || exit 1`,
-    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${stampCommand(instanceId)}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
+    `( cd "$w" && export GIT_LFS_SKIP_SMUDGE=1 && s=$(git rev-parse --path-format=absolute --git-path info/sparse-checkout) && mkdir -p "\${s%/*}" && printf '${ROOT_FILES_ONLY}' > "$s" && git ${SPARSE} read-tree -mu HEAD && ${keepBothAttributesCommand()} && { git ${SPARSE} ${KEEP_BOTH} rebase${keepBase ? " --keep-base --rebase-merges" : ""} --exec ${shellQuote(`${keptBothCommand()} && ${STAMP}`)} ${shellQuote(upstream)} || { files=$(git diff --name-only --diff-filter=U); git rebase --abort; if [ -n "$files" ]; then printf '${CONFLICT_MARK}\\n%s\\n' "$files"; fi; exit 1; }; } && printf '${HEAD_MARK}\\n%s\\n' "$(git rev-parse HEAD)" )`,
   ].join("\n");
 
 /** The commit {@link stampedRebase}'s output names, after its {@link HEAD_MARK}; undefined when it names none. */
@@ -662,7 +676,7 @@ export type Rebased =
 async function landedRebase(
   run: LandingDeps["run"],
   upstream: string,
-  instanceId: string,
+  makers: string,
   keepBase: boolean,
   noWait: boolean
 ): Promise<Rebased> {
@@ -671,7 +685,7 @@ async function landedRebase(
     return refusal("read", before);
   }
   const rebase = await run(
-    stampedRebase(upstream, instanceId, keepBase),
+    stampedRebase(upstream, makers, keepBase),
     LOCAL_MS,
     noWait
   );
@@ -740,7 +754,7 @@ async function landOn(
     if (deps.stopped?.()) {
       return { kind: "stopped" };
     }
-    const rebased = await onBase(base, deps, false);
+    const rebased = await onBase(base, deps);
     if (rebased.kind === "moved") {
       moved += 1;
       if (moved < ATTEMPTS) {
@@ -753,7 +767,7 @@ async function landOn(
     }
     const turn = await deps.queue(
       key,
-      () => attempt(base, deps, 1).catch(steppedOut),
+      () => attempt(base, deps, rebased.makers, 1).catch(steppedOut),
       deps.turn
     );
     if (turn.kind !== "busy") {
@@ -777,8 +791,9 @@ const steppedOut = (error: unknown): Busy => {
 /**
  * The workspace's commits rebased onto origin's `base` as it is now, each
  * stamped with its session's link ({@link stampedRebase}): `on-base`, with
- * whether the rebase moved HEAD and where HEAD is. In the turn (`inTurn`)
- * every command it runs throws {@link WouldWait} rather than wait. Before
+ * whether the rebase moved HEAD, where HEAD is and who made its commits. In
+ * the turn (`asked`, what that said before it) every command it runs throws
+ * {@link WouldWait} rather than wait, and nobody is asked again. Before
  * the queue, the push is checked ({@link pushCheck}) after the rebase:
  * refused, the landing ends; `moved`, origin's branch moved past the
  * rebase, and the landing fetches and rebases again.
@@ -786,12 +801,19 @@ const steppedOut = (error: unknown): Busy => {
 async function onBase(
   base: string,
   deps: LandingDeps,
-  inTurn: boolean
+  asked?: string
 ): Promise<
-  | { kind: "on-base"; head: string; onto: string; rebased: boolean }
+  | {
+      kind: "on-base";
+      head: string;
+      makers: string;
+      onto: string;
+      rebased: boolean;
+    }
   | Moved
   | Exclude<LandingOutcome, { kind: "landed" | "dirty" | "no-remote" }>
 > {
+  const inTurn = asked !== undefined;
   const run = (cmd: string, timeoutMs: number) =>
     deps.run(cmd, timeoutMs, inTurn);
   const target = shellQuote(`origin/${base}`);
@@ -806,10 +828,11 @@ async function onBase(
   if (Number(ahead.stdout.trim()) === 0) {
     return { kind: "nothing" };
   }
+  const makers = asked ?? (await deps.makers(`origin/${base}`));
   const rebased = await landedRebase(
     deps.run,
     `origin/${base}`,
-    deps.instanceId,
+    makers,
     false,
     inTurn
   );
@@ -835,6 +858,7 @@ async function onBase(
   return {
     kind: "on-base",
     head,
+    makers,
     onto: onto.stdout.trim(),
     rebased: rebased.moved,
   };
@@ -968,12 +992,13 @@ const cutOff = (pushed: CommandResult, ref: string, sha: string): Refusal => ({
 async function attempt(
   base: string,
   deps: LandingDeps,
+  makers: string,
   n: number
 ): Promise<LandingOutcome> {
   if (deps.stopped?.()) {
     return { kind: "stopped" };
   }
-  const onTop = await onBase(base, deps, true);
+  const onTop = await onBase(base, deps, makers);
   if (onTop.kind === "moved") {
     return onTop.refusal;
   }
@@ -1023,7 +1048,7 @@ async function attempt(
     return refusal("push", pushed);
   }
   return n < ATTEMPTS
-    ? await attempt(base, deps, n + 1)
+    ? await attempt(base, deps, makers, n + 1)
     : {
         kind: "refused",
         step: "push",
@@ -1159,7 +1184,7 @@ export function pushBranch(
   branch: string,
   deps: Pick<
     LandingDeps,
-    "instanceId" | "lifetime" | "run" | "skip" | "stopped"
+    "lifetime" | "makers" | "run" | "skip" | "stopped"
   > & {
     last: string | undefined;
   }
@@ -1197,7 +1222,7 @@ async function pushOwnBranch(
   const stamped = await landedRebase(
     run,
     `origin/${base}`,
-    deps.instanceId,
+    await deps.makers(`origin/${base}`),
     true,
     false
   );

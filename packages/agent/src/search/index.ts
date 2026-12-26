@@ -11,6 +11,10 @@
  */
 
 import { readWithin } from "@cawco/core/bounded";
+import type {
+  CommitMakersAnswer,
+  CommitMakersAsk,
+} from "@cawco/core/commit-makers";
 import {
   TRANSCRIPT_SYNC_WAIT_MS,
   type TranscriptAnswer,
@@ -349,6 +353,20 @@ export class TranscriptSearchService {
       },
       signal
     );
+  }
+
+  /**
+   * Which conversations made these commits (jsonl-parser commit-makers.ts),
+   * brought up to date first as a search is, on the reader agents' `find`
+   * asks: a commit just made is in the last records written.
+   */
+  async commitMakers(
+    ask: CommitMakersAsk,
+    signal?: AbortSignal
+  ): Promise<CommitMakersAnswer> {
+    await this.#fresh();
+    const made = await this.#callReader.read("commitMakers", ask, signal);
+    return { ...made, indexedThrough: this.#indexedThrough };
   }
 
   /**

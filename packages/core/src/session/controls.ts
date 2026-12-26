@@ -332,8 +332,8 @@ export const CONTROL_SEARCH_TRANSCRIPTS = "searchTranscripts";
  * passed, or the person's Find asked something newer): args `[requestId]`,
  * the read's own. The machine stops that read where it runs (agent
  * session.ts `declareRead`: {@link CONTROL_SEARCH_TRANSCRIPTS},
- * {@link CONTROL_TRANSCRIPT_TURNS}, {@link CONTROL_TRANSCRIPT_PLACES} and
- * {@link CONTROL_QUERY_TRANSCRIPTS}),
+ * {@link CONTROL_TRANSCRIPT_TURNS}, {@link CONTROL_TRANSCRIPT_PLACES},
+ * {@link CONTROL_COMMIT_MAKERS} and {@link CONTROL_QUERY_TRANSCRIPTS}),
  * and answers `{ stopped }`, whether it
  * held it. Machine-scoped.
  */
@@ -353,6 +353,14 @@ export const CONTROL_TRANSCRIPT_TURNS = "transcriptTurns";
  * function, which the hub names as that machine's line.
  */
 export const CONTROL_QUERY_TRANSCRIPTS = "queryTranscripts";
+
+/**
+ * Which conversations made these commits, by a machine's transcript index
+ * (daemon-scoped): args `[CommitMakersAsk]` (core commit-makers.ts), answers
+ * `CommitMakersAnswer`. The hub's one rule for who made a commit asks it (hub
+ * commit-makers.ts).
+ */
+export const CONTROL_COMMIT_MAKERS = "commitMakers";
 
 /**
  * One window of the places in one conversation where the words stand, as a

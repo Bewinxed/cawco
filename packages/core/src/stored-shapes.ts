@@ -1480,6 +1480,53 @@ const CommandResultShape = /* @__PURE__ */ builtOnUse(() =>
 export const CommandResultSchema = CommandResultShape;
 export type CommandResultOutput = z.output<typeof CommandResultShape>;
 
+const CommitMadeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      by: z.enum(["clone", "output"]),
+      sessions: z.array(z.string()),
+    }),
+    "CommitMade",
+    "packages/jsonl-parser/src/commit-makers.ts"
+  )
+);
+export type CommitMadeOutput = z.output<typeof CommitMadeShape>;
+
+const MakerSessionShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      first: z.string().nullable(),
+      harness: z.string(),
+      models: z.array(z.object({ from: z.string(), model: z.string() })),
+    }),
+    "MakerSession",
+    "packages/jsonl-parser/src/commit-makers.ts"
+  )
+);
+export type MakerSessionOutput = z.output<typeof MakerSessionShape>;
+
+const CommitsMadeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      commits: z.array(CommitMadeShape.unwrap()),
+      sessions: z.record(z.string(), MakerSessionShape.unwrap()),
+    }),
+    "CommitsMade",
+    "packages/jsonl-parser/src/commit-makers.ts"
+  )
+);
+export type CommitsMadeOutput = z.output<typeof CommitsMadeShape>;
+
+const CommitMakersAnswerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    CommitsMadeShape.unwrap().extend({ indexedThrough: z.number() }),
+    "CommitMakersAnswer",
+    "packages/core/src/commit-makers.ts"
+  )
+);
+export const CommitMakersAnswerSchema = CommitMakersAnswerShape;
+export type CommitMakersAnswerOutput = z.output<typeof CommitMakersAnswerShape>;
+
 const McpStdioServerConfigShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({

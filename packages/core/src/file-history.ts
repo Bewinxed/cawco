@@ -18,7 +18,7 @@ export const REPOSITORY = "repository";
 
 /** Who made a copy. */
 export type FileToucher =
-  /** A CawCo session: its commit carries its `Agent-Logs-Url` trailer (hub landing.ts). `url` is the session's link. */
+  /** The CawCo session that made it (hub commit-makers.ts). `url` is its link, at the moment it did. */
   | {
       instanceId: string;
       kind: "session";
@@ -28,11 +28,11 @@ export type FileToucher =
     }
   /** The person: the commit's author is the git identity of the checkout it was read in. */
   | { kind: "person" }
-  /** Anyone else, by the name the commit's author gave. */
+  /** Anyone else, by name: an agent whose session isn't known, as the commit signs it, or the commit's author. */
   | { kind: "other"; name: string };
 
 /** One older copy: the commit that made it. */
-export interface FileCopy {
+interface FileCopy {
   /** The commit's author date, ISO 8601. */
   at: string;
   by: FileToucher;

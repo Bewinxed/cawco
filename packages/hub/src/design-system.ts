@@ -99,8 +99,8 @@ import { format } from "prettier/standalone";
 import type { DbShape } from "./db";
 import type { DesignProposalRow } from "./db/design-checks";
 import type { WorkItemRow } from "./db/project-work";
-import { LANDED_BRANCH } from "./file-history";
 import { boardTitle } from "./labels";
+import { LANDED_BRANCH } from "./landed-branch";
 import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
@@ -1373,7 +1373,7 @@ const MOVED_EXIT = 6;
  * The project's system on its landed branch, written from a checkout that is
  * no live workspace of the writing session: the person's own checkout, or
  * any other a session stands in. design/ is read from the branch origin
- * names as HEAD, fetched fresh (file-history.ts `LANDED_BRANCH`), never from
+ * names as HEAD, fetched fresh (landed-branch.ts `LANDED_BRANCH`), never from
  * the checkout's HEAD or working tree, which stay the person's: on 17 Dec a
  * write from the shared root checkout, on an old commit where design/ was
  * not tracked, read no system there and wrote into the person's dirty tree.

@@ -3645,6 +3645,36 @@
       "agy"
     ]
   },
+  "commit_makers.found": {
+    "type": "string",
+    "enum": [
+      "clone",
+      "output",
+      "trailer"
+    ]
+  },
+  "commit_makers.harness": {
+    "type": "string",
+    "enum": [
+      "claude",
+      "opencode",
+      "pi",
+      "codex",
+      "agy"
+    ]
+  },
+  "commit_makers.models": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
+  "commit_makers.paths": {
+    "type": "array",
+    "items": {
+      "type": "string"
+    }
+  },
   "config_trash.kind": {
     "type": "string",
     "enum": [

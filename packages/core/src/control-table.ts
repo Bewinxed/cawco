@@ -47,6 +47,7 @@ import type {
 import type { CanvasScreenClose, CanvasScreenOpen } from "./canvas";
 import type { MachineCapabilities } from "./capabilities";
 import type { CommandResult, CommandRun } from "./commands/controls";
+import type { CommitMakersAnswer, CommitMakersAsk } from "./commit-makers";
 import type {
   GhAccount,
   GhRepoList,
@@ -327,6 +328,7 @@ interface ControlTable {
   >;
   checkAccount: Entry<[account: string], AccountCheck>;
   cloneHolding: Entry<[path: string], WorkspaceRef | null>;
+  commitMakers: Entry<[ask: CommitMakersAsk], CommitMakersAnswer>;
   completeAccountLogin: Entry<
     [code: string | null, account: string, expected?: AccountIdentity | null],
     AccountSigninAnswer

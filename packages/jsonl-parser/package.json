@@ -16,6 +16,10 @@
     "./log-query": {
       "types": "./src/log-query.ts",
       "default": "./src/log-query.ts"
+    },
+    "./commit-makers": {
+      "types": "./src/commit-makers.ts",
+      "default": "./src/commit-makers.ts"
     }
   },
   "main": "./src/index.ts",
@@ -36,6 +40,10 @@
       "./log-query": {
         "types": "./dist/log-query.d.ts",
         "default": "./dist/log-query.js"
+      },
+      "./commit-makers": {
+        "types": "./dist/commit-makers.d.ts",
+        "default": "./dist/commit-makers.js"
       }
     }
   },

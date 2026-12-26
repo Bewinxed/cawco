@@ -35,6 +35,7 @@ import { boardChangeLog, hearWrites } from "./board-log";
 import { type BrowsersDb, browsersDb } from "./browsers";
 import { type CapabilityCallsDb, capabilityCallsDb } from "./capability-calls";
 import { type ChangingDb, changingDb } from "./changing";
+import { type CommitMakersDb, commitMakersDb } from "./commit-makers";
 import { openDrizzle } from "./connection";
 import { type ConnectionsDb, connectionsDb } from "./connections";
 import { type ContinuationsDb, continuationsDb } from "./continuations";
@@ -160,6 +161,8 @@ interface HubStore {
   readonly changing: ChangingDb;
   /** Closes the connection: the hub's lifetime's last release (lifetime.ts). */
   readonly close: () => void;
+  /** Who made each commit of a project (commit-makers.ts). */
+  readonly commitMakers: CommitMakersDb;
   /** Connections and the projects that grant them (connections.ts). */
   readonly connections: ConnectionsDb;
   /** Who directs each session, and the one write that hands it to another (control.ts). */
@@ -459,6 +462,7 @@ const make = async (path: string): Promise<DbShape> => {
     turnUsage: turnUsageDb(db),
     usagePeriods: usagePeriodsDb(db),
     capabilityCalls: capabilityCallsDb(db),
+    commitMakers: commitMakersDb(db),
     toolCallKeys: toolCallKeysDb(db),
     rewinds: rewindsDb(db),
     turnCuts: turnCutsDb(db),

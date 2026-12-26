@@ -4201,6 +4201,13 @@
       "when": 1798318718631,
       "tag": "0607_checks_failed",
       "breakpoints": true
+    },
+    {
+      "idx": 608,
+      "version": "6",
+      "when": 1798325827248,
+      "tag": "0608_commit_makers",
+      "breakpoints": true
     }
   ]
 }

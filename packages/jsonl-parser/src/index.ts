@@ -8,8 +8,11 @@
  * - `@cawco/jsonl-parser/fts5`      BM25 index over parsed docs (bun:sqlite)
  * - `@cawco/jsonl-parser/log-query` read-only SQL over that index
  *                                     (node:sqlite); its types are here too
+ * - `@cawco/jsonl-parser/commit-makers` which conversations made a commit, by
+ *                                     that index (bun:sqlite); its types are here too
  */
 
+export type { CommitAsked, CommitMade, CommitsMade, MakerSession } from "./commit-makers.ts";
 export type { FileHarness, TranscriptFile } from "./docs.ts";
 export type { LogCell, LogHeld, LogRows, LogScope, LogWords } from "./log-query.ts";
 export {

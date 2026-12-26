@@ -13,16 +13,16 @@
  *   beside it as a sibling named after whoever made it
  *   (`<name> (<suffix>)<.ext>`, words/kept-both.ts `copySuffix`, a
  *   placeholder until the copy pass names it), numbered when that name is
- *   taken. Who made it is decided as file history decides it (hub
- *   file-history.ts) from the last commit on HEAD that touched the path:
- *   the session its `Agent-Logs-Url` trailer links, in either form
- *   (references.ts `SESSION_LINK_PATTERN`; every landing stamps one,
- *   landing.ts); else, run by a session (`CAWCO_INSTANCE_ID`), that
- *   session, when the commit is on no remote-tracking branch (its own work,
- *   not yet landed: a session's own `git merge origin/main`); else the
- *   person, when its author is the repository's own git email; else the
- *   author's name ({@link KeptMaker}). In a landing that copy is the
- *   branch's, which may be another session's landed work; in a session's
+ *   taken. Who made it is who made the last commit on HEAD that touched the
+ *   path: in a landing, as the hub's one rule says (commit-makers.ts
+ *   `COMMIT_MAKER_SHELL`); where that says nothing, the session its
+ *   `Agent-Logs-Url` trailer links, in either form (references.ts
+ *   `SESSION_LINK_PATTERN`); else, run by a session (`CAWCO_INSTANCE_ID`),
+ *   that session, when the commit is on no remote-tracking branch (its own
+ *   work, not yet landed: a session's own `git merge origin/main`); else the
+ *   agent its co-author line names; else the person, when its author is the
+ *   repository's own git email; else the author's name ({@link KeptMaker}).
+ *   In a landing that copy is the branch's, which may be another session's landed work; in a session's
  *   own merge it is the session's; in the person's `git pull`, theirs;
  * - each kept pair is appended to {@link KEPT_BOTH_LOG} in the worktree's
  *   git directory: the path, the sibling, the blob of the copy and who made
@@ -42,6 +42,12 @@
  * outlives the binary that wrote it, and a path to one build would go stale
  * at the next update.
  */
+import {
+  AGENT_AUTHOR_PATTERN,
+  CO_AUTHOR_TRAILER,
+  COMMIT_MAKER_SHELL,
+  NO_MAKER,
+} from "./commit-makers";
 import { SESSION_LINK_PATTERN, SESSION_TRAILER } from "./references";
 import { shellQuote } from "./shell-quote";
 import { keptBothWords } from "./words/kept-both";
@@ -146,17 +152,21 @@ export type KeptMaker =
  * {@link KeptMaker}'s token (`session:<id>`, `person`, `author:<name>`) and
  * `$u` to the copy's suffix for it ({@link SUFFIXES}): from `$h`, the last
  * commit on HEAD that touched the path, read as the module's comment says.
- * An author's name is cut to what a file name and the shell line take.
+ * An author's name, and an agent's, is cut to what a file name and the shell
+ * line take.
  */
 const makerLines = (): string[] => [
   'h=$(git log -1 --format=%H HEAD -- "$p" 2>/dev/null) || h=',
+  COMMIT_MAKER_SHELL,
   "l=",
-  `if [ -n "$h" ]; then l=$(git log -1 --format="%(trailers:key=${SESSION_TRAILER},valueonly)" "$h" | sed -nE "s,${SESSION_LINK_PATTERN}.*,\\2,p" | tail -n 1) || l=; fi`,
+  `if [ -n "$h" ]; then l=$(commit_maker "$h") || l=; if [ -z "$l" ]; then l=$(git log -1 --format="%(trailers:key=${SESSION_TRAILER},valueonly)" "$h" | sed -nE "s,${SESSION_LINK_PATTERN}.*,\\2,p" | tail -n 1) || l=; fi; fi`,
+  `if [ "$l" = ${NO_MAKER} ]; then l=; fi`,
   // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion in the driver's script, for sh to expand, not this string.
   'if [ -z "$l" ] && [ -n "${CAWCO_INSTANCE_ID:-}" ] && [ -n "$h" ] && [ -z "$(git for-each-ref --contains "$h" refs/remotes 2>/dev/null)" ]; then l=$CAWCO_INSTANCE_ID; fi',
+  `g=; if [ -z "$l" ] && [ -n "$h" ]; then g=$(git log -1 --format="%(trailers:key=${CO_AUTHOR_TRAILER},valueonly)" "$h" | sed -nE "s/${AGENT_AUTHOR_PATTERN}/\\1/p" | tail -n 1) || g=; fi`,
   'me=$(git config user.email | tr "[:upper:]" "[:lower:]") || me=',
   'ae=; if [ -n "$h" ]; then ae=$(git log -1 --format=%ae "$h" | tr "[:upper:]" "[:lower:]") || ae=; fi',
-  `if [ -n "$l" ]; then m=session:$l; k=$(echo "$l" | cut -c1-${SESSION_CHARS}); u="${SUFFIXES.session}"; elif [ -n "$me" ] && [ "$ae" = "$me" ]; then m=person; u="${SUFFIXES.person}"; else k=; if [ -n "$h" ]; then k=$(git log -1 --format=%an "$h" | tr -cd "[:alnum:] ._-" | cut -c1-${NAME_CHARS}) || k=; fi; [ -n "$k" ] || k=$(echo "$h" | cut -c1-7); m=author:$k; u="${SUFFIXES.other}"; fi`,
+  `if [ -n "$l" ]; then m=session:$l; k=$(echo "$l" | cut -c1-${SESSION_CHARS}); u="${SUFFIXES.session}"; elif [ -z "$g" ] && [ -n "$me" ] && [ "$ae" = "$me" ]; then m=person; u="${SUFFIXES.person}"; else k=; if [ -n "$h" ]; then k=$({ if [ -n "$g" ]; then echo "$g"; else git log -1 --format=%an "$h"; fi; } | tr -cd "[:alnum:] ._-" | cut -c1-${NAME_CHARS}) || k=; fi; [ -n "$k" ] || k=$(echo "$h" | cut -c1-7); m=author:$k; u="${SUFFIXES.other}"; fi`,
 ];
 
 /**
@@ -263,6 +273,15 @@ export const keepBothAttributesCommand = (): string => {
  */
 export const keptBothCommand = (): string =>
   `f=$(git rev-parse --git-dir)/${KEPT_BOTH_LOG}; if [ -s "$f" ]; then t=$(printf '\\t'); m=$(git log -1 --format=%B); while IFS="$t" read -r p c o w; do git update-index --add --cacheinfo "100644,$o,$c" && m=$(printf '%s\\n' "$m" | git interpret-trailers --trailer "${KEPT_BOTH_TRAILER}: $p${PAIR_ARROW}$c${MAKER_ARROW}$w") || exit 1; done < "$f"; rm -f -- "$f"; printf '%s\\n' "$m" | git commit --amend --no-verify --allow-empty --cleanup=whitespace --quiet --file=-; fi`;
+
+/**
+ * The shell that prints, by `log` (a `git log` and its format), the last
+ * commit of `upstream` on each file the driver may keep two copies of as
+ * HEAD's commits are rebased onto it: one of {@link KEEP_BOTH_PATTERNS} that
+ * both changed since they parted. `upstream` is written into the line as it is.
+ */
+export const clashingCopies = (upstream: string, log: string): string =>
+  `if b=$(git merge-base "${upstream}" HEAD); then git -c core.quotePath=false diff --name-only "$b" HEAD -- ${KEEP_BOTH_PATTERNS.map(shellQuote).join(" ")} | while IFS= read -r p; do ${log} --full-diff -1 "$b..${upstream}" -- "$p"; done; fi`;
 
 /** The task field naming the pair a clash task asks about (hub kept-both-tasks.ts), as {@link keptFieldOf} writes it. */
 export const KEPT_BOTH_FIELD = "kept_both";

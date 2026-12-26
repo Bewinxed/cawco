@@ -40,6 +40,7 @@
  * in the writer, written only by a sync that committed.
  */
 import { dirname } from "node:path";
+import type { CommitMakersAsk } from "@cawco/core/commit-makers";
 import {
   refOf,
   refParts,
@@ -51,6 +52,7 @@ import { transcriptIndexPath } from "@cawco/core/paths/cawco";
 import { listClaudeFiles, listPiFiles } from "@cawco/core/paths/claude";
 import { opencodeDatabases } from "@cawco/core/paths/harnesses";
 import type { TranscriptDoc, TranscriptFile } from "@cawco/jsonl-parser";
+import { commitsMade } from "@cawco/jsonl-parser/commit-makers";
 import {
   type ListOptions,
   matchQueries,
@@ -167,6 +169,8 @@ const writeOps = (index: TranscriptIndex, watermarks: Map<string, number>) => ({
 const readOps = (index: TranscriptIndex) => ({
   turns: (options: TurnsOptions) => Promise.resolve(index.turns(options)),
   places: (options: PlacesOptions) => Promise.resolve(index.places(options)),
+  commitMakers: ({ commits, sessions }: CommitMakersAsk) =>
+    Promise.resolve(commitsMade(index.db, commits, sessions)),
   listed: (options: ListOptions) =>
     Promise.resolve({ conversations: index.listed(options).hits }),
   search: (args: { query: string; options: SearchOptions }) => {

@@ -18,6 +18,7 @@ import {
 } from "@cawco/core/artifact-kinds";
 import { ASK_KEPT, ASK_KINDS } from "@cawco/core/asks";
 import { BLOCK_PAGES, BLOCK_WIDTHS } from "@cawco/core/blocks";
+import { COMMIT_FOUND } from "@cawco/core/commit-makers";
 import {
   APP_SERVICES,
   CONNECTION_AUTHS,
@@ -1687,6 +1688,10 @@ export const instances = sqliteTable(
     // The sessions in a folder, and in a workspace by the hub's word of it
     // (db/instances.ts `guestsIn`), asked of every workspace at every look.
     index("instances_folder").on(table.machineId, table.cwd),
+    // The session a harness's own id is of now (db/commit-makers.ts `holders`).
+    index("instances_session")
+      .on(table.sessionId)
+      .where(sql`${table.sessionId} is not null`),
     index("instances_workplace")
       .on(sql`(${table.workplace} ->> '$.workspace.id')`)
       .where(sql`${table.workplace} is not null`),
@@ -7034,6 +7039,47 @@ export const artifactDocuments = sqliteTable("artifact_documents", {
   seqs: text("seqs").notNull().default("{}"),
   builtAt: timestamp("built_at").notNull(),
 });
+
+/**
+ * Who made each commit of a project, as the hub worked it out (hub
+ * commit-makers.ts): found by the project and the second the commit was
+ * made, which a rebase, a cherry-pick and a rewritten history all keep, and
+ * never by its id, which none of them does. Commits of one second made by
+ * several sessions are told apart by their paths. Kept for good: what it is
+ * worked out from, a session's transcript, goes when the session does.
+ */
+export const commitMakers = sqliteTable(
+  "commit_makers",
+  {
+    id: integer("id").primaryKey(),
+    projectId: projectKey(),
+    /** The commit's author time, epoch seconds, as git keeps it. */
+    at: integer("at").notNull(),
+    /** The session that made it; null once that session is deleted, for a conversation the hub holds no session of, and with `found` null. */
+    instanceId: sessionColumn("instance_id").references(() => instances.id, {
+      onDelete: "set null",
+    }),
+    harness: storedEnum(z.enum(HARNESSES))("harness"),
+    /** The models that worked on it, oldest first: `anthropic/claude-opus-5-6`, or as its harness names one whose provider it does not say. */
+    models: storedJson(z.array(z.string()))("models").notNull(),
+    /** The paths it touched; none for a merge. */
+    paths: storedJson(z.array(z.string()))("paths").notNull(),
+    /**
+     * What it was found by: the clone it was made in (`clone`) or what its
+     * command answered (`output`), with a command of the session running
+     * then; or the link it carried, which nothing speaks against
+     * (`trailer`). Null: every machine that may know was asked, and none
+     * did.
+     */
+    found: storedEnum(z.enum(COMMIT_FOUND))("found"),
+    /** When the hub worked it out: a project's first says since when it keeps them. */
+    keptAt: stampedNow("kept_at"),
+  },
+  (table) => [
+    index("commit_makers_at").on(table.projectId, table.at),
+    index("commit_makers_session").on(table.instanceId, table.at),
+  ]
+);
 
 /**
  * Each session the person purged (its transcript deleted, from the

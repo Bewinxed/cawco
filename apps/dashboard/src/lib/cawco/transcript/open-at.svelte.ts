@@ -10,7 +10,7 @@
  * (Transcript `seekInto`), where a record with none named is.
  * Or a time (an ISO-8601 date and time, {@link isMoment}): the first record
  * stored at or after it. A landed commit's `Agent-Logs-Url` trailer names
- * its author date so (hub landing.ts `stampCommand`), which opens the
+ * its author date so (hub landing.ts `STAMP`), which opens the
  * session at the turn that made the commit.
  *
  * The address is read where every address is (`workspace.followUrl`), and

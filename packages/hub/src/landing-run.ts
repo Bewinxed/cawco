@@ -21,6 +21,7 @@ import {
   type OutputsListed,
 } from "@cawco/core/workspace/controls";
 import { Effect, Result } from "effect";
+import type { CommitMakers } from "./commit-makers";
 import type { DbShape } from "./db";
 import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
 import type {
@@ -477,6 +478,8 @@ export const LANDING_ENDED = { landingSince: null, submission: null } as const;
  * hub hands it to createWorkItems as one `forLandings`, passed on whole.
  */
 export interface LandingsHub {
+  /** Who made the commits a workspace hands in, and what else landed since (commit-makers.ts). */
+  readonly commitMakers: Pick<CommitMakers, "handedIn" | "lookOver">;
   /**
    * A landing on the base kept both copies of binary files both sides
    * changed (core kept-both.ts): each commit that kept pairs, read off the
@@ -530,6 +533,7 @@ export const createLandingRun = ({
   call,
   closeTurn,
   command,
+  commitMakers,
   db,
   finish,
   heldForGroup,
@@ -711,6 +715,13 @@ export const createLandingRun = ({
       keptBoth(item, kept);
     }
   };
+  /** Who made the commits `workspace` holds and `upstream` does not, as the rebase that lands them reads it (landing.ts `LandingDeps.makers`). */
+  const makersIn =
+    (workspace: WorkspaceRow, item: WorkItemRow) =>
+    (upstream: string): Promise<string> =>
+      commitMakers.handedIn(workspace, item.projectId, upstream, (cmd) =>
+        runIn(workspace, item)(cmd, undefined)
+      );
   /** HEAD of the workspace's checkout and the tree it holds, read whatever stops the item's landing; nothing when git cannot say. */
   const headOf = async (
     workspace: WorkspaceRow,
@@ -732,7 +743,7 @@ export const createLandingRun = ({
    * going `from` → `to` (landing.ts `onBase`, landed or not): its row's
    * `movedUntold` says so to the next message its session reads
    * (work-items.ts `movedTold`), when the move changed a file. A stamp
-   * alone (landing.ts `stampCommand`, every commit's first landing) rewrites
+   * alone (landing.ts `STAMP`, every commit's first landing) rewrites
    * each commit's message and leaves the tree as it was: HEAD moved, no file
    * did, and there is nothing to install again, so it is told nothing. One
    * still untold keeps where it started and follows HEAD: a clone cut again
@@ -802,7 +813,7 @@ export const createLandingRun = ({
           taken = await takeMocks(workspace, item);
         },
       },
-      instanceId: item.instanceId,
+      makers: makersIn(workspace, item),
       turn: turnOf(item),
       onStepOut: (words) => {
         stepped.push(words);
@@ -821,6 +832,9 @@ export const createLandingRun = ({
         return stoppedLanding(item);
       case "landed":
         await tellKeptBoth(workspace, item, outcome);
+        if (item.projectId) {
+          commitMakers.lookOver(item.projectId);
+        }
         return withMocks(item, taken, {
           kind: "done",
           landed: { sha: outcome.sha, onto: outcome.onto },
@@ -992,7 +1006,7 @@ export const createLandingRun = ({
     const pushed = await pushBranch(base, branch, {
       last: lastBranchPush(item),
       lifetime,
-      instanceId: item.instanceId,
+      makers: makersIn(workspace, item),
       run: runIn(workspace, item),
       skip: db.workItemOutputs(item.id),
       stopped: landingStopped(item),
@@ -1117,6 +1131,9 @@ export const createLandingRun = ({
   ): Promise<Landed> => {
     switch (item.lands) {
       case "none":
+        if (!isFolderOverlay(workspace)) {
+          await makersIn(workspace, item)(`origin/${workspace.base}`);
+        }
         return {
           kind: "done",
           mocks: mockChangeLines(

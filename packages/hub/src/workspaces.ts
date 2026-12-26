@@ -81,6 +81,7 @@ import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
+import type { CommitMakers } from "./commit-makers";
 import type { DbShape } from "./db";
 import type { ArtifactRow } from "./db/artifacts";
 import {
@@ -606,6 +607,8 @@ export type Revived =
   | { kind: "gone"; why: GoneWhy };
 
 export interface WorkspacesHub {
+  /** Who made the commits a workspace holds, worked out where they were made before another is cut from it (commit-makers.ts). */
+  readonly commitMakers: Pick<CommitMakers, "handedIn">;
   /** Whether session `from` hears session `instanceId`, or is above the one that does in its line (reach.ts `above`): whom the hub's notices about that session's workspace go to, and whose `delegate_list` names it. */
   readonly directs: (from: string, instanceId: string) => boolean;
   /** Whether that word about workspace `workspaceId` still reaches someone: a session that hears `delegate`'s reports takes input, or its notice stands in Needs you. */
@@ -771,6 +774,7 @@ export const createWorkspaces = ({
   call,
   command,
   db,
+  commitMakers,
   directs,
   end,
   housekeepingHeard,
@@ -5187,8 +5191,10 @@ export const createWorkspaces = ({
    * new workspace's boundary closed (agent workspace.ts `workspaceAt`), so a
    * commit that changes a path the boundary keeps has it written there and
    * none is dropped. The source's story files, which git ignores and no
-   * commit has, come in the same opening of it ({@link copyMocks}). Answers
-   * the commit, or why the source could not be read.
+   * commit has, come in the same opening of it ({@link copyMocks}); and who
+   * made its commits is kept, which its own reflogs alone can say
+   * (commit-makers.ts `handedIn`). Answers the commit, or why the source
+   * could not be read.
    */
   const carryInto = async (
     workspace: WorkspaceRow,
@@ -5224,6 +5230,19 @@ export const createWorkspaces = ({
                     ask,
                   ]);
             await copyMocks(workspace, source, projectId);
+            await commitMakers.handedIn(
+              source,
+              projectId,
+              `origin/${source.base}`,
+              (cmd) =>
+                command(
+                  source.machineId,
+                  source.path,
+                  `${SAFE_GIT_SHELL}${cmd}`,
+                  undefined,
+                  refOf(source)
+                )
+            );
             return bundled;
           });
     if (made instanceof ElysiaStatus) {

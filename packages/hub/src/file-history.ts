@@ -11,9 +11,8 @@
  * primary first (`runOnMachine`, a shell command in the checkout, git run
  * as CawCo runs it, core safe-git.ts `SAFE_GIT_SHELL`).
  *
- * Who made a copy: the session its `Agent-Logs-Url` trailer links to, which
- * every landing stamps (landing.ts); else the person, when the commit's
- * author is the checkout's own git identity; else the author's name.
+ * Who made a copy is the hub's one rule to say (commit-makers.ts
+ * `touchers`).
  *
  * Bringing one back (`git restore --source=<sha>`, committed) is built off
  * the checkout's working tree and index, which stay the person's: the
@@ -24,20 +23,17 @@
  * that moved meanwhile is tried again from a fresh fetch ({@link RACE_WAIT}).
  */
 
-import type {
-  FileCopy,
-  FileHistory,
-  FileRestored,
-  FileToucher,
-} from "@cawco/core/file-history";
-import { SESSION_TRAILER, sessionLinkIn } from "@cawco/core/references";
+import type { FileHistory, FileRestored } from "@cawco/core/file-history";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { fileHistoryWords } from "@cawco/core/words/file-history";
 import { Effect, Schedule, Schema } from "effect";
+import type { CommitMakers } from "./commit-makers";
+import { COMMIT_FORMAT, readCommits } from "./commit-read";
 import type { DbShape } from "./db";
 import type { PlaceRow } from "./db/projects";
+import { LANDED_BRANCH, LANDED_NAME, onlineCheckouts } from "./landed-branch";
 import type { HubLifetimeShape } from "./lifetime";
 
 /** The trailer a restore's commit names the copy it brought back by. */
@@ -54,11 +50,6 @@ const MOST = 500;
 const RACE_WAIT = Schedule.spaced("1 second");
 const RACE_TRIES = 3;
 
-/** Between a read's records, a record's fields, and one field's several trailer values. */
-const RECORD = "\x1e";
-const FIELD = "\x1f";
-const VALUES = "\x1d";
-
 /** Why a read or a restore did not answer: the HTTP status and code it goes to its caller as. */
 export class FileHistoryRefused extends Schema.TaggedError<FileHistoryRefused>()(
   "FileHistoryRefused",
@@ -73,9 +64,10 @@ export class FileHistoryRefused extends Schema.TaggedError<FileHistoryRefused>()
 class PushRaced extends Schema.TaggedError<PushRaced>()("PushRaced", {}) {}
 
 export interface FileHistoryDeps {
-  readonly db: Pick<DbShape, "getInstancesByIds" | "project">;
+  readonly db: Pick<DbShape, "project">;
   readonly lifetime: HubLifetimeShape;
   readonly machineName: (machineId: string) => string;
+  readonly makers: Pick<CommitMakers, "touchers">;
   readonly online: (machineId: string) => boolean;
   readonly runOnMachine: (
     machineId: string,
@@ -94,28 +86,6 @@ const insidePath = (path: string): string | undefined => {
     ? undefined
     : parts.join("/");
 };
-
-/**
- * The shell that finds the landed branch (origin's HEAD as the checkout
- * last fetched it, else as origin names it) into `$b`. Exit 3 with git's
- * words when there is no branch to read.
- */
-const LANDED_NAME = [
-  "r=$(git symbolic-ref --quiet refs/remotes/origin/HEAD) || r=",
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: shell parameter expansion, for sh to expand, not this string.
-  "b=${r#refs/remotes/origin/}",
-  `[ -n "$b" ] || b=$(git ls-remote --symref origin HEAD 2>/dev/null | awk '$1 == "ref:" { sub("refs/heads/", "", $2); print $2; exit }')`,
-  `[ -n "$b" ] || { echo "origin names no default branch" >&2; exit 3; }`,
-].join("\n");
-
-/**
- * {@link LANDED_NAME}, then the branch fetched into
- * `refs/remotes/origin/$b`, `$f` 1 when the fetch went and 0 when not.
- */
-export const LANDED_BRANCH = [
-  LANDED_NAME,
-  `if e=$(git fetch --quiet origin "+refs/heads/$b:refs/remotes/origin/$b" 2>&1); then f=1; else f=0; fi`,
-].join("\n");
 
 /**
  * `renamed_to_it`: the name the file `$p` on commit `$t` had before it took
@@ -171,9 +141,7 @@ const historyCommand = (path: string, count: number): string =>
     `git rev-parse --verify --quiet "refs/remotes/origin/$b" >/dev/null || { echo "refs/remotes/origin/$b is not there: $e" >&2; exit 3; }`,
     `printf '%s\\n%s\\n%s\\n' "$b" "$f" "$(git config user.email)"`,
     `p=${shellQuote(path)}; t=refs/remotes/origin/$b`,
-    copiesAcrossRenames(
-      `git log --max-count=${count} ${shellQuote(`--format=%H%x1f%aI%x1f%an%x1f%ae%x1f%(trailers:key=${SESSION_TRAILER},valueonly,separator=%x1d)%x1f%s%x1e`)}`
-    ),
+    copiesAcrossRenames(`git log --max-count=${count} ${COMMIT_FORMAT}`),
   ].join("\n");
 
 /**
@@ -236,35 +204,6 @@ const bytesCommand = (path: string, sha: string | undefined): string =>
     `git cat-file blob "$src:$q" | base64`,
   ].join("\n");
 
-/** One read record as its copy, before who made it is looked up. */
-interface ReadCopy {
-  at: string;
-  email: string;
-  links: string[];
-  name: string;
-  sha: string;
-  subject: string;
-}
-
-/** {@link historyCommand}'s copies. */
-const readCopies = (records: string): ReadCopy[] =>
-  records.split(RECORD).flatMap((record): ReadCopy[] => {
-    const [sha = "", at = "", name = "", email = "", links = "", subject = ""] =
-      record.trim().split(FIELD);
-    return sha
-      ? [
-          {
-            sha,
-            at,
-            name,
-            email,
-            links: links.split(VALUES).filter(Boolean),
-            subject,
-          },
-        ]
-      : [];
-  });
-
 export const createFileHistory = (deps: FileHistoryDeps) => {
   const refused = (
     status: FileHistoryRefused["status"],
@@ -281,12 +220,7 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
           refused(404, "no-such-project", `no project ${projectId}`)
         );
       }
-      const online = project.places
-        .filter(
-          (place) => place.kind === "checkout" && deps.online(place.machineId)
-        )
-        .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
-      const [first] = online;
+      const [first] = onlineCheckouts(project, deps.online);
       return first
         ? Effect.succeed(first)
         : Effect.fail(
@@ -308,39 +242,6 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
           )
         ),
     });
-
-  /** Who made `copy`, `own` the checkout's own email. */
-  const touchersOf = (copies: ReadCopy[], own: string): FileCopy[] => {
-    const sessionOf = (links: string[]) =>
-      links
-        .map((url) => ({ url, id: sessionLinkIn(url)?.id }))
-        .findLast((link) => link.id !== undefined);
-    const linked = copies.map((copy) => sessionOf(copy.links));
-    const ids = [
-      ...new Set(linked.flatMap((link) => (link?.id ? [link.id] : []))),
-    ];
-    const titles = new Map(
-      deps.db
-        .getInstancesByIds(ids)
-        .map((row) => [row.id, row.title ?? null] as const)
-    );
-    return copies.map((copy, index): FileCopy => {
-      const link = linked[index];
-      const mine = own !== "" && copy.email.toLowerCase() === own.toLowerCase();
-      let by: FileToucher = mine
-        ? { kind: "person" }
-        : { kind: "other", name: copy.name };
-      if (link?.id) {
-        by = {
-          kind: "session",
-          instanceId: link.id,
-          url: link.url,
-          title: titles.get(link.id) ?? null,
-        };
-      }
-      return { sha: copy.sha, at: copy.at, subject: copy.subject, by };
-    });
-  };
 
   /** `rawPath`'s older copies in `projectId`, newest first, at most `limit`. */
   const history = Effect.fn("fileHistory.history")(function* (
@@ -372,7 +273,14 @@ export const createFileHistory = (deps: FileHistoryDeps) => {
     }
     const [branch = "", fetched = "", own = "", ...rest] =
       ran.stdout.split("\n");
-    const copies = touchersOf(readCopies(rest.join("\n")), own.trim());
+    const commits = readCommits(rest.join("\n"));
+    const by = deps.makers.touchers(projectId, commits, own.trim());
+    const copies = commits.map(({ authored, sha, subject }, index) => ({
+      sha,
+      at: authored,
+      subject,
+      by: by[index],
+    }));
     const read: FileHistory = {
       path,
       branch,
