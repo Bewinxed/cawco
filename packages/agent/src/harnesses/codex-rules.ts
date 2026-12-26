@@ -333,7 +333,7 @@ export const codexRuling = Effect.fn("codexRuling")(function* (
           effect,
           why: refusedCallWords.commandUntold(
             saidOf(rule),
-            unsaidIn(may) ?? line
+            unsaidIn(may) ?? { text: line }
           ),
         };
       }

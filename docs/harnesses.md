@@ -291,6 +291,10 @@ refusal names the part and says to write it out; `"$DIR/build.sh"` can't be
 a git alias, a command sent to another machine or into a container; nor is what
 is typed into a program already running on Codex (`write_stdin`), which none of
 its hooks sees, so a shell started to be typed into is refused as it starts.
+A line that takes more than two seconds to read is given up there, and is not
+read a second time, as it is read in the process every session's hook or judge
+shares: it counts as one that could be any command, and the refusal says to
+write it more simply.
 For a person with no such rule no line is read and no process is started.
 
 **Plan mode.** A session there reads, and changes nothing the person didn't allow,

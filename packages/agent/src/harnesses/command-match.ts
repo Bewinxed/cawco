@@ -46,9 +46,9 @@ export const unsaid = (word: Word): boolean => !word.every(isText);
 export const mayBeSeveral = (word: Word): boolean =>
   word.some((piece) => !isText(piece) && piece.many);
 
-/** The first part of `ran` the line doesn't say, as it is written; none where it says all of it. */
-export const unsaidIn = (ran: Ran): string | undefined =>
-  ran.flat().find((piece): piece is Gap => !isText(piece))?.text;
+/** The first part of `ran` the line doesn't say; none where it says all of it. */
+export const unsaidIn = (ran: Ran): Gap | undefined =>
+  ran.flat().find((piece): piece is Gap => !isText(piece));
 
 /** The end of a word, between two of them. */
 const END = "\0";

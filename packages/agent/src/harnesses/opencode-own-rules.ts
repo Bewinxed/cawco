@@ -12,7 +12,10 @@
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
 import { OPENCODE } from "@cawco/core/harness/opencode";
-import { refusedCallWords } from "@cawco/core/words/refused-calls";
+import {
+  refusedCallWords,
+  type UntoldPart,
+} from "@cawco/core/words/refused-calls";
 import {
   evaluate,
   fromRules,
@@ -65,7 +68,7 @@ const SHELL: ReadonlySet<string> = new Set(OPENCODE.tools.shell);
 
 /** What the rules decide of one command, and the part of it nothing says before it runs where it only may be the rule's. */
 interface Decided {
-  readonly part?: string;
+  readonly part?: UntoldPart;
   readonly rule: OpencodeRule;
 }
 
@@ -125,7 +128,7 @@ const onCommands = (
         return may
           ? [
               {
-                part: unsaidIn(may) ?? line,
+                part: unsaidIn(may) ?? { text: line },
                 rule: asWritten.get(later) ?? later,
               },
             ]
