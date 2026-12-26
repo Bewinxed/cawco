@@ -58,10 +58,12 @@
 import type { Made } from "@cawco/core/linked";
 import { answerShare } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
+import { artifactLink, sessionLink } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { CHECKED_ARTIFACT } from "@cawco/core/triggers";
+import { triggerWords } from "@cawco/core/words/triggers";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { ElysiaStatus } from "elysia";
@@ -92,6 +94,7 @@ import {
 import { isLive, type Parent, verifierParent } from "./work-item-state";
 import type {
   DesignHoldProblem,
+  HubStart,
   WorkItemRequest,
   WorkItems,
 } from "./work-items";
@@ -158,10 +161,7 @@ export interface DesignVerifyDeps {
     holdWords: (itemId: string, words: string | null) => void;
     judgedMocks: WorkItems["judgedMocks"];
     startForHub: (
-      request: Omit<
-        WorkItemRequest,
-        "parentInstanceId" | "workspace" | "fork" | "reuse"
-      >,
+      request: Omit<HubStart, "reuse">,
       parent: Parent
     ) => ReturnType<WorkItems["startForHub"]>;
     stopForHub: (itemId: string, why: string) => void;
@@ -356,6 +356,8 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
     workspace: { id: string; machineId: string; path: string },
     at: Snapshot,
     brief: {
+      /** Whose work it reads, by its link. */
+      of: string;
       origin: WorkItemRequest["origin"];
       projectId: string;
       prompt: string;
@@ -366,6 +368,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       const begun = await workItems.startForHub(
         {
           title: "Check against the design system",
+          notice: triggerWords.check(brief.of),
           prompt: brief.prompt,
           lands: "none",
           cwd: workspace.path,
@@ -445,6 +448,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       endedAt: null,
     };
     const failed = await openRound(check, workspace, at, {
+      of: sessionLink(item.instanceId, item.title),
       prompt: briefOf(
         item,
         task,
@@ -736,6 +740,7 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
         endedAt: null,
       };
       const failed = await openRound(check, workspace, at, {
+        of: artifactLink(artifact.id, artifact.name),
         prompt: askedBriefOf(artifact, workspace.base, at),
         origin: "you",
         projectId: artifact.projectId ?? "",
