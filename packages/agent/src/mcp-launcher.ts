@@ -1,6 +1,6 @@
 import { basename } from "node:path";
 import type { FleetMcpConfig } from "@cawco/core/fleet";
-import { installed, launchArgs, readNpx } from "./mcp-install";
+import { installed, installOf, launchArgs, readNpx } from "./mcp-install";
 import { bunOnlyNpm, resolveBin, toolPath } from "./tools";
 
 /**
@@ -41,8 +41,13 @@ export const resolveMcpLauncher = async (
   const env = { ...config.env, PATH: config.env?.PATH ?? toolPath() };
   if (basename(config.command) !== NPX) {
     const resolved = resolveBin(config.command);
+    // One launched before from an install, named as it was (fleet-standing.ts).
+    const dir = installOf(config.args ?? []);
     return resolved
-      ? { config: { ...config, command: resolved, env } }
+      ? {
+          config: { ...config, command: resolved, env },
+          ...(dir ? { dir } : {}),
+        }
       : notInstalled(config.command);
   }
   const run = readNpx(config.args ?? []);

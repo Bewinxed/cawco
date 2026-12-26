@@ -1022,6 +1022,8 @@ export interface MachineFleetConfig extends Omit<
    * {@link harnessConfig}, so no user-scope path takes them.
    */
   projects: Record<string, FleetProjectRows>;
+  /** On a machine, the ids of the items it holds no version of that its build doesn't know or the hub can't open (agent fleet-ledger.ts): what stands of them stays. */
+  unknown?: string[];
   /** The rows of this machine's the hub can't open; absent for none. */
   unopened?: FleetUnopened;
   /**

@@ -12,7 +12,7 @@
 
 import { createHash } from "node:crypto";
 import { readdir, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
 import type { FleetItemState } from "@cawco/core/fleet";
 import { harnessConfigKey } from "@cawco/core/fleet-items";
@@ -215,16 +215,23 @@ const readyRow = async (
   };
 };
 
-/** Every dir under `root` that `kept` does not name, removed. */
+/** Every dir under `root` that `kept` does not name, and none of `entries` is loaded from, removed. */
 const pruneUnder = async (
   root: string,
-  kept: ReadonlySet<string>
+  kept: ReadonlySet<string>,
+  entries: readonly string[]
 ): Promise<void> => {
   const names = await readdir(root).catch((): string[] => []);
   await Promise.all(
     names
       .map((name) => join(root, name))
-      .filter((dir) => !kept.has(dir))
+      .filter(
+        (dir) =>
+          !(
+            kept.has(dir) ||
+            entries.some((entry) => entry.startsWith(dir + sep))
+          )
+      )
       .map((dir) => removeOrSay(dir))
   );
 };
@@ -279,19 +286,26 @@ export const readyHarnessRows = async (
 };
 
 /**
- * Every row of the sync made ready ({@link readyHarnessRows}); the files no
- * row names any more removed.
+ * Every row of the sync made ready ({@link readyHarnessRows}), and each of
+ * `standing`, which stays as it is; the files neither names any more removed.
  */
 export const syncHarnessConfig = async (
   rows: readonly FleetHarnessConfig[],
-  report: Record<string, FleetItemState>
+  report: Record<string, FleetItemState>,
+  standing: Record<string, SetHarnessConfig>
 ): Promise<Record<string, SetHarnessConfig>> => {
   const { kept, set } = await readyHarnessRows(rows, report);
+  const entries = Object.values(standing).flatMap(({ entry }) =>
+    entry === undefined ? [] : [entry]
+  );
   await Promise.all([
     ...MODULE_KINDS.map((kind) =>
-      pruneUnder(join(fleetPlacedDir(), kind), kept.modules)
+      pruneUnder(join(fleetPlacedDir(), kind), kept.modules, entries)
     ),
-    pruneUnder(join(fleetPlacedDir(), PACKAGES), kept.packages),
+    pruneUnder(join(fleetPlacedDir(), PACKAGES), kept.packages, entries),
   ]);
-  return set;
+  for (const [key, row] of Object.entries(standing)) {
+    report[key] ??= rowState(row);
+  }
+  return { ...standing, ...set };
 };
