@@ -18,10 +18,16 @@ import { type HostParts, parsersFrom } from "./parsers";
 import { warmServed } from "./pipeline";
 import { forgetScales, manifestTailwind } from "./scale";
 import { forgetCode, type Parsers } from "./source";
-import { forgetTailwind, preloadTailwindModule, tailwindAt } from "./tailwind";
+import {
+  forgetTailwind,
+  preloadTailwindModule,
+  type Tailwind,
+  tailwindAt,
+} from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
 import { sourceText } from "./text";
 import { traced } from "./trace";
+import { variantsPlaced } from "./variants";
 
 let parsersKept: Promise<Parsers> | undefined;
 /** The project's own compilers for its component files, loaded once from where the host finds them. */
@@ -53,7 +59,7 @@ export const tuneMoved = (file: string): void => {
   appliedMoved(file);
   if (CHANGED.test(file)) {
     forgetTailwind();
-    forgetCss(file);
+    forgetCss();
     forgetScales();
     warmedCss.clear();
   }
@@ -76,12 +82,15 @@ function looksLikeTailwind(entry: string): boolean {
   return false;
 }
 
+/** A stylesheet and what it imports read as a trace reads them, by the design system it declares, if any. */
+const warmSheet = (parse: CssParse, file: string, tw: Tailwind | null): void =>
+  warmCssSheet(tw ? variantsPlaced(parse, tw) : parse, file);
+
 async function warmSheetNow(root: string, file: string): Promise<void> {
   try {
-    warmCssSheet(await postcssOf(root), file);
-    if (looksLikeTailwind(file)) {
-      await tailwindAt(root, file);
-    }
+    const parse = await postcssOf(root);
+    const tw = looksLikeTailwind(file) ? await tailwindAt(root, file) : null;
+    warmSheet(parse, file, tw);
   } catch {
     // Warmup failure is silent; the live trace reports real errors.
   }
@@ -116,8 +125,8 @@ async function preloadNow(root: string, parts: HostParts): Promise<void> {
     ]);
     const entry = manifestTailwind(root);
     if (entry) {
-      warmCssSheet(parse, entry);
       const tw = await tailwindAt(root, entry);
+      warmSheet(parse, entry, tw);
       appliedUnder(root);
       const pipeline = parts.pipeline();
       if (tw && pipeline && !isTailwind3(root)) {

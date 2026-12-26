@@ -163,6 +163,7 @@ import {
 import { stepCheck } from "./step-check";
 import { placedStamp } from "./svelte-place";
 import {
+  classAs,
   classOf,
   cssOfMany,
   hasTailwind,
@@ -173,7 +174,6 @@ import {
   readsStep,
   rootOfClass,
   rootSwapped,
-  scopedSelector,
   servedAt,
   servedToken,
   stateVariantsOf,
@@ -195,6 +195,7 @@ import {
 } from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
 import { sourceText } from "./text";
+import { variantsPlaced } from "./variants";
 import { placedVueCalls } from "./vue-uses";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
@@ -1600,7 +1601,7 @@ interface Standing {
  */
 function countsWhere(one: Written, made: string): TuneWhen | null | false {
   const selector =
-    one.selector === null ? null : scopedSelector(one.selector, made);
+    one.selector === null ? null : classAs(one.selector, made, ":scope");
   if (selector === null) {
     return false;
   }
@@ -6334,7 +6335,7 @@ export async function traced(
     line: null,
     ask,
     asked,
-    css: await host.postcss(),
+    css: tw ? variantsPlaced(await host.postcss(), tw) : await host.postcss(),
     host,
     reader,
     served: pipeline ? { missed: new Set() } : null,

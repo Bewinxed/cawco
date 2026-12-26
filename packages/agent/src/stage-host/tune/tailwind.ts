@@ -307,13 +307,13 @@ function nestedIn(selector: string, parent: string | null): string {
         .join(", ");
 }
 
-/** The complex selectors of a selector list, split at its top-level commas. */
-function topLevelList(selector: string): string[] {
+/** The parts of a list (a selector's, an `@variant`'s), split at its top-level commas. */
+export function topLevelList(list: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let from = 0;
-  for (let at = 0; at < selector.length; at += 1) {
-    const char = selector[at];
+  for (let at = 0; at < list.length; at += 1) {
+    const char = list[at];
     if (char === "\\") {
       at += 1;
     } else if (char === "(" || char === "[") {
@@ -321,11 +321,11 @@ function topLevelList(selector: string): string[] {
     } else if (char === ")" || char === "]") {
       depth -= 1;
     } else if (char === "," && depth === 0) {
-      out.push(selector.slice(from, at).trim());
+      out.push(list.slice(from, at).trim());
       from = at + 1;
     }
   }
-  out.push(selector.slice(from).trim());
+  out.push(list.slice(from).trim());
   return out;
 }
 
@@ -416,15 +416,19 @@ const onElement = (written: readonly Written[], name: string): Written[] =>
     (one) => one.selector !== null && targetsElement(one.selector, name)
   );
 
-/** `selector` with each class token naming `name` put as `:scope`, which `Element.matches` takes for the element itself; null where none names it. */
-export function scopedSelector(selector: string, name: string): string | null {
+/** `selector` with each class token naming `name` put as `as`: `:scope`, which `Element.matches` takes for the element itself, or `&`, a nested rule's parent; null where none names it. */
+export function classAs(
+  selector: string,
+  name: string,
+  as: ":scope" | "&"
+): string | null {
   let found = false;
   const out = selector.replace(CLASS_NAME, (whole, token: string) => {
     if (unescaped(token) !== name) {
       return whole;
     }
     found = true;
-    return ":scope";
+    return as;
   });
   return found ? out : null;
 }
@@ -724,7 +728,7 @@ export const writtenPlainly = (tw: Tailwind, candidate: string): Written[] =>
     ({ conditions, selector }) =>
       conditions.length === 0 &&
       selector !== null &&
-      scopedSelector(selector, candidate) === ":scope"
+      classAs(selector, candidate, ":scope") === ":scope"
   );
 
 /**

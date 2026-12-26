@@ -34,7 +34,13 @@ import {
   foundAt,
   sheetOrder,
 } from "../css-source";
-import { classOf, cssOfMany, reaches, type Tailwind } from "../tailwind";
+import {
+  classAs,
+  classOf,
+  cssOfMany,
+  reaches,
+  type Tailwind,
+} from "../tailwind";
 import { sourceText } from "../text";
 
 type CssNode = ReturnType<CssParse>;
@@ -68,8 +74,6 @@ type Candidate = Placed &
     | {
         kind: "declaration";
         node: CssNode;
-        /** Its style rules' selectors as the stylesheet writes them. */
-        written: string[];
       }
     | {
         /** The class the `@apply` lists, and its span in the stylesheet. */
@@ -82,6 +86,8 @@ type Candidate = Placed &
           groups: string[];
         };
         kind: "applied";
+        /** Which it is of the declarations Tailwind prints for the class. */
+        nth: number;
       }
   );
 
@@ -161,40 +167,6 @@ const sameValue = (value: string): string =>
 const preludeOf = (node: CssNode): string =>
   `@${node.name ?? ""}${node.params ? ` ${node.params}` : ""}`;
 
-/** CSSOM's serialisation of an identifier (CSSOM §2.1, `CSS.escape`), as Tailwind escapes a class in its selector. */
-function cssEscape(value: string): string {
-  let out = "";
-  const first = value.charCodeAt(0);
-  for (let at = 0; at < value.length; at += 1) {
-    const code = value.charCodeAt(at);
-    const digit = code >= 0x30 && code <= 0x39;
-    if (code === 0) {
-      out += "�";
-    } else if (
-      (code >= 0x1 && code <= 0x1f) ||
-      code === 0x7f ||
-      (at === 0 && digit) ||
-      (at === 1 && digit && first === 0x2d)
-    ) {
-      out += `\\${code.toString(16)} `;
-    } else if (at === 0 && value.length === 1 && code === 0x2d) {
-      out += `\\${value.charAt(at)}`;
-    } else if (
-      code >= 0x80 ||
-      code === 0x2d ||
-      code === 0x5f ||
-      digit ||
-      (code >= 0x41 && code <= 0x5a) ||
-      (code >= 0x61 && code <= 0x7a)
-    ) {
-      out += value.charAt(at);
-    } else {
-      out += `\\${value.charAt(at)}`;
-    }
-  }
-  return out;
-}
-
 /** Every declaration a stylesheet's nodes hold, with its style rules and group rules; other at-rules (`@property`, `@keyframes`) left out. */
 function placedIn(
   nodes: readonly CssNode[],
@@ -245,9 +217,9 @@ function printed(
   return out;
 }
 
-const sheetsKept = new Map<
-  string,
-  { mtime: number; root: CssNode; text: string }
+const sheetsKept = new WeakMap<
+  CssParse,
+  Map<string, { mtime: number; root: CssNode; text: string }>
 >();
 
 /** A stylesheet parsed with the project's PostCSS, kept while its modified time holds. */
@@ -256,13 +228,15 @@ function sheetAt(
   file: string
 ): { root: CssNode; text: string } {
   const mtime = statSync(file).mtimeMs;
-  const kept = sheetsKept.get(file);
+  const sheets = sheetsKept.get(parse) ?? new Map();
+  sheetsKept.set(parse, sheets);
+  const kept = sheets.get(file);
   if (kept?.mtime === mtime) {
     return kept;
   }
   const text = sourceText(file);
   const read = { mtime, root: parse(text, { from: file }), text };
-  sheetsKept.set(file, read);
+  sheets.set(file, read);
   return read;
 }
 
@@ -343,10 +317,9 @@ function appliedPlaced(
   chain: string[],
   groups: string[]
 ): Placed[] {
-  const own = `.${cssEscape(name)}`;
   return (printed(tw, parse, name) ?? []).map((one) => {
     const [head, ...rest] = one.chain;
-    const nested = head === undefined ? [] : [head.replaceAll(own, "&")];
+    const nested = head === undefined ? [] : [classAs(head, name, "&") ?? head];
     return {
       ...one,
       chain: [...chain, ...nested.filter((part) => part !== "&"), ...rest],
@@ -355,11 +328,10 @@ function appliedPlaced(
   });
 }
 
-/** Where a body's node stands: its style rules (as compared, and as written) and group rules. */
+/** Where a body's node stands: its style rules and group rules. */
 interface BodyAt {
   chain: string[];
   groups: string[];
-  written: string[];
 }
 
 /** Every declaration a utility's body gives, at its place relative to the utility's own rule. */
@@ -386,7 +358,6 @@ function candidatesOf(
         important: Boolean(node.important),
         kind: "declaration",
         node,
-        written: at.written,
       });
     }
   }
@@ -395,18 +366,10 @@ function candidatesOf(
 /** Where a style rule or a group rule of a body puts what it holds; null for any other node. */
 function innerAt(node: CssNode, at: BodyAt): BodyAt | null {
   if (node.type === "rule" && node.selector !== undefined) {
-    return {
-      chain: [...at.chain, sameSelector(node.selector)],
-      groups: at.groups,
-      written: [...at.written, node.selector],
-    };
+    return { ...at, chain: [...at.chain, sameSelector(node.selector)] };
   }
   if (node.type === "atrule" && GROUPS.has(node.name ?? "")) {
-    return {
-      chain: at.chain,
-      groups: [...at.groups, sameCondition(preludeOf(node))],
-      written: at.written,
-    };
+    return { ...at, groups: [...at.groups, sameCondition(preludeOf(node))] };
   }
   return null;
 }
@@ -421,9 +384,10 @@ function appliedCandidates(
 ): Candidate[] {
   return appliedClasses(node, text).flatMap((applied) =>
     appliedPlaced(tw, parse, applied.name, at.chain, at.groups).map(
-      (one): Candidate => ({
+      (one, nth): Candidate => ({
         ...one,
         kind: "applied",
+        nth,
         applied,
         at: {
           apply: node.source?.start?.offset ?? 0,
@@ -506,7 +470,7 @@ const relativeTo =
   (name: string) =>
   (one: Placed): Placed => {
     const [head, ...rest] = one.chain;
-    const own = head?.replaceAll(`.${cssEscape(name)}`, "&");
+    const own = head && (classAs(head, name, "&") ?? head);
     return {
       ...one,
       chain: own === undefined || own === "&" ? rest : [own, ...rest],
@@ -546,29 +510,49 @@ export const utilitySetter = Effect.fnUntraced(function* (
         : "the page's value is another declaration's at the winner's place";
     return { kind: "unmatched", utility, why };
   }
-  // The same declaration as the utility prints alone: variants wrap every declaration of a class alike.
-  const alone = classOf(tw, "", utility);
-  const plain = token === alone ? asCarried : (printed(tw, parse, alone) ?? []);
-  const target = plain.length === asCarried.length ? plain[index] : undefined;
-  if (!target) {
-    return {
-      kind: "unmatched",
-      utility,
-      why: `\`${token}\` prints otherwise than \`${alone}\``,
-    };
-  }
   return yield* Effect.sync(() =>
-    inBody(
-      ask,
-      utilities,
-      utility,
-      relativeTo(alone)(target),
-      plain,
-      [utility],
-      0
-    )
+    inUtility(ask, utilities, token, asCarried, index, [utility], 0)
   );
 });
+
+/**
+ * Declaration `nth` of those Tailwind prints for class `token` (`carried`),
+ * a project utility's under any variants, in that utility's own body:
+ * variants wrap every declaration of a class alike, and one that makes
+ * several rules (`not-hover:`) prints them whole in each, a rule after
+ * another.
+ */
+function inUtility(
+  ask: Ask,
+  utilities: Utilities,
+  token: string,
+  carried: readonly Placed[],
+  nth: number,
+  through: string[],
+  depth: number
+): UtilitySetter | UtilityRefusal {
+  const utility = utilityName(token);
+  const alone = classOf(ask.tw, "", utility);
+  const plain =
+    token === alone ? carried : (printed(ask.tw, ask.parse, alone) ?? []);
+  const target =
+    carried.length % plain.length === 0 ? plain[nth % plain.length] : undefined;
+  return target
+    ? inBody(
+        ask,
+        utilities,
+        utility,
+        relativeTo(alone)(target),
+        plain,
+        through,
+        depth
+      )
+    : {
+        kind: "unmatched",
+        utility,
+        why: `\`${token}\` prints otherwise than \`${alone}\``,
+      };
+}
 
 /** Every declaration a stylesheet's style rules give, by the selector each one's rules make together. */
 type SheetBodies = ReadonlyMap<string, readonly Candidate[]>;
@@ -595,7 +579,7 @@ function sheetCandidates(
     parse,
     root.nodes ?? [],
     text,
-    { chain: [], groups: [], written: [] },
+    { chain: [], groups: [] },
     candidates
   );
   const read = Map.groupBy(
@@ -735,7 +719,7 @@ function inBody(
     parse,
     own.node.nodes ?? [],
     own.text,
-    { chain: [], groups: [], written: [] },
+    { chain: [], groups: [] },
     candidates
   );
   const atTarget = candidates.filter((each) => samePlace(each, target));
@@ -808,27 +792,13 @@ function appliedSetter(
       within: one.at.groups,
     };
   }
-  const alone = classOf(ask.tw, "", name);
-  if (one.applied.name !== alone) {
-    return {
-      kind: "unmatched",
-      utility: name,
-      why: `\`${one.applied.name}\` brings in a project utility under a variant`,
-    };
-  }
-  // The utility brought in whole: its own body holds the declaration, at the place less where the `@apply` stands.
-  const inner: Placed = {
-    ...target,
-    chain: target.chain.slice(one.at.chain.length),
-    groups: target.groups.slice(one.at.groups.length),
-  };
-  const printedInner = printed(ask.tw, ask.parse, alone) ?? [];
-  return inBody(
+  // The utility brought in whole: its own body holds the declaration.
+  return inUtility(
     ask,
     utilities,
-    name,
-    inner,
-    printedInner,
+    one.applied.name,
+    printed(ask.tw, ask.parse, one.applied.name) ?? [],
+    one.nth,
     [...through, name],
     depth + 1
   );
