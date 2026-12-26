@@ -215,13 +215,30 @@ export class KeptPlace {
    * items' style (`topRow`), at the offset the scroll handler last saw.
    */
   keepWhere = (): void => {
-    rememberPlace(
-      this.landingFor,
-      this.#host.pin.atBottom
-        ? null
-        : (this.keptPlace ?? this.placeAt(this.#host.pin.lastTop))
-    );
+    const place = this.#host.pin.atBottom
+      ? null
+      : (this.keptPlace ?? this.placeAt(this.#host.pin.lastTop));
+    rememberPlace(this.landingFor, place && this.#inList(place));
   };
+
+  /**
+   * `place`, never above the list's first row. A reader who rests in the room
+   * before it, its page still being read, is as much as thousands of pixels
+   * above the first row held (2,661, traced). Returned to there, no row stood
+   * at the view's top for the list to be drawn by, and the conversation
+   * opened empty on every reload. They are put at that row. A row further in
+   * may begin under the view's top, with the ones above it to stand there.
+   */
+  #inList(place: KeptPlaceAt): KeptPlaceAt {
+    const { list } = this.#host.pin;
+    const index = rowHolding(this.#host.rowDraw.renderedRows, place.block);
+    return list && index >= 0
+      ? {
+          block: place.block,
+          into: Math.max(place.into, -list.getItemOffset(index)),
+        }
+      : place;
+  }
 
   /**
    * Keep where the reader is for the pane's next mount, and its sizes.
@@ -635,7 +652,7 @@ export class KeptPlace {
       index,
       "at" in this.resume
         ? this.seekInto(index, this.resume.terms)
-        : this.resume.into
+        : this.#inList(this.resume).into
     );
   }
 
