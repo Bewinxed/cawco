@@ -399,6 +399,7 @@ import { keepOfficeTools } from "./office/tools";
 import { placePush } from "./place-push";
 import { placeRepo } from "./place-repo";
 import { listenBrowsers, previewNetworks, servingPreviews } from "./preview";
+import { keepPrivatePlaces } from "./private-files";
 import { probesStarted } from "./probe-count";
 import { parseProcId, procIdFor, sessionOfProc } from "./proc-id";
 import {
@@ -4200,6 +4201,9 @@ export const runDaemon = (rediscover = false): void => {
   // CawCo's own folders are this user's alone, an install made under a
   // looser umask included (core folders.ts).
   keepFoldersPrivate((line) => console.info(line));
+  // The folders of its private files are there before a workspace that hides
+  // them is started (private-files.ts).
+  keepPrivatePlaces();
   // A stall of its loop names what held it (loop-watch.ts), the transcript
   // index's steps among what it can name. A run of holds, or a busy minute
   // (every thread's: its file reads run on Bun's pool threads), profiles its
