@@ -4385,6 +4385,7 @@ export const usageLimitHistory = sqliteTable(
 /**
  * One row per window period of an account (a window's readings that share
  * one reset minute, core `resetMinute`; 0 for a window that names no
+ * reset, and the moment itself for one whose use was cleared before its
  * reset): its first and latest reading that moved it, and the weighted
  * tokens (turn-weight.ts `weightedTokens`) and dollars of the turns
  * recorded on the account between them. The turns recorded after its latest
@@ -4400,7 +4401,7 @@ export const usagePeriods = sqliteTable(
     kind: text("kind").notNull(),
     /** Its scope's label ("Fable"); "" for a window over every model. */
     scopeLabel: text("scope_label").notNull(),
-    /** Its reset, epoch ms rounded to the minute; 0 for none named. */
+    /** Its reset, epoch ms rounded to the minute, or when its use was cleared before that; 0 for none named. */
     resetMinute: integer("reset_minute").notNull(),
     firstAt: timestamp("first_at").notNull(),
     firstPercent: integer("first_percent").notNull(),
@@ -4429,7 +4430,7 @@ export const usagePeriods = sqliteTable(
  * percent, and the weighted tokens and dollars of the turns recorded on the
  * account from the period's first reading up to this one. A period that
  * opened before a reader's look-back is read from its first mark inside it
- * (db usage-periods.ts `periods`), as a read of the history from that moment
+ * (db usage-periods.ts `summary`), as a read of the history from that moment
  * would: a single keyed row, never the series.
  */
 export const usagePeriodMarks = sqliteTable(

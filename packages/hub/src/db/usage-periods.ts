@@ -29,10 +29,14 @@ import type { Tx } from "./tx";
  * kept as each reading moves a window ({@link notePeriods}, from db
  * accounts.ts `putReading`) and as each turn's usage is recorded
  * ({@link noteTurns}, from db turn-usage.ts `put`). Read from a moment on
- * ({@link UsagePeriodsDb.periods}), its rows say what `usage_limit_history`
+ * ({@link UsagePeriodsDb.summary}), its rows say what `usage_limit_history`
  * and `turn_usage` said of each period from that moment: the readings since
  * it, the turns between the first of them and the latest. So no reader goes
  * back to the history or the turns (forecast.ts).
+ *
+ * What a percent of a window takes is the provider's to change (an offer
+ * that starts or ends, another plan), and nothing says when it does. So it
+ * is read from the window's latest use alone ({@link WindowCost}).
  */
 
 /** How long a period's row, and a mark, is kept after its latest reading: two weekly windows, as turns are. */
@@ -55,6 +59,49 @@ export interface UsagePeriod {
   /** Dollars (`turn_usage.cost_usd`, unpriced as 0) of those turns. */
   usd: number;
 }
+
+/**
+ * What a window's latest use took ({@link stretchOf}): the percent it moved,
+ * and the turns between those readings, across as many periods as that is.
+ */
+export interface WindowCost {
+  accountId: string;
+  /** The reading it starts at. */
+  from: number;
+  kind: string;
+  percent: number;
+  scopeLabel: string | null;
+  /** Weighted tokens (turn-weight.ts `weightedTokens`). */
+  tokens: number;
+  usd: number;
+}
+
+/** The summary as read from a moment on. */
+export interface UsageSummary {
+  /** Each window's latest use; none for a window whose turns measured nothing. */
+  costs: WindowCost[];
+  periods: UsagePeriod[];
+}
+
+/**
+ * How much of a window's latest use says what a percent of it takes,
+ * percent: once the window has moved this much after a change, the figure is
+ * wholly the new one, and until then the two in proportion. A turn's spend
+ * lands whole when it ends, so less says little: over two weeks of six
+ * Claude accounts' readings (to 2026-12-26), a stretch of these lengths came
+ * within 15% of its account's own mean half the time and within 45% nine
+ * times in ten. A week is about ten 5-hour windows, so both are a day or so
+ * of steady use.
+ */
+const stretchOf = (kind: string): number => (kind === "session" ? 100 : 15);
+
+/**
+ * Whether use read at `from` percent and then at `to` was cleared between
+ * them, though the window still names the reset it had: a reset the person
+ * spent on it, or one the provider gave. Two readings of the same use round
+ * a percent apart at most.
+ */
+const cleared = (from: number, to: number): boolean => to < from - 1;
 
 /** A window a reading moved, as the summary keys and keeps it. */
 export interface MovedWindow {
@@ -92,6 +139,12 @@ interface Spend {
 
 const NOTHING: Spend = { tokens: 0, usd: 0 };
 
+/** A reading a period can be read from: when it came, its percent, and the spend by it. */
+interface Start extends Spend {
+  at: Date;
+  percent: number;
+}
+
 type HistoryPoint = typeof usageLimitHistory.$inferSelect;
 
 const toPeriod = (row: typeof usagePeriods.$inferSelect): UsagePeriod => ({
@@ -113,6 +166,14 @@ const keyOf = (accountId: string, window: MovedWindow): PeriodKey => ({
   kind: window.kind,
   scopeLabel: window.scopeLabel ?? "",
   resetMinute: resetMinute(window) ?? 0,
+});
+
+/** The key columns of `period`. */
+const keyOfPeriod = (period: UsagePeriod): PeriodKey => ({
+  accountId: period.accountId,
+  kind: period.kind,
+  scopeLabel: period.scopeLabel ?? "",
+  resetMinute: period.resetMinute ?? 0,
 });
 
 /** `key`'s period row. */
@@ -149,6 +210,14 @@ const plus = (a: Spend, b: Spend): Spend => ({
 const less = (a: Spend, b: Spend): Spend => ({
   tokens: a.tokens - b.tokens,
   usd: a.usd - b.usd,
+});
+
+/** `period` read from `start`, one of its readings. */
+const readFrom = (period: UsagePeriod, start: Start): UsagePeriod => ({
+  ...period,
+  firstAt: start.at.getTime(),
+  firstPercent: start.percent,
+  ...less(period, start),
 });
 
 /**
@@ -220,9 +289,23 @@ const markInside = (tx: Tx, key: PeriodKey, at: number): Spend => {
 };
 
 /**
+ * `key`'s period ended at `at`, its use cleared before the reset it named
+ * ({@link cleared}): that moment is its reset now, and the key is free for
+ * the period that starts there.
+ */
+const endPeriod = (tx: Tx, key: PeriodKey, at: number): void => {
+  tx.update(usagePeriods).set({ resetMinute: at }).where(periodIs(key)).run();
+  tx.update(usagePeriodMarks)
+    .set({ resetMinute: at })
+    .where(marksOf(key))
+    .run();
+};
+
+/**
  * One reading at `at` of `key`'s period, `percent` used: the period starts,
  * or its latest reading moves on and the turns since its last reading join
- * it, or an earlier reading joins where it falls. Answers the spend from
+ * it, or an earlier reading joins where it falls. A reading that finds the
+ * use cleared ends the period and starts the next. Answers the spend from
  * the period's first reading up to this one, the reading's mark.
  */
 const notePeriod = (
@@ -231,7 +314,15 @@ const notePeriod = (
   percent: number,
   at: number
 ): Spend => {
-  const row = tx.select().from(usagePeriods).where(periodIs(key)).get();
+  const held = tx.select().from(usagePeriods).where(periodIs(key)).get();
+  const over =
+    held !== undefined &&
+    at > held.lastAt.getTime() &&
+    cleared(held.lastPercent, percent);
+  if (over) {
+    endPeriod(tx, key, at);
+  }
+  const row = over ? undefined : held;
   if (!row) {
     tx.insert(usagePeriods)
       .values({
@@ -262,7 +353,10 @@ const notePeriod = (
     return mark;
   }
   if (at < row.firstAt.getTime()) {
-    readBeforeFirst(tx, key, row, at, percent);
+    // Read before the use was cleared, it is of the period that ended then.
+    if (!cleared(percent, row.firstPercent)) {
+      readBeforeFirst(tx, key, row, at, percent);
+    }
     return NOTHING;
   }
   return markInside(tx, key, at);
@@ -383,7 +477,7 @@ const runningSpend = (
   };
 };
 
-/** The history's points, oldest first, grouped into their periods by key. */
+/** The history's points, oldest first, grouped into their periods by key, one cleared before its reset ended there ({@link endPeriod}). */
 const pointsByPeriod = (
   points: readonly HistoryPoint[]
 ): { key: PeriodKey; points: HistoryPoint[] }[] => {
@@ -391,9 +485,17 @@ const pointsByPeriod = (
   for (const point of points) {
     const key = keyOf(point.accountId, point);
     const id = JSON.stringify(key);
-    const known = periods.get(id) ?? { key, points: [] };
-    known.points.push(point);
-    periods.set(id, known);
+    const held = periods.get(id);
+    const last = held?.points.at(-1);
+    if (held && last && !cleared(last.percent, point.percent)) {
+      held.points.push(point);
+      continue;
+    }
+    if (held) {
+      const ended = { ...key, resetMinute: point.fetchedAt.getTime() };
+      periods.set(JSON.stringify(ended), { ...held, key: ended });
+    }
+    periods.set(id, { key, points: [point] });
   }
   return [...periods.values()];
 };
@@ -449,16 +551,18 @@ export interface UsagePeriodsDb {
    * The periods of `accountIds` read at or after `since`, each as the
    * history from `since` draws it: one that opened before `since` is read
    * from its first mark at or after it, its percent and spend from there.
+   * And each window's latest use in them ({@link WindowCost}), where a period
+   * that moved nothing, or whose turns measured nothing, says nothing.
    */
-  readonly periods: (
+  readonly summary: (
     accountIds: readonly string[],
     since: number
-  ) => UsagePeriod[];
+  ) => UsageSummary;
 }
 
 export const usagePeriodsDb = (db: BunSQLiteDatabase): UsagePeriodsDb => {
   /** `period` read from its first mark at or after `since`, when it opened before it: one keyed row. */
-  const from = (period: UsagePeriod, since: number): UsagePeriod => {
+  const seenSince = (period: UsagePeriod, since: number): UsagePeriod => {
     if (period.firstAt >= since) {
       return period;
     }
@@ -467,12 +571,7 @@ export const usagePeriodsDb = (db: BunSQLiteDatabase): UsagePeriodsDb => {
       .from(usagePeriodMarks)
       .where(
         and(
-          marksOf({
-            accountId: period.accountId,
-            kind: period.kind,
-            scopeLabel: period.scopeLabel ?? "",
-            resetMinute: period.resetMinute ?? 0,
-          }),
+          marksOf(keyOfPeriod(period)),
           gte(usagePeriodMarks.at, new Date(since))
         )
       )
@@ -480,34 +579,80 @@ export const usagePeriodsDb = (db: BunSQLiteDatabase): UsagePeriodsDb => {
       .limit(1)
       .get();
     // Its latest reading is a mark at or after `since`, kept as long as it.
-    const start = mark ?? {
-      at: new Date(period.lastAt),
-      percent: period.lastPercent,
-      tokens: period.tokens,
-      usd: period.usd,
-    };
-    return {
-      ...period,
-      firstAt: start.at.getTime(),
-      firstPercent: start.percent,
-      ...less(period, start),
-    };
+    return readFrom(
+      period,
+      mark ?? {
+        at: new Date(period.lastAt),
+        percent: period.lastPercent,
+        tokens: period.tokens,
+        usd: period.usd,
+      }
+    );
+  };
+  /** `period`'s latest `percent` percent, whole when it moved no more: one keyed row. */
+  const latest = (period: UsagePeriod, percent: number): UsagePeriod => {
+    if (period.lastPercent - period.firstPercent <= percent) {
+      return period;
+    }
+    const mark = db
+      .select()
+      .from(usagePeriodMarks)
+      .where(
+        and(
+          marksOf(keyOfPeriod(period)),
+          gte(usagePeriodMarks.at, new Date(period.firstAt)),
+          lte(usagePeriodMarks.percent, period.lastPercent - percent)
+        )
+      )
+      .orderBy(desc(usagePeriodMarks.at))
+      .limit(1)
+      .get();
+    return mark ? readFrom(period, mark) : period;
+  };
+  /** Each window's latest use in `periods`, its latest period first. */
+  const costsOf = (periods: readonly UsagePeriod[]): WindowCost[] => {
+    const costs = new Map<string, WindowCost>();
+    for (const period of periods.toSorted((a, b) => b.lastAt - a.lastAt)) {
+      const { accountId, kind, scopeLabel } = period;
+      const id = JSON.stringify([accountId, kind, scopeLabel]);
+      const held = costs.get(id);
+      const room = stretchOf(kind) - (held?.percent ?? 0);
+      if (room <= 0) {
+        continue;
+      }
+      const part = latest(period, room);
+      const moved = part.lastPercent - part.firstPercent;
+      if (moved > 0 && part.tokens > 0) {
+        costs.set(id, {
+          accountId,
+          from: part.firstAt,
+          kind,
+          percent: (held?.percent ?? 0) + moved,
+          scopeLabel,
+          ...plus(held ?? NOTHING, part),
+        });
+      }
+    }
+    return [...costs.values()];
   };
   return {
-    periods: (accountIds, since) =>
-      accountIds.length === 0
-        ? []
-        : db
-            .select()
-            .from(usagePeriods)
-            .where(
-              and(
-                inArray(usagePeriods.accountId, [...accountIds]),
-                gte(usagePeriods.lastAt, new Date(since))
+    summary: (accountIds, since) => {
+      const periods =
+        accountIds.length === 0
+          ? []
+          : db
+              .select()
+              .from(usagePeriods)
+              .where(
+                and(
+                  inArray(usagePeriods.accountId, [...accountIds]),
+                  gte(usagePeriods.lastAt, new Date(since))
+                )
               )
-            )
-            .all()
-            .map((row) => from(toPeriod(row), since)),
+              .all()
+              .map((row) => seenSince(toPeriod(row), since));
+      return { costs: costsOf(periods), periods };
+    },
     fill: (now = Date.now()) =>
       db.transaction((tx) => {
         if (tx.select().from(usagePeriods).limit(1).get()) {
