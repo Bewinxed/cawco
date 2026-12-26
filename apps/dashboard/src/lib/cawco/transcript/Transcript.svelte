@@ -390,18 +390,17 @@
    * where a reader who outruns the reads finds the turns still coming,
    * never a line laid over a row.
    *
-   * On iOS WebKit it stands twenty of the largest viewport tall
-   * (`lvh`, which neither iOS's bars nor its keyboard change), the skeleton
-   * at its foot. There virtua writes no scroll while a touch scroll moves,
-   * and holds every row put in front or measured above the view as rows
-   * drawn above the list (OlderPages `held`): this room is where they stand
-   * and the reader's scroll reaches them, the skeleton giving way to them
-   * from its foot. A scroll that never comes to rest, a hard flick caught
-   * again before it stops, carries 2,000-2,500px a flick on a 390px phone
-   * (WebKit, iPhone 15 Pro), all of it into rows not yet measured; with no
-   * room there, the reader's scroll stopped at the strip before the list,
-   * the held rows over it and over the scroller's top. Elsewhere virtua
-   * writes as it goes, and the room is the skeleton's own height.
+   * On iOS WebKit it stands one length tall (`--spacing-older-room`), the
+   * skeleton at its foot. There virtua writes no scroll while a touch scroll
+   * moves, and holds every row put in front or measured above the view as
+   * rows drawn above the list (OlderPages `held`): this room is where they
+   * stand and the reader's scroll reaches them, the skeleton giving way to
+   * them from its foot. A scroll that never comes to rest, a hard flick
+   * caught again before it stops, carries on into them: six flicks in four
+   * seconds went 24,000 to 27,000px up (iPhone 17 Pro Simulator, iOS 27.3),
+   * and in a room of 20,000px the reader's scroll stopped at the scroller's
+   * top, the held rows over it. Elsewhere virtua writes as it goes, and the
+   * room is the skeleton's own height.
    */
   /** Rows the first screen at the reader's place draws from the one at the view's top: a desk's screen of short rows, those past the view skipped (ServedRows). */
   const PLACE_ROWS = 24;
@@ -573,6 +572,19 @@
   });
 </script>
 
+<!-- The transcript's own turns, as its skeleton draws them. -->
+{#snippet turnsBones()}
+  <SkeletonOf
+    bones={transcriptTurnsBones}
+    deferred
+    grid="grid grid-cols-1"
+    label={waitWords.transcript}
+    loading
+    place="transcript:older"
+    typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
+  />
+{/snippet}
+
 <!-- The room before the rows while a page before them is unread
      (`h-older-room`): the transcript's own turns, as its skeleton draws them,
      in the part of the room the rows virtua holds in front of the list do
@@ -599,17 +611,7 @@
     style:--older-held="{held}px"
   >
     <div class="flex min-h-0 flex-auto flex-col justify-end">
-      <div class="sticky bottom-0">
-        <SkeletonOf
-          bones={transcriptTurnsBones}
-          deferred
-          grid="grid grid-cols-1"
-          label={waitWords.transcript}
-          loading
-          place="transcript:older"
-          typical={{ count: OLDER_TURNS, lines: TYPICAL_LINES }}
-        />
-      </div>
+      <div class="sticky bottom-0 ground-here">{@render turnsBones()}</div>
     </div>
     <div
       class="shrink-0 supports-[-webkit-touch-callout:none]:h-(--older-held)"
@@ -728,6 +730,27 @@
   {region.blockedNote}
 </p>
 
+<!-- THE TRANSCRIPT LIES OVER ITS BONES. An engine moves a scroll off the main
+     thread, and a flick on another goes 28px a millisecond (iPhone 17 Pro
+     Simulator): a screen and more past the rows virtua has mounted, and past
+     what the scroller has painted, thirteen turns of it bare surface for
+     350ms. Nothing in the scroller can stand there in time, its sticky boxes
+     and a layer of their own included, so these stand behind it, still and
+     painted already, and the rows' own ground covers them (`rows-ground`,
+     MountedRows `ground`): where no row is drawn yet, the reader sees turns
+     coming. They run no loop (`data-offscreen`): rows cover them but for a
+     moment. -->
+{#if shown}
+  <div
+    data-slot="bones-under"
+    data-offscreen
+    aria-hidden="true"
+    class="absolute inset-0 px-inset flex flex-col justify-end overflow-clip fold-flat pointer-events-none"
+  >
+    {@render turnsBones()}
+  </div>
+{/if}
+
 <!-- Asymmetric content padding is the DESIGN.md ledger signature: inline
      start --spacing-groups (25), inline end --spacing-groups (21). The foot's height
      (`.foot`), which what floats over it stands on, is --foot-room. What
@@ -812,7 +835,10 @@
        row the reader already had. -->
   <div
     data-shown={shown || undefined}
-    class="relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups"
+    class={[
+      "relative isolate not-data-shown:invisible clears-head has-data-retry:pb-groups",
+      older.strip !== "room" && "ground-here",
+    ]}
     style:--head-room={headRoom}
     style:--band-room="{bandRoom.height}px"
     bind:this={pin.headStrip}
@@ -881,7 +907,11 @@
     data-transcript-shown={shown || undefined}
     data-slot="listing"
     data-shown={shown || undefined}
-    class="relative isolate not-data-shown:invisible [&>div]:pointer-events-auto!"
+    class="relative isolate not-data-shown:invisible rows-ground [&>div]:pointer-events-auto!"
+    style:--ground-from="{whole.spare + (mounted.ground?.from ?? 0)}px"
+    style:--ground-to="{whole.spare + (mounted.ground?.to ?? 0)}px"
+    style:--ground-tail="{whole.spare + (mounted.ground?.tail ?? 0)}px"
+    style:--ground-end="{whole.spare + (mounted.ground?.end ?? 0)}px"
     bind:this={pin.listing}
     style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
     style:padding-bottom={older.past ? `${older.past}px` : undefined}
@@ -901,14 +931,17 @@
         onscroll={(offset) => {
           older.noteScroll(offset);
           older.readHeld();
+          mounted.readGround();
           pin.onListScroll(offset);
         }}
         onresize={() => {
           older.readHeld();
+          mounted.readGround();
           pin.onresize();
         }}
         onscrollend={() => {
           older.rested();
+          mounted.readGround();
           pin.onscrollend();
         }}
         scrollRef={pin.scroller}

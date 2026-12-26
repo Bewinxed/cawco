@@ -1756,6 +1756,38 @@
 @utility touch-callout-none {
   -webkit-touch-callout: none;
 }
+/* The transcript's listing (Transcript.svelte): the ground under the rows
+   virtua has mounted, from `--ground-from` to `--ground-to` and from
+   `--ground-tail` to the list's end and down over all that follows it,
+   which is a shadow, so it adds nothing to what the scroller scrolls
+   (MountedRows `ground`). The listing's own pseudo-elements, under its rows:
+   painted in the tiles the rows are painted in, so where iOS has no tile yet
+   there is no ground either and the bones behind show. A box of its own,
+   one flat colour, got a layer of its own, there before the rows were. */
+@utility rows-ground {
+  @variant before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: var(--ground-from);
+    height: calc(var(--ground-to) - var(--ground-from));
+    z-index: -1;
+    background-color: var(--ground);
+    pointer-events: none;
+  }
+  @variant after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    top: var(--ground-tail);
+    height: calc(var(--ground-end) - var(--ground-tail));
+    z-index: -1;
+    background-color: var(--ground);
+    box-shadow: 0 0 0 100vmax var(--ground);
+    clip-path: inset(0 0 -100vmax);
+    pointer-events: none;
+  }
+}
 @utility content-visibility-hidden {
   content-visibility: hidden;
 }
