@@ -95,12 +95,14 @@
    * A block takes its direction from its own words, as GitHub draws each: an
    * Arabic paragraph starts at the right and the English one after it at the
    * left. A list says it once for its items, whose markers stand on its
-   * start.
+   * start. What says a direction of its own inside it is no word of it, by
+   * `dir="auto"`'s own rule: a code span (`inlineCode`), and a chip
+   * (ui/chip `inline`).
    */
   const directed = (html: string): string =>
     html.replace(OPENS, '$& dir="auto"');
-  /** Tags and entities, whose letters are not the words'. */
-  const MARKUP = /<[^>]*>|&[#\w]+;/gu;
+  /** Code spans, tags and entities, whose letters are not the words'. */
+  const MARKUP = /<code\b.*?<\/code>|<[^>]*>|&[#\w]+;/gsu;
   /** The first letter is one of a script written right to left (Unicode's bidi classes R and AL). */
   const RIGHT_TO_LEFT =
     /^\P{L}*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
@@ -136,6 +138,7 @@
     h6: directed,
     ul: directed,
     ol: directed,
+    inlineCode: (html: string) => html.replace(OPENS, '$& dir="ltr"'),
   };
 
   /**

@@ -188,7 +188,7 @@
   {#if skill && Chip}
     <Chip {skill} />
   {:else}
-    <code>{text}</code>
+    <code dir="ltr">{text}</code>
   {/if}
 {/snippet}
 
