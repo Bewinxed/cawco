@@ -56,13 +56,21 @@ export const movedGateway = async (
   return port === String(mcpGatewayPort()) ? undefined : port;
 };
 
+/** The environment process `pid` was started with; empty when it can't be read. */
+export const startedEnvironment = async (
+  pid: number
+): Promise<Record<string, string>> =>
+  Object.fromEntries(
+    ((await processArgs(pid))?.env ?? []).flatMap((variable) => {
+      const at = variable.indexOf("=");
+      return at > 0 ? [[variable.slice(0, at), variable.slice(at + 1)]] : [];
+    })
+  );
+
 /** What process `pid` was started with, by variable. */
 export const startedWith = async (
   pid: number
 ): Promise<(name: string) => string | undefined> => {
-  const env = (await processArgs(pid))?.env ?? [];
-  return (name) =>
-    env
-      .find((variable) => variable.startsWith(`${name}=`))
-      ?.slice(name.length + 1);
+  const env = await startedEnvironment(pid);
+  return (name) => env[name];
 };

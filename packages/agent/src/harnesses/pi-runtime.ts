@@ -894,7 +894,7 @@ const resultText = (content: readonly { type: string; text?: string }[]) =>
  *   Code tells them.
  */
 class FleetHooks {
-  readonly #place: HookPlace;
+  readonly #place: Omit<HookPlace, "env">;
   /** What SessionStart hooks said, for the session's next prompt. */
   readonly #pending: string[] = [];
   /** What PreToolUse hooks said of a call, by its id, for its result. */
@@ -902,7 +902,7 @@ class FleetHooks {
   /** The turn running now was started by a Stop hook's block. */
   #stopActive = false;
 
-  constructor(place: HookPlace) {
+  constructor(place: Omit<HookPlace, "env">) {
     this.#place = place;
   }
 

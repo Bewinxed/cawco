@@ -528,20 +528,22 @@ await scenario("ask and restart", async () => {
 await scenario("hook", async () => {
   await home.prepareHome(ACCOUNT, { untrust: [clone] });
   const held = { denied: ["Edit"], useInstead: {} };
+  const env = {
+    ...home.codexEnv(codex, ACCOUNT),
+    ...(await hooks.codexHookEnv("codex-check", held)),
+  };
   const hook = new hooks.CodexHook(
     {
       clean: false,
       openItems: () => Promise.resolve(""),
       cwd: clone,
+      env,
       fence: false,
     },
     held
   );
   await hook.serve("codex-check");
-  const server = holdAppServer({
-    ...home.codexEnv(codex, ACCOUNT),
-    ...(await hooks.codexHookEnv("codex-check", held)),
-  });
+  const server = holdAppServer(env);
   const turn = turnEnds();
   const ran: string[] = [];
   const peer = server.client({

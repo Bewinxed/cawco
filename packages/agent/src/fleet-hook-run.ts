@@ -22,7 +22,6 @@ import {
   hookVerdict,
 } from "@cawco/core/hooks";
 import { lastOutput } from "@cawco/core/output-tail";
-import { sessionEnvironment } from "@cawco/core/session-env";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
@@ -45,8 +44,8 @@ export interface HookPlace {
   /** The workspace's boundary, when the session runs in one: each hook runs inside it, through its shell `prefix`. */
   boundary?: { readonly prefix: string };
   cwd: string;
-  /** What each hook's environment is made of: CawCo's own process's as a session is started with it (core `sessionEnvironment`), unless the harness says. */
-  env?: Readonly<Record<string, string | undefined>>;
+  /** The session's own environment, which each hook runs with as the session's commands do: who the session is, its git and its doors in it. */
+  env: Readonly<Record<string, string | undefined>>;
   /** The session's abort: a hook still running when it fires is ended. */
   signal?: AbortSignal;
 }
@@ -75,7 +74,7 @@ const commandRun = Effect.fnUntraced(function* (
     const child = spawn(file, args, {
       cwd: place.cwd,
       env: {
-        ...(place.env ?? sessionEnvironment(process.env)),
+        ...place.env,
         CLAUDE_PROJECT_DIR: place.cwd,
       },
       detached: true,

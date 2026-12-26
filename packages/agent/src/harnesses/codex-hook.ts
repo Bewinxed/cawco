@@ -372,6 +372,8 @@ export interface CodexHookPlace extends RulesTaken {
   /** The session's workspace boundary, when it runs in one: each fleet hook runs inside it, through its shell prefix. */
   readonly boundary?: { readonly prefix: string };
   readonly cwd: string;
+  /** What the session's commands run with: its app-server's own environment (core `ownSessionEnvironment`). */
+  readonly env: Readonly<Record<string, string>>;
   /** The session's open items, for its model after a compaction. */
   readonly openItems: () => Promise<string>;
   /** What the person's own rules say of a command line (codex-rules.ts); none for a session no account's home runs. */
@@ -605,13 +607,14 @@ export class CodexHook {
     said: Record<string, unknown>,
     sessionId: string
   ): Promise<HookVerdict> {
-    const { boundary, cwd } = this.#place;
+    const { boundary, cwd, env } = this.#place;
     const now = await hooksNow(event, cwd, this.#place);
     if ("verdict" in now) {
       return now.verdict;
     }
     return await runFleetHooks("codex", now.hooks, event, match, said, {
       cwd,
+      env,
       signal: this.#abort.signal,
       sessionId,
       ...(boundary ? { boundary } : {}),
