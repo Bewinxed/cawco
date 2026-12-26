@@ -8,11 +8,25 @@
  */
 import { eventKeys } from "./event-keys";
 import type {
+  ExternalActor,
   ItemRevision,
   MirroredRef,
   MirrorState,
+  OutsideActor,
   SourceEvent,
 } from "./provider";
+
+/**
+ * Who an event that happened to an item names: `by`, who did it, nobody
+ * when the service does not say, and `author`, who opened the item, apart.
+ */
+export const doneBy = (
+  author: Pick<ExternalActor, "login"> | null,
+  by: OutsideActor | null = null
+): Pick<SourceEvent, "actor" | "opener"> => ({
+  actor: by,
+  opener: author?.login ?? null,
+});
 
 /** The edge of an owned item's window read again: what a service shows a moment late, or stamps by a clock a little behind the hub's, is not missed, and the door's keys make the overlap harmless. */
 const FOLLOW_OVERLAP_MS = 2 * 60_000;
@@ -51,7 +65,7 @@ export const reopenedBy =
         source: sourceOf(item),
         key: eventKeys.reopened(item.kind, item.key, version),
         kind: `${item.kind}.reopened`,
-        actor: snapshot.author && { ...snapshot.author, unvouched: null },
+        ...doneBy(snapshot.author),
         labels: snapshot.labels,
         branch: snapshot.branch ?? null,
         url: item.url,
@@ -102,7 +116,7 @@ export const endedBy =
           ? `pr:${item.key}:merged`
           : eventKeys.closed(item.kind, item.key, at),
         kind: merged ? "pr.merged" : `${item.kind}.closed`,
-        actor: snapshot.author && { ...snapshot.author, unvouched: null },
+        ...doneBy(snapshot.author),
         labels: snapshot.labels,
         branch: snapshot.branch ?? null,
         url: item.url,

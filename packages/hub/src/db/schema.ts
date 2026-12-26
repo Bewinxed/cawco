@@ -7865,8 +7865,9 @@ export const taskLinks = sqliteTable(
  * connection's tool that creates one, or a forge's CLI in its shell. Kept
  * under the project the session's records live in, so that project's poll
  * of the forge follows it (links.ts `readLinks`) while it is open and its
- * session is not archived, and each real update on it goes to this session
- * (event-routes.ts). `head`, `checks`, `checks_etag` and `review` are where
+ * session, or one above it, is not archived, and each real update on it goes
+ * to this session, or once it is over to the nearest open one above it
+ * (triggers.ts). `head`, `checks`, `checks_etag` and `review` are where
  * a request's follow stands (providers `FollowMark`; null on an issue); `moved_at` is when the follow last found
  * it changed, which lays its session's row on the board again.
  */

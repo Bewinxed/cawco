@@ -15,7 +15,8 @@
  *   approved, the session whose panel shows a page to the person, then its
  *   writer and up the writer's delegation chain; on an outside item, the
  *   session that owns it, a request or issue it opened, then the running
- *   attempt of the task that links it), each followed to the session its
+ *   attempt of the task that links it, then, for an owner that is over, the
+ *   nearest session above it that is not), each followed to the session its
  *   work goes on in (`continuedInto`), when that session is still open,
  *   even idle past its cache: a send wakes one that sleeps. One whose
  *   context is over its token cap (core `STANDING_CONTEXT_SHARE`) goes on
@@ -25,7 +26,9 @@
  * - **An inbound event starts nothing** (the owner, 2026-12-07: "NOT
  *   ALLOWED TO HAVE THIS HAPPEN WITH NO SESSION TO BE RESPONSIBLE FOR"): with
  *   no session responsible for its item, it is kept on its item
- *   (event-routes.ts) and no fresh session is started. One whose session
+ *   (event-routes.ts) and no fresh session is started. A session that is
+ *   over is responsible for nothing: what it opened is the nearest open
+ *   session's above it. One whose session
  *   can't take it now (its continuation refused, its account signed out) is
  *   `lost`, and the door says it again (intake.ts) until that session hears
  *   it or is over.
@@ -70,6 +73,7 @@ import type { HeldSends, HoldCause } from "@cawco/core/held-sends";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { ENDED_STATUSES, OVER_STATUSES } from "@cawco/core/protocol";
+import { sessionLink } from "@cawco/core/references";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -93,6 +97,7 @@ import type { ProjectRow } from "./db/projects";
 import type { OwnSaid, PersonsSend, SendHold } from "./db/stored-types";
 import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
 import { ROUTINE_ORIGIN } from "./hub-words";
+import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import type { Caps } from "./project-caps";
 import { type AnyProblem, isProblem } from "./refusal";
@@ -280,7 +285,7 @@ export interface TriggersDeps {
   };
   /** How long a fresh session may sit idle; {@link FRESH_IDLE_MS} unless the scratch fleet names less. */
   readonly idleMs?: number;
-  /** The sessions that own the project's outside item at `url`, a request or issue each opened, none archived (db session-items.ts). */
+  /** The sessions that own the project's outside item at `url`, a request or issue each opened, one that is over among them (db session-items.ts). */
   readonly itemOwners: (projectId: string, url: string) => string[];
   readonly lifetime: Pick<HubLifetimeShape, "every" | "fork">;
   /** A machine's name as the person reads it. */
@@ -289,7 +294,7 @@ export interface TriggersDeps {
   readonly openAsk: (instanceId: string) => string | undefined;
   /** Why the session's context is over its token cap, or nothing (server.ts, core `STANDING_CONTEXT_SHARE`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
-  /** Whether a session takes no input ever again (server.ts `overForGood`): its work reported, its conversation gone. */
+  /** Whether a session takes none of the hub's word on its project ever again (server.ts `overForGood`): its work reported, its conversation gone. */
   readonly overForGood: (row: InstanceRow) => boolean;
   /** Where Caw talks (caw.ts `placeFor`): a project's folder, else one of his own; undefined while no machine of its is online. */
   readonly place: (
@@ -547,6 +552,45 @@ export const createTriggers = (deps: TriggersDeps) => {
     );
   };
 
+  /** The sessions that opened the outside item `thing`, the first owner first. */
+  const openersOf = (project: ProjectRow, thing: Thing): InstanceRow[] =>
+    deps.itemOwners(project.id, thing.id).flatMap((id) => row(id) ?? []);
+
+  /**
+   * The first of `session` and those above it ({@link chainOf}), each as its
+   * work goes on now, that is not over: one that merely can't take `thing`'s
+   * trigger at the moment is it, and is waited for. Undefined when every one
+   * is over.
+   */
+  const nearestOpen = (
+    session: InstanceRow,
+    project: ProjectRow,
+    thing: Thing
+  ): InstanceRow | undefined =>
+    chainOf(session)
+      .flatMap((one) => row(deps.continuationNow(one.id)) ?? [])
+      .find((one) => !deafWhy(one, project, thing)?.over);
+
+  /** `event` as `session` is told it: one on an outside item another session opened says which. */
+  const toldTo = (
+    session: InstanceRow,
+    project: ProjectRow,
+    event: TriggerEvent
+  ): TriggerEvent => {
+    const openers =
+      event.thing.kind === "event" ? openersOf(project, event.thing) : [];
+    return openers.length === 0 ||
+      openers.some((one) => deps.continuationNow(one.id) === session.id)
+      ? event
+      : {
+          ...event,
+          what: triggerWords.openedElsewhere(
+            openers.map((one) => sessionLink(one.id, boardTitle(one))),
+            event.what
+          ),
+        };
+  };
+
   /** The sessions `thing`'s records name its owners for `event`, most specific first. */
   const namedOwners = async (
     project: ProjectRow,
@@ -575,15 +619,17 @@ export const createTriggers = (deps: TriggersDeps) => {
           (one, at) => owners.findIndex((each) => each.id === one.id) === at
         );
       }
-      case "event":
+      case "event": {
         // An outside item: the sessions that own it (a request or
-        // issue each opened), then the running attempt of the task that links it.
+        // issue each opened), the running attempt of the task that links it,
+        // then who answers for each owner that is over.
+        const openers = openersOf(project, thing);
         return [
-          ...deps
-            .itemOwners(project.id, thing.id)
-            .flatMap((id) => row(id) ?? []),
+          ...openers,
           ...(event.task ? attemptsOf(project, event.task) : []),
+          ...openers.flatMap((one) => nearestOpen(one, project, thing) ?? []),
         ];
+      }
       case "card":
       case "cause":
       case "connection":
@@ -600,6 +646,7 @@ export const createTriggers = (deps: TriggersDeps) => {
    * The first owner of `thing` that can hear it now, and whether it hears
    * it from a continuation: one over its token cap goes on from a summary
    * first, a trigger of words alone riding its opening ({@link continued}).
+   * `event` is the trigger as that owner is told it ({@link toldTo}).
    * With none, `waits`: why each that is not over can't take it now, in a
    * line; undefined when every one is over.
    */
@@ -607,23 +654,29 @@ export const createTriggers = (deps: TriggersDeps) => {
     project: ProjectRow,
     event: TriggerEvent
   ): Promise<
-    | { continued: boolean; owner: InstanceRow; waits?: undefined }
+    | {
+        continued: boolean;
+        event: TriggerEvent;
+        owner: InstanceRow;
+        waits?: undefined;
+      }
     | { waits: string | undefined }
   > => {
     const waits: string[] = [];
     for (const owner of await ownersOf(project, event)) {
       const fit = await fitness(owner, project, event.thing);
+      const told = toldTo(owner, project, event);
       if (fit.why === undefined) {
-        return { owner, continued: false };
+        return { owner, event: told, continued: false };
       }
       // What rides a continuation's opening is text: marks, an act, or a
       // trigger carrying pictures or files passes over it.
       const rides =
         fit.continue &&
         !(event.carried || (event.own && event.own.kind !== "answers"));
-      const why = rides ? await continued(owner, event) : fit.why;
+      const why = rides ? await continued(owner, told) : fit.why;
       if (why === undefined) {
-        return { owner, continued: true };
+        return { owner, event: told, continued: true };
       }
       waits.push(...passOver(owner, event, why, fit.over));
     }
@@ -1030,7 +1083,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     if ("owner" in live) {
       const why = live.continued
         ? undefined
-        : await tell(project.id, live.owner, event);
+        : await tell(project.id, live.owner, live.event);
       if (why === undefined) {
         if (live.continued) {
           event.taken?.();

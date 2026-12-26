@@ -11,18 +11,18 @@ import type { InboundEventRow } from "./db/ingress";
 
 /** One event as the door stores it: what a route matches and a model reads. */
 export interface InboundEvent {
-  /** The login of who it is about (`author`'s), which a route's author matches. */
+  /** The login of who did it (`author`'s); null when the service did not say. */
   actor: string | null;
   /** When it happened, ms. */
   at: number;
-  /** Who it is about as the service names them, and their standing there. */
+  /** Who did it as the service names them, and their standing there. */
   author?: OutsideActor | null;
   body: string | null;
   /** A pull request's head branch. */
   branch: string | null;
   /** A comment's own id on its service, and when it was last edited there (ms). */
   comment?: { editedAt: number | null; id: string };
-  /** A connector item, whole. */
+  /** A connector item, whole; what a review, checks or a close says beside its words. */
   data?: unknown;
   /** A pull request's: whether it is a draft as GitHub listed it. */
   draft?: boolean;
@@ -31,6 +31,8 @@ export interface InboundEvent {
   labels: string[];
   /** The pull request's or issue's number. */
   number?: number;
+  /** The login that opened the item, on an event that is not its author's act (a close, a merge, a reopen, a label). */
+  opener?: string | null;
   source: string;
   title: string | null;
   url: string | null;
@@ -69,6 +71,7 @@ const PayloadSchema = z.looseObject({
   kind: z.string().catch(""),
   labels: z.array(z.string()).catch([]),
   number: z.number().optional().catch(undefined),
+  opener: z.string().nullable().optional().catch(undefined),
   source: z.string().catch(""),
   title: z.string().nullable().catch(null),
   url: z.string().nullable().catch(null),

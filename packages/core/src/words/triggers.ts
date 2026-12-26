@@ -217,9 +217,12 @@ export const triggerWords = {
   /** Why a trigger was held: the machine it would start on has yet to say whether it runs the harness. */
   heldChecking: (machine: string, harness: string) =>
     `${machine} hasn't said yet whether it can run ${harness}, so nothing started: it waits on the project until the machine has.`,
-  /** Why an inbound event started nothing: no session owns its item, and no task's attempt that links it runs. */
+  /** Why an inbound event started nothing: no session that owns its item, nor one above it, is open, and no task's attempt that links it runs. */
   noOwner:
-    "No session is responsible for its item, so nothing started; it is recorded on the item.",
+    "No open session is responsible for its item, so nothing started; it is recorded on the item.",
+  /** What happened on an outside item (`what`), to a session that did not open it: `openers`, the links of those that did. */
+  openedElsewhere: (openers: readonly string[], what: string) =>
+    `An update on an item ${openers.join(" and ")} opened: ${what}`,
   /** What a continuation started for a trigger is told to do next, after its summary: `what`, the trigger's line. */
   continuedFor: (what: string) =>
     `${plainOf(what)} Read it in the attached trigger, as the skill it names says.`,

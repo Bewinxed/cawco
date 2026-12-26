@@ -19,7 +19,7 @@ import type {
   WatchView,
 } from "./provider";
 import { type ProviderFailure, refusedWith } from "./read-stop";
-import { reopenedBy } from "./reopen";
+import { doneBy, reopenedBy } from "./reopen";
 
 /** An issue or pull request as a forge's reader read it: its revision and what its events say of it. */
 export interface ForgeItem {
@@ -72,6 +72,7 @@ export const itemRead = (
   if (one.mergedAt !== null) {
     events.push({
       ...base,
+      ...doneBy(snapshot.author),
       key: `pr:${key}:merged`,
       kind: "pr.merged",
       at: one.mergedAt,
@@ -79,6 +80,7 @@ export const itemRead = (
   } else if (one.closedAt !== null) {
     events.push({
       ...base,
+      ...doneBy(snapshot.author),
       key: eventKeys.closed(kind, key, one.closedAt),
       kind: `${kind}.closed`,
       at: one.closedAt,

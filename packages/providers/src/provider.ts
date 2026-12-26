@@ -165,7 +165,7 @@ export interface ItemRevision {
  * fields a route matches and a model reads (the hub's stored payload).
  */
 export interface SourceEvent {
-  /** Who it is about: the author of the issue, pull request, discussion or comment. */
+  /** Who did it: the author of what was opened or written; on any other event, who made it, null when the service does not say. */
   actor: OutsideActor | null;
   /** When it happened, ms. */
   at: number;
@@ -196,6 +196,8 @@ export interface SourceEvent {
   labels: string[];
   /** The issue's, pull request's or discussion's number. */
   number?: number;
+  /** The login that opened the item, on an event that is not its author's act (a close, a merge, a reopen, a label): `actor` is who did that. */
+  opener?: string | null;
   /** What an event route's source pattern matches: `github:<owner>/<repo>`, `conn:<connection>:<tool>`. */
   source: string;
   title: string | null;

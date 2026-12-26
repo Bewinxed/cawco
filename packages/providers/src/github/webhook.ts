@@ -10,7 +10,7 @@
  *   so a webhook and a poll of one change carry the same keys and land
  *   once, in either order. `ping` is GitHub's test delivery. What names
  *   another repository than the watch's is not the watch's, and lands
- *   nowhere.
+ *   nowhere. A close then has read what closed it (github/closes.ts).
  * - **Its lifecycle** through the watch's connection: the hub makes the
  *   repository's webhook (`POST /repos/{owner}/{repo}/hooks`) for the
  *   events the poll reads, with a secret it minted, and deletes it with the
@@ -23,6 +23,7 @@ import type { Webhook, WebhookLifecycle } from "../provider";
 import { DeliveryUnverified } from "../read-stop";
 import { refusalOf } from "./answer";
 import type { GitHubClient } from "./client";
+import { withCloses } from "./closes";
 import { type GitHubKind, githubSource, readGitHub } from "./ingest";
 import { githubAsk, repoParts } from "./sync";
 
@@ -162,6 +163,10 @@ export const githubWebhook: Webhook<GitHubClient> = {
         events: read.events.filter((one) => one.source === githubSource(repo)),
       };
     }),
+  complete: (octokit, watch, given, requestMs) =>
+    withCloses(octokit, watch.container, given.events, requestMs).pipe(
+      Effect.map((events) => ({ ...given, events }))
+    ),
   manualStep: (watch, hook, why) =>
     `${why} Add it by hand at https://github.com/${watch.container}/settings/hooks/new: Payload URL ${hook.url}, Content type application/json, a secret you make up, and the events Issues, Issue comments and Pull requests. Then give the relay that secret from your own terminal: cawco relay set-secret ${hook.relay}`,
   lifecycle,

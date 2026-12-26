@@ -33,6 +33,7 @@ import { type ProviderFailure, refusedWith, request } from "../read-stop";
 import { followedFrom } from "../reopen";
 import { githubActorOf, outsideActorOf, RawUserSchema } from "./actor";
 import { answerOf, refusalWords } from "./answer";
+import { withCloses } from "./closes";
 import { githubSource, issueRevisionOf, pullState, readGitHub } from "./ingest";
 
 /** GitHub's answer to a conditional read of something unchanged. */
@@ -678,9 +679,14 @@ const readWhole = Effect.fnUntraced(function* (
   };
   const since = followedFrom(mark.since);
   const events: SourceEvent[] = [
-    ...ingested.events.filter(
-      (one) => one.kind !== "pr.opened" && one.at >= since
-    ),
+    ...(yield* withCloses(
+      at.octokit,
+      at.item.container,
+      ingested.events.filter(
+        (one) => one.kind !== "pr.opened" && one.at >= since
+      ),
+      at.requestMs
+    )),
     ...(yield* readComments(at, pull.number, since)),
     ...(yield* readReviews(at, at.item, pull, pull.number, since)),
   ];
@@ -895,7 +901,12 @@ const followIssue = Effect.fnUntraced(function* (
     ...goneOf(mark),
     read: { kind: "read", revision: { ...revision, etag: answer.etag } },
     events: [
-      ...events.filter((one) => one.kind === "issue.closed" && one.at >= since),
+      ...(yield* withCloses(
+        octokit,
+        item.container,
+        events.filter((one) => one.kind === "issue.closed" && one.at >= since),
+        requestMs
+      )),
       ...comments,
     ],
   };

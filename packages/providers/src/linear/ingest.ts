@@ -53,6 +53,7 @@ import {
   request,
 } from "../read-stop";
 import { itemOfUrl } from "../registry";
+import { doneBy } from "../reopen";
 import type { LinearClientFor } from "./client";
 
 /** Where one stream's read stands: the newest change it took in, ms. */
@@ -320,6 +321,7 @@ export const linearIssueRead = (raw: LinearRawIssue): Ingested => {
   if (closedAt) {
     events.push({
       ...base,
+      ...doneBy(writer),
       key: eventKeys.closed("issue", ref.key, ms(closedAt)),
       kind: "issue.closed",
       at: ms(closedAt),

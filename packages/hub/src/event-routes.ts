@@ -15,7 +15,8 @@
  *   (thing `event`, keyed by the item's URL): it reaches the session
  *   responsible for the item, the one that owns it (a request or an issue
  *   it opened, db session-items.ts), else the running attempt of the task
- *   that links it, and starts none: an event with no such session is recorded
+ *   that links it, else, its owner over, the nearest open session above
+ *   that one, and starts none: an event with no such session is recorded
  *   on its item, where a task that links the item shows it (its links'
  *   state, its comments filed there by links.ts), and handled. Never the
  *   project's Caw conversation. A merged pull request whose task the
@@ -172,7 +173,9 @@ const matches = (route: EventRouteRow, event: InboundEvent): boolean => {
   if (!globMatches(route.source, event.source)) {
     return false;
   }
-  if (route.author !== null && !same(route.author, event.actor)) {
+  // Whoever opened the item, on an event that happened to it.
+  const author = event.opener === undefined ? event.actor : event.opener;
+  if (route.author !== null && !same(route.author, author)) {
     return false;
   }
   if (
@@ -534,7 +537,8 @@ export const createEventRoutes = ({
    * An event no route took, a trigger on its item (triggers.ts), keyed by
    * the item's URL so a run of events on one item reaches one session: the
    * session that owns the item, else the running attempt of `taskId`, the
-   * task that links it, hears it. None starts for it: with no such session
+   * task that links it, else the nearest open session above an owner that is
+   * over, hears it. None starts for it: with no such session
    * it is recorded on its item and handled. Lost (its session can't take
    * it now), it rejects with why, so it stays unhandled and the door says it
    * again (intake.ts) until a session hears it or none is responsible.

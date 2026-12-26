@@ -28,7 +28,8 @@
  *   5. routing last (event-routes.ts): a route's routine, else the
  *      session responsible for the item (the one that owns it, else the
  *      running attempt of the task that links it, the one step 2 filed
- *      included), else nobody: it is recorded on the item.
+ *      included, else the nearest open session above an owner that is
+ *      over), else nobody: it is recorded on the item.
  *   So a new issue on a synced repository is one task before any route or
  *   trigger sees its event.
  * - **CawCo's own.** Before an item's events and revisions run, every write
@@ -110,6 +111,7 @@ const payloadOf = (event: SourceEvent): InboundEvent => ({
   kind: event.kind,
   actor: event.actor?.login ?? null,
   author: event.actor,
+  ...(event.opener === undefined ? {} : { opener: event.opener }),
   labels: event.labels,
   branch: event.branch,
   url: event.url,

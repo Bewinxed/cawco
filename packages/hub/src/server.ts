@@ -5313,16 +5313,21 @@ export const createServer = (
    * Whether a session is over for good: discarded, stranded, or refused any
    * input for good (its conversation gone, its item closed or superseded,
    * its workspace archived); never a machine away or a sign-in to make.
+   * The input is the person's Send on its page, which finished work still
+   * takes, unless `name` says whose word of the hub's it is.
    * Its asks leave Needs you (artifacts deps `finished`, rule 4), and the
    * held work it started goes to a carry (workspaces.ts `starterGone`).
    */
-  const overForGood = (instance: InstanceRow): boolean => {
+  const overForGood = (
+    instance: InstanceRow,
+    name: string = ARTIFACT_ORIGIN
+  ): boolean => {
     if (instance.status === "discarded" || stranded(instance)) {
       return true;
     }
     const refused = inputRefusal(instance.id, {
       kind: "system",
-      name: ARTIFACT_ORIGIN,
+      name,
     });
     const kind = refused?.refusal?.kind;
     return (
@@ -11196,7 +11201,7 @@ export const createServer = (
     place: (project) => caw.placeFor(project),
     placeHeldMoved: () => offersWaiting.changed(),
     settingUp: (project) => !(isFleetProject(project.id) || isSetUp(project)),
-    overForGood,
+    overForGood: (row) => overForGood(row, PROJECT_ORIGIN),
     refusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: PROJECT_ORIGIN })?.reason,
     showing: (artifactId) =>

@@ -37,7 +37,7 @@
  *   not the project watches its repository ({@link markIn}).
  * - **An item a session owns** (db session-items.ts: a request or an issue
  *   it opened) is read as a link's item is, through the same poll, while it
- *   is open and its session is not archived: followed, where its forge's
+ *   is open and its session, or one above it, is not archived: followed, where its forge's
  *   items have a follow (providers `Items.follow`), so what happened on it
  *   since (a person's comment or review, its merge or close, its checks
  *   ending) goes through the door as events; else read alone, its merge or

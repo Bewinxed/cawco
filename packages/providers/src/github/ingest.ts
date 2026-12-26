@@ -17,8 +17,13 @@
  *   which a list and a webhook both hold, so a second close after a reopen
  *   lands as its own. A label keeps no time: the poll reads it off the issue
  *   event's `created_at` and a webhook off the issue's `updated_at`, which
- *   are not the same instant. `actor` is always the author of the pull
- *   request, issue, discussion or comment.
+ *   are not the same instant.
+ * - **Who did it.** `actor` is the author of what was opened or written; on
+ *   a close, a merge or a label, who made it, as `closed_by`, `merged_by`,
+ *   the issue event's `actor` or the webhook's `sender` says, else nobody,
+ *   and `opener` is who opened the item. An issue's close carries its
+ *   `state_reason` in `data`, and the pull request or commit that closed it
+ *   (github/closes.ts).
  * - **A reopen** is said by no list GitHub keeps whole (an issue event's
  *   `created_at` and the issue's `updated_at` differ by a second or two, as
  *   a close event's `created_at` and `closed_at` do), so it is read off the
@@ -81,10 +86,11 @@ import {
   request,
 } from "../read-stop";
 import { itemOfUrl } from "../registry";
-import { reopenedBy } from "../reopen";
+import { doneBy, reopenedBy } from "../reopen";
 import {
   githubActorOf,
   outsideActorOf,
+  type RawUser,
   RawUserSchema,
   unvouchedOf,
 } from "./actor";
@@ -97,6 +103,7 @@ import {
   refusalOf,
 } from "./answer";
 import { BOARD_STREAM, boardStreams, pollBoard } from "./board";
+import { withCloses } from "./closes";
 
 /** A client signed in as a GitHub connection (hub connections.ts `githubClient`). */
 export type GitHubClient = Octokit;
@@ -171,6 +178,8 @@ const pull = Schema.Struct({
   draft: Schema.optional(Schema.NullOr(Schema.Boolean)),
   head: Schema.Struct({ ref: Schema.String }),
   merged_at: Schema.optional(Schema.NullOr(Schema.String)),
+  /** On a pull request read by itself; a list leaves it out. */
+  merged_by: user,
   state: Schema.String,
   updated_at: Schema.String,
 });
@@ -179,6 +188,7 @@ type Pull = (typeof pull)["Type"];
 const issue = Schema.Struct({
   ...posted,
   closed_at: Schema.optional(Schema.NullOr(Schema.String)),
+  closed_by: user,
   created_at: Schema.String,
   /** Set when the issue is a pull request: the issues list carries those too. */
   pull_request: Schema.optional(Schema.Unknown),
@@ -203,6 +213,7 @@ type Comment = (typeof comment)["Type"];
 
 /** One of a repository's issue events (`/issues/events`): a label added is `labeled`. */
 const issueEvent = Schema.Struct({
+  actor: user,
   created_at: Schema.String,
   event: Schema.String,
   id: count,
@@ -266,6 +277,7 @@ const webhook = {
     action: Schema.String,
     pull_request: pull,
     repository,
+    sender: user,
   }),
   issues: Schema.Struct({
     action: Schema.String,
@@ -274,6 +286,7 @@ const webhook = {
       Schema.NullOr(Schema.Struct({ name: Schema.String }))
     ),
     repository,
+    sender: user,
   }),
   issue_comment: Schema.Struct({
     action: Schema.String,
@@ -363,16 +376,21 @@ const pullRevision = (pr: Pull, ref: MirroredRef): ItemRevision => ({
   },
 });
 
-/** A pull request's revision and events: polled, its opening and its merge or close; from a webhook, the one action's. */
-const pullRead = (pr: Pull, only?: "opened" | "closed"): Ingested => {
+/** A pull request's revision and events: polled, its opening and its merge or close; from a webhook, the one action's, made by `by`. */
+const pullRead = (
+  pr: Pull,
+  only?: "opened" | "closed",
+  by?: RawUser | null
+): Ingested => {
   const ref = refOf(pr.html_url);
   if (!ref) {
     return NOTHING;
   }
+  const author = outsideActorOf(pr.user, pr.author_association);
   const base = {
     item: ref,
     source: githubSource(pr.base.repo.full_name),
-    actor: outsideActorOf(pr.user, pr.author_association),
+    actor: author,
     labels: labelsOf(pr.labels),
     branch: pr.head.ref,
     url: pr.html_url,
@@ -393,6 +411,7 @@ const pullRead = (pr: Pull, only?: "opened" | "closed"): Ingested => {
   if (only !== "opened" && pr.merged_at) {
     events.push({
       ...base,
+      ...doneBy(author, outsideActorOf(by ?? pr.merged_by, undefined)),
       key: `pr:${pr.number}:merged`,
       kind: "pr.merged",
       at: ms(pr.merged_at),
@@ -400,6 +419,7 @@ const pullRead = (pr: Pull, only?: "opened" | "closed"): Ingested => {
   } else if (only !== "opened" && pr.closed_at) {
     events.push({
       ...base,
+      ...doneBy(author, outsideActorOf(by, undefined)),
       key: eventKeys.closed("pr", String(pr.number), ms(pr.closed_at)),
       kind: "pr.closed",
       at: ms(pr.closed_at),
@@ -462,28 +482,41 @@ export const issueRevisionOf = (
     : undefined;
 };
 
+/** GitHub's reason for a close, in words; none where it gives none. */
+const closedAs = (
+  reason: string | null | undefined
+): Pick<SourceEvent, "data"> =>
+  reason ? { data: { closedAs: reason.replaceAll("_", " ") } } : {};
+
 /**
  * An issue's revision and events: polled, its opening and its close (its
  * labels come from its label events, never from the list's current
- * labels); from a webhook or a label event, the one action, a label at its
- * own time; any other action, its revision alone. A pull request the issues
+ * labels); from a webhook or a label event, the one action, made by `by`, a
+ * label at its own time; any other action, its revision alone. A pull request the issues
  * list carries is the pulls stream's.
  */
 const issueRead = (
   one: Issue,
   only?:
-    | { action: "opened" | "closed" | "revised" }
-    | { action: "labeled"; at: number; label: string }
+    | { action: "opened" | "revised" }
+    | { action: "closed"; by: RawUser | null | undefined }
+    | {
+        action: "labeled";
+        at: number;
+        by: RawUser | null | undefined;
+        label: string;
+      }
 ): Ingested => {
   const repo = repoOf(one.repository_url);
   const ref = refOf(one.html_url);
   if (one.pull_request !== undefined || !repo || ref?.kind !== "issue") {
     return NOTHING;
   }
+  const author = outsideActorOf(one.user, one.author_association);
   const base = {
     item: ref,
     source: githubSource(repo),
-    actor: outsideActorOf(one.user, one.author_association),
+    actor: author,
     labels: labelsOf(one.labels),
     branch: null,
     url: one.html_url,
@@ -497,10 +530,13 @@ const issueRead = (
     kind: "issue.opened",
     at: ms(one.created_at),
   };
+  const closer = only?.action === "closed" ? only.by : one.closed_by;
   const closed: SourceEvent[] = one.closed_at
     ? [
         {
           ...base,
+          ...doneBy(author, outsideActorOf(closer, undefined)),
+          ...closedAs(one.state_reason),
           key: eventKeys.closed("issue", String(one.number), ms(one.closed_at)),
           kind: "issue.closed",
           at: ms(one.closed_at),
@@ -521,6 +557,7 @@ const issueRead = (
         events: [
           {
             ...base,
+            ...doneBy(author, outsideActorOf(only.by, undefined)),
             key: eventKeys.labeled("issue", String(one.number), only.label),
             kind: "issue.labeled",
             at: only.at,
@@ -721,12 +758,19 @@ const READERS: Record<GitHubKind, (payload: unknown) => Ingested> = {
     if (!Result.isSuccess(parsed)) {
       return NOTHING;
     }
-    const { event, label: added, issue: one, created_at } = parsed.success;
+    const {
+      actor,
+      event,
+      label: added,
+      issue: one,
+      created_at,
+    } = parsed.success;
     return event === "labeled" && added
       ? issueRead(one, {
           action: "labeled",
           label: added.name,
           at: ms(created_at),
+          by: actor,
         })
       : issueRead(one, { action: "revised" });
   },
@@ -735,9 +779,9 @@ const READERS: Record<GitHubKind, (payload: unknown) => Ingested> = {
     if (!Result.isSuccess(parsed)) {
       return NOTHING;
     }
-    const { action, pull_request: pr } = parsed.success;
+    const { action, pull_request: pr, sender } = parsed.success;
     if (action === "opened" || action === "closed") {
-      return pullRead(pr, action);
+      return pullRead(pr, action, sender);
     }
     const read = pullRead(pr, "opened");
     return { revisions: read.revisions, events: [] };
@@ -747,18 +791,22 @@ const READERS: Record<GitHubKind, (payload: unknown) => Ingested> = {
     if (!Result.isSuccess(parsed)) {
       return NOTHING;
     }
-    const { action, issue: one, label: added } = parsed.success;
+    const { action, issue: one, label: added, sender } = parsed.success;
     if (action === "labeled" && added) {
       // A webhook comes as the label is added: the issue's update is that moment.
       return issueRead(one, {
         action,
         label: added.name,
         at: ms(one.updated_at),
+        by: sender,
       });
     }
-    return issueRead(one, {
-      action: action === "opened" || action === "closed" ? action : "revised",
-    });
+    return issueRead(
+      one,
+      action === "closed"
+        ? { action, by: sender }
+        : { action: action === "opened" ? action : "revised" }
+    );
   },
   issue_comment: (payload) => {
     const parsed = Schema.decodeUnknownResult(webhook.issue_comment)(payload);
@@ -1174,6 +1222,15 @@ const pollList = Effect.fnUntraced(function* (
     }
     const after = yield* next();
     page = after === NOT_MODIFIED ? undefined : after;
+  }
+  // A baseline's events are told to no one.
+  if (read.cursor !== null) {
+    taken.ingested.events = yield* withCloses(
+      octokit,
+      read.repo,
+      taken.ingested.events,
+      read.requestMs
+    );
   }
   const tag = first?.headers.etag;
   const polled: Polled<GitHubStreamCursor> = {

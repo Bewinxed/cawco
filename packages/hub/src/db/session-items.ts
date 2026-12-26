@@ -5,9 +5,10 @@
  * update on it to its owner (event-routes.ts), and by the board, which lays
  * the requests on their session's row.
  *
- * An item is followed while it is open and a session that owns it is not
- * archived (its status `discarded`): an archived session hears nothing, and
- * nothing is read for it.
+ * An item is followed while it is open and a session that owns it, or one
+ * above that session, is not archived (its status `discarded`): what
+ * happens on an archived session's item is told to the nearest open session
+ * above it (triggers.ts), and with none left nothing is read for it.
  */
 
 import { isOneOf } from "@cawco/core/one-of";
@@ -21,7 +22,7 @@ import {
   type ProviderId,
   type ReviewDecision,
 } from "@cawco/providers/provider";
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import type { ItemRow } from "./external-items";
 import { inArray } from "./in-array";
@@ -64,14 +65,14 @@ const pullState = (state: ItemRow["state"]): SessionPull["state"] => {
 
 export interface SessionItemsDb {
   /**
-   * The project's items on `forge` a session owns and is not archived:
-   * the items the poll follows there.
+   * The project's items on `forge` that someone may still hear of
+   * ({@link heard}): the items the poll follows there.
    */
   readonly followed: (
     projectId: string,
     forge: { host: string; provider: ProviderId }
   ) => ItemRow[];
-  /** Each project and forge a session that is not archived owns an item on: where the poll's follows go. */
+  /** Each project and forge with an item someone may still hear of: where the poll's follows go. */
   readonly forges: () => ForgeOfProject[];
   /** Where the follow of item `itemId` stands, and from when it is told; undefined when no session owns it. */
   readonly markOf: (itemId: string) => OwnedMark | undefined;
@@ -89,14 +90,21 @@ export interface SessionItemsDb {
     ref: ItemRef;
     via: OpenedVia;
   }) => boolean;
-  /** The sessions that own the project's item at `url`, none of them archived, the first owner first. */
+  /** The sessions that own the project's item at `url`, whether over or not, the first owner first. */
   readonly owners: (projectId: string, url: string) => string[];
   /** The follow of item `itemId` moved to `mark`; `moved`: what its owners' rows show of it changed, so their rows are laid again. */
   readonly setMark: (itemId: string, mark: ItemMark, moved: boolean) => void;
 }
 
-/** A session that is not archived. */
-const notArchived = ne(instances.status, "discarded");
+/** The session that owns an item, or one above it (its `parent_instance_id`, and up), is not archived. */
+const heard = sql`EXISTS (
+  WITH RECURSIVE line(id) AS (
+    SELECT ${sessionPulls.instanceId}
+    UNION SELECT below.parent_instance_id FROM line JOIN ${instances} AS below ON below.id = line.id
+      WHERE below.parent_instance_id IS NOT NULL
+  ) SELECT 1 FROM line JOIN ${instances} AS one ON one.id = line.id
+    WHERE one.status <> 'discarded'
+)`;
 
 export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   ofSessions: (ids) => {
@@ -139,13 +147,12 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       .selectDistinct({ item: externalItems })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .innerJoin(instances, eq(instances.id, sessionPulls.instanceId))
       .where(
         and(
           eq(sessionPulls.projectId, projectId),
           eq(externalItems.provider, forge.provider),
           sql`lower(${externalItems.host}) = lower(${forge.host})`,
-          notArchived
+          heard
         )
       )
       .all();
@@ -160,8 +167,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .innerJoin(instances, eq(instances.id, sessionPulls.instanceId))
-      .where(notArchived)
+      .where(heard)
       .all()
       .flatMap((row) =>
         isOneOf(FORGE_IDS, row.provider)
@@ -188,13 +194,8 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       .select({ id: sessionPulls.instanceId })
       .from(sessionPulls)
       .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .innerJoin(instances, eq(instances.id, sessionPulls.instanceId))
       .where(
-        and(
-          eq(sessionPulls.projectId, projectId),
-          eq(externalItems.url, url),
-          notArchived
-        )
+        and(eq(sessionPulls.projectId, projectId), eq(externalItems.url, url))
       )
       .orderBy(sessionPulls.ownedAt)
       .all()
