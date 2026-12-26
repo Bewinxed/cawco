@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { VariantProps } from "tailwind-variants/lite";
+  import { badgeVariants } from "#lib/components/ui/badge/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { segmentedVariants } from "#lib/components/ui/segmented/index.js";
   import { tv } from "#lib/utils.js";
@@ -15,6 +16,8 @@
    *   ui/chip's `state` recipe.
    * - `count`: a count drawn on the kit's Badge (`badge`), a numeral at
    *   meta size (The Earned Count Rule) that opens what it counts.
+   * - `tag`: the quiet badge itself as its own press, its tap area past its
+   *   edge (a task's "+N" labels, beside the label badges it stands after).
    * - `runway`: the usage meter's row (the sidebar's, and the phone home's), as tall as its bars with a notch
    *   over and under them (`--spacing-runway-row`), a row of the rail's that
    *   runs to its edges on its inset (`row-inset`).
@@ -45,6 +48,7 @@
         runway:
           "press-tint row-inset flex min-h-runway-row items-center rounded-sm text-start text-tx transition-[background-color] duration-(--duration-fast) ease-out hover:bg-ui hover:ring-ground-ui aria-expanded:bg-ui aria-expanded:ring-ground-ui",
         mark: "pressable inline-flex rounded-xs",
+        tag: `${badgeVariants({ variant: "secondary", figures: "tabular" })} lift pressable overflow-visible`,
         swatch:
           "hitbox pointer-fine:hitbox:pointer-area grid place-items-center rounded-xs border border-transparent focus-halo",
         segment: `${segmentedVariants().segment()} num focus-fill shrink-0 aria-expanded:lift aria-expanded:text-tx`,
@@ -60,7 +64,6 @@
 
 <script lang="ts">
   import { Popover as PopoverPrimitive } from "bits-ui";
-  import { badgeVariants } from "#lib/components/ui/badge/index.js";
   import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { cn } from "#lib/utils.js";
 

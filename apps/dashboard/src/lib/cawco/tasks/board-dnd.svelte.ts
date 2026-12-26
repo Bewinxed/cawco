@@ -148,7 +148,12 @@ export function dragTask(params: () => { taskId: string; from: string }) {
     let taskId = "";
     let column: Element | null = null;
     return ghostDraggable(node, {
-      canDrag: () => !aloft.has(params().taskId),
+      // A press that starts on a button over the card ("+N") is the button's.
+      canDrag: ({ x, y }) =>
+        !(
+          aloft.has(params().taskId) ||
+          document.elementFromPoint(x, y)?.closest("button")
+        ),
       data: () => ({ kind: "cawco/task", ...params() }),
       face: () => faceOf(node),
       onLift: () => {

@@ -11,7 +11,6 @@
     stageLabel,
     type TaskSummary,
   } from "#lib/cawco/project-tasks.js";
-  import { Badge } from "#lib/components/ui/badge/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
@@ -20,8 +19,8 @@
   import { plainClick } from "#lib/platform/plain-click.js";
   import { formatAgeShort } from "#lib/utils/time.js";
   /**
-   * The table view: the same tasks as a ledger — id, title, stage, labels,
-   * to-dos, and when the task was created and last updated — in stage order,
+   * The table view: the same tasks as a ledger — id, title, stage, labels
+   * (whole ones only, the rest behind "+N": LabelLine), to-dos, and when the task was created and last updated — in stage order,
    * then the board's own order inside a stage, until Created or Updated is
    * picked to sort by (newest first, then oldest, then back to stage order).
    * Labels and To-dos stand only while some task has one: a column of blanks
@@ -36,6 +35,7 @@
    * ledger shows them; the head's tick picks every row shown, or none. The
    * tick stands over the row's link, so a press on it never opens the task.
    */
+  import LabelLine from "./LabelLine.svelte";
   import TodoCount from "./TodoCount.svelte";
 
   let {
@@ -358,13 +358,15 @@
                   <span class="type-label">{stageLabel(task.stage)}</span>
                 </span>
               {:else if cell.column.id === "labels"}
-                <!-- Labels past the column's room are cut by the cell, whose
-                     padding leaves each one's ring and shadow whole. -->
-                <span class="flex gap-inside">
-                  {#each task.labels as label (label)}
-                    <Badge variant="secondary"><span>{label}</span></Badge>
-                  {/each}
-                </span>
+                <LabelLine labels={task.labels}>
+                  {#snippet children(line, measure)}
+                    <span
+                      class="flex gap-inside"
+                      data-fit-line
+                      {@attach measure}>{@render line()}</span
+                    >
+                  {/snippet}
+                </LabelLine>
               {:else if cell.column.id === "todos"}
                 {#if task.todos.total > 0}
                   <TodoCount todos={task.todos} />
