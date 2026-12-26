@@ -1972,16 +1972,6 @@ export const createWorkItems = ({
       ? undefined
       : projectLead(item.projectId, item.instanceId);
 
-  /**
-   * The boundary a session runs inside: its work item's workspace; none for
-   * any other session (launches.ts `sessionWorkspace`, every spawn's).
-   */
-  const boundOf = (row: InstanceRow): WorkspaceRef | undefined => {
-    const item = itemOf(row);
-    const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
-    return workspace ? boundaryOf(workspace) : undefined;
-  };
-
   /** The pause of the machine a workspace is on, in words; undefined when it is not paused. */
   const pausedWorkspace = (workspaceId: string): string | undefined => {
     const [workspace] = db.workspacesNamed(workspaceId);
@@ -4249,7 +4239,7 @@ export const createWorkItems = ({
         detail: `unknown session ${reader.id}`,
       });
     }
-    const bound = boundOf(row) ?? null;
+    const bound = worksIn(row) ?? null;
     const [pathFiles, hubFiles] = await Promise.all([
       admitPaths(paths, row, bound),
       resolveHeld(
@@ -5450,6 +5440,42 @@ export const createWorkItems = ({
   }: Pick<InstanceRow, "id">): { workplace?: SessionWorkplace } => {
     const workplace = db.workplaceOf(id);
     return workplace ? { workplace } : {};
+  };
+
+  /**
+   * Where every spawn of a session runs, a launch's and a takeover's alike:
+   * a work item's workspace whose boundary bounds it ({@link workspaceOf});
+   * none for a host-scope item's, whose scratch dir is its `TMPDIR` (core
+   * `SpawnPayload.hostScratch`); for any other session what its machine
+   * read as it first started ({@link keepWorkplace}). Nothing while the hub
+   * has no word: a session not read yet, or one whose item's workspace it
+   * has no row of, is never said to be in none.
+   */
+  const spawnPlace = (
+    row: InstanceRow
+  ): Pick<SpawnPayload, "hostScratch" | "workplace" | "workspace"> => {
+    if (!row.workItemId) {
+      return workplaceWord(row);
+    }
+    const item = itemOf(row);
+    const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+    if (!workspace) {
+      return {};
+    }
+    return isHostFolder(workspace)
+      ? { hostScratch: workspace.id, workplace: { workspace: null } }
+      : { workspace: refOf(workspace) };
+  };
+
+  /**
+   * The workspace a session works in, by the word its every spawn carries
+   * ({@link spawnPlace}), so the hub and its machine never answer apart: its
+   * work item's, or, with no work item, the one whose clone it was started
+   * in. Undefined for a session in none, and while the hub has no word of it.
+   */
+  const worksIn = (row: InstanceRow): WorkspaceRef | undefined => {
+    const { workplace, workspace } = spawnPlace(row);
+    return workspace ?? workplace?.workspace ?? undefined;
   };
 
   /** The workspaces standing on `machineId` whose own clone holds `path`. */
@@ -7476,30 +7502,9 @@ export const createWorkItems = ({
       return workspace ? boundaryOf(workspace) : undefined;
     },
 
-    /**
-     * Where every spawn of a session runs, a launch's and a takeover's alike:
-     * a work item's workspace whose boundary bounds it ({@link workspaceOf});
-     * none for a host-scope item's, whose scratch dir is its `TMPDIR` (core
-     * `SpawnPayload.hostScratch`); for any other session what its machine
-     * read as it first started ({@link keepWorkplace}). Nothing while the hub
-     * has no word: a session not read yet, or one whose item's workspace it
-     * has no row of, is never said to be in none.
-     */
-    spawnPlace(
-      row: InstanceRow
-    ): Pick<SpawnPayload, "hostScratch" | "workplace" | "workspace"> {
-      if (!row.workItemId) {
-        return workplaceWord(row);
-      }
-      const item = itemOf(row);
-      const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
-      if (!workspace) {
-        return {};
-      }
-      return isHostFolder(workspace)
-        ? { hostScratch: workspace.id, workplace: { workspace: null } }
-        : { workspace: refOf(workspace) };
-    },
+    spawnPlace,
+
+    worksIn,
 
     /**
      * A machine read where session `row` works, which the hub had no word of

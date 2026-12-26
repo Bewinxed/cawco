@@ -652,9 +652,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
     };
   };
 
-  /** The boundary a session's every spawn carries: its work item's workspace; none for any other session. */
+  /** The workspace a session works in (work-items.ts `worksIn`). */
   const sessionWorkspace = (row: InstanceRow): WorkspaceRef | undefined =>
-    ctx.workItems.workspaceOf(row);
+    ctx.workItems.worksIn(row);
   /**
    * The model a launch runs on: the hub's, never one its harness picks. The
    * one picked with a move owed to it (`stored`, the row as that move
