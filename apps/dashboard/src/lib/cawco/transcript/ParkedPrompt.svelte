@@ -377,7 +377,7 @@
      cards draw whole inside that padding. -->
 <section
   aria-label={workedOn ? plainReferences(title) : cardLabel}
-  class="group/hitl @container/parked ask-columns relative flex stack-held-ask-room flex-col"
+  class="group/hitl @container/parked ask-columns keycaps-live relative flex stack-held-ask-room flex-col"
   data-reads={reads || undefined}
   data-slot="hitl"
   data-parked={item.kind}

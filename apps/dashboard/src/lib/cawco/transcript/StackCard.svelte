@@ -547,7 +547,7 @@
       step: "up",
       class: [
         // The card holding the focus itself wears its ring, on no control.
-        "relative isolate rounded-t-lg keycaps-live group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
+        "relative isolate rounded-t-lg group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
         at.depth + folds.depth > 0 &&
           "clip-path-(--sides) folds-arrival:clip-path-(--sides-folds)",
       ],

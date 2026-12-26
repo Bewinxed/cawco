@@ -753,10 +753,6 @@
    * body does not scroll, `bodyScroll`).
    */
   const partInset = $derived(seated ? "" : "px-inset");
-  /** In a session's card, which the pointer opened, the digits pick only once the focus is in it: their keycaps show then. */
-  const keysHere = $derived(
-    seated === "card" && "invisible group-focus-within/hitl:visible"
-  );
   /**
    * The body scrolls in the grown card alone, where its answer needs more
    * than the card's room (what is read gives way first), its edges fading
@@ -936,7 +932,7 @@
   data-slot="hitl"
   aria-label={cardLabel}
   class={[
-    "group/hitl relative flex flex-col",
+    "group/hitl relative flex flex-col keycaps-live",
     seated === "thread" && "pt-items",
     !seated && [
       "ask-columns",
@@ -1188,7 +1184,7 @@
                     >{description}</span
                   >{/if}</span
               ><span
-                class={["mark-cell coarse:hidden", keysHere]}
+                class="mark-cell coarse:hidden"
                 data-slot="option-end"
                 ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd
                 ></span
@@ -1203,7 +1199,7 @@
               >{#if recommended}<Badge variant="brand"
                   ><span>{decisionsWords.recommended}</span></Badge
                 >{/if}<span
-                class={["mark-icon coarse:hidden", keysHere]}
+                class="mark-icon coarse:hidden"
                 data-box><Kbd data-box look="keycap">{digit}</Kbd></span
               >
             {/if}
