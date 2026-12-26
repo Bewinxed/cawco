@@ -130,6 +130,7 @@
       paging = false;
     }}
     placeholder={commentWords.composeHint}
+    to="s-pricing"
   />
 {/snippet}
 
@@ -184,6 +185,7 @@
       parent={null}
       pin={reading}
       problem={null}
+      to="s-pricing"
       sheet={phone.current}
     />
   {/if}

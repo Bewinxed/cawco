@@ -56,6 +56,7 @@ On a page in Comment mode, coral is the target and nothing else, and no mark on 
 
 - A press in Comment mode writes nothing: it opens the chat composer beside a hollow pill at the element. Esc or a press outside leaves no pin; words or attachments park as a draft on the hollow pill.
 - A comment may be a picture or a file alone.
+- **What a comment names is its chip** (2026-12-26): a skill of the session that hears it and anything `@` names, while it is written, in its thread and in its row; found by its title, never by its address.
 - The pill is the tail-corner pill, 28px tall (`c-pin`), roomier than a bare figure.
 - A comment goes to the session by itself a few seconds after the last mark, with no Send ("Go by themselves", 2026-10-23, replacing "On Send"). The page's own Send carries its picks alone.
 - **Ink goes only with its comment** (the owner's pick, 2026-11-11: "Only when you comment on it"): a drawing reaches the session only through its own Comment, with his words on it, its picture going with that comment. Ink with no comment stays on the page: never delivered, never pictured to the agent, never counted as owed, so a sketch he forgets stays a sketch.

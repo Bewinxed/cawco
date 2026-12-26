@@ -1824,6 +1824,12 @@ export interface StraightStand {
   readonly swipe: (dismiss: () => void) => Attachment<HTMLElement>;
 }
 
+/** Where a composer's `/` and `@` menus stand: its stack's card over a transcript ({@link ComposerStack}), or a float on a composer in a card (menu-float.svelte.ts). */
+export interface MenuStands {
+  /** Where `surface` stands while it says it does. */
+  straight: (surface: StraightSurface) => StraightStand;
+}
+
 export interface ComposerStackParts {
   /** The composer's own element, which holds the focus between two cards and after the last one. */
   composer: () => HTMLElement | undefined;
@@ -1918,7 +1924,7 @@ export const composerStackOf = (
   dock: HTMLElement | null | undefined
 ): ComposerStack | undefined => (dock ? stacks.get(dock) : undefined);
 
-export class ComposerStack {
+export class ComposerStack implements MenuStands {
   readonly #parts: ComposerStackParts;
   /** Each conversation's pile, by id, in the composer's order. */
   readonly piles = new SvelteMap<string, StackPile>();

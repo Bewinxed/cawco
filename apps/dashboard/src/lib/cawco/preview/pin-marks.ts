@@ -1,4 +1,5 @@
 import type { Pin } from "@cawco/core/comments/model";
+import { readAs } from "../find/mention.svelte";
 
 /**
  * How a Comments rail row marks what a search found it by (CommentRail,
@@ -71,9 +72,8 @@ export function wordsOf(
   if (marked.length === 0) {
     return first;
   }
-  if (firstHit(first, marked) >= 0) {
-    return aroundHit(first, marked);
-  }
-  const holding = pin.thread.find((entry) => firstHit(entry.text, marked) >= 0);
-  return holding ? aroundHit(holding.text, marked) : first;
+  // Searched as they read: a thing named is its title, never its address.
+  const said = [first, ...pin.thread.map((entry) => entry.text)].map(readAs);
+  const holding = said.find((words) => firstHit(words, marked) >= 0);
+  return holding === undefined ? first : aroundHit(holding, marked);
 }

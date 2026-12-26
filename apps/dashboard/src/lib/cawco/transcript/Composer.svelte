@@ -64,7 +64,6 @@
   import FindLayer from "../find/FindLayer.svelte";
   import FindLine from "../find/FindLine.svelte";
   import MentionField from "../find/MentionField.svelte";
-  import { carriesFiles } from "../internal-drag";
   import { lendsKeys } from "../lent-keys";
   import { minimizedCards, noteCardId } from "../minimized-cards.svelte";
   import type { PaneSaid } from "../pane-said.svelte";
@@ -108,6 +107,7 @@
   import { landFocusRequests } from "./field-focus.svelte";
   import { FieldFold } from "./field-fold.svelte";
   import { FieldHint } from "./field-hint.svelte";
+  import { takesFiles } from "./file-drop";
   import { FindDock } from "./find-dock.svelte";
   import { takeFirstStack } from "./first-measured";
   import {
@@ -123,6 +123,8 @@
     GrownAsk,
   } from "./grown-ask.svelte";
   import { HarnessStart } from "./harness-start.svelte";
+  import MenuFloatBox from "./MenuFloat.svelte";
+  import { MenuFloat } from "./menu-float.svelte";
   import { goesWith, moveClock } from "./move-clock";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
@@ -213,10 +215,14 @@
     /** What a send says while `held`, when its holder is not a swipe (New project with no machine online). */
     heldWhy?: string;
     paneVisible?: boolean;
-    /** What this session offers behind `/`. */
+    /**
+     * What `/` offers: what the conversation's session does, or, where the
+     * words go to a session as a comment or a note, its skills alone
+     * (session-skills.svelte.ts).
+     */
     commands?: AvailableCommand[];
     /**
-     * The conversation this composer writes to: `@` names what else the
+     * The session whose words these are, never offered itself: `@` names what else the
      * hub finds by name (conversations, machines), ranked there as
      * the Jump palette is. Null: `@` names nothing here.
      */
@@ -289,7 +295,7 @@
     landing?: { done: Promise<void>; ms: () => number };
     /**
      * Files and images can ride with the words: the attach control, and a
-     * file pasted or dropped on the field. Off where what the words go to
+     * file pasted in the field or dropped anywhere on the composer. Off where what the words go to
      * takes words alone (a view asked of Caw, a new project's first words).
      */
     attach?: boolean;
@@ -334,8 +340,7 @@
     /**
      * What it reads of the fleet, and the parts a conversation's composer
      * shows (composer-fleet.ts): handed in by every composer in the app,
-     * which `stacks`, `ask`, `recallOf`, `suggest`, `commands` and
-     * `/mcp auth` need. None on a comment's reply, which loads none of it.
+     * which `stacks`, `ask`, `recallOf`, `suggest` and `/mcp auth` need. None on a comment's reply, which loads none of it.
      */
     fleet?: ComposerFleet;
     /**
@@ -402,10 +407,8 @@
   /** The field (MentionField's editable box), and the MentionField, whose caret is in the draft's offsets. */
   let field = $state<HTMLDivElement | null>(null);
   let mentionField = $state<ReturnType<typeof MentionField>>();
-  /** The session's skills, which its field draws as chips (the fleet's SkillChip). */
-  const skills = $derived(
-    fleet ? { chip: fleet.SkillChip, named: skillsOf(commands) } : null
-  );
+  /** The skills `/` offers, which its field draws as chips. */
+  const skills = $derived(commands.length > 0 ? skillsOf(commands) : null);
   /** A phone's @ menu: its rows wrap, and it drags down to go. */
   const phone = new MediaQuery(NARROW_QUERY);
 
@@ -471,7 +474,11 @@
   /* ---- the `/` and `@` menu ------------------------------------------- */
 
   let menuList = $state<HTMLElement | null>(null);
+  const uid = $props.id();
+  /** The `/` list's id, this composer's own: a comment's stands beside the conversation's. */
+  const menuId = `${uid}-menu`;
   const menu = new SlashMenu({
+    id: menuId,
     commands: () => commands,
     draft: () => draft,
     field: () => field,
@@ -579,7 +586,14 @@
       sender.submit(false, "also");
       return;
     }
-    if (menu.open ? menu.key(event) : chipKey(event)) {
+    if (menu.open) {
+      if (menu.key(event)) {
+        // The menu's alone: put away by an Esc, it is no layer any more as
+        // the sheet round the composer hears that same press.
+        event.stopPropagation();
+        return;
+      }
+    } else if (chipKey(event)) {
       return;
     }
     // Escape in the message closes find too, the caret staying where it is.
@@ -1338,31 +1352,18 @@
     }
   }
 
-  /** A file over the field is one it takes; text keeps the field's own drop. */
-  function ondragover(event: DragEvent): void {
-    if (attach && event.dataTransfer && carriesFiles(event.dataTransfer)) {
-      event.preventDefault();
-      event.dataTransfer.dropEffect = "copy";
-    }
-  }
-
-  /** A file dropped on the field joins the draft as a pasted one does. */
-  function ondrop(event: DragEvent): void {
-    if (attach && event.dataTransfer && carriesFiles(event.dataTransfer)) {
-      event.preventDefault();
-      draft.paste(event.dataTransfer);
-    }
-  }
-
   /** The field's fold: its one-line height, the height its whole text takes, and whether it has the focus. */
   const fieldFold = new FieldFold({ field: () => field });
 
+  /** The float a composer in a card stands its menus in (`flush`, for its whole life); over a transcript, the stack's card. */
+  const menuFloat = untrack(() => flush) ? new MenuFloat() : null;
+  const menus = menuFloat ?? stack;
   /**
-   * The `/` menu as it stands on the stack: straight on the pill, in front
-   * of every pile; a rival opening puts it away, an ask arriving leaves it
-   * (the person is typing).
+   * The `/` menu as it stands (`menus`): on the stack, straight on the pill,
+   * in front of every pile; a rival opening puts it away, an ask arriving
+   * leaves it (the person is typing).
    */
-  const slashStand = stack.straight({
+  const slashStand = menus.straight({
     kind: "menu",
     putAway: () => {
       menu.dismissed = true;
@@ -1675,6 +1676,7 @@
     tabindex="-1"
     class="outline-none row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
     bind:this={canvas.column}
+    {@attach attach ? takesFiles(() => draft) : undefined}
     {@attach dockFoot.measurePanel}
     {@attach dockFoot.measureEnd}
     {@attach measureRoom("composer", () => showing)}
@@ -1890,6 +1892,9 @@
           </Button>
         </div>
       {/if}
+      {#if menuFloat}
+        <MenuFloatBox float={menuFloat} on={canvas.column} />
+      {/if}
       {#if fleet}
         <!-- What waits on the conversation, grown out of the pill's top as
              one stack (composer-stack.svelte.ts): the ask, its words and its
@@ -1945,6 +1950,7 @@
         data-recalling={!!recalling.recall || undefined}
         data-settling={(!!recalling.recall && !recalling.wheeling) || undefined}
         data-wheeling={recalling.wheeling || undefined}
+        data-over={draft.over || undefined}
         aria-keyshortcuts={recallOf
           ? "Meta+Shift+D Control+Shift+D"
           : undefined}
@@ -1953,7 +1959,7 @@
           // Its border goes clear by `border-color` alone (design.css
           // `border-clear`), never by a `border-*` colour's corner variable.
           class:
-            "group/cin relative z-2 p-inset flex items-end gap-items data-lead:flex-wrap folds-line-items data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
+            "group/cin relative z-2 p-inset flex items-end gap-items data-over:edge-ink-accent data-lead:flex-wrap folds-line-items data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none not-focus-within:touch-none not-focus-within:touch-callout-none",
         })}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
@@ -1983,12 +1989,12 @@
         <div
           data-slot="menu"
           class={[
-            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 flex max-h-menu-room flex-col overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 flex min-h-0 max-h-menu-room flex-col overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
           ]}
           data-side="top"
           data-state="open"
-          id="composer-menu"
-          style:--stack-room="{stack.room}px"
+          id={menuId}
+          style:--stack-room={menuFloat ? undefined : `${stack.room}px`}
           onmousedown={(event) => event.preventDefault()}
           role="presentation"
           data-away
@@ -2247,9 +2253,7 @@
             aria-activedescendant={recalling.recall
               ? recalling.recallActive
               : menu.activeDescendant}
-            aria-controls={recalling.recall
-              ? recalling.recallId
-              : "composer-menu"}
+            aria-controls={recalling.recall ? recalling.recallId : menuId}
             aria-describedby={recallOf
               ? `${recalling.recallId}-way`
               : undefined}
@@ -2265,15 +2269,13 @@
             enterkeyhint="send"
             here={mentionsFrom}
             label={fieldHint.label}
-            menuStack={stack}
+            menuStack={menus}
             names={mentionsFrom !== null}
             onblur={() => {
               menu.dismissed = true;
               fieldFold.focused = false;
             }}
             onclick={noteCaret}
-            {ondragover}
-            {ondrop}
             onanimationend={(event) => {
               if (event.target === event.currentTarget) {
                 fieldLands = false;

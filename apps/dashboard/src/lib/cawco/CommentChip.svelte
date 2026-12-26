@@ -71,6 +71,8 @@
   import { noteChange } from "./repeated-keys";
   import { sessionHere } from "./session-here";
   import { sessionTitle } from "./session-names.svelte";
+  import { sessionSkills } from "./session-skills.svelte";
+  import { setSkills, skillsOf } from "./skill-chips";
 
   let {
     id,
@@ -87,6 +89,12 @@
 
   const named = $derived(pinReference(id));
   const page = $derived(named ? artifactNamed(named.artifact) : null);
+
+  /** The skills of the session the thread's words go to, which its comments name (none read until the thread draws one). */
+  const heardSkills = $derived(
+    skillsOf(sessionSkills(page?.instanceId ?? null))
+  );
+  setSkills(() => heardSkills);
 
   /** The page's doc while the thread is open, and what it says. */
   let doc = $state<ArtifactDoc | null>(null);
@@ -487,6 +495,7 @@
     {problem}
     questions={pinQuestions(shown)}
     {sheet}
+    to={page?.instanceId ?? null}
     waits={sync.state === "lost"}
   />
 {/snippet}
