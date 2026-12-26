@@ -63,6 +63,7 @@ import {
   type SessionNotification,
 } from "@agentclientprotocol/sdk";
 import { detach } from "@cawco/core/detach";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { makeSocketFolder } from "@cawco/core/folders";
 import type { SessionCredentialInstall } from "@cawco/core/harness";
 import { AGY } from "@cawco/core/harness/agy";
@@ -263,6 +264,10 @@ type CallUpdate = Extract<
 
 /** How long a stop waits for agy to end before it keeps its home's deleted conversations out (agy ends at once on SIGTERM; our own bound). */
 const AGY_EXIT_WAIT = "5 seconds";
+
+/** How often a cancel is sent again while its turn runs on, and for how long ({@link AgySession.interrupt}). Our own: a second one 50 ms on ended every turn a first had missed. */
+const CANCEL_AGAIN_MS = 50;
+const CANCEL_FOR_MS = 5000;
 
 /** How often a turn in agy's own home is looked at for its end, which no hook tells there; it ends once two looks in a row read it over, as agy may write its closing step just before it streams the last of its words. Ours. */
 const CLOSING_LOOK = "500 millis";
@@ -2131,11 +2136,17 @@ class AgySession {
    * §3), so none is sent while no turn of CawCo's runs: an interrupt then
    * has nothing to stop, and agy's pending work runs on. A turn with no
    * prompt open has no answer to end it, so it ends here.
+   *
+   * agy lets go of a cancel that comes as it takes the prompt up, and runs
+   * the turn to its end (1.6.4 against a mock API: 12 of 120, and none of 120
+   * with the cancel sent again). So it is sent until the turn has ended, and
+   * the interrupt is over then: what is sent next opens a turn of its own.
    */
   async interrupt(): Promise<void> {
     const { sessionId } = this;
+    const turn = this.#turn;
     this.#cancelAsks();
-    if (sessionId && this.#turn) {
+    if (sessionId && turn) {
       for (const id of this.#pendingHere()) {
         this.#cancelled.add(id);
       }
@@ -2152,12 +2163,33 @@ class AgySession {
           cancels: [...(note.cancels ?? []), cancel],
         }));
       }
-      await this.#connection().agent.notify(methods.agent.session.cancel, {
-        sessionId,
-      });
-      if (this.#turn && this.#prompts === 0) {
-        this.#closePending();
-        this.#endTurn("cancelled");
+      const ended = await runPromise(
+        lookUntil(
+          {
+            every: CANCEL_AGAIN_MS,
+            until: (over: boolean) => over,
+            deadlineMs: CANCEL_FOR_MS,
+          },
+          fromPromise(async () => {
+            if (this.#turn !== turn) {
+              return true;
+            }
+            await this.#connection().agent.notify(
+              methods.agent.session.cancel,
+              { sessionId }
+            );
+            if (this.#turn === turn && this.#prompts === 0) {
+              this.#closePending();
+              this.#endTurn("cancelled");
+            }
+            return this.#turn !== turn;
+          })
+        )
+      );
+      if (ended.kind === "deadline") {
+        console.warn(
+          `[agy] ${this.#start.spec.instanceId}: its turn runs on ${ended.after} ms after the first cancel`
+        );
       }
     }
   }
