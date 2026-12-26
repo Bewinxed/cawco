@@ -653,7 +653,7 @@
   /** The session's machine is offline: the ask stands, its answer waits. */
   const offline = $derived(row ? isStale(row) : false);
   /** An answer can reach the daemon that asked: this page reaches the hub, and the hub its machine. */
-  const reachable = $derived(connectionStore.answers && !offline);
+  const reachable = $derived(connectionStore.hub === "connected" && !offline);
 
   /**
    * The command this card's answer went out as. The card reads its OWN id
@@ -1195,7 +1195,6 @@
             <OptionGroup
               aria-labelledby="{claimId}-q{qi}"
               class="mt-items"
-              disabled={connectionStore.olderWire}
               layout={list ? "list" : "chips"}
               multiple={q.multiSelect}
               onenter={goOn}

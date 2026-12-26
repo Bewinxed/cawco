@@ -69,7 +69,11 @@ import { ElysiaStatus, problem } from "elysia";
 import { answeredWithOriginal } from "./ask-presentation";
 import type { ClosureContext } from "./closure-context";
 import type { PublicInstanceRow } from "./db/instances";
-import type { ControlResult } from "./machine-answers";
+import {
+  awayProblem,
+  type ControlResult,
+  unansweredIn,
+} from "./machine-answers";
 import type { AnswerFrom } from "./pending";
 import { answerPermission } from "./pending";
 import { PERSON_CONTROLS } from "./person-acts";
@@ -147,7 +151,7 @@ const hubOwnedControl = (method: string): string | undefined => {
 };
 
 /** Why a permission's answer that names no ask, or says neither allow nor deny, is not given. */
-const ANSWER_UNREAD =
+export const ANSWER_UNREAD =
   "This answer names no ask, or says neither allow nor deny.";
 
 /** The first argument of a `control` of `method`, when it is a string. */
@@ -219,7 +223,7 @@ export type RelayControlContext = Pick<
   | "silentWords"
   | "streams"
 > &
-  Pick<ReturnType<typeof createSends>, "deliverSend"> &
+  Pick<ReturnType<typeof createSends>, "commandAwayWords" | "deliverSend"> &
   Pick<ReturnType<typeof createSettingPicks>, "keepPick" | "processTakes">;
 
 export const createRelayControl = (ctx: RelayControlContext) => {
@@ -904,6 +908,76 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     console.log(`${turnWords.interruptOpening(instanceId)} ${by}`);
   };
 
+  /**
+   * The person stopped a session's turn: the log says from which tab, as a
+   * send's line does (read against its presence's lines), the error closing
+   * that turn is the stop's receipt on every screen, and the call it cut says
+   * it was the person's Stop.
+   */
+  const turnStopped = (
+    instanceId: string,
+    provenance: ControlPayload["provenance"]
+  ): void => {
+    saidInterrupt(
+      instanceId,
+      provenance
+        ? turnWords.fromScreenBy(
+            provenance.clientId ?? "?",
+            provenance.presenceId ? shortId(provenance.presenceId) : "?"
+          )
+        : turnWords.fromScreen
+    );
+    ctx.stoppedByPerson(instanceId);
+    ctx.cutTurn(instanceId, turnCutWords.stop);
+  };
+
+  /**
+   * The person's Stop of a turn, asked as a web request (routes/person-stops.ts):
+   * undefined once the session's machine took it, else the problem that says
+   * why the turn may still run.
+   */
+  const interruptByPerson = async (
+    instanceId: string,
+    provenance: ControlPayload["provenance"]
+  ): Promise<AnyProblem | undefined> => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (!row) {
+      return problem(404, {
+        code: "no-session",
+        detail: "No session with that id on this hub.",
+      });
+    }
+    const { machineId } = row;
+    if (!ctx.registry.agent(machineId)) {
+      return awayProblem(machineId, ctx.commandAwayWords(machineId));
+    }
+    const asked = ctx.machineCalls.callAgent(
+      machineId,
+      CONTROL_INTERRUPT,
+      [],
+      undefined,
+      row.id
+    );
+    turnStopped(row.id, provenance);
+    const answer = await asked;
+    switch (answer.kind) {
+      case "unanswered":
+        return unansweredIn(machineId, answer, {
+          away: ctx.commandAwayWords(machineId),
+          silent: `Stop got no reply: ${ctx.silentWords(machineId, answer)}.`,
+        });
+      case "answered":
+        return answer.value.ok
+          ? undefined
+          : problem(502, {
+              code: "turn-not-stopped",
+              detail: answer.value.error ?? "The session refused the stop.",
+            });
+      default:
+        throw unreachable(answer);
+    }
+  };
+
   /** A control that interrupts a session's turn stops it ({@link stoppedByPerson}). */
   const noteControl = (message: HubEnvelope<"control">): void => {
     // A setting's pick, which every later launch of the session runs on
@@ -921,22 +995,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       ctx.pickAsks.set(requestId, { instanceId: message.instanceId, pick });
     }
     if (message.payload.method === CONTROL_INTERRUPT && message.instanceId) {
-      // Who stopped the turn, as a send's line says who sent it: the tab it
-      // came from, read against its presence's lines.
-      const { provenance } = message.payload;
-      saidInterrupt(
-        message.instanceId,
-        provenance
-          ? turnWords.fromScreenBy(
-              provenance.clientId ?? "?",
-              provenance.presenceId ? shortId(provenance.presenceId) : "?"
-            )
-          : turnWords.fromScreen
-      );
-      ctx.stoppedByPerson(message.instanceId);
-      // The error closing that turn is the stop's receipt, on every screen,
-      // and the call it cut says it was the person's Stop.
-      ctx.cutTurn(message.instanceId, turnCutWords.stop);
+      turnStopped(message.instanceId, message.payload.provenance);
     }
   };
 
@@ -944,6 +1003,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     relaySend,
     answerPendingPermission,
     allowGranted,
+    interruptByPerson,
     withdrawPrompt,
     withdrawUnshown,
     relayControl,

@@ -98,7 +98,7 @@ function hubSaid(): PaneSaid | null {
       waits: true,
     };
   }
-  // Nothing of the conversation moves on such a page, and nothing it sends goes (hub/socket.svelte.ts `sendToHub`).
+  // Nothing of the conversation moves on such a page, and nothing goes on its socket (hub/socket.svelte.ts `sendToHub`): a message waits, and a stop or an answer goes as a request (stores/commands.svelte.ts `wayOf`).
   if (connectionStore.olderWire) {
     const due = newerBuild() !== null;
     return {

@@ -3,8 +3,10 @@
  * it, a failure it saw, and an ask it saw withdrawn or answered elsewhere.
  * Everything else in a transcript is the hub's.
  */
+import type { AccountMove } from "@cawco/core/accounts";
 import type { AskAnswer } from "@cawco/core/asks";
 import type { SendPayload } from "@cawco/core/protocol";
+import { accountMoveSentence } from "@cawco/core/words/account-lines";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { newId } from "#lib/platform/id.js";
 import type { Message } from "../types";
@@ -114,6 +116,20 @@ export function answeredNote(
       ? `Already answered: ${word} ${where}`
       : `Already answered ${where}`,
     timestamp: new Date().toISOString(),
+  };
+}
+
+/** The line the hub writes when a person stops a session (hub history.ts `limitLine`), for a page that hears none of it: it stands until a read brings the hub's own. */
+export function stoppedNote(instanceId: string): Message {
+  const move: AccountMove = { kind: "ended", by: { kind: "person" } };
+  const now = Date.now();
+  return {
+    id: newId(),
+    instanceId,
+    type: "system.account_move",
+    content: accountMoveSentence(move, now),
+    metadata: { accountMove: move },
+    timestamp: new Date(now).toISOString(),
   };
 }
 

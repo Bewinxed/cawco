@@ -351,12 +351,7 @@
       confirmLabel: "Discard spin-off",
       destructive: true,
       pendingLabel: "Discarding…",
-      run: async () =>
-        answeredOr(
-          instance.machineId,
-          await discardSession(instance.id, instance.machineId),
-          "whether the spin-off was discarded is not known"
-        ),
+      run: () => discardSession(instance.id),
     });
   }
 </script>
@@ -394,9 +389,7 @@
     <AccountSubmenu {instance} />
     <ControlSubmenu {instance} />
     {#if running}
-      <ContextMenu.Item
-        onSelect={() => stopOnRow(instance.id, instance.machineId)}
-      >
+      <ContextMenu.Item onSelect={() => stopOnRow(instance.id)}>
         <IconStop />
         <span>{midTurn ? "Stop mid-turn" : "Stop"}</span>
       </ContextMenu.Item>

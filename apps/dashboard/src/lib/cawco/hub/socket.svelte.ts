@@ -29,9 +29,10 @@ import { shellWords } from "@cawco/core/words/shell";
 import { flushSync } from "svelte";
 import { on } from "svelte/events";
 import { WAKE_PROOF_MS, WS_RECONNECTS } from "#lib/config.js";
+import { hubWire } from "#lib/platform/hub-wire.js";
 import { socketProtocols } from "#lib/platform/page-key.js";
 import { mustPair, readAuth } from "../hub-auth.svelte";
-import { checkServedBuild, newerBuild } from "../served-build.svelte";
+import { awaitNewerBuild, newerBuild } from "../served-build.svelte";
 import { ahead } from "../stores/clock.svelte";
 import type { FrameOf } from "./frames";
 
@@ -221,10 +222,12 @@ export function socketOpen(): boolean {
  * than the hub ({@link olderThanHub}): the hub would act on what it sends,
  * and the page would never read the answer, so an Approve that had landed
  * read "The hub never acknowledged that." and invited a second one
- * (2026-12-26). Nothing leaves such a page: a message written on it waits,
- * kept past the reload that updates the page, and goes from the page after
- * (stream.ts `resumePendingSends`, commands `resumeKeptSends`); anything else
- * is refused in these words.
+ * (2026-12-26). Nothing goes on such a page's socket: a message written on it
+ * waits, kept past the reload that updates the page, and goes from the page
+ * after (stream.ts `resumePendingSends`, commands `resumeKeptSends`); anything
+ * else is refused in these words. What a person cannot wait to do from it (a
+ * stop, an answer) is no message here: it is a web request, answered on
+ * itself (row-acts `endSession`, commands `wayOf`).
  */
 export function sendToHub(
   message: Parameters<ReturnType<typeof clientLine>["send"]>[0]
@@ -531,8 +534,8 @@ function boardVersionOf(message: unknown): number | null {
  * An older page reads nothing more off the socket, the snapshot included,
  * sends nothing on it ({@link sendToHub}), and takes the new build as any
  * page does: by Update now, in what says it is out of date, or the idle
- * reload (updates/update-toast.svelte.ts), never under the person. It asks again which build the
- * dashboard runs on each snapshot until it serves another, as the hub may
+ * reload (updates/update-toast.svelte.ts), never under the person. It asks which build the
+ * dashboard runs until it serves another (`awaitNewerBuild`), as the hub may
  * restart into the new wire before the dashboard serves its build. The check used to sit at the end of the board handler, after
  * the frame was applied: the first change-only delta left `boardState.machines`
  * undefined, and every later board frame threw on it before the check ran,
@@ -543,9 +546,10 @@ function olderThanHub(message: unknown): boolean {
   if (typeof board?.protocol !== "number") {
     return connectionState.older;
   }
+  hubWire.hear(board.protocol);
   connectionState.older = board.protocol > WIRE_PROTOCOL;
   if (connectionState.older && newerBuild() === null) {
-    detach(checkServedBuild(), "checkServedBuild");
+    awaitNewerBuild(() => connectionState.older);
   }
   return connectionState.older;
 }
@@ -1273,12 +1277,8 @@ export const connectionStore = {
   get retryAt() {
     return connectionState.retryAt;
   },
-  /** This page was built for an older wire than the hub's: it reads nothing more off it and sends it nothing ({@link sendToHub}) until it updates. A conversation says so in its connection row (pane-said.svelte.ts), every other screen in the connection band. */
+  /** This page was built for an older wire than the hub's: it reads nothing more off its socket and sends nothing on it ({@link sendToHub}) until it updates. A conversation says so in its connection row (pane-said.svelte.ts), every other screen in the connection band. */
   get olderWire(): boolean {
     return connectionState.older;
-  },
-  /** What the person answers here reaches the hub, and this page hears what became of it. */
-  get answers(): boolean {
-    return this.hub === "connected" && !connectionState.older;
   },
 };

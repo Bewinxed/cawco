@@ -1,8 +1,10 @@
 import { nullBodyStatus } from "@cawco/core/null-body";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
+import { shellWords } from "@cawco/core/words/shell";
 import { toolWords } from "@cawco/core/words/tools";
 import { streamResponse } from "@elysia/eden/treaty2";
 import { z } from "zod";
+import { hubWire } from "./hub-wire";
 /**
  * A read from the hub that says how it ended: the value, or the status the
  * hub answered and its own words. Loads use it so a failed read is carried to
@@ -211,6 +213,23 @@ const answered = <T, E extends HubError>(
 /** Holds a call whose route answers a file out of the data readers: {@link hubFileRead} reads it. */
 type NotAFile<T> = T extends Blob ? never : unknown;
 
+/** An answer that came with 2xx and holds nothing this page can take: why, and the status a load says it at. */
+class Unreadable extends Error {
+  readonly status: number;
+  constructor(status: number, words: string) {
+    super(words);
+    this.name = "Unreadable";
+    this.status = status;
+  }
+}
+
+/** An answer whose body is not what the hub sends, as the hub not answering ({@link noAnswer}). */
+const notTheHubs = (answer: { status: number }): Unreadable =>
+  new Unreadable(answer.status, `${noAnswer(answer.status)}.`);
+
+/** The status of data this page is too old to read (RFC 9110, "426 Upgrade Required"). */
+const UPGRADE_REQUIRED = 426;
+
 /** `call` as it ended ({@link HubAsked}), an answer's body read by `body`. */
 async function endOf<T, E extends HubError>(
   call: Promise<HubAnswer<T, E>>,
@@ -272,6 +291,20 @@ function refusedFrom<E extends HubError>(answer: {
   }
   return { error: answer.error, response: answer.response };
 }
+
+/**
+ * `response` if the hub gave it, else the word that the hub did not answer
+ * ({@link unreachedAnswer}): an answer without the hub's wire on it, once the
+ * page knows its hub says it ({@link hubWire}), is another server's (an access
+ * proxy's sign-in page, a captive network's), whatever its status says.
+ */
+export const fromHub = (response: Response): Response =>
+  hubWire.gave(response)
+    ? response
+    : new Response(null, {
+        status: 502,
+        headers: { [HUB_UNREACHABLE_HEADER]: "1" },
+      });
 
 /** The content types Eden reads a body as JSON by (treaty2's parse by `Content-Type`). */
 const JSON_TYPE = /^application\/(?:problem\+)?json(?:;|$)/u;
@@ -453,6 +486,10 @@ function textValue(text: string): unknown {
 /** The status of an answer with no body. */
 const NO_CONTENT = 204;
 
+/** Whether `error` is data this page is too old to read ({@link bodyOf}): only its update reads it. */
+export const pageOutOfDate = (error: unknown): boolean =>
+  error instanceof Unreadable && error.status === UPGRADE_REQUIRED;
+
 /**
  * An answered body as Eden read it, for a caller that asked for data: a file
  * ({@link fileOf}) is no answer to it, whatever answered 200 (an access
@@ -462,9 +499,15 @@ const NO_CONTENT = 204;
  * parse: hub.ts `readable`), which Eden hands back as its text. Each is the
  * hub not answering, at its own status ({@link noAnswer}). Elysia sends a
  * route's bare `true` or number as text, and Eden reads those. A 204 says it
- * has no body, and is answered as Eden reads it.
+ * has no body, and is answered as Eden reads it. Data of a hub on a newer wire
+ * than this page's, once its update is there to press ({@link hubWire}
+ * `outOfDate`), is not read at all: the page is out of date. A file is the same in
+ * every version, and an act's status is its whole answer: neither comes here.
  */
 function bodyOf<T>(answer: Answered<T>): T {
+  if (hubWire.outOfDate(answer.response)) {
+    throw new Unreadable(UPGRADE_REQUIRED, shellWords.staleRefused);
+  }
   const kind = answer.response.headers.get("content-type") ?? "";
   if (
     answer.data instanceof Blob ||
@@ -472,7 +515,7 @@ function bodyOf<T>(answer: Answered<T>): T {
       answer.status !== NO_CONTENT &&
       !JSON_TYPE.test(kind))
   ) {
-    throw new Error(`${noAnswer(answer.status)}.`);
+    throw notTheHubs(answer);
   }
   return answer.data;
 }
@@ -481,7 +524,7 @@ function bodyOf<T>(answer: Answered<T>): T {
 function fileIn(answer: Answered<Blob>): Blob {
   const body: unknown = answer.data;
   if (!(body instanceof Blob)) {
-    throw new Error(`${noAnswer(answer.status)}.`);
+    throw notTheHubs(answer);
   }
   return body;
 }
@@ -523,18 +566,38 @@ export async function hubFileRead<E extends HubError>(
 }
 
 /**
- * A hub write whose answer is not read: refused, `refusal`'s error is
- * thrown, worded as {@link hubData}'s; answered, its body is never asked
- * to be JSON.
+ * An act on the hub as it ended ({@link HubAsked}), its value the status it
+ * was done at (204 done, 202 taken and not done yet): a status is all an act
+ * answers, so it holds on a page too old to read the hub's data
+ * ({@link bodyOf}), and its body is never asked to be JSON.
  */
+export async function hubAct(
+  call: Promise<HubAnswer<unknown>>
+): Promise<HubAsked<number>> {
+  const answer = await call;
+  return answered(answer)
+    ? { ok: true, value: answer.status }
+    : { ok: false, refused: refusedFrom(answer) };
+}
+
+/** {@link hubAct}'s status; refused, `refusal`'s error is thrown, worded as {@link hubData}'s. */
+export async function hubStatus(
+  call: Promise<HubAnswer<unknown>>,
+  refusal: Refusal = hubRefusal
+): Promise<number> {
+  const act = await hubAct(call);
+  if (!act.ok) {
+    throw refusal(act.refused);
+  }
+  return act.value;
+}
+
+/** A hub write whose answer is not read: done, or thrown as {@link hubStatus} throws it. */
 export async function hubDone(
   call: Promise<HubAnswer<unknown>>,
   refusal: Refusal = hubRefusal
 ): Promise<void> {
-  const answer = await call;
-  if (!answered(answer)) {
-    throw refusal(refusedFrom(answer));
-  }
+  await hubStatus(call, refusal);
 }
 
 /**
@@ -553,13 +616,22 @@ export async function hubReached(
 
 /**
  * A load's read of the hub, as it shows one: refused, why ({@link
- * hubFailure}); answered, its body ({@link bodyOf}).
+ * hubFailure}); answered, its body ({@link bodyOf}), or why it can't be read
+ * ({@link Unreadable}).
  */
 export async function hubRead<T>(
   call: Promise<HubAnswer<T>> & NotAFile<T>
 ): Promise<HubRead<T>> {
-  const asked = await hubAsk<T, HubError>(call);
-  return asked.ok ? asked : { ok: false, ...hubFailure(asked.refused) };
+  try {
+    const asked = await hubAsk<T, HubError>(call);
+    return asked.ok ? asked : { ok: false, ...hubFailure(asked.refused) };
+  } catch (error) {
+    if (!(error instanceof Unreadable)) {
+      throw error;
+    }
+    const { message, status } = error;
+    return { ok: false, detail: message.replace(FINAL_STOP, ""), status };
+  }
 }
 
 /**
@@ -731,13 +803,28 @@ export function unreachable(error: unknown): boolean {
 export const HUB_UNREACHABLE = hubFailureWords.unreachable;
 
 /**
+ * Whether `error` is what using an answer in another version's shape throws
+ * (a field that isn't there, a schema that refuses it), while the hub runs
+ * another version than this page ({@link hubWire} `differs`).
+ */
+export const misread = (error: unknown): boolean =>
+  hubWire.differs() &&
+  (error instanceof TypeError || error instanceof z.ZodError) &&
+  !unreachable(error);
+
+/**
  * Why something failed, in the one wording every surface shows: a request
- * that never reached the hub says so ({@link HUB_UNREACHABLE}); anything else
+ * that never reached the hub says so ({@link HUB_UNREACHABLE}); an answer
+ * this page can't use because the hub runs another version says that
+ * ({@link misread}), wherever its shape was met; anything else
  * is the thrower's own words, the hub's refusals already in the formula.
  */
 export function failureWords(error: unknown): string {
   if (unreachable(error)) {
     return HUB_UNREACHABLE;
+  }
+  if (misread(error)) {
+    return hubFailureWords.otherVersion;
   }
   return error instanceof Error ? error.message : String(error);
 }

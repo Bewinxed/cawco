@@ -417,6 +417,7 @@ import { watchClaudeReleases } from "./claude-releases";
 import { readOnHub } from "./claude-settings-notes";
 import { addressOf, clientAddressOf } from "./client-address";
 import { createClock } from "./clock";
+import type { ClosureContext } from "./closure-context";
 import { createCompaction } from "./compaction";
 import {
   ARTIFACTS_ROOT,
@@ -538,7 +539,7 @@ import { handleId, isHandle } from "./handles";
 import { HandoverState } from "./handover-state";
 import type { HarnessConfigBody } from "./harness-config-body";
 import { createHistory, custodyLine, userTurnText } from "./history";
-import { browserName, type Caller, HubAuth } from "./hub-auth";
+import { askedFrom, browserName, type Caller, HubAuth } from "./hub-auth";
 import { type HubContext, hubContextOf } from "./hub-context";
 import { hubId } from "./hub-id";
 import { HubLayer } from "./hub-layer";
@@ -548,6 +549,7 @@ import { hubRestarts } from "./hub-restart";
 import { hubHttpUrl } from "./hub-self";
 import type { AccountUse, AuthSocket, Forwarded } from "./hub-shapes";
 import { createHubTools, startInstalls } from "./hub-tools";
+import { onOurWire } from "./hub-wire";
 import {
   BROWSER_ORIGIN,
   FOLDER_MOVE_ORIGIN,
@@ -799,6 +801,7 @@ import { modelWindowRoutes } from "./routes/model-windows";
 import { moveRoutes } from "./routes/moves";
 import { ownToolRoutes } from "./routes/own-tools";
 import { pendingRoutes } from "./routes/pending";
+import { personStopRoutes } from "./routes/person-stops";
 import { projectFileRoutes } from "./routes/project-files";
 import { projectRoutes } from "./routes/projects";
 import { pulseRoutes } from "./routes/pulses";
@@ -1441,6 +1444,8 @@ export const createServer = (
     advanceContinuation: () => advanceContinuation,
     afterPausingCall: () => afterPausingCall,
     allowGranted: () => allowGranted,
+    commandAwayWords: () => commandAwayWords,
+    interruptByPerson: () => interruptByPerson,
     answerBorrow: () => answerBorrow,
     answeredSinceCompaction: () => answeredSinceCompaction,
     askInOrder: () => askInOrder,
@@ -1844,6 +1849,7 @@ export const createServer = (
     installArgs: () => installArgs,
     installAsk: () => installAsk,
     noteInterrupt: () => noteInterrupt,
+    stopByPerson: () => stopByPerson,
     stoppedByPerson: () => stoppedByPerson,
     ownsPermission: () => ownsPermission,
     pendingInstalls: () => pendingInstalls,
@@ -2228,6 +2234,7 @@ export const createServer = (
   const {
     allowGranted,
     answerPendingPermission,
+    interruptByPerson,
     relayControl,
     relaySend,
     saidInterrupt,
@@ -7331,24 +7338,38 @@ export const createServer = (
     );
   };
 
-  /** A stored Stop survives reconnects; its caller still gets a bounded receipt. */
-  const stopFromDashboard = (
-    dashboard: ClientSocket,
-    message: ClientEnvelope<"stop">
-  ): void => {
-    const { instanceId } = message;
-    if (!instanceId) {
-      sendToClient(
-        dashboard,
-        failure(message, "No session was named. Refresh, then retry.")
-      );
-      return;
-    }
-    const requestId =
-      message.requestId ?? message.payload.requestId ?? crypto.randomUUID();
-    const discard = message.payload.discard === true;
+  /**
+   * The person's Stop of a session (or Discard): the operator's decision,
+   * filed here the moment it is made rather than when the machine confirms
+   * it. Waiting for the machine lost it: a Stop sent while the agent was
+   * restarting reached no agent (or one already detaching), the process lived
+   * on under sessiond, and the register after the restart restored it as a
+   * session the user had left running. Filed `stopped`, the row is no orphan
+   * to restore, no beat promotes it, and each beat whose custody still lists a
+   * process for it sends that process its stop again until a fresh reading
+   * finds it gone (session-lifecycle.ts `reconcile`, from {@link
+   * beatReconciled}). Only a send brings it back (`wakeForSend`). Then it cuts
+   * the turn it lands in, as an interrupt does, and what it cut says it was
+   * the person's Stop; the session is marked stopped by the person, so no turn
+   * of the hub's own starts it until they write to it again (decide.ts
+   * `personStopped`).
+   *
+   * Resolves to the receipt, bounded, however it was asked (a page's request,
+   * the app's socket): the machine's teardown, or the hub's own word on the
+   * stop (confirmed already, machine away, refused here). Persisting intent is
+   * not proof that the runner has ended.
+   */
+  const stopByPerson: ClosureContext["stopByPerson"] = ({
+    discard,
+    instanceId,
+    machineId,
+    requestId,
+  }) => {
     const at = Date.now();
-    const reply = (frame: ControlResult, outcome = "failed"): void => {
+    const receiptOf = (
+      frame: ControlResult,
+      outcome: string
+    ): ControlResult => {
       waiting.delete(requestId);
       // Not ok, answered or not: the stop is delivered again at the next
       // reconcile (session-lifecycle `answered`).
@@ -7358,19 +7379,12 @@ export const createServer = (
           finishStopDispatch(requestId, outcome);
         } else {
           console.info(
-            `[hub] stop session=${instanceId} request=${requestId} machine=${message.machineId} outcome=${outcome} elapsedMs=${Date.now() - at}`
+            `[hub] stop session=${instanceId} request=${requestId} machine=${machineId} outcome=${outcome} elapsedMs=${Date.now() - at}`
           );
         }
       }
-      sendToClient(dashboard, {
-        ...message,
-        verb: "frames",
-        requestId,
-        payload: frame,
-      });
+      return frame;
     };
-    // The receipt: the machine's frame, or the hub's own word on the stop
-    // (confirmed already, machine away, refused here), within the bound.
     let settle: (receipt: {
       frame: ControlResult;
       outcome?: string;
@@ -7384,36 +7398,32 @@ export const createServer = (
             once: true,
           });
         })
-    );
-    detach(
-      receipt.then((settled) => {
-        switch (settled.kind) {
-          case "answered":
-            reply(settled.value.frame, settled.value.outcome);
-            return;
-          case "unanswered":
-            // The wire's receipt keeps its shape: a not-ok frame in words
-            // that say no answer came, never that the stop was refused.
-            reply(
-              {
-                kind: "control_result",
-                requestId,
-                ok: false,
-                error:
-                  registry.agent(message.machineId) &&
-                  lifecycle.unsent(instanceId)
-                    ? stopUnsentHere(machineName(message.machineId))
-                    : `Stop got no answer within ${secondsOf(settled.after)} s. The machine may be offline. Check the machine, then retry.`,
-              },
-              "timed-out"
-            );
-            return;
-          default:
-            throw unreachable(settled);
-        }
-      }),
-      "stop receipt"
-    );
+    ).then((settled) => {
+      switch (settled.kind) {
+        case "answered":
+          return receiptOf(
+            settled.value.frame,
+            settled.value.outcome ?? "failed"
+          );
+        case "unanswered":
+          // A not-ok frame in words that say no answer came, never that the
+          // stop was refused.
+          return receiptOf(
+            {
+              kind: "control_result",
+              requestId,
+              ok: false,
+              error:
+                registry.agent(machineId) && lifecycle.unsent(instanceId)
+                  ? stopUnsentHere(machineName(machineId))
+                  : `Stop got no answer within ${secondsOf(settled.after)} s. The machine may be offline. Check the machine, then retry.`,
+            },
+            "timed-out"
+          );
+        default:
+          throw unreachable(settled);
+      }
+    });
     waiting.set(requestId, (frame) => settle({ frame }));
     try {
       // A Stop walks the session's tree (tree-stops.ts): its delegates end
@@ -7430,7 +7440,7 @@ export const createServer = (
         settle({ frame: { kind: "control_result", requestId, ok: true } });
       } else if (db.ownedInstance(instanceId)?.endConfirmedAt) {
         settle({ frame: { kind: "control_result", requestId, ok: true } });
-      } else if (!registry.agent(message.machineId)) {
+      } else if (!registry.agent(machineId)) {
         settle({
           frame: {
             kind: "control_result",
@@ -7453,6 +7463,9 @@ export const createServer = (
         outcome: "refused",
       });
     }
+    stoppedByPerson(instanceId);
+    cutTurn(instanceId, turnCutWords.stop);
+    return receipt;
   };
 
   /**
@@ -7859,12 +7872,7 @@ export const createServer = (
    */
   const reopenArtifactTab = (socket: AuthSocket): void =>
     socket.close(1012, "Its device's standing changed.");
-  /**
-   * What each dashboard socket is, by its id, as an answer it gives is said
-   * to every other screen: a page (it sent `Origin`) or the app, its paired
-   * device's name when it has one, and a page's browser, which the answer's
-   * record keeps.
-   */
+  /** What each dashboard socket is, by its id, as an answer it gives is said to every other screen (hub-auth.ts `askedFrom`). */
   const dashboardClients = new Map<string, AnswerFrom>();
   /** `page`: the origin it sent, if any; `device`: the paired device it came as. */
   const noteDashboardClient = (
@@ -7873,11 +7881,7 @@ export const createServer = (
     device: { name: string } | null | undefined,
     userAgent: string | undefined
   ): void => {
-    dashboardClients.set(socket.id, {
-      via: page ? "page" : "app",
-      ...(page && userAgent ? { client: browserName(userAgent) } : {}),
-      ...(device ? { name: device.name } : {}),
-    });
+    dashboardClients.set(socket.id, askedFrom(page, device, userAgent));
   };
   /** Where the person answered from: their dashboard `socket`; undefined for a socket that is not the person's (an agent's browser's). */
   /** The open questions agents ask on artifact `artifactId`'s elements (`artifact_ask`), as their asks park: what its tabs draw. */
@@ -15012,6 +15016,7 @@ export const createServer = (
     fileRoutes(),
     sessionFamilies,
     pendingRoutes(ctx),
+    personStopRoutes(ctx),
     sessionLineRoutes,
     findRoutes(ctx),
     delegateEventRoutes(ctx),
@@ -15891,29 +15896,34 @@ export const createServer = (
       .catch((error: unknown) => dashboardThrew(ws, message, error));
   };
 
-  /**
-   * A dashboard's Stop: the operator's decision, filed here the moment it is
-   * made rather than when the machine confirms it. Waiting for the machine
-   * lost it: a Stop sent while the agent was restarting reached no agent (or
-   * one already detaching), the process lived on under sessiond, and the
-   * register after the restart restored it as a session the user had left
-   * running. Filed `stopped`, the row is no orphan to restore, no beat
-   * promotes it, and each beat whose custody still lists a process for it
-   * sends that process its stop again until a fresh reading finds it gone
-   * (session-lifecycle.ts `reconcile`, from {@link beatReconciled}). Only a
-   * send brings it back (`wakeForSend`). Both Stop and Discard wait for
-   * the machine's teardown receipt: persisting intent is not proof that the
-   * runner has ended. Then it cuts the turn it lands in, as an interrupt
-   * does, and what it cut says it was the person's Stop; the session is
-   * marked stopped by the person, so no turn of the hub's own starts it
-   * until they write to it again (decide.ts `personStopped`).
-   */
-  const stopAskedByDashboard: DashboardVerbs["stop"] = (ws, message) => {
-    stopFromDashboard(ws, message);
-    if (message.instanceId) {
-      stoppedByPerson(message.instanceId);
-      cutTurn(message.instanceId, turnCutWords.stop);
+  /** The app's Stop ({@link stopByPerson}), its receipt a frame on its socket. A page asks it as a request (routes/person-stops.ts). */
+  const stopAskedOnSocket: DashboardVerbs["stop"] = (ws, message) => {
+    const { instanceId, machineId, payload } = message;
+    if (!instanceId) {
+      sendToClient(
+        ws,
+        failure(message, "No session was named. Refresh, then retry.")
+      );
+      return;
     }
+    const requestId =
+      message.requestId ?? payload.requestId ?? crypto.randomUUID();
+    detach(
+      stopByPerson({
+        discard: payload.discard === true,
+        instanceId,
+        machineId,
+        requestId,
+      }).then((frame) =>
+        sendToClient(ws, {
+          ...message,
+          verb: "frames",
+          requestId,
+          payload: frame,
+        })
+      ),
+      "stop receipt"
+    );
   };
 
   /**
@@ -15923,7 +15933,7 @@ export const createServer = (
    */
   const dashboardVerbs: DashboardVerbs = {
     spawn: spawnFromDashboard,
-    stop: stopAskedByDashboard,
+    stop: stopAskedOnSocket,
     control: (ws, message) => relayControl(message, ws),
     // Answered on `control_result` too, so the same requester map routes it.
     fs: (ws, message) => {
@@ -16036,11 +16046,15 @@ export const createServer = (
       })
       // Every answer the hub sends, its text compressed for the client that
       // asked (core compress-answer.ts): the phone and the machines reach
-      // the hub here, and the dashboard's server asks it for none. A
-      // socket's upgrade answers nothing to compress.
+      // the hub here, and the dashboard's server asks it for none. And each
+      // says the hub gave it, on which wire (hub-wire.ts), whatever answered:
+      // a route, a refusal before one, a throw, a path no route has. A
+      // socket's upgrade answers nothing.
       .wrap((fetch) => async (request: Request, ...rest: unknown[]) => {
         const answer: Response | undefined = await fetch(request, ...rest);
-        return answer ? compressAnswer(request, answer) : answer;
+        return answer
+          ? onOurWire(await compressAnswer(request, answer))
+          : answer;
       })
       // No page of another origin calls the hub with the browser's cookies:
       // a previewed app on its own port of this host least of all. The

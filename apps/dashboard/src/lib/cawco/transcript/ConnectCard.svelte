@@ -145,7 +145,9 @@
   /** The session's machine is offline (a stand-in's word, else its row's). */
   const offline = $derived(row ? isStale(row) : false);
   /** An answer can reach the daemon that asked: this page reaches the hub, and the hub its machine. */
-  const reachable = $derived(connectionStore.answers && !offline);
+  const reachable = $derived(connectionStore.hub === "connected" && !offline);
+  /** A sign-in can be started here: a page built for an older wire hears nothing of how it ends, so its Connect waits for the update. */
+  const connectable = $derived(reachable && !connectionStore.olderWire);
 
   /** Not now, as the command it went out as. */
   let declined = $state<string | null>(null);
@@ -168,7 +170,7 @@
    * a new tab, whose start replaces the one under way at the hub.
    */
   async function pressConnect(): Promise<void> {
-    if (!(card && connect && reachable) || declining || done) {
+    if (!(card && connect && connectable) || declining || done) {
       return;
     }
     starting = true;
@@ -432,7 +434,7 @@
             fit="prompt"
             width="shrink"
             data-connect
-            disabled={!reachable || declining}
+            disabled={!connectable || declining}
             failed={!!failed}
             icon={connectIcon}
             label={connectLabel}

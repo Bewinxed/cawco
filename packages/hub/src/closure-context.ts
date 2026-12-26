@@ -184,6 +184,7 @@ import type { HeldWork, Kept, Stall, TakenUpBy } from "./limit-decision";
 import type {
   AwayProblem,
   CallAnswer,
+  ControlResult,
   FsAnswer,
   SilentProblem,
   Unanswered,
@@ -1452,6 +1453,13 @@ export interface ClosureContext {
   ) => void;
   /** Whether a stop given to the session waits for its delegates to end before its own end is asked (tree-stops.ts `awaited`). */
   stopAwaited: (instanceId: string) => boolean;
+  /** The person's Stop of a session, or its Discard, and the machine's bounded receipt (server.ts). */
+  stopByPerson: (stop: {
+    discard: boolean;
+    instanceId: string;
+    machineId: string;
+    requestId: string;
+  }) => Promise<ControlResult>;
   stopCompaction: (instanceId: string) => void;
   /** What a stop marked and nothing settled is decided, its process gone and no stop standing (sends.ts `stopOver`). */
   stopOver: (instanceId: string) => void;

@@ -1187,9 +1187,11 @@
         scene: "transcript-unread" as const,
         kind: "failed" as const,
         title: "This transcript couldn't be read",
-        line: `${fault.message}. Check the hub log if it keeps failing.`,
+        line: fault.version
+          ? `${fault.message}.`
+          : `${fault.message}. Check the hub log if it keeps failing.`,
         fix: null,
-        retry: true,
+        retry: fault.version !== "page-old",
       };
     }
     const waits = waitsOnInstall;

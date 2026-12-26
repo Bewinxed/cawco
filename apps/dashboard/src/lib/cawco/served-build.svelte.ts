@@ -19,12 +19,15 @@
  *
  * A build that also raises the wire (`WIRE_PROTOCOL`) is offered the same
  * way: a tab built for the older wire misreads the hub, so it stops reading
- * it while the toast stands, and asks on each snapshot until the dashboard
- * serves the new build (hub/socket.svelte.ts `olderThanHub`).
+ * it while the toast stands, and asks again until the dashboard serves the
+ * new build ({@link awaitNewerBuild}).
  */
 
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import { QUIET_MS, readWithin } from "@cawco/core/bounded";
+import { detach } from "@cawco/core/detach";
 import { z } from "zod";
+import { hubWire } from "#lib/platform/hub-wire.js";
 import { heldFetch } from "#lib/platform/leaving.js";
 import { version } from "$app/env";
 
@@ -60,10 +63,46 @@ export function checkServedBuild(): Promise<void> {
     .then((running) => {
       if (running !== null && running !== version) {
         newer = running;
+        hubWire.offerUpdate();
       }
     })
     .finally(() => {
       asking = null;
     });
   return asking;
+}
+
+/**
+ * How often a page that waits for its new build asks for it. An update has
+ * the dashboard on the new build before the hub answers, so the first ask
+ * finds it; the rest are for an ask that got no answer, and for a hub started
+ * ahead of its dashboard's build.
+ */
+const BUILD_ASKS: BackoffPolicy = {
+  firstMs: 1000,
+  mostMs: 30_000,
+  giveUp: {
+    never:
+      "a page whose socket reads nothing of its hub has no other way back to it than the new build",
+  },
+};
+
+let waits: ReturnType<typeof setTimeout> | undefined;
+
+/** Asks which build the dashboard serves until it is another than this page's, or `wanted` says the page needs none. */
+export function awaitNewerBuild(
+  wanted: () => boolean,
+  tries = new Backoff(BUILD_ASKS)
+): void {
+  clearTimeout(waits);
+  detach(
+    checkServedBuild().then(() => {
+      clearTimeout(waits);
+      const step = tries.failed();
+      if (newer === null && wanted() && step.kind !== "gave-up") {
+        waits = setTimeout(() => awaitNewerBuild(wanted, tries), step.ms);
+      }
+    }),
+    "awaitNewerBuild"
+  );
 }

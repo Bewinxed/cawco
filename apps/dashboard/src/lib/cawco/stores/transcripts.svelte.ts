@@ -692,6 +692,11 @@ export function adoptTranscriptPage(
     target.sessionId = where.sessionKey;
   }
   noteChange("transcript read");
+  // The hub's own lines come with the page: this page's stand-in for one
+  // (local.ts `stoppedNote`) goes.
+  target.notes = target.notes.filter(
+    ({ message }) => message.type !== "system.account_move"
+  );
   seesCompaction(page);
   target.continuedTo = page.continuedTo ?? null;
   mergeRows(target, page.blocks, page.cursor, page.removed ?? []);

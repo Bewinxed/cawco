@@ -4,11 +4,13 @@
  * the kit's empty state (DESIGN.md, Empty states; the dashboard's
  * empty-state.svelte) on the well's ground, a Solar duotone mark, the title
  * in the title role and the line in muted body. It is served from a
- * preview's own origin, which holds none of the dashboard's CSS, so the
- * values it needs stand here as the dashboard's tokens hold them
- * (apps/dashboard src/lib/tokens/theme.css), each scheme by `light-dark()`
+ * preview's own origin, which holds none of the dashboard's CSS, so the token
+ * build writes each token {@link STYLE} reads into own-page-tokens.ts
+ * (`bun run tokens`, checked with the rest), each scheme by `light-dark()`
  * under the reader's `prefers-color-scheme` (`color-scheme: light dark`).
  */
+
+import { OWN_PAGE_TOKENS } from "./own-page-tokens";
 
 export const HTML_ESCAPES: Record<string, string> = {
   "&": "&amp;",
@@ -28,43 +30,27 @@ const MARKS = {
 } as const;
 
 /**
- * The dashboard's values the page draws with (theme.css): the warm neutral
- * ramp's steps it reads, the well's ground, the inks, the outline button's
- * edge and hover, the focus ring, the type roles and the house spacing.
+ * The page's look, by the dashboard's own tokens: the page's ground, the
+ * title and body roles, the kit's neutral button lifted off that ground and
+ * its quiet one, and a well for the machine's words.
  */
 const STYLE = `
-:root{color-scheme:light dark;
---n1:light-dark(oklch(99.3% 0.004 85),oklch(18.4% 0.004 70));
---n3:light-dark(oklch(94.4% 0.01 84),oklch(24.8% 0.006 70));
---n4:light-dark(oklch(92% 0.011 83),oklch(28.2% 0.007 70));
---n8:light-dark(oklch(73.5% 0.017 78),oklch(48.8% 0.012 74));
---n9:oklch(52% 0.016 76);
---n11:light-dark(oklch(49.5% 0.014 74),oklch(77.8% 0.012 78));
---n12:light-dark(oklch(29.5% 0.01 70),oklch(93.4% 0.01 82));
---well:light-dark(oklch(96.7% 0.008 84),var(--n1));
---raised:light-dark(var(--n1),var(--n3));
---hover:var(--n4);
---edge:light-dark(color-mix(in oklab,var(--n8),var(--n9) 50%),color-mix(in oklab,var(--n9),var(--n11) 10%));
---focus:light-dark(oklch(55% 0.165 33),oklch(76% 0.12 34));
---sans:"Source Sans 3",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
---mono:"Source Code Pro",ui-monospace,"SF Mono",monospace;
---s1:4px;--s2:7px;--s3:11px;--s6:21px}
+:root{color-scheme:light dark;${OWN_PAGE_TOKENS}}
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;min-block-size:100%}
-body{background:var(--well);color:var(--n12);font:400 0.875rem/1.5 var(--sans);-webkit-font-smoothing:antialiased;padding-inline:var(--s6)}
-[data-slot=empty]{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);padding-block:var(--s6);max-inline-size:60ch;min-inline-size:0}
-svg{inline-size:20px;block-size:20px;flex:none;color:var(--n11);margin-block-end:var(--s1)}
-h1{margin:0;font:500 clamp(1.125rem,1.048rem + 0.3155vi,1.25rem)/1.25 var(--sans);letter-spacing:-0.01em;text-wrap:balance;overflow-wrap:anywhere}
-p{margin:0;color:var(--n11);text-wrap:pretty;overflow-wrap:anywhere}
-[data-box]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-block-start:var(--s2);inline-size:100%;min-inline-size:0}
-button{display:inline-flex;align-items:center;block-size:30px;padding-inline:var(--s3);border-radius:10px;font:500 0.8125rem/1.4 var(--sans);letter-spacing:-0.01em;color:var(--n12);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition-property:background-color,scale;transition-duration:150ms;transition-timing-function:ease-out}
-button{border:1px solid var(--edge);background:var(--raised)}
-[data-details]{border-color:transparent;background:transparent;color:var(--n11)}
-@media (hover:hover){button:hover{background:var(--hover)}}
+body{background:var(--ground);color:var(--color-tx);font:var(--type-body-weight) var(--text-base)/var(--leading-base) var(--font-sans);-webkit-font-smoothing:antialiased;padding-inline:var(--spacing-groups)}
+[data-slot=empty]{display:flex;flex-direction:column;align-items:flex-start;gap:var(--spacing-items);padding-block:var(--spacing-groups);max-inline-size:60ch;min-inline-size:0}
+svg{inline-size:var(--spacing-icon-20);block-size:var(--spacing-icon-20);flex:none;color:var(--color-tx-2)}
+h1{margin:0;font:var(--type-title-weight) var(--text-lg)/var(--leading-lg) var(--font-heading);letter-spacing:var(--type-title-tracking);text-wrap:balance;overflow-wrap:anywhere}
+p{margin:0;color:var(--color-tx-2);text-wrap:pretty;overflow-wrap:anywhere}
+[data-box]{display:flex;flex-wrap:wrap;align-items:center;gap:var(--spacing-items);margin-block-start:var(--spacing-items);inline-size:100%;min-inline-size:0}
+button{display:inline-flex;align-items:center;block-size:var(--spacing-control-sm);padding-inline:calc(var(--spacing) * 3);border:0;border-radius:var(--radius-sm);background:var(--ground-up);box-shadow:var(--edge-flat-shadow),var(--lift-shadow);color:var(--color-tx);font:var(--type-label-weight) var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight);cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent;transition-property:background-color,scale;transition-duration:var(--duration-fast);transition-timing-function:var(--ease-out)}
+[data-details]{background:transparent;box-shadow:none;color:var(--color-tx-2)}
+@media (hover:hover){button:hover{background:var(--color-ui)}}
 @media (prefers-reduced-motion:no-preference){button:active{scale:0.96}}
-button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+button:focus-visible{outline:var(--focus-ring-w) solid var(--color-accent);outline-offset:var(--focus-ring-offset)}
 pre[hidden]{display:none}
-pre{flex-basis:100%;margin:var(--s1) 0 0;max-block-size:12rem;overflow:auto;padding:var(--s1) var(--s3);border:1px solid light-dark(color-mix(in oklab,var(--n4) 34%,var(--n3)),oklch(35.4% 0.009 70));border-radius:7px;background:var(--raised);color:var(--n11);font:400 0.75rem/1.6 var(--mono);font-variant-ligatures:none;white-space:pre-wrap;overflow-wrap:anywhere}
+pre{flex-basis:100%;margin:0;max-block-size:12rem;overflow:auto;padding:var(--spacing-items) calc(var(--spacing) * 3);border-radius:var(--radius-sm);background:var(--ground-down);box-shadow:var(--sunk);color:var(--color-tx-2);font:var(--font-weight-normal) var(--text-sm)/var(--leading-code) var(--font-mono);font-variant-ligatures:none;white-space:pre-wrap;overflow-wrap:anywhere}
 `.replaceAll("\n", "");
 
 /** An own page's parts: `title` and `words` are text, the rest markup. */

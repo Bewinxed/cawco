@@ -91,20 +91,16 @@ export async function onRow(
  * under them, with the hub's words and Try again (an away machine's "Stop is
  * recorded, but the machine is offline" among them).
  */
-export function stopOnRow(instanceId: string, machineId: string): void {
+export function stopOnRow(instanceId: string): void {
   put(instanceId, { fault: undefined });
-  stopSession(instanceId, machineId)
-    .then((read) =>
-      answeredOr(machineId, read, "whether it stopped is not known")
-    )
-    .catch((error: unknown) => {
-      put(instanceId, {
-        fault: {
-          reason: messageOf(error),
-          again: () => stopOnRow(instanceId, machineId),
-        },
-      });
+  stopSession(instanceId).catch((error: unknown) => {
+    put(instanceId, {
+      fault: {
+        reason: messageOf(error),
+        again: () => stopOnRow(instanceId),
+      },
     });
+  });
 }
 
 /** Which session a row renames: one the hub keeps, or a transcript only its machine has. */
