@@ -30,7 +30,7 @@
  */
 import { type ArtifactNeed, unparked } from "./artifact-needs";
 import { shortId } from "./short-id";
-import { waitTarget } from "./wait-targets";
+import { taskTarget, waitTarget } from "./wait-targets";
 
 export const PLAN_STEP_STATUSES = [
   "pending",
@@ -67,6 +67,10 @@ const NOTE = /^note-[0-9a-f]{8}$/u;
 
 /** Whether a step handle names a note ({@link NOTE}): no task or to-do of the board. */
 export const isNoteStep = (handle: string): boolean => NOTE.test(handle);
+
+/** Whether a step handle names a task of the board (`tsk-12`): no to-do of one, and no note. */
+export const isTaskStep = (handle: string): boolean =>
+  taskTarget(handle) === handle;
 
 /** A new note step's handle. */
 export const noteHandle = (): string =>
@@ -436,16 +440,31 @@ export const treeOf = <N extends { children: N[] }>(
   return roots;
 };
 
-/** How far a plan has got: its steps, else its task's to-dos. */
-export const planProgress = (
-  plan: Pick<SessionPlan, "steps" | "todos">
-): { done: number; total: number } =>
-  plan.steps.length > 0
-    ? {
-        done: plan.steps.filter((step) => step.status === "completed").length,
-        total: plan.steps.length,
-      }
-    : todoProgress(plan.todos ?? []);
+interface StepNode {
+  children: StepNode[];
+  step: PlanStep;
+}
+
+/**
+ * How far a plan has got, in what it lists at its top level, tasks and notes
+ * alike; a plan of one step, in that step's to-dos at any depth, as its line
+ * counts them; one with no steps, in its task's to-dos. THE count of a plan.
+ */
+export const planProgress = ({
+  steps,
+  todos,
+}: Pick<SessionPlan, "steps" | "todos">): { done: number; total: number } => {
+  if (steps.length === 0) {
+    return todoProgress(todos ?? []);
+  }
+  const top = treeOf<StepNode>(
+    steps.map((step) => ({ depth: step.depth, node: { children: [], step } }))
+  ).map(({ step }) => step);
+  const listed = top.length === 1 && steps.length > 1 ? steps.slice(1) : top;
+  return todoProgress(
+    listed.map(({ status }) => ({ done: status === "completed" }))
+  );
+};
 
 /** One RFC 6902 operation (https://www.rfc-editor.org/rfc/rfc6902). */
 type JsonPatchOperation =

@@ -46,6 +46,12 @@ export const clockWords = (at: number): string =>
 export const dayWords = (at: number): string =>
   new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 
+/** A time to come, with its day where that is not today: "20:10", "20:10, 2 Oct". */
+export const whenWords = (at: number): string =>
+  dayWords(at) === dayWords(Date.now())
+    ? clockWords(at)
+    : `${clockWords(at)}, ${dayWords(at)}`;
+
 /** "412k tokens"; a context never reported is "its whole context". */
 export const tokenWords = (tokens: number | null): string =>
   tokens === null

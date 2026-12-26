@@ -322,7 +322,7 @@ export interface DelegationTreeDeps {
     enough: (pages: readonly TranscriptPage[]) => boolean,
     most: number
   ) => Promise<{ pages: TranscriptPage[] } | { fault: string }>;
-  /** The session's plan progress, when it has steps; or the problem of its read (plans.ts `read`). */
+  /** The session's plan progress (core plan.ts `planProgress`); or the problem of its read (plans.ts `read`). */
   plan: (
     instanceId: string
   ) => Promise<

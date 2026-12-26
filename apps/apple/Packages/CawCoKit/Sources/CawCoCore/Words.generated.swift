@@ -2683,6 +2683,52 @@ public enum Words {
 
         public static let openInCanvas = "Open in canvas"
 
+        /// How many of a step's to-dos are done, beside its name.
+        public static func doneOf(done: Int, total: Int) -> String {
+            "\(done) of \(total)"
+        }
+
+        /// A step not started that waits on nothing, in a plan where others wait.
+        public static let canStart = "Can start now"
+
+        /// Under a step that waits, before the names of everything it waits on.
+        public static let after = "After"
+
+        /// A session a step waits on, where its title is not known.
+        public static let anotherSession = "another session"
+
+        /// What a session on a step says when nothing of it moves, by how long.
+        public static func quietFor(time: String) -> String {
+            "Quiet for \(time)"
+        }
+
+        /// A session whose machine does not answer, by the machine.
+        public static func unreachable(machine: String) -> String {
+            "\(machine) doesn't answer"
+        }
+
+        /// How a step stands, for a screen reader: its mark says it on screen.
+        public enum Stands {
+            public static let done = "Finished"
+
+            public static let needs = "Needs you"
+
+            public static let failed = "Failed"
+
+            public static let stopped = "Stopped"
+
+            public static let moving = "Being worked on"
+
+            public static let quiet = "Quiet"
+
+            public static let held = "Waiting"
+
+            public static let ahead = "Not started"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["done": done, "needs": needs, "failed": failed, "stopped": stopped, "moving": moving, "quiet": quiet, "held": held, "ahead": ahead]
+        }
+
         /// A step whose task or to-do is gone from the board, by the record it named.
         public static func gone(handle: String) -> String {
             "\(handle) is no longer on the board"

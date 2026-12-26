@@ -72,6 +72,8 @@ export const taskLinkWords = {
   /** What a wait's row calls a pull request (GitHub, Gitea) or a merge request (GitLab), before its `#12` or `!7`. */
   changeRequest: (provider: ForgeId): string =>
     provider === "gitlab" ? "MR" : "PR",
+  /** What a wait's row calls an Actions run whose workflow has no name here, before its number. */
+  actionsRun: "Actions run",
   /** A live attempt's word that a card it started on moved: reopened. */
   wasReopened: "was reopened",
   /** A live attempt's word that a card it started on moved: answered differently. */

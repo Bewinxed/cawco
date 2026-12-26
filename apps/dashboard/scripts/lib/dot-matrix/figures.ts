@@ -6,7 +6,9 @@
  */
 import type { FigureStrip } from "./figure";
 import { TASK_STRIPS } from "./tasks";
+import { TODO_STRIPS } from "./todos";
 
 export const FIGURES: { id: string; of: string; strips: FigureStrip[] }[] = [
   { id: "dm-task", of: "Task", strips: TASK_STRIPS },
+  { id: "dm-todo", of: "To-do", strips: TODO_STRIPS },
 ];

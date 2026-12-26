@@ -338,7 +338,7 @@ const linkState = (
   const label =
     target.kind === "pr"
       ? `${taskLinkWords.changeRequest(target.provider)} ${target.ref}${read.title ? ` ${read.title}` : ""}`
-      : `${read.title ?? "Actions run"} ${target.id}`;
+      : `${read.title ?? taskLinkWords.actionsRun} ${target.id}`;
   const base = {
     target: target.url,
     kind: target.kind,

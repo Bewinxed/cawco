@@ -148,6 +148,7 @@ import {
   unlistedModelRefusal,
 } from "@cawco/core/model-names";
 import { isOneOf } from "@cawco/core/one-of";
+import { planProgress } from "@cawco/core/plan";
 import {
   type HubPreviewOrigins,
   isHubPreview,
@@ -12321,11 +12322,7 @@ export const createServer = (
       if (plan instanceof ElysiaStatus) {
         return plan;
       }
-      const { steps } = plan;
-      return {
-        done: steps.filter((step) => step.status === "completed").length,
-        total: steps.length,
-      };
+      return planProgress(plan);
     },
   });
   // Who directs each session, and its changing hands (control.ts).

@@ -1,17 +1,11 @@
 import type { ChangingQuestion } from "../changing";
-import { clockWords, dayWords } from "./account-lines";
+import { whenWords } from "./account-lines";
 
 /** What a mark or a list says of either state, alone or after how many ("2 being worked on"). */
 const STATE: Record<ChangingQuestion["state"], string> = {
   waiting: "waiting",
   working: "being worked on",
 };
-
-/** A time to come, with its day where that is not today. */
-const whenWords = (at: number): string =>
-  dayWords(at) === dayWords(Date.now())
-    ? clockWords(at)
-    : `${clockWords(at)}, ${dayWords(at)}`;
 
 /** A title worked out of a state's words. */
 const titled = (words: string): string =>

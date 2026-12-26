@@ -21,6 +21,29 @@ export const planWords = {
   resizeCard: "Resize the plan",
   steps: "Steps",
   openInCanvas: "Open in canvas",
+  /** How many of a step's to-dos are done, beside its name. */
+  doneOf: (done: number, total: number) => `${done} of ${total}`,
+  /** A step not started that waits on nothing, in a plan where others wait. */
+  canStart: "Can start now",
+  /** Under a step that waits, before the names of everything it waits on. */
+  after: "After",
+  /** A session a step waits on, where its title is not known. */
+  anotherSession: "another session",
+  /** What a session on a step says when nothing of it moves, by how long. */
+  quietFor: (time: string) => `Quiet for ${time}`,
+  /** A session whose machine does not answer, by the machine. */
+  unreachable: (machine: string) => `${machine} doesn't answer`,
+  /** How a step stands, for a screen reader: its mark says it on screen. */
+  stands: {
+    done: "Finished",
+    needs: "Needs you",
+    failed: "Failed",
+    stopped: "Stopped",
+    moving: "Being worked on",
+    quiet: "Quiet",
+    held: "Waiting",
+    ahead: "Not started",
+  },
   /** A step whose task or to-do is gone from the board, by the record it named. */
   gone: (handle: string) => `${handle} is no longer on the board`,
 };
