@@ -12,11 +12,10 @@
 import { createRequire } from "node:module";
 import { sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { JSX_FILE } from "./frameworks";
 import type { ProjectPackage } from "./project-package";
 import { type StampKind, stampedModule } from "./stamp";
 import { VUE_COMPILER_DOM_KEY, type VueParse, vueRead } from "./vue-sfc";
-
-const JSX_FILE = /\.[jt]sx$/u;
 
 /** A Vue custom element test: the project's Vue plugin's `isCustomElement`. */
 type CustomElement = (tag: string) => boolean;
