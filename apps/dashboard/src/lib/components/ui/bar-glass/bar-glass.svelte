@@ -51,12 +51,14 @@
      Caw's fixed drawer is laid out in. The layer stands under every item
      (`before:-z-1` in the group's own stacking context, `isolate`): a kit
      button on a fine pointer is not positioned, and an absolute layer drawn
-     before it painted over it, leaving its glyph at a tenth of its ink. -->
+     before it painted over it, leaving its glyph at a tenth of its ink. Over
+     a page or a file (`data-glass-coated` on what holds it) the layer wears
+     a second coat (theme.css `glass-coat`). -->
 <div
   {...attributes}
   data-slot="tools"
   class={[
-    "group/tools relative isolate glass-row before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:glass-ground before:edge-flow before:glass-backdrop before:pointer-events-none contrast-more:before:edge-ink-tx-2 contrast-more:before:backdrop-filter-none reduced-transparency:before:edge-ink-tx-2 reduced-transparency:before:backdrop-filter-none",
+    "group/tools relative isolate glass-row before:absolute before:inset-0 before:-z-1 before:rounded-inherit before:glass-ground in-data-glass-coated:before:glass-coat before:edge-flow before:glass-backdrop before:pointer-events-none contrast-more:before:edge-ink-tx-2 contrast-more:before:backdrop-filter-none reduced-transparency:before:edge-ink-tx-2 reduced-transparency:before:backdrop-filter-none",
     // A title's words may take two lines on a phone (ArtifactMenu): its
     // ground grows with them.
     form === "title" ? "before:hidden min-h-control-md" : "h-control-md",

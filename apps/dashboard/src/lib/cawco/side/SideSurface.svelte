@@ -743,6 +743,7 @@
      alike, concentric with its head's glass. -->
 <section
   data-slot="side-card"
+  data-glass-coated={of === "preview" || of === "file" || undefined}
   data-side-card={of}
   data-side-surface-expanded={expanded || undefined}
   aria-label={label}

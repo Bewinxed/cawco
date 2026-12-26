@@ -1250,6 +1250,18 @@
   }
 }
 
+/* A second coat of the same glass, for one that floats over what the house
+   draws none of (an artifact's page, a file). By night one coat lets a white
+   page through to a grey its symbols' muted ink stands at 2.2 to 3.1:1 on;
+   two hold that ink at 4:1 or more, and words past 5:1. */
+@utility glass-coat {
+  background-image: linear-gradient(var(--glass-up), var(--glass-up));
+
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+    background-image: none;
+  }
+}
+
 /* The ground of the level it stands on, opaque, and nothing else: no
    step, no edge, no shadow. What a piece paints when it must hide what lies
    under it on its own level: a page's or a frame's root over the body (the
