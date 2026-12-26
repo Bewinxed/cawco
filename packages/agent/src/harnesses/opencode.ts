@@ -24,7 +24,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { lstat, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import { hostname } from "node:os";
-import { join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { providersOpenedBy } from "@cawco/core/accounts";
 import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
@@ -129,6 +129,7 @@ import {
   configNotAppliedSentence,
   serverNotAnnouncedSentence,
 } from "@cawco/core/words/opencode-waits";
+import { stopRefusedWords } from "@cawco/core/words/session-ends";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type {
   FormInfo,
@@ -145,6 +146,7 @@ import {
   Effect,
   Exit,
   Latch,
+  Option,
   Schedule,
   Schema,
   Semaphore,
@@ -205,7 +207,7 @@ import { isMachineAgent } from "../machine-agent";
 import { fleetMcpMoved, MCP_CONNECT_MS } from "../mcp-status";
 import { gaugeTables } from "../memory";
 import { probeStarted } from "../probe-count";
-import { OPENCODE_SERVER_PROC_ID, parseProcId } from "../proc-id";
+import { opencodeServerServes } from "../proc-id";
 import {
   onAccountCredential,
   opencodeAccountEnv,
@@ -290,7 +292,9 @@ import {
   type ServerIdentity,
   type ServerLaunch,
   type ServerStart,
+  type StrayServer,
   serverLife,
+  unrecordedServers,
 } from "./opencode-server";
 import {
   askOpencode,
@@ -339,6 +343,9 @@ interface RecoveryWave {
 
 /** How often a session whose request never arrived looks whether its server ended, and for how long: the 15 s a server is given to end (opencode-server.ts `TERM_GRACE`). Ours. */
 const SERVER_LOST_LOOK = { every: 200, deadlineMs: 15_000 } as const;
+
+/** How long a stop gives a server to end what its session runs: half of what the hub waits for a stop's answer (core `QUIET_MS`), so the answer says why. Ours. */
+const TURN_END_MS = 15_000;
 
 /** What became of a server's process, in words said after its name. */
 const serverEndWords = (end: ProcessExit): string =>
@@ -524,9 +531,10 @@ const SERVER_IDLE_MS = 5 * 60_000;
 const STORED_RUN_TAIL = 40;
 
 /**
- * How often the machine is read for CawCo's OpenCode servers that nothing
- * holds. Ours: one is left only when a keeper or a record is lost, which is
- * rare, and each read lists every process on the machine.
+ * How often the machine is read for CawCo's OpenCode servers that no record
+ * names. Ours: one is left only by an agent that ended as it started it, or
+ * by a lost record, which the next agent reads for as it starts, and each
+ * read lists every process on the machine.
  */
 const STRAY_SWEEP_MS = 5 * 60_000;
 
@@ -595,6 +603,41 @@ const homeParts = (
   }
   const [view = "", account] = home.slice(VIEW_HOME.length).split("/");
   return { account, view };
+};
+
+/**
+ * The slot of a stray whose home can't be told: one of its own, no account's,
+ * so no session's stop or start ever asks it, and it is ended once idle as
+ * any other retired server is.
+ */
+const UNPLACED = "unplaced";
+
+/**
+ * The home a stray server serves: what its keeper's name for it says
+ * ({@link opencodeServerServes}), else the one whose data home it was started
+ * on, the machine's, an account's ({@link opencodeAccountHome}) or a view's
+ * ({@link opencodeViewHome}). An account or workspace since removed is still
+ * its home: nothing is started there, and the server is ended once idle.
+ */
+const homeOfStray = ({ dataHome, identity }: StrayServer): string => {
+  const serves = opencodeServerServes(identity.procId);
+  if (serves) {
+    return homeOf(serves.account, serves.workspace);
+  }
+  if (dataHome === undefined || dataHome === xdgDataHome()) {
+    return homeOf(undefined);
+  }
+  const account = basename(dataHome);
+  if (dataHome === opencodeAccountHome(account)) {
+    return homeOf(account);
+  }
+  const [view = "", , viewAccount] = relative(
+    opencodeViewsDir(),
+    dataHome
+  ).split("/");
+  return dataHome === opencodeViewHome(view, viewAccount)
+    ? homeOf(viewAccount, view)
+    : homeOf(UNPLACED);
 };
 
 /**
@@ -2843,14 +2886,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     this.#applyIfNeeded(needed);
   }
 
-  /** A converging tick's upkeep before the config is compared: sign-ins, unkept servers, strays, plugins. */
+  /** A converging tick's upkeep before the config is compared: sign-ins, unkept servers, plugins. */
   async #upkeep(): Promise<void> {
     this.#signInChecksDue();
     await this.#leaveUnkept();
-    if (Date.now() >= this.#straysSweptAt + STRAY_SWEEP_MS) {
-      this.#straysSweptAt = Date.now();
-      await this.#adoptStrays();
-    }
     await this.#prunePlugins();
   }
 
@@ -2936,24 +2975,41 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
   }
 
-  /** When the machine was last read for CawCo servers nothing holds ({@link #adoptStrays}). */
-  #straysSweptAt = 0;
+  /** When the machine is next read for CawCo servers no record names ({@link #adoptStrays}). */
+  #straysDue = 0;
+  /** When to look again at the ones the last read passed over (another agent may be starting one); undefined when it passed over none. */
+  #straysAgainAt: number | undefined;
 
-  /** The servers this agent started that no keeper of it holds and no record names, taken in to be retired. */
+  /**
+   * CawCo's servers that no record names ({@link unrecordedServers}), each
+   * taken into the slot of the home it serves ({@link homeOfStray}), to be
+   * retired. Read again {@link STRAY_SWEEP_MS} on, or sooner for one passed
+   * over.
+   */
   async #adoptStrays(): Promise<void> {
-    await this.#serverOwner
-      .adoptStrays(
+    if (!(await isMachineAgent())) {
+      return;
+    }
+    this.#straysDue = Date.now() + STRAY_SWEEP_MS;
+    try {
+      const { strays, againAt } = await unrecordedServers(
         cawcoMcp().url,
-        async () =>
-          new Set(
-            (await this.#keepers.held())
-              .filter((proc) => proc.alive)
-              .map((proc) => proc.pid)
-          )
-      )
-      .catch((error: unknown) =>
-        console.warn(`[opencode] stray server sweep: ${errorText(error)}`)
+        () => this.#keepers.held(),
+        () =>
+          new Set(this.#slots().flatMap((slot) => slot.owner.launching ?? []))
       );
+      this.#straysAgainAt = againAt;
+      this.#straysDue = Math.min(
+        this.#straysDue,
+        againAt ?? Number.POSITIVE_INFINITY
+      );
+      for (const stray of strays) {
+        const { account, view } = homeParts(homeOfStray(stray));
+        await this.#slotOf(account, view).owner.takeIn(stray.identity);
+      }
+    } catch (error) {
+      console.warn(`[opencode] stray server sweep: ${errorText(error)}`);
+    }
   }
 
   /** Every plugin version no recorded generation was launched on, gone. */
@@ -3016,12 +3072,16 @@ class OpencodeHarness implements Harness<"opencode"> {
 
   /**
    * The servers' upkeep on each tick, converging or not: dead servers ended,
-   * retired generations ended, idle servers retired ({@link #retireIdle}).
-   * False once nothing is left to watch: the watcher stops, and the next
-   * start ({@link #ensure}) starts it again.
+   * strays taken in when due ({@link #adoptStrays}), retired generations
+   * ended, idle servers retired ({@link #retireIdle}). False once nothing is
+   * left to watch: the watcher stops, and the next start ({@link #ensure})
+   * starts it again.
    */
   async #tendServers(): Promise<boolean> {
     this.#endDeadServers();
+    if (Date.now() >= this.#straysDue) {
+      await this.#adoptStrays();
+    }
     for (const slot of this.#slots()) {
       slot.owner.maintain();
     }
@@ -3033,9 +3093,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     return true;
   }
 
-  /** Whether no server of this agent's runs or is still to be ended, and nothing is on one or wants one. */
+  /** Whether no server of this agent's runs or is still to be ended, none is to be looked at again, and nothing is on one or wants one. */
   #holdsNothing(): boolean {
     return (
+      this.#straysAgainAt === undefined &&
       this.#slots().every((slot) => slot.owner.holdsNone && !slot.starting) &&
       this.#sessions.size === 0 &&
       this.#syncing === 0 &&
@@ -3047,7 +3108,7 @@ class OpencodeHarness implements Harness<"opencode"> {
    * After an agent restart, the servers an earlier agent left running are
    * watched as this agent's own: each is retired once no session is on it
    * ({@link #retireIdle}), with no need to start one first, and so are
-   * CawCo's servers no keeper holds and no record names ({@link #adoptStrays}).
+   * CawCo's servers no record names ({@link #adoptStrays}).
    * Before this, only a start did, and a server no session asked for again
    * ran on.
    */
@@ -3055,7 +3116,6 @@ class OpencodeHarness implements Harness<"opencode"> {
     await isMachineAgent();
     await this.#loadRecorded();
     await this.#adoptStrays();
-    this.#straysSweptAt = Date.now();
     if (!this.#holdsNothing()) {
       this.#startConfigWatcher();
     }
@@ -3705,6 +3765,19 @@ class OpencodeHarness implements Harness<"opencode"> {
     const secondWhy = unread(second);
     if (secondWhy) {
       return secondWhy;
+    }
+    // One of a name this build doesn't write may be a later release's: the
+    // commands its sessions left in the background would end with it.
+    if (!opencodeServerServes(identity.procId)) {
+      const jobs = answerOf(
+        await askOpencode((options) =>
+          client.experimental.job.list({ status: "running" }, options)
+        ),
+        "what runs in the background"
+      );
+      if (jobs.length > 0) {
+        return `${jobs.length} background command(s) run on it`;
+      }
     }
     if (
       this.#slotOfGeneration(identity)?.owner.active?.procId !== identity.procId
@@ -4455,10 +4528,7 @@ class OpencodeHarness implements Harness<"opencode"> {
   #cutoverV1(): Promise<void> {
     this.#cutover ??= (async () => {
       await this.#loadRecorded();
-      if (await isMachineAgent()) {
-        await this.#adoptStrays();
-        this.#straysSweptAt = Date.now();
-      }
+      await this.#adoptStrays();
       // The promise edge of the wait for every 1.x server to have ended:
       // each is asked to retire, and asked again every V1_RETIRE_LOOK_MS
       // while one still runs.
@@ -5828,21 +5898,97 @@ class OpencodeHarness implements Harness<"opencode"> {
     return job;
   }
 
+  /**
+   * The servers that can hold `sessionKey` or run its turn, and no others:
+   * every generation still running of the home whose database it is in (one
+   * replaced runs its last turns on), and of the server this agent has it on
+   * as `instanceId`. A server with no record is none of them: a session is
+   * opened only on one its record names.
+   */
+  async #serversOf(
+    sessionKey: string,
+    instanceId?: string
+  ): Promise<ServerIdentity[]> {
+    await this.#loadRecorded();
+    const { account, view } = homeParts((await readHomes())[sessionKey] ?? "");
+    const on = instanceId ? this.#sessionOwners.get(instanceId) : undefined;
+    const slots = new Set([
+      this.#slotOf(account, view),
+      on && this.#slotOfGeneration(on),
+    ]);
+    const live = await Promise.all(
+      [...slots].map((slot) => slot?.owner.liveGenerations() ?? [])
+    );
+    return live.flat().filter((generation) => !isV1(generation));
+  }
+
+  /**
+   * `sessionKey`'s turn interrupted on each of `servers`, then all it runs
+   * there ended and waited for ({@link endRuns}). Its own turn goes first: a
+   * subagent that takes long to end never leaves it running. One server that
+   * can't be read keeps none of the others from it, and then fails this, in
+   * the words its row says it in, as one does that isn't done in time
+   * ({@link TURN_END_MS}): the next try interrupts again.
+   */
+  async #endTurn(
+    sessionKey: string,
+    servers: readonly ServerIdentity[]
+  ): Promise<void> {
+    const refusals = await Promise.all(
+      servers.map(async (identity) => {
+        const client = this.#clientForGeneration(identity);
+        let heard = false;
+        const end = async (): Promise<void> => {
+          const running = answerOf(
+            await askOpencode((options) => client.session.active(options)),
+            "which sessions run"
+          );
+          heard = true;
+          if (sessionKey in running) {
+            answerOf(
+              await askOpencode((options) =>
+                client.session.interrupt({ sessionID: sessionKey }, options)
+              ),
+              `the interrupt of ${sessionKey}`
+            );
+          }
+          await endRuns(client, sessionKey);
+        };
+        // The promise edge of the end, given its time.
+        const ended = await runPromiseExit(
+          fromPromise(end).pipe(Effect.timeoutOption(TURN_END_MS))
+        );
+        if (Exit.isSuccess(ended) && Option.isSome(ended.value)) {
+          return;
+        }
+        const why = Exit.isFailure(ended)
+          ? errorText(thrownOf(ended.cause))
+          : `not done within ${secondsOf(TURN_END_MS)} s`;
+        console.warn(
+          `[opencode] ${identity.procId}/${identity.pid}: the end of ${sessionKey} there: ${why}`
+        );
+        return heard && Exit.isSuccess(ended)
+          ? stopRefusedWords.turnRuns(OPENCODE_SPEC.name)
+          : stopRefusedWords.unread(OPENCODE_SPEC.name);
+      })
+    );
+    const refused = refusals.find((refusal) => refusal !== undefined);
+    if (refused !== undefined) {
+      throw new Error(refused);
+    }
+  }
+
   /** Interrupts `sessionKey` where it runs, and proves it stopped; false when it runs nowhere. */
   async abortSession(sessionKey: string, _dir: string): Promise<boolean> {
     // Never start a server to discard a turn that might already be gone.
-    const active = async (server: OpencodeClient) =>
-      answerOf(
-        await askOpencode((options) => server.session.active(options)),
-        "which sessions run"
-      );
     const readings = await Promise.all(
-      (await this.#liveGenerations()).map(async (identity) => {
+      (await this.#serversOf(sessionKey)).map(async (identity) => {
         const reader = this.#clientForGeneration(identity);
-        return {
-          client: reader,
-          running: sessionKey in (await active(reader)),
-        };
+        const running = answerOf(
+          await askOpencode((options) => reader.session.active(options)),
+          "which sessions run"
+        );
+        return { client: reader, running: sessionKey in running };
       })
     );
     const client = readings.find(({ running }) => running)?.client;
@@ -5932,34 +6078,24 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       return;
     }
-    const generations = await this.#completeGenerations();
-    for (const identity of generations) {
-      const client = this.#clientForGeneration(identity);
-      // Its runs are over before what it holds is released.
-      await endRuns(client, sessionKey);
-      for (const [id, session] of this.#sessions) {
-        if (id === instanceId && session.sessionId === sessionKey) {
-          await session.dispose();
-        }
-      }
-      // The location is the remaining sessions'; released only by its last.
-      if (!(
-        [...this.#sessions.values()].some(
-          (session) => session.directory === dir
-        ) || (await runningIn(client, dir))
-      )) {
-        answerOf(
-          await askOpencode((options) =>
-            client.debug.location.evict(at(dir), options)
-          ),
-          `the eviction of ${dir}`
-        );
-      }
+    const servers = await this.#serversOf(sessionKey, instanceId);
+    // Its turn is over on each before anything it holds goes.
+    await this.#endTurn(sessionKey, servers);
+    const held = instanceId ? this.#sessions.get(instanceId) : undefined;
+    if (held?.sessionId === sessionKey) {
+      await held.dispose();
     }
-    if (this.#operationsPending()) {
-      throw new Error(
-        "This session didn't end: this machine's OpenCode servers changed while CawCo was ending it. End it again."
-      );
+    // The location is the remaining sessions'; released only by its last. One
+    // that can't go now is asked again on its own time: the session has ended.
+    for (const identity of servers) {
+      const settled = await this.#disposeUnused(
+        dir,
+        identity,
+        "a session's end"
+      ).catch(() => false);
+      if (!settled) {
+        this.#releaseDirectory(dir, identity);
+      }
     }
     // Nothing reattaches it, so nothing reads its jobs again.
     if (forget) {
@@ -5967,44 +6103,12 @@ class OpencodeHarness implements Harness<"opencode"> {
     }
   }
 
-  async #completeGenerations(): Promise<ServerIdentity[]> {
-    const generations = await this.#liveGenerations();
-    const held = await (await this.sessiond()).list();
-    if (
-      held.procs.some(
-        (proc) =>
-          proc.alive &&
-          parseProcId(proc.procId).kind === "opencode-server" &&
-          proc.procId !== OPENCODE_SERVER_PROC_ID &&
-          !this.#slots().some((slot) =>
-            slot.owner.generations.some(
-              (identity) =>
-                identity.procId === proc.procId &&
-                identity.pid === proc.pid &&
-                identity.epoch === held.epoch
-            )
-          )
-      )
-    ) {
-      throw new Error(
-        "CawCo couldn't read which sessions OpenCode runs on this machine: an OpenCode server is running that CawCo has no record of. Try again."
-      );
-    }
-    if (generations.length > 0 && this.#operationsPending()) {
-      throw new Error(
-        "CawCo couldn't read which sessions OpenCode runs on this machine while its OpenCode servers are changing. Try again in a moment."
-      );
-    }
-    return generations;
-  }
-
   async sessionPresent(
     sessionKey: string,
     _directory: string
   ): Promise<boolean> {
-    const generations = await this.#completeGenerations();
     const readings = await Promise.all(
-      generations.map(async (identity) => {
+      (await this.#serversOf(sessionKey)).map(async (identity) => {
         const client = this.#clientForGeneration(identity);
         try {
           answerOf(
@@ -6025,7 +6129,7 @@ class OpencodeHarness implements Harness<"opencode"> {
         }
       })
     );
-    if (this.#operationsPending()) {
+    if (this.#moves.isRunning(sessionKey)) {
       throw new Error("OpenCode ownership changed during its session reading.");
     }
     return readings.some(Boolean);
@@ -6061,7 +6165,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     claimed: readonly string[]
   ): Promise<{ count: number; readStartedAt: number }> {
     const readStartedAt = Date.now();
-    const generations = await this.#completeGenerations();
+    const generations = await this.#liveGenerations();
     const known = new Set(claimed);
     const unclaimed = new Set<string>();
     await Promise.all(
@@ -6087,11 +6191,6 @@ class OpencodeHarness implements Harness<"opencode"> {
         }
       })
     );
-    if (this.#operationsPending()) {
-      throw new Error(
-        "CawCo couldn't read which sessions OpenCode runs on this machine: its OpenCode servers changed during the reading. Try again."
-      );
-    }
     return { count: unclaimed.size, readStartedAt };
   }
 

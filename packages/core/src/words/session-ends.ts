@@ -69,6 +69,22 @@ export const stopUnsentHere = (machine: string): string =>
 export const stopStartedAgain = (session: string): string =>
   `Session ${session} was told to stop, and a message or a start after that stop runs it again.`;
 
+/**
+ * Why a machine couldn't end a session, on that session's row while its stop
+ * is tried again (hub db instances.ts `stopRefusal`).
+ */
+export const stopRefusedWords = {
+  /** Its turn was interrupted, and its server says it still runs. */
+  turnRuns: (harness: string) => `${harness} is still running its turn.`,
+  /** Its server can't be asked. */
+  unread: (harness: string) => `${harness} isn't answering.`,
+  /** It never named its conversation, and its folder has one running that no session claims. */
+  unclaimed: (harness: string) =>
+    `${harness} is still running something in its folder.`,
+  /** Its own process outlived being ended. */
+  processRuns: "Its process is still running.",
+};
+
 /** The machine answered a stop without its end being confirmed ({@link stopUnconfirmed}). */
 export const STOP_ANSWERED_UNENDED =
   "its machine answered without confirming its end";

@@ -37,7 +37,13 @@ import { Effect } from "effect";
 import { runFork, runPromise } from "../daemon-runtime";
 import { launchGateForm } from "../gate-form";
 import { readJson } from "../json-file";
-import { OPENCODE_SERVER_PROC_ID } from "../proc-id";
+import type { HeldProc } from "../keepers";
+import {
+  OPENCODE_SERVER_PROC_ID,
+  opencodeServerProcId,
+  opencodeServerServes,
+  parseProcId,
+} from "../proc-id";
 import { fromPromise, type Rejected } from "../rejected";
 import type { SessiondClient } from "../sessiond-client";
 import { OpencodeServerRecordSchema } from "../stored-shapes";
@@ -422,21 +428,31 @@ const recordedServers = async (): Promise<Set<string>> => {
 const launchEnv = (env: string[], name: string): string | undefined =>
   env.find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1);
 
+/** A server of CawCo's that no record names, and the data home (`XDG_DATA_HOME`) it was started on: undefined for the machine's. */
+export interface StrayServer {
+  dataHome: string | undefined;
+  identity: ServerIdentity;
+}
+
 /**
- * The `opencode serve` process `pid` is, as a generation with no keeper,
- * when CawCo of this home started it: its launch config names `cawcoMcp`,
- * this agent's own gateway, and its HOME is this one. Its environment is
- * readable only to its own user, so no other user's server is ever one. Its
- * config says which OpenCode it is: 2.0's names the gateway under
- * `mcp.servers.cawco`, 1.x's under `mcp.cawco`. Either is reached where the
- * kernel says it listens, with the password its own launch environment
- * carries, when it carries one (every 2.0 server CawCo starts does; a 1.x
- * server CawCo started ran with none, unsecured).
+ * The `opencode serve` process `pid` is, as a generation, when CawCo of this
+ * home started it: a keeper of this agent holds it (`kept`), or its launch
+ * config names `cawcoMcp`, this agent's own gateway; and its HOME is this
+ * one. Its environment is readable only to its own user, so no other user's
+ * server is ever one. Its config says which OpenCode it is: 2.0's names the
+ * gateway under `mcp.servers.cawco`, 1.x's under `mcp.cawco`. Either is
+ * reached where the kernel says it listens, with the password its own launch
+ * environment carries, when it carries one (every 2.0 server CawCo starts
+ * does; a 1.x server CawCo started ran with none, unsecured). One a keeper
+ * holds that listens nowhere serves nobody ({@link neverAnnounced}), when
+ * its name is one this build writes; one of any other name is let be until
+ * it can be asked what it runs.
  */
 const strayServer = async (
   pid: number,
-  cawcoMcp: string
-): Promise<ServerIdentity | undefined> => {
+  cawcoMcp: string,
+  kept: HeldProc | undefined
+): Promise<StrayServer | undefined> => {
   const read = await processArgs(pid);
   if (
     !read?.argv.includes("serve") ||
@@ -456,10 +472,14 @@ const strayServer = async (
     return;
   }
   const startedAt = await processStart(pid);
-  const v2 = config?.mcp?.servers?.cawco?.url === cawcoMcp;
-  const v1 = config?.mcp?.cawco?.url === cawcoMcp;
+  // A keeper's child is CawCo's whatever address its gateway had then.
+  const ours = (url: unknown): boolean =>
+    kept ? url !== undefined : url === cawcoMcp;
+  const v2 = ours(config?.mcp?.servers?.cawco?.url);
+  const v1 = ours(config?.mcp?.cawco?.url);
   const [port] = await listeningPorts(pid);
-  if (!((v1 || v2) && startedAt && port !== undefined)) {
+  const known = kept && opencodeServerServes(kept.procId);
+  if (!((v1 || v2) && startedAt && (known || port !== undefined))) {
     return;
   }
   const password = launchEnv(read.env, PASSWORD_ENV);
@@ -467,15 +487,93 @@ const strayServer = async (
     return;
   }
   return {
-    epoch: "",
-    pid,
-    // @limit measured: 12 hex characters are 48 bits of SHA-256; the stray server process ids one machine holds, so two collide after about 2^24 names
-    procId: `${OPENCODE_SERVER_PROC_ID}-stray-${pid}-${createHash("sha256").update(startedAt).digest("hex").slice(0, 12)}`,
-    startedAt,
-    url: `http://127.0.0.1:${port}`,
-    ...(password ? { password } : {}),
-    ...(v2 ? {} : { v1: true as const }),
+    dataHome: launchEnv(read.env, "XDG_DATA_HOME"),
+    identity: {
+      epoch: kept?.epoch ?? "",
+      pid,
+      procId:
+        kept?.procId ??
+        // @limit measured: 12 hex characters are 48 bits of SHA-256; the stray server process ids one machine holds, so two collide after about 2^24 names
+        `${OPENCODE_SERVER_PROC_ID}-stray-${pid}-${createHash("sha256").update(startedAt).digest("hex").slice(0, 12)}`,
+      startedAt,
+      url: port === undefined ? "" : `http://127.0.0.1:${port}`,
+      ...(password ? { password } : {}),
+      ...(v2 ? {} : { v1: true as const }),
+    },
   };
+};
+
+/**
+ * How old an unrecorded server's process is before it is taken for one
+ * nobody will record: another agent on this keeper (one an update is
+ * replacing, one that lost its hub link) may be starting it. Ours: a start is
+ * waited on while its server works, seconds on an idle machine, and two
+ * minutes outlast one on a loaded machine many times over.
+ */
+const STRAY_AGE_MS = 2 * 60_000;
+/** The least time to the next look at a stray passed over: each look lists every process on the machine. Ours. */
+const STRAY_LOOK_MS = 30_000;
+
+/**
+ * CawCo's OpenCode servers that run and no record in this home names, by pid
+ * and start. A server is written into its record once it has announced
+ * itself, and no session is opened on one before, so an agent that ends in
+ * between leaves one its keeper goes on holding, which the next agent would
+ * never hear of: before this read the keepers' children too, every stop of
+ * an OpenCode session on that machine failed for as long as it ran. One is
+ * left as well by a keeper that was killed under it: before 732741b8 its
+ * record was dropped, and six of those still ran on the Mac on 13 Oct, 5 to
+ * 6 days old.
+ *
+ * `starting` names the servers this agent has a keeper starting now. One
+ * younger than {@link STRAY_AGE_MS} is passed over, and so is one a keeper
+ * holds whose process can't be read now; `againAt` says when to look for
+ * those again.
+ */
+export const unrecordedServers = async (
+  cawcoMcp: string,
+  held: () => Promise<HeldProc[]>,
+  starting: () => ReadonlySet<string>
+): Promise<{ strays: StrayServer[]; againAt: number | undefined }> => {
+  const serving = (await commandLines()).filter(
+    ({ pid, command }) =>
+      pid !== process.pid &&
+      command.includes(" serve") &&
+      command.includes("--port=")
+  );
+  // In this order: a keeper lists a child as it spawns it, and a server this
+  // agent starts leaves `starting` only once its record is written. So one
+  // started before the processes were read is in one of the three.
+  const kept = new Map(
+    (await held()).flatMap((proc) =>
+      proc.alive && parseProcId(proc.procId).kind === "opencode-server"
+        ? [[proc.pid, proc]]
+        : []
+    )
+  );
+  const startingNow = starting();
+  const recorded = await recordedServers();
+  const strays: StrayServer[] = [];
+  let againAt: number | undefined;
+  for (const { pid } of serving) {
+    const keeping = kept.get(pid);
+    const born = await processStartMs(pid);
+    if (
+      born === undefined ||
+      (keeping && startingNow.has(keeping.procId)) ||
+      recorded.has(`${pid}/${await processStart(pid)}`)
+    ) {
+      continue;
+    }
+    const stray = await strayServer(pid, cawcoMcp, keeping);
+    const ofAge = born + STRAY_AGE_MS;
+    if (stray && Date.now() >= ofAge) {
+      strays.push(stray);
+    } else if (stray || keeping) {
+      againAt = Math.max(againAt ?? 0, ofAge, Date.now() + STRAY_LOOK_MS);
+    }
+  }
+  return { strays, againAt };
 };
 
 /** This keeper's server records in `~/.cawco` that `pattern` matches: its stem first, then what names the server. */
@@ -533,6 +631,7 @@ export class OpencodeServerOwner {
   #record: OpencodeServerRecord | null = null;
   #transition: Promise<ServerIdentity> | null = null;
   #candidateProcId: string | null = null;
+  #launching: string | null = null;
   readonly #writes = makeLock();
   /** Each retired generation being ended, by procId: one end at a time each, an end asked meanwhile sharing it. */
   readonly #retiring = makeJoin<string, void, Rejected>();
@@ -593,6 +692,11 @@ export class OpencodeServerOwner {
       !this.#transition &&
       (!record || (record.active === null && record.retired.length === 0))
     );
+  }
+
+  /** The server a keeper is starting for this slot, by procId: until the start is over, its record written, no record names it. */
+  get launching(): string | null {
+    return this.#launching;
   }
 
   /** Why this server would not start, while that stands; null when it has not refused. */
@@ -748,13 +852,13 @@ export class OpencodeServerOwner {
     signal?: AbortSignal
   ): Promise<ServerIdentity> {
     const client = await this.#sessiond();
-    let kind = this.account === undefined ? "" : `account-${this.account}-`;
-    if (this.view !== undefined) {
-      kind = `view-${shortId(this.view)}-`;
-    }
-    const procId = `${OPENCODE_SERVER_PROC_ID}-${kind}${crypto.randomUUID()}`;
+    const procId = opencodeServerProcId({
+      account: this.account,
+      workspace: this.view,
+    });
     const password = randomBytes(24).toString("base64url");
     signal?.throwIfAborted();
+    this.#launching = procId;
     try {
       // A view's server is entered into the view as it starts (`#enter`).
       const url = await this.#attach(
@@ -885,6 +989,7 @@ export class OpencodeServerOwner {
       return identity;
     })().finally(() => {
       this.#transition = null;
+      this.#launching = null;
     });
     return this.#transition;
   }
@@ -968,6 +1073,7 @@ export class OpencodeServerOwner {
       }
     })().finally(() => {
       this.#transition = null;
+      this.#launching = null;
     });
     return this.#transition;
   }
@@ -1055,73 +1161,24 @@ export class OpencodeServerOwner {
   }
 
   /**
-   * CawCo's OpenCode servers that nothing holds, taken into the machine's
-   * record as retired, to be ended the way any retired generation is: once
-   * it reports nothing running ({@link #retire}). A server CawCo started is
-   * one whose launch config names `cawcoMcp`, this agent's own MCP gateway,
-   * in a process of this home (every server's since 20 Sep 2026 does). It
-   * is held while a keeper of this agent lists it or any record in this home
-   * names it, by pid and start. Before 732741b8 an active generation whose
-   * keeper was restarted was dropped from its record and ran on under init,
-   * and six of those were still running on the Mac on 13 Oct, 5 to 6 days
-   * old.
+   * A server of this slot's that no record names ({@link unrecordedServers})
+   * taken into its record as retired: known from here on, asked what it runs
+   * like any other, and ended once it runs nothing ({@link #retire}).
    */
-  async adoptStrays(
-    cawcoMcp: string,
-    held: () => Promise<ReadonlySet<number>>
-  ): Promise<void> {
+  async takeIn(stray: ServerIdentity): Promise<void> {
+    const record = await this.#load();
     if (
-      this.account !== undefined ||
-      this.view !== undefined ||
-      !(await this.#mayManage())
+      [record.active, ...record.retired].some(
+        (row) => row?.procId === stray.procId
+      )
     ) {
       return;
     }
-    const found: ServerIdentity[] = [];
-    for (const { pid, command } of await commandLines()) {
-      if (
-        pid === process.pid ||
-        !(command.includes(" serve") && command.includes("--port="))
-      ) {
-        continue;
-      }
-      const stray = await strayServer(pid, cawcoMcp);
-      if (stray) {
-        found.push(stray);
-      }
-    }
-    if (found.length === 0) {
-      return;
-    }
-    // Custody is read after the processes: a server started since was not
-    // listed, and one started before is on its keeper's list by now (the
-    // keeper lists a child as it spawns it) or in its record.
-    const recorded = await recordedServers();
-    const keeping = await held();
-    const record = await this.#load();
-    for (const row of [
-      ...(record.active ? [record.active] : []),
-      ...record.retired,
-    ]) {
-      recorded.add(`${row.pid}/${row.startedAt}`);
-    }
-    const adopted = found.filter(
-      (stray) =>
-        !(
-          keeping.has(stray.pid) ||
-          recorded.has(`${stray.pid}/${stray.startedAt}`)
-        )
-    );
-    if (adopted.length === 0) {
-      return;
-    }
-    this.#record = { ...record, retired: [...record.retired, ...adopted] };
+    this.#record = { ...record, retired: [...record.retired, stray] };
     await this.#save();
-    for (const stray of adopted) {
-      console.info(
-        `[opencode] stray server ${stray.pid} at ${stray.url} (started ${stray.startedAt}): no keeper holds it and no record names it; retiring`
-      );
-    }
+    console.info(
+      `[opencode] ${this.#words.name} stray server ${stray.procId}/${stray.pid} at ${stray.url || "no address yet"} (started ${stray.startedAt}): no record names it; retiring`
+    );
     this.maintain();
   }
 
