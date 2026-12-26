@@ -1,0 +1,642 @@
+{
+  "account_bench": {
+    "369": "account_id scope until"
+  },
+  "account_catalogs": {
+    "369": "account_id models read_at"
+  },
+  "account_leaves": {
+    "369": "account_id machine_id provider since"
+  },
+  "account_model_efforts": {
+    "369": "account_id model effort"
+  },
+  "account_readings": {
+    "369": "account_id subscription overage window_kinds last_seen_at"
+  },
+  "account_routing": {
+    "369": "provider yours_strategy yours_pinned delegates_strategy delegates_pinned at_limit",
+    "399": "provider yours_strategy yours_pinned delegates_strategy delegates_pinned at_limit_move at_limit_wait_minutes at_limit_move_whole_under_k at_limit_stale_after_hours compaction_at_limit compaction_before_move compaction_file_room compaction_summarizer_harness compaction_summarizer_model at_limit_unread"
+  },
+  "account_signins": {
+    "369": "account_id machine_id state moved_at moved_from reason refusal_reach checked_at"
+  },
+  "account_windows": {
+    "369": "account_id kind scope_label group is_active percent severity resets_at"
+  },
+  "accounts": {
+    "369": "id provider kind label hue order never_backup reserve_pct at_plan_limit email organization org_id setup_step refusal_checked_at created_at"
+  },
+  "actions": {
+    "369": "id project_id task_id connection service account tool args args_hash run_at reason proposed_by routine_id run_id state idempotency_key approved_by approved_at started_at ended_at result error then_stage stage_result checked_at created_at"
+  },
+  "agent_harnesses": {
+    "369": "machine_id harness report"
+  },
+  "agent_tools": {
+    "369": "machine_id tool_id state version method detail signin at",
+    "402": "machine_id tool_id state version method detail signin copy wants tried_at going_to at",
+    "403": "machine_id tool_id state version method detail signin copy wants tried_at going_to started_by at"
+  },
+  "agents": {
+    "369": "machine_capabilities machine_id hostname home os status auth fleet fleet_sync fleet_items fleet_generation fleet_fingerprint build paused_until pause_stopped last_seen_at created_at"
+  },
+  "areas": {
+    "371": "id name position account account_at_limit caw_mode cap_usd cap_period on_cap created_at"
+  },
+  "artifact_changes": {
+    "369": "artifact_id key seq by"
+  },
+  "artifact_updates": {
+    "369": "artifact_id seq update"
+  },
+  "artifacts": {
+    "369": "id instance_id made_by held_for origin project_id kind name does ask composer machine_id source_page source_dir source_port source_path source_workspace source_place source_stage_dir source_stage_file source_serve_command source_serve_cwd revision seq delivered_seq read_seq opened_revision created_at updated_at shown_at",
+    "375": "id instance_id made_by held_for origin project_id kind name does ask title composer machine_id source_page source_dir source_port source_path source_workspace source_place source_stage_dir source_stage_file source_serve_command source_serve_cwd revision seq delivered_seq read_seq opened_revision created_at updated_at shown_at"
+  },
+  "ask_pushes": {
+    "370": "request_id taken_at"
+  },
+  "asks": {
+    "369": "id instance_id state raised_at record",
+    "408": "id instance_id state raised_at kind routed_to_parent answered_at answer_behavior carried_started_at carried_ended_at withdrawn_at used_at lapsed_at kept record_unread"
+  },
+  "browsers": {
+    "369": "key machine_id project_id name host state takeover_by takeover_request_id takeover_since last_used_at updated_at"
+  },
+  "capability_calls": {
+    "389": "instance_id kind name day count last_at"
+  },
+  "capability_usage_daily": {
+    "369": "kind name day count",
+    "389": null
+  },
+  "card_settlings": {
+    "369": "artifact_id card route instance_id work_item_id asked_by created_at signed settled_at taken_back_at kind"
+  },
+  "chosen_modes": {
+    "369": "machine_id harness permission_mode chosen_at"
+  },
+  "claude_context_windows": {
+    "369": "model context_window observed_at"
+  },
+  "completed_turns": {
+    "369": "instance_id result_id completed_at adopted_without_report"
+  },
+  "config_trash": {
+    "369": "id kind key project_id rows deleted_at",
+    "373": "id kind key rows deleted_at"
+  },
+  "connection_areas": {
+    "371": "connection_id area_id"
+  },
+  "connection_projects": {
+    "369": "connection_id project_id"
+  },
+  "connection_secrets": {
+    "419": "connection_id key tokens client verifier app_private_key app_client_secret app_webhook_secret device_code"
+  },
+  "connections": {
+    "369": "id name service account transport url command args auth header state reason sealed discovery sign_in_state sign_in_redirect sign_in_expires_at sign_in_url tokens_expire_at created_at updated_at",
+    "419": "id name service account transport url command args auth header state reason sealed gh_machine_id gh_host gh_login org app_service app_id app_slug app_client_id app_installation_id device_user_code device_verification_uri device_expires_at device_interval sealed_unread discovery sign_in_state sign_in_redirect sign_in_expires_at sign_in_url tokens_expire_at created_at updated_at",
+    "420": "id name service account transport url command args auth header state reason gh_machine_id gh_host gh_login org app_service app_id app_slug app_client_id app_installation_id device_user_code device_verification_uri device_expires_at device_interval sealed_unread discovery sign_in_state sign_in_redirect sign_in_expires_at sign_in_url tokens_expire_at created_at updated_at"
+  },
+  "connector_poll_items": {
+    "369": "poll_id item_id version"
+  },
+  "connector_polls": {
+    "369": "id project_id connection tool args interval_s items_path id_path version_path enabled seen_at reason polled_at created_by created_at"
+  },
+  "context_compactions": {
+    "369": "instance_id at"
+  },
+  "context_rises": {
+    "369": "instance_id line_id at"
+  },
+  "continuations": {
+    "369": "id source_instance_id request prepared summariser_instance_id target_instance_id opening_uuid summary open_items stage error asked_by waiting created_at updated_at",
+    "414": "id source_instance_id request prepared summariser_instance_id target_instance_id opening_uuid summary open_items stage error asked_by_kind asked_by_id asked_by_move asked_by_unread waiting_from waiting_since waiting_why waiting_unread created_at updated_at"
+  },
+  "data_migrations": {
+    "369": "name at"
+  },
+  "decides_kinds": {
+    "369": "id name example built_in position"
+  },
+  "decides_members": {
+    "369": "id type name job subject hue hear delegate_type reach created_at",
+    "396": "id type name job subject hue hear delegate_type created_at"
+  },
+  "decides_routes": {
+    "406": "kind_id member_id"
+  },
+  "decides_settings": {
+    "369": "id routes advisor practice hear pictures caught_up_at",
+    "406": "id routes_unread advisor practice hear pictures caught_up_at"
+  },
+  "declined_rewrites": {
+    "369": "project_id path words at"
+  },
+  "delegate_events": {
+    "369": "id instance_id parent_instance_id kind request_id tool_name request_kind payload result_id completed_at status created_at"
+  },
+  "delegate_type_connections": {
+    "397": "type_name connection"
+  },
+  "delegate_type_deny_tools": {
+    "397": "type_name tool"
+  },
+  "delegate_type_may_start": {
+    "397": "type_name delegate_type"
+  },
+  "delegate_type_skills": {
+    "397": "type_name skill"
+  },
+  "delegate_type_starting_set": {
+    "397": "type_name kind name"
+  },
+  "delegate_types": {
+    "397": "name description harness model effort account may_start_any starts_with_all created_at"
+  },
+  "delegate_types_meta": {
+    "397": "key value"
+  },
+  "design_checks": {
+    "369": "id project_id task_id item_id tree_sha head_sha verifier_item_id artifact_id requester_id state submission findings pick created_at ended_at",
+    "396": "id project_id task_id item_id tree_sha head_sha verifier_item_id artifact_id requester_id state submission findings created_at ended_at"
+  },
+  "design_offers": {
+    "369": "project_id task_id offered_at answer answered_at built_task_id"
+  },
+  "design_proposals": {
+    "369": "id project_id instance_id machine_id root why files preview tool_use_id created_at"
+  },
+  "event_route_kinds": {
+    "369": "route_id kind"
+  },
+  "event_routes": {
+    "369": "id project_id source author label branch regex routine_id enabled mode created_by created_at"
+  },
+  "external_comments": {
+    "369": "project_id source external_id task_id url direction author at edited_at entry_at"
+  },
+  "fact_uses": {
+    "369": "project_id path key used_at"
+  },
+  "find_settings": {
+    "369": "id hide_secrets changed_at"
+  },
+  "fleet_agents": {
+    "369": "name content hash bytes updated_at"
+  },
+  "fleet_denied_tools": {
+    "369": "tool"
+  },
+  "fleet_harness_config": {
+    "369": "id kind name enabled settings module package scope project_id created_at updated_at",
+    "372": "id kind name enabled settings module package scope project_id area_id created_at updated_at",
+    "373": "id kind name enabled settings module package scope project_id area_id created_at updated_at"
+  },
+  "fleet_hook_history": {
+    "369": "id hook_id name enabled event matcher handler script hash scope project_id source created_at",
+    "372": "id hook_id name enabled event matcher handler script hash scope project_id area_id source created_at"
+  },
+  "fleet_hooks": {
+    "369": "id name enabled event matcher handler script hash scope project_id created_at updated_at",
+    "372": "id name enabled event matcher handler script hash scope project_id area_id created_at updated_at",
+    "373": "id name enabled event matcher handler script hash scope project_id area_id created_at updated_at"
+  },
+  "fleet_mcp_oauth": {
+    "369": "name generation upstream resource issuer metadata client tokens expires_at token_client pending last_opened_at ended_at ended_why access identity",
+    "419": "name generation upstream resource issuer metadata client tokens expires_at token_client pending pending_state pending_redirect_uri pending_expires_at pending_access pending_verifier pending_unread last_opened_at ended_at ended_why access identity",
+    "420": "name generation upstream resource issuer metadata client tokens expires_at token_client pending_state pending_redirect_uri pending_expires_at pending_access pending_verifier pending_unread last_opened_at ended_at ended_why access identity"
+  },
+  "fleet_mcp_sessions": {
+    "369": "id server init used_at"
+  },
+  "fleet_memory": {
+    "369": "id content hash updated_at"
+  },
+  "fleet_memory_doc_areas": {
+    "371": "path area_id"
+  },
+  "fleet_memory_doc_projects": {
+    "369": "path project_id"
+  },
+  "fleet_memory_doc_types": {
+    "369": "path type_name"
+  },
+  "fleet_memory_docs": {
+    "369": "path content hash role model briefer updated_at"
+  },
+  "fleet_memory_history": {
+    "369": "id content hash source path created_at"
+  },
+  "fleet_skill_history": {
+    "369": "id name skill_source hash bytes files source created_at"
+  },
+  "fleet_watch_notices": {
+    "369": "instance_id id machine_id project_id title body at"
+  },
+  "fleet_watch_settings": {
+    "369": "id on"
+  },
+  "forgotten_facts": {
+    "380": "id salt hash words forgotten_at",
+    "381": null
+  },
+  "github_poll_cursors": {
+    "369": "project_id repo resource etag since polls not_modified"
+  },
+  "github_pollers": {
+    "369": "project_id connection reason resume_at polled_at"
+  },
+  "image_settings": {
+    "369": "id provider model"
+  },
+  "inbound_events": {
+    "369": "id source delivery_key kind project_id payload received_at via routed_to route_id handled_at"
+  },
+  "instance_aliases": {
+    "369": "id instance_id folded"
+  },
+  "instance_conversations": {
+    "369": "instance_id ord session_id harness model account_id ended_at next_event_id"
+  },
+  "instance_may_start": {
+    "397": "instance_id delegate_type"
+  },
+  "instance_starting_set": {
+    "397": "instance_id kind name"
+  },
+  "instances": {
+    "369": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold last_ping_usage keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at kind permission_mode model effort chosen_effort may_start role delegate_type delegate_type_project status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into",
+    "384": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold last_ping_usage keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at kind permission_mode model effort chosen_effort may_start role delegate_type delegate_type_project clean status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into",
+    "386": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold last_ping_usage keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at wakes_itself wrote_at done_at kind permission_mode model effort chosen_effort may_start role delegate_type delegate_type_project clean status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into",
+    "388": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold last_ping_usage keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at wakes_itself wrote_at done_at kind permission_mode model effort chosen_effort may_start role delegate_type delegate_type_project clean starting_set status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into",
+    "396": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at wakes_itself wrote_at done_at kind permission_mode model effort chosen_effort may_start role delegate_type delegate_type_project clean starting_set status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into",
+    "397": "machine_removed scratch_worktree end_reason end_retry_at end_attempts end_intent end_confirmed_at owed_spawn owed_at fresh_start_at turn_open_at keep_alive keep_alive_sent keep_alive_stopped cache_ttl last_request_at context_tokens context_read_at cache_cold keep_alive_turn model_usage_seen id machine_id project_id session_id harness account_id named_account forked_from parent_instance_id origin parent_tool_use_id cwd launch_dir title title_source tooling commands derived_title seen_at turn_ended_at wakes_itself wrote_at done_at kind permission_mode model effort chosen_effort may_start_any role delegate_type delegate_type_project clean starts_with_all status last_error last_error_kind created_at updated_at spawned_at work_item_id continued_into"
+  },
+  "jev_settings": {
+    "369": "id typesafe_key typesafe_key_set_at suggest_while_typing"
+  },
+  "lfs_offers": {
+    "369": "id project_id machine_id root rows offered_at answer answered_at commit"
+  },
+  "lfs_refusals": {
+    "369": "project_id endpoint noted_at"
+  },
+  "limit_compactions": {
+    "369": "instance_id stage line_id move fill carry_uuid filing_uuid compact_uuid compacted ended_step created_at",
+    "377": "instance_id stage line_id move fill records carry_uuid filing_uuid compact_uuid compacted ended_step created_at",
+    "410": "instance_id stage line_id move move_kind move_unread fill records carry_uuid filing_uuid compact_uuid compacted ended_step created_at"
+  },
+  "limit_events": {
+    "369": "id instance_id at move",
+    "410": "id instance_id at kind body move_unread"
+  },
+  "limit_holds": {
+    "369": "instance_id account_id until stale_at created_at"
+  },
+  "limit_stops": {
+    "378": "instance_id account_id at"
+  },
+  "line_anchors": {
+    "369": "instance_id line_id after"
+  },
+  "login_moves": {
+    "369": "machine_id store store_provider account_id email organization org_id provider since"
+  },
+  "machine_keys": {
+    "369": "machine_id key admitted_at"
+  },
+  "marketplaces": {
+    "369": "name source created_at"
+  },
+  "mcp_server_platforms": {
+    "406": "server_name platform"
+  },
+  "mcp_servers": {
+    "369": "name config auth_mode auth_error enabled scope project_id platforms shared created_at",
+    "372": "name config auth_mode auth_error enabled scope project_id area_id platforms shared created_at",
+    "373": "name config auth_mode auth_error enabled scope project_id area_id platforms shared created_at",
+    "406": "name config auth_mode auth_error enabled scope project_id area_id every_platform platforms_unread shared created_at"
+  },
+  "mcp_tool_listings": {
+    "369": "listing tools_hash listed_at"
+  },
+  "memory_briefings": {
+    "369": "instance_id path hash handed_at"
+  },
+  "move_endings": {
+    "369": "instance_id ended created_at"
+  },
+  "moved_from_sessions": {
+    "369": "instance_id machine_id"
+  },
+  "moves": {
+    "369": "id project_id stage state source_machine_id target_machine_id stop_on request created_at updated_at",
+    "415": "id project_id stage learned target_instance_id ask_id approved state_unread source_machine_id target_machine_id stop_on request created_at updated_at"
+  },
+  "notification_cleared": {
+    "369": "collapse_id cleared_at"
+  },
+  "notification_sent": {
+    "369": "collapse_id sent_at"
+  },
+  "openrouter_connection": {
+    "369": "id api_key connected_at"
+  },
+  "owed_moves": {
+    "369": "instance_id to_account_id by_hand move waits created_at"
+  },
+  "owner_devices": {
+    "369": "id token_hash name kind created_at last_used_at last_address"
+  },
+  "pairing_settings": {
+    "369": "id required changed_at"
+  },
+  "parked_asks": {
+    "369": "request_id instance_id machine_id envelope"
+  },
+  "passkey_settings": {
+    "394": "id enabled"
+  },
+  "plan_changes": {
+    "369": "id instance_id receiver kind step was words at told_at sent_uuid settled undelivered"
+  },
+  "plugins": {
+    "369": "id enabled hash bytes error files version last_refresh latest_hash latest_version checked_at check_error created_at"
+  },
+  "presence_clients": {
+    "369": "client_id kind session_id active showing alerts handheld machine_id input_at desk_input_at machine locked_at source said_at at"
+  },
+  "presence_devices": {
+    "369": "machine_id counts"
+  },
+  "presence_settings": {
+    "369": "id appear_away appear_away_at away_since back_at away_after_ms recapped"
+  },
+  "preview_pass_origins": {
+    "409": "pass_id origin_key"
+  },
+  "preview_passes": {
+    "369": "id token_hash device_id instance_id scope created_at last_seen_at expires_at",
+    "409": "id token_hash device_id instance_id opens_every scope_unread created_at last_seen_at expires_at"
+  },
+  "preview_ports": {
+    "369": "port instance_id project_id origin used_at"
+  },
+  "preview_settings": {
+    "369": "id mode pattern"
+  },
+  "project_accounts": {
+    "369": "project_id account_id"
+  },
+  "project_blocks": {
+    "369": "project_id page block position width hidden"
+  },
+  "project_links": {
+    "369": "project_id remote published_from created_at"
+  },
+  "project_notes": {
+    "369": "id project_id instance_id at note"
+  },
+  "project_offers": {
+    "369": "instance_id reason line offered_at answer answered_at project_id"
+  },
+  "project_places": {
+    "369": "id project_id machine_id path kind is_primary root created_at"
+  },
+  "project_repositories": {
+    "369": "project_id machine_id path recorded_at"
+  },
+  "project_starter_sets": {
+    "369": "project_id place generated_at input_hash trigger"
+  },
+  "project_starter_sources": {
+    "369": "project_id place position seq kind ref"
+  },
+  "project_starters": {
+    "369": "project_id place position text glyph reason"
+  },
+  "project_task_edges": {
+    "369": "project_id path kind other_id"
+  },
+  "project_task_fields": {
+    "369": "project_id path key value"
+  },
+  "project_task_labels": {
+    "369": "project_id path label"
+  },
+  "project_task_outputs": {
+    "404": "project_id path output"
+  },
+  "project_tasks": {
+    "369": "project_id path id number title stage type part_of found_in duplicate_of rank outputs todos_done todos_total problem hash updated_at",
+    "398": "project_id path id number title stage type part_of found_in duplicate_of rank outputs todos_done todos_total problem budget_unread hash updated_at",
+    "404": "project_id path id number title stage type part_of found_in duplicate_of rank todos_done todos_total problem budget_unread lists_unread hash updated_at"
+  },
+  "projects": {
+    "369": "id name tracker conversation_instance_id events_on caw_harness caw_model caw_mode dispatch max_attempts review_limit lands runs_on budget cap_usd cap_period on_cap accounts_limited account account_at_limit move_declined_at template tapped review lfs_url lfs_connection created_at",
+    "371": "id name tracker conversation_instance_id events_on caw_harness caw_model caw_mode dispatch max_attempts review_limit lands runs_on budget cap_usd cap_period on_cap accounts_limited account account_at_limit move_declined_at template tapped review lfs_url lfs_connection area_id created_at",
+    "374": "id name tracker conversation_instance_id events_on hears_tasks attempts_hear_comments caw_harness caw_model caw_mode dispatch max_attempts review_limit lands runs_on budget cap_usd cap_period on_cap accounts_limited account account_at_limit move_declined_at template tapped review lfs_url lfs_connection area_id created_at",
+    "398": "id name tracker conversation_instance_id events_on hears_tasks attempts_hear_comments caw_harness caw_model caw_mode dispatch max_attempts review_limit lands runs_on budget_usd budget_turns budget_minutes budget_unread cap_usd cap_period on_cap accounts_limited account account_at_limit move_declined_at template tapped review lfs_url lfs_connection area_id created_at"
+  },
+  "purged_sessions": {
+    "369": "machine_id session_id purged_at"
+  },
+  "push_devices": {
+    "369": "pairing_id secret key name platform quiet created_at updated_at last_sent_at last_error"
+  },
+  "queued_task_starts": {
+    "369": "project_id task_id stage parent_instance_id why retry origin asked queued_at",
+    "405": "project_id task_id stage parent_instance_id why retry origin asked asked_unread queued_at"
+  },
+  "queued_work_item_globs": {
+    "369": "queued_id glob"
+  },
+  "queued_work_items": {
+    "369": "id parent_instance_id request project_id task_id queued_instance_id title queued_at",
+    "405": "id parent_instance_id request request_unread held_told_at project_id task_id queued_instance_id title queued_at"
+  },
+  "relays": {
+    "369": "id project_id provider secret secret_from connection repo hook_id signature_header timestamp_header id_path host public_url state reason tested_at last_delivery_at created_by created_at"
+  },
+  "removed_accounts": {
+    "369": "id removed_at why"
+  },
+  "removed_machines": {
+    "369": "machine_id hostname removed_at"
+  },
+  "routine_runs": {
+    "369": "id routine_id slot attempt state work_item_id instance_id outcome output reason usd started_at ended_at"
+  },
+  "routines": {
+    "369": "id project_id name cron time_zone target prompt delegate_type lands budget daily_cap_usd mode enabled disabled_reason created_by made_in_instance made_why made_by announced_at keep expires_at last_slot next_slot created_at",
+    "398": "id project_id name cron time_zone target prompt delegate_type lands budget_usd budget_turns budget_minutes budget_unread daily_cap_usd mode enabled disabled_reason created_by made_in_instance made_why made_by announced_at keep expires_at last_slot next_slot created_at"
+  },
+  "rule_state": {
+    "369": "id rule_id instance_id status fire_count total_fires last_fired_at acked_at"
+  },
+  "rules": {
+    "369": "id name enabled pattern match_kind case_sensitive whole_word watch reply timing repeat scope_machine_id scope_project_id scope_harness scope_model scope_role scope_delegate_type created_at updated_at",
+    "371": "id name enabled pattern match_kind case_sensitive whole_word watch reply timing repeat scope_machine_id scope_project_id scope_area_id scope_harness scope_model scope_role scope_delegate_type created_at updated_at",
+    "393": "id name enabled pattern match_kind case_sensitive whole_word watch reply timing repeat scope_machine_id scope_project_id scope_area_id scope_harness scope_model scope_role scope_delegate_type unjudged_turns last_unjudged_why created_at updated_at"
+  },
+  "sent_messages": {
+    "369": "uuid instance_id accepted_at read_at answered_at harness_id body mode state reason refusal anchor replaces replaced_by held owed hold envelope delivery",
+    "413": "uuid instance_id accepted_at read_at answered_at harness_id body mode state reason refusal anchor replaces replaced_by held owed hold envelope delivery origin_kind origin_name origin_from",
+    "421": "uuid instance_id accepted_at read_at answered_at harness_id body mode state reason refusal anchor replaces replaced_by held owed_held owed_unread hold envelope delivery origin_kind origin_name origin_from"
+  },
+  "session_identities": {
+    "369": "instance_id credential_hash pending_hash installed_at error"
+  },
+  "session_limits": {
+    "369": "id memory_percent cpu_percent"
+  },
+  "session_lines": {
+    "369": "instance_id kind id at content stayed"
+  },
+  "session_plan_step_comments": {
+    "418": "instance_id step_id orphan_step ord at text"
+  },
+  "session_plan_steps": {
+    "418": "instance_id position id content depth status priority waits_on"
+  },
+  "session_plans": {
+    "369": "instance_id steps page_waits orphaned_comments spec spec_at away_seen updated_at",
+    "379": "instance_id steps orphaned_comments spec spec_at away_seen updated_at",
+    "418": "instance_id steps_unread orphaned_comments_unread spec spec_at away_seen updated_at"
+  },
+  "session_subagents": {
+    "369": "instance_id task call"
+  },
+  "session_taints": {
+    "369": "instance_id web from_routine delivered routine updated_at"
+  },
+  "session_tasks": {
+    "369": "instance_id task_id type description since"
+  },
+  "shown_previews": {
+    "369": "instance_id artifact_id",
+    "376": "instance_id artifact_id revision",
+    "387": "instance_id artifact_id revision show"
+  },
+  "skills": {
+    "369": "name source enabled hash bytes error files version last_refresh latest_hash latest_version checked_at check_error scope project_id created_at",
+    "372": "name source enabled hash bytes error files version last_refresh latest_hash latest_version checked_at check_error scope project_id area_id created_at",
+    "373": "name source enabled hash bytes error files version last_refresh latest_hash latest_version checked_at check_error scope project_id area_id created_at"
+  },
+  "spend_settings": {
+    "369": "id on_cap"
+  },
+  "ssh_machines": {
+    "369": "id hub_id target ssh_port box_port box_session machine_id pending_key created_at"
+  },
+  "starter_outcomes": {
+    "369": "id project_id place text outcome at"
+  },
+  "stranded_sessions": {
+    "369": "instance_id account_name why since"
+  },
+  "stream_relay": {
+    "369": "id machine_id address hostname secret wanted state ports reach why why_command health checked_at created_at",
+    "416": "id machine_id address hostname secret wanted state port_udp port_tcp port_tls ports_unread reach why why_command health checked_at created_at",
+    "417": "id machine_id address hostname secret wanted state port_udp port_tcp port_tls ports_unread reach why why_command created_at"
+  },
+  "stream_relay_journey": {
+    "369": "id machine_id address lan domain name name_state cloudflare_token runtime_holds certificate_name certificate_ends_at certificate_why closed live_at created_at"
+  },
+  "stream_relay_proofs": {
+    "369": "device_id device address outside ports refused at",
+    "416": "device_id device address outside proved_udp proved_tcp proved_tls ports_unread refused at"
+  },
+  "supervisor_config": {
+    "369": "id relay_asked_at caw_mode updated_at"
+  },
+  "task_comment_ids": {
+    "369": "id project_id task_id said_at"
+  },
+  "task_links": {
+    "369": "project_id task_id url source kind external_id number ref title state state_name author labels mode remote_updated_at synced_at problem etag"
+  },
+  "tool_call_keys": {
+    "369": "id state status headers body at"
+  },
+  "tool_update_settings": {
+    "402": "id updates"
+  },
+  "tools": {
+    "369": "id required pinned_version created_at"
+  },
+  "tracker_bindings": {
+    "369": "project_id provider connection target target_name target_url bound_at cursor state reason polled_at resume_at github_project github_project_reason"
+  },
+  "tracker_link_synced_labels": {
+    "407": "project_id task_id label"
+  },
+  "tracker_links": {
+    "369": "project_id task_id synced linked_at unvouched",
+    "407": "project_id task_id synced_title synced_description synced_stage synced_state synced_status synced_unread linked_at unvouched"
+  },
+  "tree_stops": {
+    "369": "instance_id root_id parent_id by asked_at ended_at"
+  },
+  "trim_kept": {
+    "390": "set kind name kept_at"
+  },
+  "trim_offers": {
+    "390": "project_id answer answered_at"
+  },
+  "turn_cuts": {
+    "369": "id instance_id at cause calls"
+  },
+  "turn_usage": {
+    "369": "instance_id result_id model account_id input_tokens cache_read_tokens cache_write_tokens cache_write_1h_tokens output_tokens cost_usd keep_alive at"
+  },
+  "usage_buckets": {
+    "369": "id machine_id harness start span_ms first_ts last_ts session_id project project_path model provider input_tokens output_tokens cache_creation_tokens cache_read_tokens reasoning_tokens cost_usd messages updated_at"
+  },
+  "usage_limit_history": {
+    "369": "id account_id kind scope_label percent severity resets_at fetched_at"
+  },
+  "usage_limits": {
+    "369": "machine_id open_code_go fetched_at"
+  },
+  "view_proposals": {
+    "369": "project_id view page position proposed_by proposed_at"
+  },
+  "work_item_gate_passes": {
+    "401": "item_id pass_key command stage"
+  },
+  "work_item_globs": {
+    "369": "item_id glob"
+  },
+  "work_item_landed_checks": {
+    "400": "item_id command"
+  },
+  "work_item_outputs": {
+    "404": "item_id path"
+  },
+  "work_items": {
+    "369": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget turns spend_base_usd",
+    "382": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget turns spend_base_usd",
+    "383": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget turns spend_base_usd handles_kind handles_id",
+    "385": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget turns spend_base_usd",
+    "395": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget turns spend_base_usd",
+    "398": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget_usd budget_turns budget_minutes budget_unread turns spend_base_usd",
+    "400": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed_sha landed_onto landed_at landed_gate_tree landed_unread error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget_usd budget_turns budget_minutes budget_unread turns spend_base_usd",
+    "401": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes_unread last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed_sha landed_onto landed_at landed_gate_tree landed_unread error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget_usd budget_turns budget_minutes budget_unread turns spend_base_usd",
+    "404": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs_unread waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes_unread last_turn_at blocked wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed_sha landed_onto landed_at landed_gate_tree landed_unread error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget_usd budget_turns budget_minutes budget_unread turns spend_base_usd",
+    "412": "id workspace_id parent_instance_id instance_id brief title type task_id project_id origin by_person stopped_by lands outputs_unread waited_on task_result unmet_at pr_url harness model effort state landing_since landing_phase gate_passes_unread last_turn_at blocked_kind blocked_name blocked_since blocked_unread wait_until wait_reason wait_resume_by held_at held_asleep_at stopping_at background wait_history submission result summary headline landed_sha landed_onto landed_at landed_gate_tree landed_unread error ended_blocked created_at ended_at dismissed_at dismiss_reason replaced_by group_name group_reported_at digest budget_usd budget_turns budget_minutes budget_unread turns spend_base_usd"
+  },
+  "workspace_creates": {
+    "369": "id machine_id"
+  },
+  "workspaces": {
+    "369": "id machine_id repo_root path branch kind base boundary_pid state ports tmp created_by_instance_id checks_for stage_for host holding held_at head moved_untold carry cut_from created_at",
+    "396": "id machine_id repo_root path branch kind base boundary_pid state tmp created_by_instance_id checks_for stage_for host holding held_at head moved_untold carry cut_from created_at",
+    "411": "id machine_id repo_root path branch kind base boundary_pid state tmp created_by_instance_id checks_for stage_for host holding held_at head moved_untold carry cut_from_workspace cut_from_commit cut_from_landed cut_from_unread created_at"
+  }
+}

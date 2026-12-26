@@ -9,13 +9,13 @@
  *    when it was made (`migrations`, as `__drizzle_migrations` records
  *    them), each found in this build's journal by identity (core
  *    migration-state.ts). A record made before it named them is placed by
- *    its own tables: the newest journal entry whose snapshot
- *    (`drizzle/meta/NNNN_snapshot.json`) holds exactly each recorded
- *    table's recorded columns ({@link recordSchema}). Several fit only when
- *    nothing told them apart for these tables: each table's snapshot the
- *    same, and no migration between them naming one of them in its SQL,
- *    since that one would write their rows. Else, as when none fits, the
- *    record is not placed and nothing of it goes back.
+ *    its own tables: the newest entry a hub stood at while records named
+ *    none ({@link UNNAMED}) whose schema holds exactly each recorded table's
+ *    recorded columns ({@link recordSchema}). Several fit only when nothing
+ *    told them apart for these tables: each table defined the same, and no
+ *    migration between them naming one of them in its SQL, since that one
+ *    would write their rows. Else, as when none fits, the record is not
+ *    placed and nothing of it goes back.
  * 2. A scratch database at that schema: the journal up to it applied by the
  *    hub's own migrator (db/migrate.ts `migrateTo`), its code steps with it,
  *    and the record's rows inserted there as they are, which is right at
@@ -35,7 +35,7 @@
  * one, gone when the restore is.
  */
 import { Database } from "bun:sqlite";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -56,6 +56,7 @@ import {
   migrateTo,
   runOpenedSteps,
 } from "./migrate";
+import unnamedSchemas from "./unnamed-record-schemas.json";
 
 /** The migrations a record's hub had applied when it was made, as `__drizzle_migrations` records each. */
 export const RecordMigrationsSchema = z.array(
@@ -73,40 +74,45 @@ export type RecordSchema =
     }
   /** The record names migrations this build does not have: a newer build made it. */
   | { ok: false; why: "newer"; unknown: AppliedRow[] }
-  /** No entry's snapshot holds the record's tables with their columns. */
+  /** No entry's schema holds the record's tables with their columns. */
   | { ok: false; why: "none" }
   /** Several entries hold them, and something tells them apart for these tables. */
   | { ok: false; why: "several"; tags: string[] };
 
-/** A snapshot's tables, each read whole: its columns by name, the rest as drizzle-kit wrote it. */
-const SnapshotSchema = z.object({
-  tables: z.record(
-    z.string(),
-    z.object({ columns: z.record(z.string(), z.unknown()) }).loose()
-  ),
-});
+/**
+ * The journal entries a hub stood at while it made records that name no
+ * migration, by `idx`: from the build that first kept a record (12810a1052,
+ * 2026-11-04) to the last before a record named them (2197bcf481,
+ * 2026-11-15). Nightlies alone: 0.1.12 kept no record, and 0.1.13's name
+ * theirs. Nothing in the trash is erased, so one may still be there.
+ */
+const UNNAMED = { first: 369, last: 421 };
 
-/** Entry `idx`'s snapshot's tables; undefined where drizzle-kit kept none (some of the earliest). */
-const snapshotOf = (idx: number) => {
-  const path = join(
-    MIGRATIONS_DIR,
-    "meta",
-    `${String(idx).padStart(4, "0")}_snapshot.json`
-  );
-  return existsSync(path)
-    ? SnapshotSchema.parse(JSON.parse(readFileSync(path, "utf8"))).tables
+/**
+ * Each table over {@link UNNAMED}, as drizzle-kit's snapshots of those entries
+ * hold it: its columns, by the entry its definition is from, and `null` from
+ * the one that dropped it. A definition changed in anything (a type, a key, a
+ * default) is another one, with the same columns or not. The entries are
+ * applied everywhere, so this is written once.
+ */
+const UNNAMED_TABLES: Record<
+  string,
+  Record<string, string | null>
+> = unnamedSchemas;
+
+/** `table` as entry `idx` of {@link UNNAMED} leaves it: the entry its definition is from, and its columns. */
+const definitionAt = (
+  table: string,
+  idx: number
+): { columns: string[]; from: number } | undefined => {
+  const [from, columns] =
+    Object.entries(UNNAMED_TABLES[table] ?? {}).findLast(
+      ([entry]) => Number(entry) <= idx
+    ) ?? [];
+  return columns
+    ? { columns: columns.split(" "), from: Number(from) }
     : undefined;
 };
-
-/** A snapshot's value as text with every object's keys sorted: two snapshots that hold the same read the same, whatever order drizzle-kit or a hand wrote them in. */
-const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_key, held: unknown) =>
-    held !== null && typeof held === "object" && !Array.isArray(held)
-      ? Object.fromEntries(
-          Object.entries(held).toSorted(([a], [b]) => a.localeCompare(b))
-        )
-      : held
-  );
 
 /** An identifier as SQL quotes it. */
 const quoted = (identifier: string): string =>
@@ -119,9 +125,9 @@ const names = (text: string, table: string): boolean =>
 /**
  * The schema `rows` stand at: `migrations` resolved against this build's
  * journal, or, for a record made before records named them, the newest
- * entry whose snapshot holds each recorded table with exactly its recorded
- * columns, when nothing tells the entries that fit apart for those tables
- * (as above).
+ * entry of {@link UNNAMED} that holds each recorded table with exactly its
+ * recorded columns, when nothing tells the entries that fit apart for those
+ * tables (as above).
  */
 export const recordSchema = (
   rows: ProjectRows,
@@ -143,29 +149,24 @@ export const recordSchema = (
     table: kept.table,
     columns: new Set(kept.columns),
   }));
-  /** Each entry with a snapshot, and whether it fits; the recorded tables' definitions where it does. */
-  const read = journal.flatMap((entry) => {
-    const tables = snapshotOf(entry.idx);
-    if (!tables) {
-      return [];
-    }
-    const fits = recorded.every(({ table, columns }) => {
-      const has = Object.keys(tables[table]?.columns ?? {});
-      return (
-        has.length === columns.size &&
-        has.every((column) => columns.has(column))
-      );
-    });
-    return [
-      {
+  /** Each entry, whether it fits, and which definition of each recorded table it holds. */
+  const read = journal
+    .filter(({ idx }) => idx >= UNNAMED.first && idx <= UNNAMED.last)
+    .map((entry) => {
+      const held = recorded.map(({ table, columns }) => ({
+        columns,
+        definition: definitionAt(table, entry.idx),
+      }));
+      return {
         entry,
-        fits,
-        shape: fits
-          ? canonical(recorded.map(({ table }) => tables[table]))
-          : "",
-      },
-    ];
-  });
+        fits: held.every(
+          ({ columns, definition }) =>
+            definition?.columns.length === columns.size &&
+            definition.columns.every((column) => columns.has(column))
+        ),
+        shape: held.map(({ definition }) => definition?.from).join(),
+      };
+    });
   const fit = read.filter((one) => one.fits);
   const oldest = fit.at(0);
   const newest = fit.at(-1);

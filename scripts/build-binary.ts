@@ -288,7 +288,11 @@ export async function prepareAssets(options: {
   ]);
   const playwright = packageDir("playwright-core", requireAgent);
   const shared: [string, string][] = [
-    ...(await filesUnder(join(ROOT, "packages/hub/drizzle"), "drizzle")),
+    // drizzle-kit's own record of each migration's schema stays here: the hub
+    // reads the journal and the SQL, and the snapshots are 179 MB.
+    ...(await filesUnder(join(ROOT, "packages/hub/drizzle"), "drizzle")).filter(
+      ([name]) => !name.endsWith("_snapshot.json")
+    ),
     ...(await filesUnder(join(ROOT, "packages/hub/skills"), "skills")),
     ...(await filesUnder(
       join(ROOT, "apps/dashboard/build/client"),
