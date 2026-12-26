@@ -36,6 +36,7 @@ import { setAside, unusedNow } from "./found-folder";
 import { carryOutputs, outputsListed } from "./host-scratch";
 import { createdAt, cutMark, madeCut, ownCutProblem } from "./interrupted-cut";
 import { clonePath, type Layer, readLayer } from "./layer";
+import { removeTree } from "./remove-tree";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import { archiveWorkspace, clearedFor } from "./workspace";
 
@@ -83,6 +84,17 @@ const judged = async (ref: WorkspaceRef): Promise<FoundFolder | undefined> => {
     }
   });
   return found;
+};
+
+/** The path of a stage's clone free for a new one, when no record here says the last was cut there: judged as any put-away workspace's is, and what is CawCo's own removed. */
+export const pathFreed = async (ref: WorkspaceRef): Promise<void> => {
+  const there = await lstat(ref.path).catch(unlessGone(undefined));
+  if (there?.isDirectory()) {
+    await unused(ref);
+  }
+  if (there && !(await judged(ref))) {
+    await removeTree(ref.path);
+  }
 };
 
 /** Where workspace `id`'s own clone or copy stands, when something does: `path`, or the one its create named. None for any other path, nor for a folder that `layer` is a view or copy of. */
