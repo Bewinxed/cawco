@@ -244,6 +244,26 @@ export const quietNoteOf = (entry: {
     ? { uuid: entry.details.uuid }
     : undefined;
 
+/**
+ * The custom type of the entry CawCo writes right above the message a send
+ * becomes (pi-runtime `PiSession`), naming the send: pi stores the message
+ * under an id of its own, so the file itself says which send it is, however
+ * soon after the machine stops. pi keeps it out of the model's context, and
+ * no transcript draws it.
+ */
+export const SEND_ENTRY = "cawco-send";
+
+/** The send a {@link SEND_ENTRY} names; none for any other custom entry. */
+const sendNamedBy = (entry: {
+  customType: string;
+  data?: unknown;
+}): string | undefined =>
+  entry.customType === SEND_ENTRY &&
+  isRecord(entry.data) &&
+  typeof entry.data.uuid === "string"
+    ? entry.data.uuid
+    : undefined;
+
 /** The `details` of a {@link BACKGROUND_SHELL} notice: its `task_notification` frame's fields. */
 export type BackgroundShellEnd = PiShellEnd;
 
@@ -650,6 +670,8 @@ interface PiNode {
   opens?: true;
   parentId: string | null;
   role?: string;
+  /** The send the message under this entry is ({@link SEND_ENTRY}). */
+  send?: string;
   type: string;
   /** The header's session format version. */
   version?: number;
@@ -694,6 +716,13 @@ const piNodeOf = (located: LocatedRecord): PiNode => {
         node.ids = [`task:${end.taskId}`];
       } else if (quietNoteOf(entry)) {
         node.drawn = true;
+      }
+      break;
+    }
+    case "custom": {
+      const send = sendNamedBy(entry);
+      if (send) {
+        node.send = send;
       }
       break;
     }
@@ -743,6 +772,8 @@ interface PiPlan {
   /** Each path entry's next message's role. */
   nextRoles: (string | undefined)[];
   path: PiNode[];
+  /** The send each user message that names one is, by the message's id. */
+  sends: Map<string, string>;
   stored: PiNode[];
 }
 
@@ -790,7 +821,23 @@ async function piPlanOf(path: string, cwd: string): Promise<PiPlan> {
   path_.reverse();
   const at = new Map(path_.map((node, i) => [node.id, i]));
   const cuts = windowCuts(path_, (i) => !!path_[i]?.opens);
-  const plan = { at, cuts, nextRoles: nextRolesOf(path_), path: path_, stored };
+  const sends = new Map(
+    stored.flatMap((node) => {
+      const send =
+        node.role === "user" && node.parentId
+          ? byId.get(node.parentId)?.send
+          : undefined;
+      return send ? [[node.id, send] as const] : [];
+    })
+  );
+  const plan = {
+    at,
+    cuts,
+    nextRoles: nextRolesOf(path_),
+    path: path_,
+    sends,
+    stored,
+  };
   index.memo.set("plan", plan);
   return plan;
 }
@@ -827,14 +874,16 @@ const firstMade = (
   return node.error && !retried ? `${node.id}:error` : undefined;
 };
 
-/** Words the model read as the user's, stored as `entry`: a send, or a quiet note. */
+/** Words the model read as the user's, stored as `entry`: a send, named `send` when the file says which, or a quiet note. */
 const userEntry = (
   sessionKey: string,
   entry: { id: string; timestamp: string },
-  content: unknown
+  content: unknown,
+  send?: string
 ): SessionMessage => ({
   type: "user",
   uuid: entry.id,
+  ...(send ? { sourceUuid: send } : {}),
   session_id: sessionKey,
   message: { role: "user", content: contentOf(content) },
   parent_tool_use_id: null,
@@ -842,16 +891,17 @@ const userEntry = (
   timestamp: entry.timestamp,
 });
 
-/** The transcript entries one stored message makes; `next` the role of the message after it. */
+/** The transcript entries one stored message makes; `next` the role of the message after it, `send` the send it is. */
 const messageEntries = (
   sessionKey: string,
   entry: { id: string; timestamp: string },
   message: PiMessage,
-  next: string | undefined
+  next: string | undefined,
+  send: string | undefined
 ): SessionMessage[] => {
   const entries: SessionMessage[] = [];
   if (message.role === "user") {
-    entries.push(userEntry(sessionKey, entry, message.content));
+    entries.push(userEntry(sessionKey, entry, message.content, send));
   } else if (message.role === "assistant") {
     entries.push(...assistantEntries(sessionKey, entry, message, next));
   } else if (message.role === "toolResult") {
@@ -918,7 +968,13 @@ async function piEntriesAt(
     }
     if (entry?.type === "message") {
       entries.push(
-        ...messageEntries(sessionKey, entry, entry.message, roles[index])
+        ...messageEntries(
+          sessionKey,
+          entry,
+          entry.message,
+          roles[index],
+          plan.sends.get(entry.id)
+        )
       );
     }
     // A moved shell command's end, which pi stores as a custom message

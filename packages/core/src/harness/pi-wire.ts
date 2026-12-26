@@ -64,10 +64,11 @@ export type PiMessage = InferOutput<typeof PI_MESSAGE>;
 /**
  * The lines CawCo reads more of than their place, each in pi's own shape:
  * the header's format version (`SessionHeader`), a message
- * (`SessionMessageEntry`), a compaction (`CompactionEntry`), and what an
+ * (`SessionMessageEntry`), a compaction (`CompactionEntry`), what an
  * extension said to the model (`CustomMessageEntry`: pi stores every custom
  * message as one of these, never as a `message` line, agent-session.js
- * `_appendCustomMessage`).
+ * `_appendCustomMessage`), and what an extension keeps beside the
+ * conversation, which no model reads (`CustomEntry`).
  */
 const PI_ENTRY = variant("type", [
   looseObject({ type: literal("session"), version: optional(number()) }),
@@ -92,6 +93,13 @@ const PI_ENTRY = variant("type", [
     customType: string(),
     content: optional(unknown()),
     details: optional(unknown()),
+  }),
+  looseObject({
+    type: literal("custom"),
+    id: string(),
+    timestamp: string(),
+    customType: string(),
+    data: optional(unknown()),
   }),
 ]);
 
