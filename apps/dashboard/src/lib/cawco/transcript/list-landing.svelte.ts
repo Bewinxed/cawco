@@ -18,7 +18,6 @@ import { rowsBox } from "./rows-box";
 import type { Tail } from "./scroll-pin.svelte";
 
 export interface ListLandingHost {
-  readonly active: boolean;
   readonly keeper: {
     readonly anchorIndex: () => number;
     readonly holdPlace: () => void;
@@ -72,6 +71,7 @@ export interface ListLandingHost {
   shown: boolean;
   /** The server's first screen stands in for the list, in its scroller. */
   readonly standsIn: boolean;
+  readonly visible: boolean;
 }
 
 /** Where the rows of `container` in `view` stand, top to bottom; null while one of them is hidden awaiting its size. */
@@ -289,7 +289,7 @@ export class ListLanding {
     // true end before the frame is painted (`onresize`).
     if (!(
       this.#host.pin.scroller &&
-      this.#host.active &&
+      this.#host.visible &&
       this.#host.pin.atBottom
     )) {
       return;
@@ -580,23 +580,23 @@ export class ListLanding {
       this.settle();
     });
 
-    // The landings: the first, once there are rows, and the pane coming back to
-    // be worked in at the tail, once, as `active` rises — the rows it caught up
-    // on while it was not were measured with no pin running (`pinned`), so it
-    // is put on their end. Nothing else lands here: what grows the tail while
+    // The landings: the first, once there are rows, and the pane shown again
+    // at its tail, once, as `visible` rises — the rows it caught up on while it
+    // was put away were measured with no pin running (`pinned`), so it is put
+    // on their end. Nothing else lands here: what grows the tail while
     // the reader is at it — a row, a streamed word, the composer column's
     // clearance — is the pin's, in the frame it grew (`onresize`). This effect
     // used to re-land on every row and every streamed frame, a frame behind
     // the pin, a second writer of the same offset.
     //
-    // A landed pane depends on `active` alone, never on its rows or its
+    // A landed pane depends on `visible` alone, never on its rows or its
     // stream: an off-screen pane re-runs nothing as its session streams.
     $effect(() => {
       if (this.#host.landed) {
-        if (this.#host.active && untrack(() => this.#host.pin.atBottom)) {
+        if (this.#host.visible && untrack(() => this.#host.pin.atBottom)) {
           detach(
             tick().then(() => {
-              if (this.#host.active && this.#host.pin.atBottom) {
+              if (this.#host.visible && this.#host.pin.atBottom) {
                 this.land();
               }
             }),

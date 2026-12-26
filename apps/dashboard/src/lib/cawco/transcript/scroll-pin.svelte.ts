@@ -61,7 +61,6 @@ export const SCROLL_KEYS = new Set([
   " ",
 ]);
 export interface ScrollPinHost {
-  readonly active: boolean;
   readonly arrivals: {
     readonly tickets: Map<string, Ticket>;
   };
@@ -129,7 +128,6 @@ export interface ScrollPinHost {
   readonly whole: {
     readonly keepWhole: () => boolean;
     readonly keepSeen: () => void;
-    readonly roomsGrew: () => number;
     readonly see: (offset: number | null) => void;
   };
 }
@@ -209,50 +207,14 @@ export class ScrollPin {
   #turnUntil = 0;
 
   /**
-   * Until when a pane beside the one worked in is held at its end
-   * (`pinned`), performance.now(): what moved the end was no row coming in,
-   * but the pane itself. Its width changed and its rows wrap again (`#turn`),
-   * or its list took the first screen's place (`placed`). A row that comes
-   * in before then is followed too.
-   */
-  #endUntil = 0;
-
-  /**
-   * Whether the view stood at the end before the delivery under way, whose
-   * view got `shrank` px shorter. Asked inside virtua's observer: rows
-   * measured anew are not in the list's height as laid out yet, only the
-   * composer's room is.
-   */
-  #stoodAtEnd(shrank: number): boolean {
-    const node = this.scroller;
-    return (
-      !!node &&
-      this.atBottom &&
-      Math.abs(
-        this.tailTop(node) -
-          shrank -
-          this.#host.whole.roomsGrew() -
-          node.scrollTop
-      ) <= TAIL_SLACK
-    );
-  }
-
-  /**
    * The scroller changed its width (a phone turned, its pane resized): what
    * the reader saw stays seen, and their place is held over the frames the
    * rows take to wrap again (KeptPlace `holdTurn`). Heard where virtua hears
    * the rows resize, since a turn need not scroll at all.
    */
-  #turn(shrank: number): void {
-    const until = performance.now() + TURN_HOLD_MS;
+  #turn(): void {
     this.#turned = true;
-    this.#turnUntil = until;
-    if (
-      this.#host.visible &&
-      (performance.now() < this.#endUntil || this.#stoodAtEnd(shrank))
-    ) {
-      this.#endUntil = until;
-    }
+    this.#turnUntil = performance.now() + TURN_HOLD_MS;
     // A flick let go before the turn is over: what scrolls from here is the
     // turn's and virtua's, never its momentum's (a turn ends it), and taken
     // for the reader's (`FLING_MS`), virtua's corrections for the rows
@@ -1113,23 +1075,22 @@ export class ScrollPin {
   }
 
   /**
-   * Whether the tail is this transcript's to hold: landed at it, the reader
-   * still there, no jump gliding to it. A pane being worked in holds it for
-   * as long as the reader stays; a pane beside it (the grid) holds it only
-   * until its list is first drawn — its landing, which no scroll of virtua's
-   * chases for it any more — and from then on keeps where it stands while
-   * its rows come in on the scheduler's turns, as it always has. What is no
-   * row coming in leaves it at its end all the same (`#endUntil`): split in
-   * two, a pane's rows wrapped again on the way to its new width, and the
-   * one beside stood 36 to 72px short of its newest row for good.
+   * A SHOWN CONVERSATION WHOSE READER IS AT ITS END STAYS AT ITS END,
+   * whatever moved the end (a row coming in, the pane's own size, the
+   * composer's room) and whichever pane is worked in: the one beside is
+   * being watched. One whose reader is anywhere else stays where they are.
+   * The reader alone says which (`atBottom`): their own scroll coming to rest,
+   * a landing, a jump; a view the browser puts at its end is not theirs.
+   * It costs a pane beside no more than its rows do, which come in on the
+   * scheduler's turns (scheduler.svelte.ts). One put away waits until it is
+   * shown (`landAway`), but for its first drawing: its list is measured and
+   * put on its end before anybody sees it.
    */
   readonly pinned = (): boolean =>
     this.#host.landed &&
     this.atBottom &&
     !this.#host.jumper.jumping &&
-    (this.#host.active ||
-      !this.#host.shown ||
-      performance.now() < this.#endUntil);
+    (this.#host.visible || !this.#host.shown);
 
   /**
    * A PANE PUT AWAY AT ITS TAIL IS LAID OUT AT ITS TAIL.
@@ -1223,7 +1184,7 @@ export class ScrollPin {
     this.viewSeen = view;
     const width = this.scroller?.clientWidth ?? 0;
     if (this.#width !== 0 && width !== this.#width) {
-      this.#turn(shrank);
+      this.#turn();
     }
     this.#width = width;
     this.#host.keeper.putInTurn();
@@ -1248,11 +1209,10 @@ export class ScrollPin {
    * `trayStands`): a tab's foot grows or shrinks by the tray row, a docked
    * pane's scroller by as much. A view standing at the end before that
    * change stays at the end after it, in the delivery that saw it, before
-   * the frame paints: its last row stays clear of the chip. This holds for
-   * a pane that is not the one worked in too (one of two side by side),
-   * which follows no row of its own (`pinned`): its rows coming in are
-   * content, the composer's room is not. A view anywhere else keeps its
-   * offset, so no row it reads moves. One find put at its match is find's
+   * the frame paints: its last row stays clear of the chip. This is for a
+   * view the pin doesn't hold (`pinned`) that stands at the end all the
+   * same, the reader's scroll there not at rest yet. A view anywhere else
+   * keeps its offset, so no row it reads moves. One find put at its match is find's
    * to keep, at the end or not (TranscriptFind `holds`): the end is not
    * where the reader chose to be.
    */
@@ -1300,7 +1260,6 @@ export class ScrollPin {
    * tail is read again, in this frame.
    */
   placed(): void {
-    this.#endUntil = performance.now() + TURN_HOLD_MS;
     if (this.inputOn) {
       this.#tailOwed = true;
     } else if (this.pinned()) {

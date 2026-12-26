@@ -124,7 +124,8 @@
      */
     /**
      * Whether this is the transcript being worked in. Governs how EAGERLY
-     * rows are rebuilt, and who gets to ride the tail and announce.
+     * rows are rebuilt, and who announces. The end is kept by every
+     * transcript on screen whose reader is there (ScrollPin `pinned`).
      *
      * Defaults to `visible`, so the single-pane case — one transcript, on
      * screen, being read — behaves exactly as it always has.
