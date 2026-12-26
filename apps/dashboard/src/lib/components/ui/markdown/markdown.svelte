@@ -30,6 +30,7 @@
     type MarkdownWhen,
   } from "svelte-words";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { directionOf } from "#lib/platform/text-direction.js";
   import { cn } from "#lib/utils.js";
   import { draw, stepping } from "../collapsible/draw";
   import { BREAK, literalHtml } from "./literal-html";
@@ -103,16 +104,13 @@
     html.replace(OPENS, '$& dir="auto"');
   /** Code spans, tags and entities, whose letters are not the words'. */
   const MARKUP = /<code\b.*?<\/code>|<[^>]*>|&[#\w]+;/gsu;
-  /** The first letter is one of a script written right to left (Unicode's bidi classes R and AL). */
-  const RIGHT_TO_LEFT =
-    /^\P{L}*[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10800}-\u{10FFF}\u{1E800}-\u{1EFFF}]/u;
   /**
    * A table's columns run the way its first words do: an Arabic table's
    * first column stands at the right. Said here since `dir="auto"` on it
    * reads nothing of cells that say their own.
    */
   const columns = (html: string): string =>
-    RIGHT_TO_LEFT.test(html.replaceAll(MARKUP, "")) ? ' dir="rtl"' : "";
+    directionOf(html.replaceAll(MARKUP, "")) === "rtl" ? ' dir="rtl"' : "";
   /**
    * A table scrolls sideways inside the prose's width, its edge fading
    * while more of it stands past that edge (the house edge fade), so a

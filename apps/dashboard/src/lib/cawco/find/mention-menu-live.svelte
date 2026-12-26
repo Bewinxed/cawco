@@ -3,7 +3,8 @@
    * The @ menu where a person meets it (MentionMenu.stories.ts): the real
    * composer (Composer) at the foot of a conversation, "@" and `typed`
    * written in its field as a person writes them, the menu risen over it on
-   * what the story's hub answers.
+   * what the story's hub answers; or the field alone, on the message it holds
+   * (MentionField.stories.ts).
    */
   import MessageBody from "../MessageBody.svelte";
   import Composer from "../transcript/Composer.svelte";
@@ -17,10 +18,13 @@
 
   let {
     typed = "",
+    held = "Hand the hub side to ",
     again = 0,
   }: {
-    /** What is typed after the "@". */
-    typed?: string;
+    /** What is typed after the "@"; null, no "@" is. */
+    typed?: string | null;
+    /** The message in the field before it. */
+    held?: string;
     /** Play again's presses. */
     again?: number;
   } = $props();
@@ -62,7 +66,7 @@
   <div
     class="relative isolate flex h-140 flex-col overflow-clip fold-flat ground-here text-tx"
     data-slot="mention-fixture"
-    {@attach types(`@${typed}`)}
+    {@attach typed === null ? undefined : types(`@${typed}`)}
   >
     <div class="tx-columns mx-auto w-full max-w-measure px-inset pt-inset">
       <Turn you>
@@ -87,7 +91,7 @@
     <div class="pointer-events-none absolute inset-0 z-1">
       <Composer
         agentName="Claude Code"
-        draft={draftWith("Hand the hub side to ")}
+        draft={draftWith(held)}
         fleet={composerFleet}
         mentionsFrom="s-here"
         onstop={nothing}

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { detach } from "@cawco/core/detach";
+  import { codeBlanked } from "@cawco/core/outside-code";
   import { parseReference } from "@cawco/core/references";
   import { skillWords } from "@cawco/core/skill-words";
   import { transcriptWords } from "@cawco/core/words/transcript";
@@ -53,6 +54,7 @@
    */
   import { tipBubbleVariants } from "#lib/components/ui/tooltip/index.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
+  import { directionOf } from "#lib/platform/text-direction.js";
   import { track } from "#lib/platform/track.js";
   import { cn } from "#lib/utils.js";
   import { copyChips } from "../chip-copy";
@@ -217,6 +219,27 @@
     }
   }
 
+  /**
+   * The way the field runs: its words' own, read outside its chips and its
+   * code, as the reply they become is drawn (ui/markdown `directed`). The
+   * browser reads it (`auto`) but where a backtick stands, whose code it
+   * would take for words.
+   */
+  let direction = $state<"auto" | "ltr" | "rtl">("auto");
+  const CODE = /`|~~~/u;
+  function turn() {
+    const words = [...(editor?.childNodes ?? [])]
+      .map((node) =>
+        node instanceof HTMLElement && node.matches(CHIP)
+          ? " "
+          : (node.textContent ?? "")
+      )
+      .join("");
+    direction = CODE.test(words)
+      ? (directionOf(codeBlanked(words)) ?? "auto")
+      : "auto";
+  }
+
   function sync() {
     if (!editor) {
       return;
@@ -225,6 +248,7 @@
     value = written;
     empty = written.length === 0;
     tail();
+    turn();
     for (const [chip, drop] of chips) {
       if (!editor.contains(chip)) {
         drop();
@@ -266,6 +290,7 @@
     written = text;
     empty = text.length === 0;
     tail();
+    turn();
   }
 
   /** Plain words as the field holds them: each skill named whole in them its chip. */
@@ -1018,7 +1043,7 @@
   aria-expanded={mention.open || (rest["aria-expanded"] ?? false)}
   aria-label={label}
   contenteditable="true"
-  dir="auto"
+  dir={direction}
   data-placeholder={placeholder}
   data-placeholder-full={placeholderFull}
   {oninput}
