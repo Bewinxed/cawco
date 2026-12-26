@@ -57,6 +57,7 @@ import {
   isQuietNote,
   offeredMode,
   type SessionCredentialInstall,
+  WORK_ENDED,
 } from "@cawco/core/harness";
 import type { EffortLevel, ModelInfo } from "@cawco/core/harness/kinds";
 import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
@@ -126,6 +127,7 @@ import {
   mcpNotConnectedLine,
   SERVER_STOPPED_MID_TURN,
 } from "@cawco/core/words/session-ends";
+import { workWords } from "@cawco/core/words/work";
 import type {
   ExperimentalMcpAddInput,
   FormInfo,
@@ -153,6 +155,7 @@ import { cannot, HeldProcessRefused } from "../harness";
 import { forgetLaunchSkills } from "../launch-skills";
 import { hostedEntry } from "../mcp-host";
 import { MCP_CONNECT_MS } from "../mcp-status";
+import { noticeMessage } from "../notices";
 import { placedMemoryIn } from "../placed-memory";
 import { fromPromise } from "../rejected";
 import { holdRestart, withRestartHold } from "../restart";
@@ -1295,6 +1298,18 @@ export const isGate = (event: V2Event): event is GateEvent =>
 /** What a subagent is called on its asks until OpenCode has said what it was started as. */
 const SUBAGENT = "Subagent";
 
+/** The background job a completion note is about, by its `metadata` ({@link OpencodeSession} `#background`); undefined for any other note. */
+const backgroundJobOf = (
+  metadata: Record<string, unknown> | undefined
+): string | undefined => {
+  if (metadata?.source === "shell" && typeof metadata.shellID === "string") {
+    return `shell:${metadata.shellID}`;
+  }
+  if (metadata?.source === "subagent" && typeof metadata.childID === "string") {
+    return `subagent:${metadata.childID}`;
+  }
+};
+
 export class OpencodeSession implements HarnessSession {
   /** Set when the agent attaches to a session its server already held (opencode.ts). */
   attached: () => void = () => undefined;
@@ -1387,7 +1402,8 @@ export class OpencodeSession implements HarnessSession {
    * turn it was in was cut, and is said as that death (`died`), so the hub
    * hands it back, which opens the session on the next server; at rest
    * nothing was cut, and its next message opens it there. What it was sent
-   * and never read goes back to the hub either way.
+   * and never read goes back to the hub either way. What it ran in the
+   * background ended with the server ({@link tellEndedWithServer}).
    */
   serverEnded(signal: string | undefined, why: Error): void {
     const cut = this.turnInFlight;
@@ -2351,18 +2367,103 @@ export class OpencodeSession implements HarnessSession {
    * starts the session's next turn.
    */
   #backgroundEnded(metadata: Record<string, unknown> | undefined): void {
-    let job: string | undefined;
-    if (metadata?.source === "shell" && typeof metadata.shellID === "string") {
-      job = `shell:${metadata.shellID}`;
-    } else if (
-      metadata?.source === "subagent" &&
-      typeof metadata.childID === "string"
-    ) {
-      job = `subagent:${metadata.childID}`;
-    }
+    const job = backgroundJobOf(metadata);
     if (job && this.#background.delete(job)) {
       keepBackground(this.#opencodeSessionId(), this.#background);
     }
+  }
+
+  /** Its shell commands in the background, by OpenCode's id of each. */
+  get commandsBehind(): string[] {
+    return [...this.#background].flatMap((job) =>
+      job.startsWith("shell:") ? [job.slice("shell:".length)] : []
+    );
+  }
+
+  /** Whether a job of its runs in the background, as far as it heard. */
+  get leftWork(): boolean {
+    return this.#background.size > 0;
+  }
+
+  /**
+   * Its server has ended, and what it ran in the background with it: told as
+   * `client`, the server that has its conversation now, knows it. One whose
+   * result was saved just before the end is told by that.
+   */
+  async tellEndedWithServer(client: OpencodeClient): Promise<void> {
+    this.#client = client;
+    await this.reconcileBackground();
+    await this.jobsLost([...this.#background]);
+  }
+
+  /**
+   * Its background `jobs` ended with the server they ran in. OpenCode wakes
+   * nobody for one: a server that was ended leaves a note the session reads
+   * with its next turn, and one that was killed leaves none, its job
+   * `running` for good (2.6.7: only its managed server sweeps them, core/src/
+   * session/execution/restart.ts; both seen). So the hub tells the session,
+   * once, which wakes it, and OpenCode's waiting note goes.
+   */
+  async jobsLost(jobs: readonly string[]): Promise<void> {
+    if (jobs.length === 0) {
+      return;
+    }
+    const sessionID = this.#opencodeSessionId();
+    const waiting = answerOf(
+      await askOpencode((options) =>
+        this.#client.session.inbox.list({ sessionID }, options)
+      ),
+      "what waits in the session's inbox"
+    );
+    for (const job of jobs) {
+      const id = job.slice(job.indexOf(":") + 1);
+      const note = waiting.find(
+        (item) =>
+          item.type === "synthetic" &&
+          backgroundJobOf(item.payload.metadata) === job
+      );
+      if (note?.type !== "synthetic") {
+        this.#jobEndedWithServer(
+          job,
+          workWords.endedWithServer("OpenCode", id, undefined)
+        );
+        continue;
+      }
+      const { description, metadata, text } = note.payload;
+      answerOf(
+        await askOpencode((options) =>
+          this.#client.session.inbox.cancel(
+            { sessionID, inboxID: note.id },
+            options
+          )
+        ),
+        "the end of a note in the session's inbox"
+      );
+      // One that finished as its server stopped says how in its note.
+      this.#jobEndedWithServer(
+        job,
+        metadata?.state === "cancelled"
+          ? workWords.endedWithServer("OpenCode", id, description)
+          : text
+      );
+    }
+  }
+
+  /** Background job `job` ended with its server: it is counted no longer, and the hub tells the session. */
+  #jobEndedWithServer(job: string, content: string): void {
+    if (!this.#background.delete(job)) {
+      return;
+    }
+    const id = job.slice(job.indexOf(":") + 1);
+    this.#ctx.frame(
+      noticeMessage({
+        subtype: WORK_ENDED,
+        uuid: `work-ended-${id}`,
+        task_id: id,
+        content,
+      })
+    );
+    keepBackground(this.#opencodeSessionId(), this.#background);
   }
 
   /**
@@ -2381,15 +2482,15 @@ export class OpencodeSession implements HarnessSession {
    * completion note is a `synthetic` message in the session's history.
    * Read newest first, a page at a time (`message.list`, `type:
    * "synthetic"`), until every job held is accounted for or history runs
-   * out. A read that fails leaves the jobs as they are, said on the log; the
+   * out. A read that fails leaves the jobs as they are and fails this; the
    * next reconcile reads again.
    */
   async reconcileBackground(): Promise<void> {
     let cursor: string | undefined;
     while (this.#background.size > 0) {
       const page = cursor;
-      const read = await askOpencode(
-        (options) =>
+      const read = answerOf(
+        await askOpencode((options) =>
           this.#client.message.list(
             {
               sessionID: this.#opencodeSessionId(),
@@ -2400,21 +2501,16 @@ export class OpencodeSession implements HarnessSession {
               ...(page ? { cursor: page } : {}),
             },
             options
-          ),
-        this.#lifetime.signal
+          )
+        ),
+        "the session's completion notes"
       );
-      if (read.kind === "unanswered") {
-        console.warn(
-          `[opencode] ${this.instanceId}: its background jobs were not reconciled: ${notAnswered("the session's completion notes", read)}`
-        );
-        return;
-      }
-      for (const message of read.value.data) {
+      for (const message of read.data) {
         if (message.type === "synthetic") {
           this.#backgroundEnded(message.metadata);
         }
       }
-      cursor = read.value.cursor.next ?? undefined;
+      cursor = read.cursor.next ?? undefined;
       if (!cursor) {
         return;
       }
