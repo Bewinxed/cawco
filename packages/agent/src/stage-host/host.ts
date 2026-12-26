@@ -721,6 +721,9 @@ function nameFailedModules(dev: DevServer): void {
       return result;
     } catch (error) {
       gatheredSaid(error);
+      if (fieldOf(error, "code") === UNLOADED) {
+        await nameMissedImports(env, url);
+      }
       if (error instanceof Object && !Reflect.get(error, "id")) {
         const mod = await env.moduleGraph
           .getModuleByUrl(url)
@@ -732,6 +735,38 @@ function nameFailedModules(dev: DevServer): void {
       throw error;
     }
   };
+}
+
+/** Vite's code for a module no plugin and no file gives it. */
+const UNLOADED = "ERR_LOAD_URL";
+
+/**
+ * A file that went is still asked for by each importer Vite holds compiled,
+ * and Vite answers that request 404 and tells no page: the stage had no
+ * word on it, and a section said only the browser's "Failed to fetch
+ * dynamically imported module". Each importer of the module at `url`, its
+ * file gone, is compiled again: its import then fails to resolve, naming the
+ * file, and is kept as any compile error is ({@link keepSent}), before the
+ * request is answered.
+ */
+async function nameMissedImports(
+  env: DevServer["environments"]["client"],
+  url: string
+): Promise<void> {
+  const missed = await env.moduleGraph
+    .getModuleByUrl(url)
+    .catch(() => undefined);
+  if (!missed?.file || existsSync(missed.file)) {
+    return;
+  }
+  for (const importer of [...missed.importers]) {
+    env.moduleGraph.invalidateModule(importer);
+    await env.transformRequest(importer.url).catch((error: unknown) => {
+      if (!MOVED_ON.has(String(fieldOf(error, "code")))) {
+        keepSent(thrownPayload(error));
+      }
+    });
+  }
 }
 
 /**
