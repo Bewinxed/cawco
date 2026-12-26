@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as Drawer from "#lib/components/ui/drawer/index.js";
   /**
    * The side panel (SideSurface) beside a conversation, in a frame of its
@@ -8,6 +9,7 @@
    * pane beside it.
    */
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { IconEye, IconLayers } from "#lib/icons.js";
   import SideSurface from "./SideSurface.svelte";
 
   let {
@@ -27,6 +29,13 @@
   } = $props();
 </script>
 
+{#snippet actions()}
+  <BarGlass form="group">
+    <BarItem icon={IconEye} label="Preview" pressed />
+    <BarItem icon={IconLayers} label="Files" />
+  </BarGlass>
+{/snippet}
+
 {#snippet panel()}
   <SideSurface
     label="Preview"
@@ -35,6 +44,7 @@
     placement={sheet ? "sheet" : "beside"}
     {subtitle}
     {title}
+    {actions}
   >
     <div
       class="flex size-full flex-col gap-items ground-here p-inset pt-side-room data-white:scheme-light data-white:bg-system-canvas"
