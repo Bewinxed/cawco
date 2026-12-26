@@ -4166,6 +4166,13 @@
       "when": 1798300172668,
       "tag": "0602_changing_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 603,
+      "version": "6",
+      "when": 1798304424818,
+      "tag": "0603_helpers_choice_alone",
+      "breakpoints": true
     }
   ]
 }
