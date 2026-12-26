@@ -120,6 +120,11 @@ export const delegateWaitWords = {
   /** An ask handed to the parent that went to the person: forwarded, or unread while the parent could read nothing. */
   personsNow: (delegate: string, request: string) =>
     `The ask of your delegate ${delegate} (request ${request}), which you had not answered, waits on the person now, on every screen and their phone. You may still answer it with answer_delegate. You hear here when it ends.`,
+  /** Beside a report that waited for its reader's machine while its work item went on: how to read it. */
+  reportSince: (again: boolean) =>
+    again
+      ? "This report waited while your machine was away. Its work was taken up again since and has ended again: this says how it stood then, and its later report how it stands."
+      : "This report waited while your machine was away. Its work was taken up again since and is not finished: this says how it stood then, not how it stands.",
   /** How the ask ended, after what it asked. */
   ended: (delegate: string, what: string, how: string) =>
     `The ask “${what}” of your delegate ${delegate} ended: ${how}`,

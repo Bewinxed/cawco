@@ -42,6 +42,7 @@ import type { MovedAsk } from "./db/control";
 import { type SentMessageRow, saidWords } from "./db/sends";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
+import { waitNoticeUuid } from "./delegate-waits";
 import type { ReportingSession, ReportTold } from "./hub-shapes";
 import { CONTROL_ORIGIN } from "./hub-words";
 import { boardTitle, sessionLabel } from "./labels";
@@ -661,7 +662,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
    * ({@link deliverDelegateAsk}) and a delegate's `reach_ask`
    * (reach-calls.ts) both go this way. A parked one whose message the parent
    * can't be sent (its account signed out, its machine gone) is the
-   * person's at once: nobody waits on a session that was never told.
+   * person's at once, and one whose parent's machine stays away is as its
+   * window ends ({@link asksOfAway}): nobody waits on a session that was never
+   * told, or can't answer.
    */
   const askParent = (
     delegate: InstanceRow,
@@ -675,7 +678,8 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
       toolName: string;
     }
   ): void => {
-    const told = sendAsk(delegate, parent, ask);
+    // Its record first: the message goes only while that says the ask stands
+    // ({@link askStands}).
     ctx.publishDelegateEvent(
       delegate.machineId,
       ctx.db.recordDelegateEvent({
@@ -689,7 +693,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
         status: "pending",
       })
     );
-    if (!told) {
+    if (!sendAsk(delegate, parent, ask)) {
       untold(ask.requestId);
     }
   };
@@ -731,6 +735,52 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     ) {
       untold(asked.requestId);
     }
+  };
+
+  /**
+   * Machine `machineId` stayed away past its window, or did as this hub was
+   * down (sends.ts `failOwedAway`): each ask a session on it was to answer is
+   * the person's now ({@link makePersons}), who can answer it while that
+   * session can't. It changes hands once, on its record. That session hears so
+   * as it is back, and how the ask ended, of one the person held from the
+   * start too: what handed it the ask is let go ({@link askStands}).
+   */
+  const asksOfAway = (machineId: string): void => {
+    for (const parked of ctx.pending.list()) {
+      const asked = ctx.db.delegateAsk(parked.requestId ?? "");
+      const [on] = asked
+        ? ctx.db.getInstancesByIds([asked.parentInstanceId])
+        : [];
+      if (on?.machineId !== machineId) {
+        continue;
+      }
+      if (parked.payload.routedTo !== "parent") {
+        ctx.delegateWaits.asked(parked, true);
+        continue;
+      }
+      console.log(
+        `[hub] ask ${parked.requestId} of ${parked.instanceId} was routed to ${on.id}, whose machine ${ctx.machineName(machineId)} stayed away: it is the person's now`
+      );
+      makePersons(parked);
+    }
+    releaseTurns();
+  };
+
+  /**
+   * Whether session `instanceId` may still be handed the ask `requestId` as
+   * one to answer: it waits, and that session was not told since that it is
+   * the person's now (delegate-waits.ts, `persons-now`).
+   */
+  const askStands = (requestId: string, instanceId: string): boolean => {
+    const asked = ctx.db.delegateAsk(requestId);
+    if (asked?.status !== "pending" || asked.parentInstanceId !== instanceId) {
+      return false;
+    }
+    const parked = ctx.pending.get(requestId);
+    return parked
+      ? parked.payload.routedTo === "parent" ||
+          !ctx.db.sendRecord(waitNoticeUuid(requestId, "persons-now"))
+      : asked.toolName === REACH_ASK_TOOL;
   };
 
   /** Each ask of `sessions`, and of the runs on their work, routed to the session that directed them is the person's now (control.ts): on every screen and push. */
@@ -784,6 +834,7 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
           from: delegate.id,
           name,
           fromSession: delegate.id,
+          ask: ask.requestId,
         },
         { shouldQuery: false }
       )
@@ -1064,6 +1115,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     const handed = artifactToolWords.handedInReport(
       ctx.artifacts.handedUnopened(parent.id, delegate.id)
     );
+    const item =
+      !notice && delegate.workItemId
+        ? ctx.db.workItem(delegate.workItemId)
+        : undefined;
     const sent = ctx.deliverSend(
       sessionWord(
         parent,
@@ -1073,6 +1128,10 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
           from: delegate.id,
           name,
           fromSession: delegate.id,
+          report: {
+            endedAt: item?.endedAt?.getTime() ?? null,
+            ...(item ? { item: item.id } : {}),
+          },
         },
         { shouldQuery: false }
       )
@@ -1113,7 +1172,9 @@ export const createAskRouting = (ctx: AskRoutingContext) => {
     delegateAskParent,
     askAgain,
     askParent,
+    asksOfAway,
     asksReturn,
+    askStands,
     deliverDelegateAsk,
     tellParentOfWait,
     tellPersonAsked,

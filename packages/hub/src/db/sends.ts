@@ -381,6 +381,7 @@ export interface SendsDb {
         | "acceptedAt"
         | "delivery"
         | "endedByStop"
+        | "mode"
         | "envelope"
         | "hold"
         | "instanceId"

@@ -1917,6 +1917,13 @@ const NeutralOriginShape = /* @__PURE__ */ builtOnUse(() =>
         name: z.string().optional(),
         fromSession: z.string().optional(),
         body: z.string().optional(),
+        ask: z.string().optional(),
+        report: z
+          .object({
+            endedAt: z.number().nullable(),
+            item: z.string().optional(),
+          })
+          .optional(),
       }),
       z.object({ kind: z.literal("channel"), server: z.string() }),
       z.object({

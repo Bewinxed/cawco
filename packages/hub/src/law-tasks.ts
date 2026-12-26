@@ -59,7 +59,7 @@ const LAW_TITLES: Record<Law, string> = {
   "live-workspace-judge-answers":
     "Keep a judge answering in every workspace a session runs in",
   "owed-send-machine-has-deadline":
-    "Stop keeping an agent's or the hub's send for a machine that reads offline",
+    "Stop keeping a send its sender can make again for a machine that reads offline",
   "artifact-notice-drawn":
     "Draw every artifact message as an artifact notice, never as the person's words",
   "control-reads-keyed":

@@ -500,7 +500,7 @@ import {
 } from "./decisions";
 import type { DelegateResult } from "./delegate-result";
 import { delegateTypesRoutes } from "./delegate-types";
-import { createDelegateWaits, type NoticeMark } from "./delegate-waits";
+import { createDelegateWaits, waitNoticeUuid } from "./delegate-waits";
 import { resolveMachine } from "./delegation-actions";
 import { createDelegationMcp } from "./delegation-mcp";
 import { createDelegationSends } from "./delegation-sends";
@@ -623,7 +623,6 @@ import { mediaBase64 } from "./media";
 import { createMemory } from "./memory";
 import { cutProjectMemory } from "./memory-cut";
 import { createMoves } from "./moves";
-import { uuidOf } from "./named-uuid";
 import { createNeedsRows } from "./needs-rows";
 import { createNoticesSeen } from "./notices";
 import {
@@ -948,22 +947,6 @@ import {
 import { createWrites, type MachineWriteCall } from "./writes";
 
 /** What an artifact's name keeps of a Diagram's statement name: lowercase letters, digits and dashes. */
-/**
- * The name of a delegate-wait notice's send (delegate-waits.ts): its ask
- * and what it tells, and the session told when it stands above the asker's
- * own parent (`above`). The hub hands a send under a name it holds a record
- * of over once, so each is told once to each, and the parent's record is
- * found again by its ask alone.
- */
-const waitNoticeUuid = (
-  requestId: string,
-  mark: NoticeMark,
-  above?: string
-): string =>
-  uuidOf(
-    `delegate-wait\u0000${requestId}\u0000${mark}${above ? `\u0000${above}` : ""}`
-  );
-
 /** A project's page source in its folder (kept-blocks.ts `pageSourcePaths`): a decision page's `decisions/<name>/page.oui` or built `index.html`, or a block's `artifacts/<name>/page.oui`; its name at 1. */
 const PAGE_SOURCE =
   /^(?:decisions\/([a-z0-9][a-z0-9-]{0,62})\/(?:page\.oui|index\.html)|artifacts\/([a-z0-9][a-z0-9-]{0,62})\/page\.oui)$/u;
@@ -1462,6 +1445,8 @@ export const createServer = (
     compactionTurnEnded: () => compactionTurnEnded,
     continuationsWhole: () => continuationsWhole,
     decideCustody: () => decideCustody,
+    asksOfAway: () => asksOfAway,
+    askStands: () => askStands,
     delegateAskParent: () => delegateAskParent,
     processDied: () => processDied,
     effortUnasked: () => effortUnasked,
@@ -2404,7 +2389,9 @@ export const createServer = (
     askAgain,
     askParent,
     askRefusal,
+    asksOfAway,
     asksReturn,
+    askStands,
     endItemAsks,
     delegateAskParent,
     deliverDelegateAsk,
@@ -2678,7 +2665,8 @@ export const createServer = (
    * presence, read from one deadline, and the order an ask is parked and
    * shown in. This hub only turns its sockets and timers into the reducer's
    * events and runs the commands that come back, in order: a window's end
-   * fails what was held for its machine, a register hands it over. A send to
+   * settles what was held for its machine (sends.ts `failOwedAway`), a register
+   * hands it over. A send to
    * a machine inside its window is held for it ({@link deliverSend}), and a
    * read of one says when to ask again ({@link reconnectingFor}).
    */
@@ -2692,7 +2680,7 @@ export const createServer = (
         );
       } else if (command.kind === "fail-owed") {
         console.warn(
-          `[hub] ${command.machineId} did not come back within its reconnecting window: what agents and the hub sent it fails, and what the person sent it waits`
+          `[hub] ${command.machineId} did not come back within its reconnecting window: what a session can send again fails, and the rest waits for it`
         );
         failOwedAway(command.machineId);
         // Its reconnecting window is over: its status says offline now.

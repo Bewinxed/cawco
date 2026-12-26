@@ -482,13 +482,22 @@ export type NeutralAssistantBlock = Extract<
 
 export type NeutralOrigin =
   | { kind: "human" }
-  /** Another session's words: `from` is the session that sent them. */
+  /**
+   * Another session's words: `from` is the session that sent them. Two of
+   * them the hub writes for it, and marks: `ask`, its ask handed to the
+   * session that answers for it, by its request id; and `report`, its report,
+   * with the work item it is of and when that had ended (ms; null while it
+   * runs). Both are the hub's own to read (hub waits-away.ts), and no
+   * machine is handed them.
+   */
   | {
       kind: "peer";
       from: string;
       name?: string;
       fromSession?: string;
       body?: string;
+      ask?: string;
+      report?: { endedAt: number | null; item?: string };
     }
   /**
    * The kinds Claude Code itself stamps on a user frame (the Agent SDK's

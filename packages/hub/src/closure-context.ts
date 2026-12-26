@@ -399,6 +399,10 @@ export interface ClosureContext {
   ) => boolean;
   /** The pictures and clips questions show, held by ask (ask-shown.ts). */
   askShown: AskShown;
+  /** Whether ask `requestId` still waits on session `instanceId` to answer it (ask-routing.ts). */
+  askStands: (requestId: string, instanceId: string) => boolean;
+  /** The asks that sessions on machine `machineId` were to answer are the person's: it stayed away past its window (ask-routing.ts). */
+  asksOfAway: (machineId: string) => void;
   atLimit: ReturnType<typeof createAtLimit>;
   awaitingFirstTurn: Set<string>;
   /** Sends a hub frame to every dashboard. */

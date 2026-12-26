@@ -39,7 +39,11 @@ import { isRecord } from "@cawco/core/is-record";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { ReplyOwed } from "@cawco/core/no-reply";
 import type { ReadingRoom } from "@cawco/core/notifications";
-import type { InstanceRow, SendPayload } from "@cawco/core/protocol";
+import {
+  type InstanceRow,
+  OVER_STATUSES,
+  type SendPayload,
+} from "@cawco/core/protocol";
 import { relaunchOf } from "@cawco/core/relaunch";
 import { CONTROL_READ_TRANSCRIPT_WINDOW } from "@cawco/core/session/controls";
 import type {
@@ -60,6 +64,7 @@ import {
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { unhandled } from "@cawco/core/unhandled";
 import { signedOutUntil } from "@cawco/core/words/account-lines";
+import { delegateWaitWords } from "@cawco/core/words/delegates";
 import { awaySendWords } from "@cawco/core/words/held-sends";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
 import { Effect, Semaphore } from "effect";
@@ -95,6 +100,7 @@ import { talksWithPerson } from "./roles";
 import { LIMIT_ORIGIN, sessionWord } from "./session-word";
 import { soon } from "./soon";
 import { unreachable } from "./unreachable";
+import { waitsAway } from "./waits-away";
 import { WatchedMap } from "./watched-map";
 
 /** What the hub did with a send, as `handoff` tells its sender. */
@@ -225,6 +231,19 @@ export const UNREAD = {
   restarted: "The session restarted before it read this.",
   lost: "This never reached the session.",
 } as const;
+
+/** The report a delegate's send is (core `NeutralOrigin.report`), when it is one. */
+const reportOf = (origin: NeutralOrigin | undefined) =>
+  origin?.kind === "peer" ? origin.report : undefined;
+
+/** `origin` as a machine is handed it: without what the hub alone reads of it. */
+const handedOrigin = (origin: NeutralOrigin): NeutralOrigin => {
+  if (origin.kind !== "peer") {
+    return origin;
+  }
+  const { ask: _ask, report: _report, ...handed } = origin;
+  return handed;
+};
 
 /** Why a send its machine was handed as it fell silent is looked for in its session's transcript, as the hub's log says it. */
 const HELD_AGAIN = "Its machine fell silent as it was handed this.";
@@ -521,6 +540,8 @@ export type SendsContext = Pick<
   | "accountWords"
   | "advanceCompaction"
   | "artifacts"
+  | "asksOfAway"
+  | "askStands"
   | "atLimit"
   | "awaySends"
   | "board"
@@ -534,6 +555,7 @@ export type SendsContext = Pick<
   | "hubStep"
   | "hubTurn"
   | "inputRefusal"
+  | "itemEnded"
   | "keptAsleep"
   | "laws"
   | "leadRuns"
@@ -1352,7 +1374,7 @@ export const createSends = (ctx: SendsContext) => {
       );
       return;
     }
-    if (unread !== undefined && waitsHoweverLong(now) && now.delivery) {
+    if (unread !== undefined && personsOwn(now) && now.delivery) {
       readUnknown(now, unread);
       return;
     }
@@ -2607,8 +2629,8 @@ export const createSends = (ctx: SendsContext) => {
    * ({@link releaseOwed}), in the order accepted. The holds: the session's
    * start held while its machine installs an update (`holdingStarts`),
    * its machine's agent away, within its reconnecting window
-   * ({@link machinePresence}) or, for the person's own words and acts, however
-   * long, its account at its limit or its compaction
+   * ({@link machinePresence}) or, for what nobody is left to send again,
+   * however long (waits-away.ts), its account at its limit or its compaction
    * after a move under way ({@link heldAtLimit}), its item finishing against
    * one who may reopen it (work-items.ts `finishingFor`), a stop given before
    * the send that has still to end its process ({@link stopStands}), and a send owed before it
@@ -2744,15 +2766,16 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * What the person sent `from`, a session the hub is about to remove with no
-   * word of theirs (a continuation that failed), goes to `to`, the session
-   * that goes on: a deletion nobody was asked about takes nothing of theirs.
+   * word of theirs (a continuation that failed), and what its delegates
+   * reported to it, goes to `to`, the session that goes on: a deletion nobody
+   * was asked about takes nothing of theirs.
    */
   const carryYours = (from: string, to: InstanceRow): void => {
     for (const send of ctx.db.owedSends({ instanceId: from })) {
       const envelope = send.envelope && keptSend(send.envelope);
       if (
         envelope &&
-        waitsHoweverLong(send) &&
+        (personsOwn(send) || reportOf(send.body.origin)) &&
         ctx.db.takeOwedSend(send.uuid)
       ) {
         sendOn(send, {
@@ -2766,14 +2789,14 @@ export const createSends = (ctx: SendsContext) => {
   };
 
   /**
-   * The person removed `machineId` from the fleet: what they sent that waits
-   * for it can never go, and ends saying so, on every page still open on its
+   * The person removed `machineId` from the fleet: what waits for it can
+   * never go, and ends saying so, on every page still open on its
    * session. The session's rows stay, off every screen, so a machine that
    * rejoins brings the words back as its session's, unsent.
    */
   const machineRemoved = (machineId: string): void => {
     for (const send of ctx.db.owedSends({ machineId })) {
-      if (waitsHoweverLong(send) && ctx.db.takeOwedSend(send.uuid)) {
+      if (ctx.db.takeOwedSend(send.uuid)) {
         failSend(
           send,
           awaySendWords.machineRemoved(ctx.machineName(machineId))
@@ -3085,6 +3108,16 @@ export const createSends = (ctx: SendsContext) => {
       : message;
   };
 
+  /** What a delegate's report says beside its words when its work item went on after it: it says how the work stood then. Undefined for one that still does, and for any other send. */
+  const reportSince = (origin: NeutralOrigin): string | undefined => {
+    const report = reportOf(origin);
+    const item = report?.item ? ctx.db.workItem(report.item) : undefined;
+    const endedAt = item?.endedAt?.getTime() ?? null;
+    return report && item && endedAt !== report.endedAt
+      ? delegateWaitWords.reportSince(endedAt !== null)
+      : undefined;
+  };
+
   /**
    * The send as its machine is handed it: a copy with CawCo's word to the
    * agent after its text, in one `<system-reminder>` block (core
@@ -3110,8 +3143,10 @@ export const createSends = (ctx: SendsContext) => {
       row && toldOfPerson(row) ? personSaid(row, message) : undefined;
     const asking = turnAsks(row, message);
     const { reminder, ...sent } = steering(message, row);
+    const since = reportSince(message.origin);
     const lines = [
       ...(reminder ? [reminder] : []),
+      ...(since ? [since] : []),
       ...(said ? [presenceLine(said)] : []),
       ...(asking ? [asking] : []),
     ];
@@ -3119,6 +3154,7 @@ export const createSends = (ctx: SendsContext) => {
       lines.length > 0
         ? remindedContent(sent.message.content, lines)
         : sent.message.content;
+    const origin = handedOrigin(message.origin);
     if (said) {
       console.log(
         `[presence] send ${message.uuid} to ${shortId(instanceId)}: the person is ${saidInLog(said)}`
@@ -3128,7 +3164,7 @@ export const createSends = (ctx: SendsContext) => {
       ...envelope,
       payload: {
         ...envelope.payload,
-        message: { ...sent, message: { ...sent.message, content } },
+        message: { ...sent, origin, message: { ...sent.message, content } },
       },
     };
   };
@@ -3341,14 +3377,15 @@ export const createSends = (ctx: SendsContext) => {
     const agent = refused ? undefined : ctx.registry.agent(machineId);
     const keptForItsSession = kept || moving || held || finishing || blocked;
     const keptInHub = keptForItsSession || paused;
-    // The person's own words and acts wait for their machine however long it
-    // is away. An agent's or the hub's is held inside its window (core
+    // What nobody is left to send again waits for its machine however long
+    // that is away (waits-away.ts). Any other is held inside its window (core
     // handover.ts `send`), and kept for its machine alone it waits only on a
     // deadline ({@link waitsWithDeadline}); else it fails, and its sender
     // hears so and decides.
     const away =
       !(refused || agent || keepAlive) &&
-      ((byPerson(message.origin) && ctx.db.machineKnown(machineId)) ||
+      ((waitsAway(message.origin, { kept: false, writerActs }) &&
+        ctx.db.machineKnown(machineId)) ||
         (ctx
           .hubStep({ kind: "send", machineId, now: Date.now() })
           .some(
@@ -4047,7 +4084,9 @@ export const createSends = (ctx: SendsContext) => {
    * owed has its hold written again ({@link keepHold}).
    */
   const releaseOne = (send: SentMessageRow): void => {
-    if (handOwed(send)) {
+    // An ask settled or handed on meanwhile is let go: it never arrives as
+    // an open one.
+    if (askOver(send) ? withdrawOwed(send) : handOwed(send)) {
       return;
     }
     const still = ctx.db.sendRecord(send.uuid);
@@ -4182,6 +4221,11 @@ export const createSends = (ctx: SendsContext) => {
    * hand-back owes again, is the send as it was last handed, never as it
    * was accepted. Its row is still drawn from its words as sent (`body`):
    * that line is the agent's alone.
+   *
+   * The hub's own word is priced again as it goes ({@link pricedHubTurn}): one
+   * taken to start a turn while its session was warm, and handed over long
+   * after, is a note its next turn reads, on its record too. What finishes work
+   * set going there starts its turn however long it waited.
    */
   const handReleased = (
     agent: NonNullable<ReturnType<typeof ctx.registry.agent>>,
@@ -4191,10 +4235,19 @@ export const createSends = (ctx: SendsContext) => {
     const delivery = crypto.randomUUID();
     envelope.payload.delivery = delivery;
     toldMove(envelope);
+    const asked = envelope.payload.message.shouldQuery;
+    pricedHubTurn(envelope);
+    const { shouldQuery } = envelope.payload.message;
     changeSend(send, {
       acceptedAt: new Date(),
       delivery,
       envelope,
+      ...(shouldQuery === asked
+        ? {}
+        : {
+            body: { ...send.body, shouldQuery },
+            mode: sendMode(envelope.payload),
+          }),
     });
     ctx.machineCalls.sendToMachine(agent, presenced(envelope));
   };
@@ -4237,9 +4290,11 @@ export const createSends = (ctx: SendsContext) => {
   };
 
   /**
-   * A machine past its grace: it reads offline from here. The person's words
-   * and acts kept for it wait on; any other fails as a send to an absent
-   * machine does, but for a start an update still holds.
+   * A machine past its grace: it reads offline from here. The asks its
+   * sessions were to answer are the person's, and the messages that handed
+   * them over are let go. What nobody is left to send again waits on
+   * (waits-away.ts); any other fails as a send to an absent machine does, but
+   * for a start an update still holds.
    */
   const failOwedAway = (machineId: string): void => {
     holdUnheard(machineId);
@@ -4247,6 +4302,10 @@ export const createSends = (ctx: SendsContext) => {
     // away or not: the end hands it over once the agent is back.
     if (ctx.machinePause.until(machineId) !== undefined) {
       return;
+    }
+    ctx.asksOfAway(machineId);
+    for (const send of ctx.db.owedSends({ machineId }).filter(askOver)) {
+      withdrawOwed(send);
     }
     const kept = ctx.db.owedSends({ machineId }).filter(waitsOnMachine);
     failAway(
@@ -4257,10 +4316,10 @@ export const createSends = (ctx: SendsContext) => {
       keepHold(send);
     }
     // Law `owed-send-machine-has-deadline`, at the window's end: the machine
-    // reads offline with no deadline now, so nothing but the person's own
-    // waits on it. Broken (one kept for it as those failed), it is logged and
-    // filed, and what still waits ends as those did, failed on its row with
-    // its retry.
+    // reads offline with no deadline now, so nothing its sender can make
+    // again waits on it. Broken (one kept for it as those failed), it is
+    // logged and filed, and what still waits ends as those did, failed on its
+    // row with its retry.
     const left = ctx.db
       .owedSends({ machineId })
       .filter((send) => waitsOnMachine(send) && !waitsHoweverLong(send));
@@ -4269,7 +4328,7 @@ export const createSends = (ctx: SendsContext) => {
         left.length === 0,
         "owed-send-machine-has-deadline",
         () =>
-          `Machine ${machineId} reads offline with no deadline, and ${left.length} send(s) kept for it that are not the person's still wait on it: ${left.map((send) => send.uuid).join(", ")}.`,
+          `Machine ${machineId} reads offline with no deadline, and ${left.length} send(s) kept for it that their senders can make again still wait on it: ${left.map((send) => send.uuid).join(", ")}.`,
         () => ({ machine: machineId })
       )
     ) {
@@ -4277,9 +4336,36 @@ export const createSends = (ctx: SendsContext) => {
     }
   };
 
-  /** Whether an owed send waits for its machine however long it is away: the person's own words and acts (core `byPerson`). */
-  const waitsHoweverLong = ({ body: { origin } }: SentMessageRow): boolean =>
+  /** Whether a send is the person's own words or act (core `byPerson`). */
+  const personsOwn = ({ body: { origin } }: SentMessageRow): boolean =>
     !!origin && byPerson(origin);
+
+  /**
+   * Whether session `id` can send its words again when they did not go: it
+   * hears so ({@link tellSender}), in this turn or its next. One gone, over,
+   * gone on elsewhere or done with its work item can't, nor, as far as the hub
+   * can tell, one whose own machine is away: a message kept too long does less
+   * harm than one lost.
+   */
+  const writerActs = (id: string | undefined): boolean => {
+    const [row] = id ? ctx.db.getInstancesByIds([id]) : [];
+    return (
+      row !== undefined &&
+      !(OVER_STATUSES.has(row.status) || row.continuedInto) &&
+      !ctx.itemEnded(row) &&
+      ctx.machinePresence(row.machineId).kind === "connected"
+    );
+  };
+
+  /** Whether an owed send waits for its machine however long it is away (waits-away.ts). */
+  const waitsHoweverLong = ({ body: { origin } }: SentMessageRow): boolean =>
+    !!origin && waitsAway(origin, { kept: true, writerActs });
+
+  /** Whether `send` hands its session an ask that is no longer that session's to answer: settled, or the person's since (ask-routing.ts `askStands`). */
+  const askOver = ({ body: { origin }, instanceId }: SentMessageRow): boolean =>
+    origin?.kind === "peer" &&
+    origin.ask !== undefined &&
+    !ctx.askStands(origin.ask, instanceId);
 
   /**
    * THE END OF A NOTICE OWED TO A SESSION NOTHING WILL WAKE (owed-ends.ts
@@ -4369,7 +4455,7 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * Law `owed-send-machine-has-deadline` (core invariant.ts), where a send is
-   * kept for its machine and is not the person's ({@link deliverToSession}):
+   * kept for its machine and its sender can make it again ({@link deliverToSession}):
    * that machine reads paused, or reconnecting with its window's deadline
    * ahead ({@link reconnectingFor}), never offline with no deadline, which
    * nothing would ever end. Broken, it is logged and filed, and the send is not
@@ -4433,13 +4519,14 @@ export const createSends = (ctx: SendsContext) => {
     }
   };
 
-  /** The envelope of a send its machine was handed, which no process is known to hold and no stop ends ({@link handAgain}). */
+  /** The envelope of a send its machine was handed, which no process is known to hold, no stop ends and no ask's end has made stale ({@link handAgain}). */
   const handedEnvelope = (
     send: SentMessageRow
   ): HubEnvelope<"send"> | undefined =>
     send.owedHeld ||
     send.held ||
     send.endedByStop ||
+    askOver(send) ||
     !(send.delivery && send.envelope)
       ? undefined
       : keptSend(send.envelope);

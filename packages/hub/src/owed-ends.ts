@@ -22,11 +22,14 @@
  *   no row the hub holds for it;
  * - `waited`: it was accepted more than {@link OWED_NOTICE_DAYS} days ago.
  *
- * The person's own words and its parent's are no notices: they wake any
- * session, so none of them waits for a session at rest, and a session's end
- * already fails what it never read of theirs, the parent told
- * (ask-routing.ts `forgetPending`, `keep: "none"`; sends.ts `tellSender`).
- * What waits for them stays theirs.
+ * Another session's words (a report, a hand-off: waits-away.ts) end so too
+ * once their session never runs again, and never for how long they waited:
+ * they wait for a machine, not for a session at rest, and are the work's own.
+ *
+ * The person's own words are no notices: they wake any session, so none of
+ * them waits for one at rest, and a session's end already fails what it never
+ * read of theirs (ask-routing.ts `forgetPending`, `keep: "none"`). What waits
+ * for them stays theirs.
  *
  * Read by the hub (sends.ts `endOwedNotices`) and by the count taken on a
  * database copy before a hub runs it (scripts/owed-notices.ts).
@@ -80,13 +83,16 @@ export const owedNoticeEnd = (
   row: { lastErrorKind?: LastErrorKind | null; status: string } | undefined,
   now: number
 ): UnsentWhy | undefined => {
-  if (!isNotice(send.origin)) {
+  const notice = isNotice(send.origin);
+  if (!(notice || send.origin?.kind === "peer")) {
     return;
   }
   if (runsNoMore(row)) {
     return "ended";
   }
-  return now - send.acceptedAt > OWED_NOTICE_BOUND_MS ? "waited" : undefined;
+  return notice && now - send.acceptedAt > OWED_NOTICE_BOUND_MS
+    ? "waited"
+    : undefined;
 };
 
 /**

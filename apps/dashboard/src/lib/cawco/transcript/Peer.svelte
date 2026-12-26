@@ -31,6 +31,7 @@
     reachAskedIn,
   } from "./present";
   import ReasonLine from "./ReasonLine.svelte";
+  import { queuedUntilBack } from "./waiting-send.svelte";
 
   let { message }: { message: Message } = $props();
 
@@ -112,6 +113,8 @@
       : undefined
   );
 
+  /** What it waits for while its session's machine is away, a failed report too. */
+  const until = $derived(queuedUntilBack(message));
   /** Whether the line says how what it names stands: not sent, failed, queued, or how an ask ended. */
   const stated = $derived(
     message.state === "failed" ||
@@ -196,13 +199,13 @@
         {#if stated || excerptShown}
           <span
             data-slot="said"
-            class="contents @max-phone/peer:order-last @max-phone/peer:flex @max-phone/peer:basis-full @max-phone/peer:items-baseline @max-phone/peer:gap-items @max-phone/peer:ps-x-hang @max-phone/peer:min-w-0"
+            class="contents @max-phone/peer:order-last @max-phone/peer:flex @max-phone/peer:basis-full @max-phone/peer:flex-wrap @max-phone/peer:items-baseline @max-phone/peer:gap-x-items @max-phone/peer:ps-x-hang @max-phone/peer:min-w-0"
           >
             {#if message.state === "failed"}
               <span class="flex-none text-danger">not sent</span>
             {:else if row.kind === "report" && row.failed}
               <span class="flex-none text-danger">failed</span>
-            {:else if message.state === "pending"}
+            {:else if message.state === "pending" && !until}
               <span class="flex-none">queued</span>
             {:else if settled}
               <span class="flex-none"
@@ -210,6 +213,14 @@
                   settled,
                   reachAskedIn(message.content) !== null
                 )}</span
+              >
+            {/if}
+            {#if until}
+              <!-- In a narrow row its own line, under what the row says. -->
+              <span
+                data-slot="until"
+                class="flex-none font-normal @max-phone/peer:order-last @max-phone/peer:basis-full @max-phone/peer:shrink"
+                >{until}</span
               >
             {/if}
             <!-- Folded, the first line of what it says, quieter than the label and

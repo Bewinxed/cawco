@@ -59587,6 +59587,9 @@
           {
             "type": "object",
             "properties": {
+              "ask": {
+                "type": "string"
+              },
               "body": {
                 "type": "string"
               },
@@ -59604,6 +59607,23 @@
               },
               "name": {
                 "type": "string"
+              },
+              "report": {
+                "type": "object",
+                "properties": {
+                  "endedAt": {
+                    "type": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "item": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "endedAt"
+                ]
               }
             },
             "required": [
@@ -61219,6 +61239,9 @@
               {
                 "type": "object",
                 "properties": {
+                  "ask": {
+                    "type": "string"
+                  },
                   "body": {
                     "type": "string"
                   },
@@ -61236,6 +61259,23 @@
                   },
                   "name": {
                     "type": "string"
+                  },
+                  "report": {
+                    "type": "object",
+                    "properties": {
+                      "endedAt": {
+                        "type": [
+                          "null",
+                          "number"
+                        ]
+                      },
+                      "item": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "endedAt"
+                    ]
                   }
                 },
                 "required": [

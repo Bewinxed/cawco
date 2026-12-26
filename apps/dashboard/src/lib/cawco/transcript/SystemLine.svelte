@@ -133,6 +133,8 @@
     }
     return queuedUntilBack(message) ?? "waiting for the agent";
   });
+  /** What a folded note waits for while its session's machine is away: the agent has not read it. */
+  const until = $derived(queuedUntilBack(message));
   let opening = $state(false);
   let openFailed = $state<string | null>(null);
   /** Brings the artifact to the front of the session's panel, as its tool row's card does. */
@@ -192,6 +194,14 @@
       class="flex-none ms-items font-normal text-tx-2 num"
       datetime={eventAt.toISOString()}>{eventClock}</time
     >
+  {/if}
+{/snippet}
+
+<!-- What a folded note waits for, under its line, where a phone's width
+     leaves the line its own words. -->
+{#snippet waits()}
+  {#if until}
+    <p data-slot="until" class="m-0 font-normal rail-hang">{until}</p>
   {/if}
 {/snippet}
 
@@ -381,12 +391,18 @@
     </p>
   </div>
 {:else if foldCommand || foldBody}
-  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+  <div
+    data-tx-rail
+    data-slot="note"
+    data-waiting={until ? "" : undefined}
+    class="type-label text-tx-2 data-waiting:opacity-70 rail-row"
+  >
     <Collapsible.Root bind:open={disclosed.get, disclosed.set}>
       <Collapsible.Trigger look="note">
         {@render foldHead()}
         {@render chevron()}
       </Collapsible.Trigger>
+      {@render waits()}
       <Collapsible.Content>
         {#if foldCommand}
           <pre
@@ -407,9 +423,15 @@
 {:else}
   <!-- Nothing to open, so nothing that looks openable — the same dead-disclosure
        refusal the harness line and the tool rows already make. -->
-  <div data-tx-rail data-slot="note" class="type-label text-tx-2 rail-row">
+  <div
+    data-tx-rail
+    data-slot="note"
+    data-waiting={until ? "" : undefined}
+    class="type-label text-tx-2 data-waiting:opacity-70 rail-row"
+  >
     <span class="inline-flex max-w-full rail-line">
       {@render foldHead()}
     </span>
+    {@render waits()}
   </div>
 {/if}

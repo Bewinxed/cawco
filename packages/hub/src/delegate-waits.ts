@@ -49,9 +49,10 @@
  * its machine registers) is told as any other: the send path keeps the
  * notice durably, owed in `sent_messages`, and hands it over as the
  * machine registers (sends.ts `deliverToSession`, `away`), under the same
- * name, so a wait or an end told meanwhile reaches it once. A machine that
- * does not come back within its window has every send kept for it fail, by
- * the fleet's rule for every send. And as each machine registers the hub
+ * name, so a wait or an end told meanwhile reaches it once, however long the
+ * machine is away (waits-away.ts). An ask that parent was to answer does not
+ * wait with it: as its machine's window ends the ask is the person's
+ * (ask-routing.ts `asksOfAway`). And as each machine registers the hub
  * asks the rule again of every ask still parked (server.ts, the agent's
  * register): one a parent could not hear as it parked (an ask its parent
  * could answer, not routed to it while it could not) is handed or told
@@ -63,11 +64,28 @@ import type { ArrivingAsk } from "@cawco/core/frames";
 import type { InstanceRow } from "@cawco/core/protocol";
 
 import { delegateWaitWords } from "@cawco/core/words/delegates";
+import { uuidOf } from "./named-uuid";
 import type { AskClosed } from "./pending";
 
 /** What a notice tells of its ask, by which its send is named: each is told once. */
 export type NoticeMark =
   "waits" | "persons-now" | "ended" | "handed-back" | "ended-with-hub";
+
+/**
+ * The name of a delegate-wait notice's send: its ask
+ * and what it tells, and the session told when it stands above the asker's
+ * own parent (`above`). The hub hands a send under a name it holds a record
+ * of over once, so each is told once to each, and the parent's record is
+ * found again by its ask alone.
+ */
+export const waitNoticeUuid = (
+  requestId: string,
+  mark: NoticeMark,
+  above?: string
+): string =>
+  uuidOf(
+    `delegate-wait\u0000${requestId}\u0000${mark}${above ? `\u0000${above}` : ""}`
+  );
 
 /** How an ask left the ledger; `closed`: by whom it was closed unanswered, and why. */
 type AskEnd =

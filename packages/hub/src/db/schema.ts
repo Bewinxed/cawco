@@ -2905,8 +2905,8 @@ export const sentMessages = sqliteTable(
     /**
      * The hub holds the send: accepted, and its machine not handed it yet.
      * Its session's start is held (its machine is installing an update), its
-     * machine's agent is away (within the grace a restart gets, or for the
-     * person's own words and acts however long), or it is kept
+     * machine's agent is away (within the grace a restart gets, or however
+     * long for what nobody is left to send again: waits-away.ts), or it is kept
      * for its session ({@link sentMessages.hold}). The record is `pending`,
      * which every screen draws as queued; {@link sentMessages.envelope} goes
      * once the hold ends, in the order accepted. False for every send its

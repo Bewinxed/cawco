@@ -15893,6 +15893,26 @@
               },
               "body": {
                 "type": "string"
+              },
+              "ask": {
+                "type": "string"
+              },
+              "report": {
+                "type": "object",
+                "properties": {
+                  "endedAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "item": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "endedAt"
+                ]
               }
             },
             "required": [
@@ -16676,6 +16696,26 @@
                       },
                       "body": {
                         "type": "string"
+                      },
+                      "ask": {
+                        "type": "string"
+                      },
+                      "report": {
+                        "type": "object",
+                        "properties": {
+                          "endedAt": {
+                            "type": [
+                              "number",
+                              "null"
+                            ]
+                          },
+                          "item": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "endedAt"
+                        ]
                       }
                     },
                     "required": [
