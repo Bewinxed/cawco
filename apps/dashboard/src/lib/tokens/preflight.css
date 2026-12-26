@@ -405,6 +405,7 @@
 :where(.after\:-translate-x-1\/2)::after,
 :where(.after\:-translate-y-1\/2)::after,
 :where(.after\:absolute)::after,
+:where(.after\:animate-none)::after,
 :where(.after\:bg-ui)::after,
 :where(.after\:content-\(--level-label\))::after,
 :where(.after\:content-\[\'\'\])::after,
