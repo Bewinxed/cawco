@@ -11,6 +11,7 @@ import { unhandled } from "../unhandled";
 import type {
   ChangedPath,
   ChangeVersion,
+  LandedPart,
   ReplacedKept,
   WorkspaceConflict,
 } from "../workspace/controls";
@@ -103,17 +104,18 @@ export const folderConflictWords = {
    * What a delegate reads of a landing that conflicts held off (agent
    * folder-landing.ts): both versions of each, and the two ways to settle
    * one, in finish_item's own terms. `landed`: what went before the landing
-   * met one on its way.
+   * met one on its way. `part`: how far it and those before it have come.
    */
   heldOff: (
     conflicts: readonly WorkspaceConflict[],
     folder: string,
-    landed: readonly ChangedPath[]
+    landed: readonly ChangedPath[],
+    part: LandedPart | undefined
   ): string =>
     [
       landed.length > 0
-        ? `Landed in part: ${landed.length} ${landed.length === 1 ? "path" : "paths"} in ${folder}, ${writtenAndDeleted(landed)}. Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
-        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing was written there.`,
+        ? `${folderConflictWords.landedPart(part ?? { there: landed.length }, folder)} Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
+        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing ${part ? "more " : ""}was written there.${part ? ` ${folderConflictWords.landedPart(part, folder)}` : ""}`,
       [
         "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again.",
         ...(conflicts.some(isGone)
@@ -129,6 +131,15 @@ export const folderConflictWords = {
       ].join(" "),
       folderConflictWords.versions(conflicts, folder),
     ].join("\n\n"),
+  /** How far a landing came that is not whole; `total` is not known of an agent from before it was counted. */
+  landedPart: (
+    { there, total }: Pick<LandedPart, "there"> & Partial<LandedPart>,
+    folder: string
+  ): string =>
+    `Landed in part: ${total === undefined ? "" : `${there} of `}${total ?? there} ${(total ?? there) === 1 ? "path" : "paths"} ${there === 1 ? "is" : "are"} in ${folder}.`,
+  /** What a delegate reads after the error that stopped its landing part way. */
+  stoppedPart: (part: LandedPart, folder: string): string =>
+    `${folderConflictWords.landedPart(part, folder)} Call finish_item again, and the rest goes on from there.`,
   /** What a delegate reads in place of a landing: files were put back in its workspace, and no landing has said so yet. */
   unread: (lines: readonly string[], folder: string): string =>
     `Not landed yet: nothing more was written in ${folder}, as files were put back in your workspace. ${lines.join(" ")} See that they are as you want them, then call finish_item again.`,
