@@ -929,6 +929,9 @@ export const workWords = {
     ws: string;
   }) =>
     `Only part of “${title}” may be in ${folder} on ${machine}: its landing there was cut off.${kept && ` ${kept}`} Going on with workspace ${ws} finishes it (delegate with workspace: "${ws}"). It is kept until then. Clearing it instead (discard_workspace with workspace: "${ws}") saves its files to a carry and leaves ${folder} as it is now.`,
+  /** What an item that ended with its landing in `folder` begun and not finished says after why it ended; its workspace's own notice follows ({@link landingCutNotice}). */
+  landingCutEnd: (ws: string, folder: string) =>
+    `Its landing in ${folder} had begun and is not finished, so part of it may stand there. Going on with workspace ${ws} finishes it.`,
   /** That notice's headline. */
   landingCutHeadline: (ws: string, folder: string) =>
     `The landing of workspace ${ws} in ${folder} was cut off: going on with it finishes it.`,

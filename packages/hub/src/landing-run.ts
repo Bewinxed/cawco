@@ -1269,6 +1269,12 @@ export const createLandingRun = ({
     replace: readonly string[]
   ): Promise<Landed> => {
     const machine = machineName(db, workspace.machineId);
+    /** Whether part of it may stand in the folder ({@link WorkspaceRow} `landingOpen`). */
+    const open = (landingOpen: boolean): void => {
+      db.updateWorkspace(workspace.id, { landingOpen });
+    };
+    const before = db.workspacesNamed(workspace.id)[0].landingOpen;
+    open(true);
     const landing = await call(workspace.machineId, CONTROL_WORKSPACE_LAND, [
       refOf(workspace),
       [...replace],
@@ -1282,6 +1288,7 @@ export const createLandingRun = ({
       throw error;
     });
     if (!landing) {
+      open(before);
       return { kind: "retry", text: folderConflictWords.olderAgent(machine) };
     }
     const {
@@ -1298,12 +1305,14 @@ export const createLandingRun = ({
       unsure,
     } = landing;
     if (landing.unread) {
+      open(before);
       return {
         kind: "retry",
         answer,
         text: folderConflictWords.unread(landing.unread, folder),
       };
     }
+    open(conflicts.length > 0 && (changed.length > 0 || part !== undefined));
     if (conflicts.length > 0) {
       return {
         kind: "retry",

@@ -245997,6 +245997,9 @@
           "landingHeard": {
             "type": "string"
           },
+          "landingOpen": {
+            "type": "boolean"
+          },
           "machineId": {
             "type": "string"
           },
@@ -246174,6 +246177,7 @@
           "host",
           "id",
           "kind",
+          "landingOpen",
           "machineId",
           "path",
           "repoRoot",

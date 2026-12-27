@@ -1,0 +1,1 @@
+ALTER TABLE `workspaces` ADD `landing_open` integer DEFAULT false NOT NULL;

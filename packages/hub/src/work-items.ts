@@ -2449,7 +2449,11 @@ export const createWorkItems = ({
     const ended = finish(item, { state: "failed", error: reason });
     console.log(`[work-items] ${item.id}: ${reason}`);
     if (row) {
-      report(row, `${reason}${reportLine(ended)}`, ended.state === "failed");
+      report(
+        row,
+        `${reason}${landingCutLine(ended)}${reportLine(ended)}`,
+        ended.state === "failed"
+      );
     }
     lifetime.fork(
       "budget session end",
@@ -2505,7 +2509,11 @@ export const createWorkItems = ({
     }
     quiet.delete(item.id);
     const ended = finish(item, { state: "failed", error: reason });
-    report(row, `${reason}${reportLine(ended)}`, ended.state === "failed");
+    report(
+      row,
+      `${reason}${landingCutLine(ended)}${reportLine(ended)}`,
+      ended.state === "failed"
+    );
     return item.id;
   };
 
@@ -2568,7 +2576,7 @@ export const createWorkItems = ({
     console.log(`[work-items] ${item.id}: ${SESSION_MOVED_ON}`);
     report(
       row,
-      `${item.title}: ${SESSION_MOVED_ON}.${reportLine(ended)}`,
+      `${item.title}: ${SESSION_MOVED_ON}.${landingCutLine(ended)}${reportLine(ended)}`,
       ended.state === "failed"
     );
   };
@@ -5290,7 +5298,11 @@ export const createWorkItems = ({
     const ended = finish(item, { state: "failed", error: reason });
     const [row] = db.getInstancesByIds([item.instanceId]);
     if (row) {
-      report(row, `${reason}${reportLine(ended)}`, true);
+      report(
+        row,
+        `${reason}${landingCutLine(ended)}${reportLine(ended)}`,
+        true
+      );
     }
     return end(item.instanceId);
   };
@@ -5807,6 +5819,25 @@ export const createWorkItems = ({
     );
   };
 
+  /** What the end of `item` says of a landing of its workspace in the person's folder that began and has not finished (schema.ts `workspaces.landingOpen`); nothing where there is none. */
+  const landingCutLine = (item: WorkItemRow): string => {
+    const [workspace] = db.workspacesNamed(item.workspaceId);
+    return workspace?.landingOpen
+      ? ` ${workWords.landingCutEnd(shortId(workspace.id), workspace.repoRoot)}`
+      : "";
+  };
+
+  /** `change`, an end of `item`: why it ended short of done, a stop's too, with {@link landingCutLine}. */
+  const withLandingCut = (
+    item: WorkItemRow,
+    change: Parameters<DbShape["updateWorkItem"]>[1]
+  ): Parameters<DbShape["updateWorkItem"]>[1] => {
+    const cut = change.state === "done" ? "" : landingCutLine(item);
+    return cut
+      ? { ...change, error: `${change.error ?? ""}${cut}`.trim() }
+      : change;
+  };
+
   /**
    * Moves a live item to a finished state; finished work stays as it ended.
    * Its workspace is settled next (workspaces.ts `settleSoon`): retired or held once
@@ -5825,7 +5856,7 @@ export const createWorkItems = ({
    */
   const finish = (
     item: WorkItemRow,
-    change: Parameters<DbShape["updateWorkItem"]>[1],
+    asked: Parameters<DbShape["updateWorkItem"]>[1],
     { stopped = false }: { stopped?: boolean } = {}
   ): WorkItemRow => {
     if (!LIVE.has(item.state)) {
@@ -5837,6 +5868,7 @@ export const createWorkItems = ({
     if (current.stoppingAt && !stopped) {
       return current;
     }
+    const change = withLandingCut(item, asked);
     // Its landing, if one runs, ends with it: every command of it stops.
     landingRun.stopLanding(item.id);
     workedThisTurn.delete(item.id);
@@ -5904,7 +5936,7 @@ export const createWorkItems = ({
     const ended = finish(item, { state: "failed", error });
     console.log(`[work-items] ${item.id}: its turn failed: ${error}`);
     return {
-      body: `${error}${reportLine(ended)}`,
+      body: `${error}${landingCutLine(ended)}${reportLine(ended)}`,
       failed: ended.state === "failed",
     };
   };
@@ -5929,7 +5961,7 @@ export const createWorkItems = ({
       const ended = finish(item, { state: "failed", error });
       console.log(`[work-items] ${item.id}: ${error}`);
       return {
-        body: `${error}${reportLine(ended)}`,
+        body: `${error}${landingCutLine(ended)}${reportLine(ended)}`,
         failed: ended.state === "failed",
       };
     }
@@ -7200,7 +7232,7 @@ export const createWorkItems = ({
         const failed = ended.state === "failed";
         report(
           row,
-          `${body}${reportLine(ended)}`,
+          `${body}${landingCutLine(ended)}${reportLine(ended)}`,
           failed,
           false,
           request.headline

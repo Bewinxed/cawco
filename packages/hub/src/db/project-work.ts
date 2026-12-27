@@ -582,6 +582,7 @@ export interface WorkRowsDb {
         | "guestTold"
         | "headBranch"
         | "landingHeard"
+        | "landingOpen"
         | "mocksCommit"
         | "outputsTold"
         | "headCarry"

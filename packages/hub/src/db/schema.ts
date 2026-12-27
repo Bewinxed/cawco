@@ -2086,6 +2086,15 @@ export const workspaces = sqliteTable(
      */
     landingHeard: text("landing_heard"),
     /**
+     * A landing of it into the person's folder was asked of its machine, and
+     * none has answered whole since: part of it may stand there (landing-run.ts
+     * `landFolder`). Written before the machine is asked, so whatever ends its
+     * item meanwhile says so (work-items.ts `landingCutLine`).
+     */
+    landingOpen: integer("landing_open", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /**
      * The workspace whose landing gate step this one ran on another machine
      * (the iOS build on a Mac), cut by a hub before 2026-11-17. Read only by
      * the closer that lets those clones go as their machine registers

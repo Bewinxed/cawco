@@ -4257,6 +4257,13 @@
       "when": 1798423769376,
       "tag": "0615_landing_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 616,
+      "version": "6",
+      "when": 1798423799667,
+      "tag": "0616_landing_open",
+      "breakpoints": true
     }
   ]
 }
