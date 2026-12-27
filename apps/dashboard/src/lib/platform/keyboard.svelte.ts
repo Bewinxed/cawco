@@ -86,7 +86,9 @@
  * `shouldDispatchUpdateAfterFocusingElement`), so a `preventScroll` said
  * after the focus is dropped and Safari pans. The page gives such a field the
  * focus itself, ahead of WebKit: a pressed one at the press's `mousedown`,
- * which then finds it focused and places its caret; any other (the keyboard's
+ * and its caret with it ({@link caretAt}), since WebKit on an iPhone places
+ * none in a field it finds focused there: it stood before the first word
+ * wherever the finger tapped (27.3 Simulator, 2026-12-27, 5 of 5); any other (the keyboard's
  * ↑ ↓, a label, a script's move to the next field) as the field before it
  * lets go, `focusout`, which WebKit reads as the page's own choice and leaves
  * alone. A press is not left to the second: a focus moved from under a
@@ -120,6 +122,7 @@ import { bringIntoView } from "@cawco/core/bring-into-view";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { MediaQuery } from "svelte/reactivity";
+import { caretAt } from "./caret-at";
 import { frameObserver } from "./frame-observer";
 import { frameIn } from "./lone-frame.svelte";
 import { raisesKeyboard } from "./raises-keyboard";
@@ -420,20 +423,25 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     taken();
   };
 
-  /** With a keyboard up, a field about to have the focus takes it from here, with no pan (see above). */
-  const ahead = (field: HTMLElement | null) => {
+  /** With a keyboard up, a field about to have the focus takes it from here, with no pan (see above): whether it did. */
+  const ahead = (field: HTMLElement | null): field is HTMLElement => {
     if (
-      field &&
-      softKeyboard.up &&
-      field !== document.activeElement &&
-      field !== refocusing
+      !(field && softKeyboard.up) ||
+      field === document.activeElement ||
+      field === refocusing
     ) {
-      hold(field);
+      return false;
     }
+    hold(field);
+    return true;
   };
   const pressed = (event: MouseEvent) => {
-    if (event.target instanceof Element) {
-      ahead(riding(event.target.closest(FIELD)));
+    const field =
+      event.target instanceof Element
+        ? riding(event.target.closest(FIELD))
+        : null;
+    if (ahead(field)) {
+      caretAt(field, event.clientX, event.clientY);
     }
   };
   /** Heard at the window as it bubbles, once the page has heard it. */
