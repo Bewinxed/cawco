@@ -18,12 +18,12 @@ import type {
   TuneTakingRule,
 } from "@cawco/core/stage-tune";
 import { isWrittenBy } from "@cawco/core/tailwind-class";
+import { STYLESHEET } from "@cawco/core/tune-files";
 import type { Built, Declaration, Entry } from "./tune-cascade";
 
 const CLASS = /\.((?:\\[\da-f]{1,6}\s?|\\.|[^\s.:[\]>+~(){},#\\])+)/giu;
 const ESCAPE = /\\(?:([\da-f]{1,6})\s?|(.))/giu;
 const QUERY = /[?#].*$/u;
-const STYLESHEET = /\.(?:css|pcss|postcss)$/u;
 /** A layer's own block, which a build may take off. */
 const LAYER = /^@layer\b/u;
 /** A variable read with a fallback, up to the fallback. */

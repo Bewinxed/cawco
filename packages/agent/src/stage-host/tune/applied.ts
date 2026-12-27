@@ -15,6 +15,7 @@ import type {
   TuneTakingUtility,
 } from "@cawco/core/stage-tune";
 import { isWrittenBy, utilityName } from "@cawco/core/tailwind-class";
+import { COMPONENT_FILE, STYLESHEET } from "@cawco/core/tune-files";
 import { SKIPPED, walkFiles } from "./callers";
 import {
   type Applying,
@@ -26,8 +27,11 @@ import type { StyleBlock } from "./source";
 import { reaches, type Tailwind, writtenPlainly } from "./tailwind";
 import { fileStamp, sourceText } from "./text";
 
-const STYLED = /\.(?:svelte|vue|astro|css|pcss|postcss|scss|less)$/u;
-const SHEET = /\.(?:css|pcss|postcss)$/u;
+/** A file that may hold an `@apply`: a stylesheet, one Sass or Less reads first, a component's style blocks. */
+const STYLED = new RegExp(
+  `${STYLESHEET.source}|${COMPONENT_FILE.source}|\\.(?:scss|less)$`,
+  "u"
+);
 const APPLY = /@apply\s+([^;{}]+)/gu;
 const SPACES = /\s+/u;
 const UTILITY_NAME = /^@utility\s+(\S+)/u;
@@ -128,7 +132,7 @@ function applyingOf({ css, read }: Styles, file: string): Applying[] | null {
   }
   try {
     const { styles, text } = read(file);
-    return SHEET.test(file)
+    return STYLESHEET.test(file)
       ? applyingIn(css, file, text, 0)
       : styles.flatMap((block) =>
           applyingIn(css, file, block.text, block.start)

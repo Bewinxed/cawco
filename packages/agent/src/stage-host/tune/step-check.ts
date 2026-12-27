@@ -24,12 +24,14 @@ import {
   type TuneScale,
   validManualValue,
 } from "@cawco/core/stage-tune";
+import { COMPONENT_FILE, STYLESHEET } from "@cawco/core/tune-files";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { type Step, stepCss, stepsOf } from "./scale";
 import { reaches, readsStep, type Tailwind, writtenBy } from "./tailwind";
 
-/** A file a written change may span lines in: a stylesheet's rule under a band, a component's style block (Svelte's, Vue's, Astro's). */
-const MULTILINE = /\.(?:css|svelte|vue|astro)$/u;
+/** Whether a written change may span lines in `file`: a stylesheet's rule under a band, a component's style block. */
+const takesLines = (file: string): boolean =>
+  STYLESHEET.test(file) || COMPONENT_FILE.test(file);
 const SPACES = /\s+/u;
 
 /** A step's text as its plan writes it, or why it can't be written. */
@@ -146,7 +148,7 @@ export function stepCheck(
       said: words.unreadable(plan.file, "its plan isn't the host's"),
     };
   }
-  if (made.includes("\n") && !MULTILINE.test(resolve(root, plan.file))) {
+  if (made.includes("\n") && !takesLines(resolve(root, plan.file))) {
     return { code: "one-line", key, said: words.oneLine(plan.file) };
   }
   if (isManualStep(step)) {

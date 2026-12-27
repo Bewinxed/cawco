@@ -5,6 +5,7 @@
  */
 
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
+import { STYLESHEET } from "@cawco/core/tune-files";
 import { appliedMoved, appliedUnder } from "./applied";
 import { forgetCallers } from "./callers";
 import {
@@ -44,9 +45,9 @@ const postcssOf = (root: string): Promise<CssParse> => {
   return postcssKept;
 };
 
-const CHANGED =
-  /\.(?:css|pcss|postcss)$|[/\\]design[/\\]manifest\.json$|[/\\]tailwind\.config\.[cm]?[jt]s$/u;
-const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
+/** What else the project's scales and classes are read from: its design system's manifest, Tailwind 3's config. */
+const DESIGNED =
+  /[/\\]design[/\\]manifest\.json$|[/\\]tailwind\.config\.[cm]?[jt]s$/u;
 const RAW_OR_URL_QUERY = /(?:^|&)(?:raw|url|inline)\b/u;
 const SOURCE_CHANGED = /\.(?:svelte|vue|astro|[cm]?[jt]sx?)$/u;
 /** A stylesheet that loads Tailwind: v4's import, theme or plugin, or v3's directives and config. */
@@ -57,7 +58,7 @@ const TAILWIND_MARK =
 export const tuneMoved = (file: string): void => {
   forgetCode(file);
   appliedMoved(file);
-  if (CHANGED.test(file)) {
+  if (STYLESHEET.test(file) || DESIGNED.test(file)) {
     forgetTailwind();
     forgetCss();
     forgetScales();
@@ -102,7 +103,7 @@ export function tuneWarmCss(root: string, id: string): void {
   const file = q === -1 ? id : id.slice(0, q);
   const query = q === -1 ? "" : id.slice(q + 1);
   if (
-    !CSS_FILE.test(file) ||
+    !STYLESHEET.test(file) ||
     RAW_OR_URL_QUERY.test(query) ||
     file.includes("/node_modules/") ||
     !file.startsWith(root) ||

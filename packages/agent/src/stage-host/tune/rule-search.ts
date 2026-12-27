@@ -13,6 +13,7 @@
 
 import { type Dirent, readdirSync } from "node:fs";
 import { basename, join } from "node:path";
+import { STYLE_MODULE, STYLESHEET } from "@cawco/core/tune-files";
 import {
   type Asked,
   type CssParse,
@@ -34,8 +35,6 @@ export const SKIPPED = new Set([
   "out",
   "coverage",
 ]);
-const STYLESHEET = /\.css$/u;
-const MODULE = /\.module\.css$/u;
 /** A class name in a selector, escaped as CSS writes it. */
 const CLASS = /\.((?:\\.|[\w-])+)/gu;
 
@@ -61,7 +60,7 @@ export function stylesheetsIn(dir: string, out: string[] = []): string[] {
 
 /** A served class's own name in module file `file`, by its bundler's naming of it; null where the class is none of that module's. */
 function localOf(file: string, served: string): string | null {
-  const stem = basename(file).replace(MODULE, "");
+  const stem = basename(file).replace(STYLE_MODULE, "");
   const turbopack = served.match(
     new RegExp(`^${escaped(stem)}-module__[\\w-]+?__([\\w-]+)$`, "u")
   );
@@ -93,7 +92,7 @@ export function rulesMatching(
 ): Found[] {
   const found: Found[] = [];
   for (const file of stylesheetsIn(root)) {
-    const module = MODULE.test(file);
+    const module = STYLE_MODULE.test(file);
     const selector = module ? inModule(file, asked.selector) : asked.selector;
     const nested = asked.nested.map((rule) =>
       module ? (inModule(file, rule) ?? rule) : rule

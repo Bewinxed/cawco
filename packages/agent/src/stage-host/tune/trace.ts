@@ -76,6 +76,7 @@ import {
   utilityRoot,
 } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
+import { STYLESHEET } from "@cawco/core/tune-files";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { HTML_FILE } from "@cawco/preview/html-places";
 import { Effect } from "effect";
@@ -356,7 +357,6 @@ type Setter =
 const STYLE_SHEET =
   /\.(?:svelte\?svelte|vue\?vue|astro\?astro)&type=style(?:&index=(\d+))?/u;
 const PREPROCESSED = /\.(?:s[ac]ss|less|styl(?:us)?)$/u;
-const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const QUERY = /\?.*$/u;
 const LEADING_SLASH = /^\//u;
 /** A file's extension, which a library's component name (`Button.js`) leaves off. */
@@ -666,7 +666,7 @@ function placed(
   // A class's own rule: the class the setter answer names (a rule no class of the element prints is the rule path's, plan 3.4).
   const written =
     ctx.tw &&
-    (file === null || CSS_FILE.test(file)) &&
+    (file === null || STYLESHEET.test(file)) &&
     answer &&
     answer.kind !== "not-a-class"
       ? classSetting(
@@ -966,7 +966,7 @@ function ruleSetter(
   };
   const block = set.sheet?.match(STYLE_SHEET) ?? null;
   const inBlock = block !== null;
-  if (!(inBlock || CSS_FILE.test(file))) {
+  if (!(inBlock || STYLESHEET.test(file))) {
     throw new Refused(
       refusalOf("unsupported", words.unsupported(where), ["pin"], pin)
     );
@@ -5993,7 +5993,7 @@ async function tailwindIn(
   files: string[]
 ): Promise<Tailwind | null> {
   for (const file of files) {
-    if (CSS_FILE.test(file)) {
+    if (STYLESHEET.test(file)) {
       try {
         const tw = await tailwindAt(root, file);
         if (

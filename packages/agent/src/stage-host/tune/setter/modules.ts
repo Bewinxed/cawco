@@ -14,6 +14,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { COMPONENT_FILE } from "@cawco/core/tune-files";
 import { Effect, Option, Schema } from "effect";
 import { type Code, type Node, nameOf, nodeAt, nodesAt } from "../source";
 import { sourceText } from "../text";
@@ -44,7 +45,6 @@ const REEXPORT_DEPTH = 12;
 
 const NODE_MODULES = "/node_modules/";
 /** A file whose default export is the component it writes: Svelte's, Vue's, Astro's. */
-const COMPONENT_FILE = /\.(?:svelte|vue|astro)$/u;
 const OPTIMIZER_METADATA = "_metadata.json";
 
 /** Vite's optimizer metadata, by its deps dir: each prebundled file's source, kept while the file's modified time holds. */

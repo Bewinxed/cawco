@@ -12,12 +12,12 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { STYLESHEET } from "@cawco/core/tune-files";
 import { type CssParse, projectPostcss } from "./css-source";
 import { parsersFrom } from "./parsers";
 import { codeOf, type Parsers } from "./source";
 import { type Tailwind, writtenBy } from "./tailwind";
 
-const CSS_FILE = /\.(?:css|pcss|postcss)$/u;
 const SPACES = /\s+/u;
 const IMPORTANT = "!important";
 
@@ -109,7 +109,7 @@ function problemsOf(
   text: string,
   tw: Tailwind | null
 ): string[] {
-  if (CSS_FILE.test(file)) {
+  if (STYLESHEET.test(file)) {
     return sheetProblems(css, file, text, tw);
   }
   try {
