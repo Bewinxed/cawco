@@ -135,8 +135,8 @@ export class DockFoot {
    * stands on (ComposerStack `reach`).
    */
   readonly drawn = $derived(this.#foot.drawn);
-  /** What the composer stands over the transcript's foot, all told. */
-  readonly standing = $derived(this.#foot.standing);
+  /** What the desk's toasts rise above: all it draws, the tray row's place kept with nothing in it. */
+  readonly #clears = $derived(Math.max(this.drawn, this.panel + this.lift));
 
   /**
    * `first`: the panel, its track and the tray row as the first paint
@@ -157,7 +157,7 @@ export class DockFoot {
     const presence = {};
     $effect(() => {
       if (parts.paneVisible()) {
-        return stand(presence, { end: this.#end, height: this.standing });
+        return stand(presence, { end: this.#end, height: this.#clears });
       }
     });
     // What stands over the transcript's foot, told to the pane it is lent to
