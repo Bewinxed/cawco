@@ -26,6 +26,7 @@
   } from "#lib/components/ui/fluid-tabs/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { folderRawFile } from "../project-tasks";
+  import { firstPicture } from "./first-picture";
 
   let {
     post,
@@ -159,6 +160,7 @@
                   controls
                   preload="metadata"
                   src={folderRawFile(projectId, file).href}
+                  {@attach firstPicture(folderRawFile(projectId, file).href)}
                 ></video>
               {:else}
                 <a href={folderRawFile(projectId, file).href} target="_blank"

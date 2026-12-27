@@ -121,6 +121,7 @@
     type LightboxShot,
     lightbox,
   } from "../lightbox/lightbox-state.svelte";
+  import { firstPicture } from "../tasks/first-picture";
   import MediaFaultLine from "../tasks/MediaFaultLine.svelte";
   import { type MediaFault, mediaFault } from "../tasks/media-fault";
 
@@ -301,6 +302,7 @@
           playsinline
           preload="metadata"
           {src}
+          {@attach firstPicture(src)}
         >
           {#if track?.url}
             <track

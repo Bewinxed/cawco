@@ -1,8 +1,8 @@
 <!--
   A block's clip (tsk-330): a file the agent names, read where the block is
   drawn (block-media.ts), in CawCo's player (MediaPlayer), its
-  metadata alone loaded until it is played. Sized by its agent it takes
-  that room, unsized the reply's measure (block-size.ts).
+  metadata and first picture alone loaded until it is played. Sized by its
+  agent it takes that room, unsized the reply's measure (block-size.ts).
 
   The frame it last showed (its first, then each it was paused or sought
   at) is kept as a picture (`clipStills`). Replaced, its block holds no
@@ -35,8 +35,8 @@
   const size = $derived(blockSize(props.size) ?? "medium");
   const still = $derived(source ? clipStills.get(source.href) : undefined);
 
-  /** Keeps the frame its player shows as a picture, for its still once replaced. */
-  const keepsStills = (box: HTMLElement) => {
+  /** Keeps the frame its player shows as a picture, for its still once replaced: under the clip's own address (`still`). */
+  const keepsStills = (address: string) => (box: HTMLElement) => {
     const take = (event: Event) => {
       const clip = event.target;
       if (
@@ -51,10 +51,7 @@
       canvas.height = clip.videoHeight;
       try {
         canvas.getContext("2d")?.drawImage(clip, 0, 0);
-        clipStills.set(
-          clip.currentSrc || clip.src,
-          canvas.toDataURL("image/jpeg", 0.8)
-        );
+        clipStills.set(address, canvas.toDataURL("image/jpeg", 0.8));
       } catch (error) {
         // A frame the page may not read (another origin's, so the canvas is
         // tainted) leaves the box of a clip's shape; anything else is a fault.
@@ -108,7 +105,7 @@
       </div>
     {/if}
   {:else}
-    <div {@attach keepsStills}>
+    <div {@attach keepsStills(source.href)}>
       <MediaPlayer kind="video" {name} {source} />
     </div>
   {/if}

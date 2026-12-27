@@ -3,7 +3,8 @@
   /**
    * A clip or a sound, read from `source`, in CawCo's one player: a task's
    * output, a report's file (TaskOutput), a block's Video or Audio
-   * (BlockVideo, BlockAudio). Its metadata alone loads until it is played.
+   * (BlockVideo, BlockAudio). Its metadata alone loads until it is played,
+   * and a clip's first picture (first-picture.ts).
    *
    * Built on Video.js 10 (`@videojs/html`, media-elements.ts): its player
    * holds the media's state, and its elements are the controls, with their
@@ -51,6 +52,7 @@
   import MediaButton from "./MediaButton.svelte";
   import "./media-elements";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
+  import { firstPicture } from "./first-picture";
   import MediaFaultLine from "./MediaFaultLine.svelte";
   import type { PlayerElement } from "./media-elements";
   import { type MediaFault, mediaFault } from "./media-fault";
@@ -258,6 +260,7 @@
         src={href}
         {@attach whenFailed}
         {@attach readsShape}
+        {@attach firstPicture(href)}
       ></video>
       <!-- A press on the picture plays or pauses it; a finger's tap shows the controls instead (the library's). -->
       <media-gesture type="tap" action="togglePaused" pointer="mouse"
