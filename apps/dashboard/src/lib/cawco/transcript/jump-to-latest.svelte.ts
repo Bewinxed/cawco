@@ -1,6 +1,7 @@
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
 import type { Ticket } from "./arrivals.svelte";
+import type { ReaderPlace } from "./kept-place.svelte";
 import { SCROLL_KEYS } from "./scroll-pin.svelte";
 
 /** Within this many screens of the tail the jump scrolls there smoothly;
@@ -23,7 +24,7 @@ export interface JumpToLatestHost {
     restsAtTail: boolean | null;
     readonly scroller: HTMLElement | undefined;
     readonly stopFollow: () => void;
-    tailMark: number | null;
+    tailMark: ReaderPlace | null;
     readonly tailTop: (node: HTMLElement) => number;
   };
 }

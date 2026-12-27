@@ -154,6 +154,7 @@ export interface KeptPlaceHost {
   readonly parkedHeight: number;
   readonly pin: {
     atBottom: boolean;
+    readonly atEnd: boolean;
     readonly headStrip: HTMLElement | undefined;
     readonly lastTop: number;
     lastWrite: number | null;
@@ -161,6 +162,7 @@ export interface KeptPlaceHost {
     readonly listing: HTMLElement | undefined;
     readonly listStart: number;
     readonly pinBottom: () => void;
+    readonly readerWent: (heard: number, moved: number) => number;
     readonly sayWhere: () => void;
     readonly scroller: HTMLElement | undefined;
     readonly touchScroll: boolean;
@@ -502,7 +504,7 @@ export class KeptPlace {
       !!this.keptPlace &&
       this.#host.landed &&
       this.#host.shown &&
-      !this.#host.pin.atBottom &&
+      !this.#host.pin.atEnd &&
       !this.#host.pin.touchScroll &&
       !this.#host.jumper.jumping &&
       this.#host.seek.seeking === null &&
@@ -511,16 +513,12 @@ export class KeptPlace {
   }
 
   /**
-   * Puts the kept place back (`scrollToRow`); says whether the view moved. By
-   * the row the view stood in, not by the block's: past the end of that one
-   * there is no place in it, and a reader in a reply still coming in was put
-   * at the reply's first line as its next lines came (118-277px).
+   * The row `place` stands in now, and how far into it; null where its block
+   * is gone. By the row the view stood in, not by the block's: past the end
+   * of that one there is no place in it, and a reader in a reply still coming
+   * in was put at the reply's first line as its next lines came (118-277px).
    */
-  #putPlace(): boolean {
-    const place = this.keptPlace;
-    if (!place) {
-      return false;
-    }
+  #rowOf(place: ReaderPlace): { index: number; into: number } | null {
     const rows = this.#host.rowDraw.renderedRows;
     const { seen } = place;
     const below = seen?.below ?? 0;
@@ -532,13 +530,25 @@ export class KeptPlace {
         ? top
         : rowHolding(rows, place.block);
     if (held < 0) {
-      return false;
+      return null;
     }
     const index = Math.min(held + below, rows.length - 1);
-    return this.scrollToRow(
-      index,
-      seen ? this.#intoNow(seen, index) : place.into
-    );
+    return { index, into: seen ? this.#intoNow(seen, index) : place.into };
+  }
+
+  /** Puts the kept place back (`scrollToRow`); says whether the view moved. */
+  #putPlace(): boolean {
+    const at = this.keptPlace && this.#rowOf(this.keptPlace);
+    return at !== null && this.scrollToRow(at.index, at.into);
+  }
+
+  /** The offset `place` stands at now, by virtua's sizes; null where its block is gone. */
+  offsetOf(place: ReaderPlace): number | null {
+    const { list, listStart } = this.#host.pin;
+    const at = this.#rowOf(place);
+    return list && at
+      ? listStart + list.getItemOffset(at.index) + at.into
+      : null;
   }
 
   /**
@@ -735,8 +745,10 @@ export class KeptPlace {
       )
     );
     const now = this.#host.pin.scroller.scrollTop;
+    const { lastTop } = this.#host.pin;
     if (
       Math.abs(now - target) <= 0.5 ||
+      this.#host.pin.readerWent(lastTop, target - lastTop) !== 0 ||
       (this.placeWrite !== null &&
         Math.abs(this.placeWrite.target - target) <= 0.5 &&
         now === this.placeWrite.read)
@@ -817,7 +829,7 @@ export class KeptPlace {
         // finger's scroll is iOS's to move (ScrollPin `touchScroll`): virtua
         // holds the change under it, and a write stopped its momentum.
         if (
-          this.#host.pin.atBottom ||
+          this.#host.pin.atEnd ||
           this.#host.pin.touchScroll ||
           this.readerMoved !== moved
         ) {

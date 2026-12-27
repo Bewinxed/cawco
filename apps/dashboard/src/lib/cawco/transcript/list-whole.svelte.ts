@@ -15,6 +15,8 @@ export interface ListWholeHost {
   };
   readonly pin: {
     readonly atBottom: boolean;
+    readonly atEnd: boolean;
+    readonly endCameUp: () => void;
     readonly endMoved: (shift: number) => void;
     readonly holdRoomFor: (short: number) => void;
     lastWrite: number | null;
@@ -23,6 +25,7 @@ export interface ListWholeHost {
     readonly parkedRoom: HTMLElement | undefined;
     readonly pinned: () => boolean;
     readonly pinNext: () => void;
+    readonly readerWent: (heard: number, moved: number) => number;
     readonly scroller: HTMLElement | undefined;
     readonly touchScroll: boolean;
     readonly writes: number;
@@ -313,7 +316,7 @@ export class ListWhole {
         this.#host.shown &&
         this.#host.visible
       ) ||
-      this.#host.pin.atBottom ||
+      this.#host.pin.atEnd ||
       this.#host.jumper.jumping ||
       this.#host.pin.touchScroll ||
       seen.writes !== this.#host.pin.writes
@@ -325,12 +328,19 @@ export class ListWhole {
       return true;
     }
     const stands = box.top - scroller.getBoundingClientRect().top;
-    const stood =
+    const heard =
       seen.top < 0 && box.width !== seen.width
         ? Math.round((seen.top * box.height * 64) / seen.height) / 64
         : seen.top;
     const now = scroller.scrollTop;
-    if (stands !== stood) {
+    const went = this.#host.pin.readerWent(
+      seen.offset,
+      stands + now - (heard + seen.offset)
+    );
+    const stood = heard - went;
+    // The reader's own way on, and nothing else: no row to put back.
+    const theirs = went !== 0 && Math.abs(stands - stood) <= 0.5;
+    if (stands !== stood && !theirs) {
       // Where the view would stand with no spare, on the layout's own
       // 1/64px steps; the whole pixel at or past it, and the spare the rest.
       // Above the scroller's top the spare takes all of it: on iOS WebKit
@@ -359,8 +369,9 @@ export class ListWhole {
     }
     // The view moved, by virtua's write or this one: its scroll is told from
     // the reader's as this component's own (ScrollPin `whoseScroll`), and
-    // what the reader saw stays seen.
-    if (scroller.scrollTop !== seen.offset) {
+    // what the reader saw stays seen. Where they went on, their scroll is
+    // still to be heard, and what they see now is seen there.
+    if (went === 0 && scroller.scrollTop !== seen.offset) {
       this.#host.pin.lastWrite = scroller.scrollTop;
       seen.offset = scroller.scrollTop;
       seen.writes = this.#host.pin.writes;
@@ -511,6 +522,9 @@ export class ListWhole {
       const shrank = now < size;
       size = now;
       if (!this.#host.pin.atBottom) {
+        if (shrank) {
+          this.#host.pin.endCameUp();
+        }
         this.holdView();
         return;
       }

@@ -17,7 +17,11 @@ import { noteChange } from "../repeated-keys";
 import type { SessionState } from "../stores/sessions.svelte";
 import type { Ticket } from "./arrivals.svelte";
 import { type FirstOffset, takeFirstOffset } from "./first-offset";
-import { type Landing, TURN_HOLD_MS } from "./kept-place.svelte";
+import {
+  type Landing,
+  type ReaderPlace,
+  TURN_HOLD_MS,
+} from "./kept-place.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
 import type { FootRead } from "./send-slides.svelte";
@@ -32,6 +36,9 @@ const FLING_MS = 1000;
 /** Keys that move the view: the scroll keys, and Tab bringing what it focuses into view. */
 const movesView = (key: string): boolean =>
   SCROLL_KEYS.has(key) || key === "Tab";
+
+/** Keys that send the view down, and no further than its end. */
+const DOWN_KEYS = new Set(["PageDown", "ArrowDown", " "]);
 
 /** How far off the bottom still counts as the tail: a pixel's rounding. */
 const TAIL_SLACK = 1;
@@ -76,7 +83,8 @@ export interface ScrollPinHost {
   readonly keeper: {
     holdUntil: number;
     keptPlace: { block: string; into: number } | null;
-    readonly placeAt: (top: number) => { block: string; into: number } | null;
+    readonly offsetOf: (place: ReaderPlace) => number | null;
+    readonly placeAt: (top: number) => ReaderPlace | null;
     readonly holdTurn: () => void;
     readonly putInTurn: () => void;
     readerMoved: number;
@@ -320,13 +328,62 @@ export class ScrollPin {
     this.scroller?.dispatchEvent(new Event("scroll"));
   };
 
+  /**
+   * THE READER IS AHEAD OF WHAT IS HEARD OF THEM. A glide (a wheel, the End
+   * key) moves the view on between its scroll events, up to 150px. What
+   * holds the rows where the reader saw them (ListWhole `holdView`,
+   * KeptPlace `scrollToRow`) goes by the last event: put back to there at
+   * each line that came in under them, a glide to the end of a reply being
+   * written stopped short of it, or never left. So this is how far their own
+   * scroll has taken the view since it was heard at `heard`, px.
+   *
+   * virtua moves the view as well, for a row that grew: also one that only
+   * begins above the view, while a scroll moves. It does so once its
+   * observer has said so (`onresize`), so where the view stood there is the
+   * reader's (`#readerTop`). With no such delivery, a view that moved over
+   * rows that did not (`moved`, px) is theirs too, but where the list no
+   * longer reaches as far: that is the browser's clamp.
+   */
+  readonly readerWent = (heard: number, moved: number): number => {
+    if (!(this.inputOn && this.scroller)) {
+      return 0;
+    }
+    const top = this.#readerTop;
+    if (top !== null) {
+      this.#readerTop = null;
+      return top - heard;
+    }
+    const { clientHeight, scrollHeight, scrollTop } = this.scroller;
+    return Math.abs(moved) <= 0.5 && heard <= scrollHeight - clientHeight
+      ? scrollTop - heard
+      : 0;
+  };
+
+  /** Where the view stood in virtua's delivery, before what it writes for it: for the hold behind it (`readerWent`), and none later. */
+  #readerTop: number | null = null;
+
   /** The timer that ends `inputOn` once the input has ended. */
   inputOff: ReturnType<typeof setTimeout> | undefined;
 
-  inputBegins(): void {
+  /** The reader's input, which sends the view `down` px, or at least that far; nowhere known, 0. */
+  inputBegins(down = 0): void {
     clearTimeout(this.inputOff);
     this.inputOff = undefined;
     this.inputOn = true;
+    this.#sentToEnd = false;
+    // Come to the end in this same scroll, they keep the end they reached;
+    // at it already, there is none to set out for.
+    if (this.restsAtTail) {
+      return;
+    }
+    this.tailMark = null;
+    if (down > 0 && !this.atBottom && this.scroller) {
+      const tail = this.tailTop(this.scroller);
+      this.tailMark = this.#host.keeper.placeAt(tail);
+      // From where it was last heard: Chromium has moved the view by the
+      // time it tells of the wheel.
+      this.#sentToEnd = this.lastTop + down >= tail;
+    }
   }
 
   /**
@@ -355,9 +412,14 @@ export class ScrollPin {
   /** The reader's input on the scroller, and on the page for keys and a press let go anywhere. */
   readerInput = (node: HTMLElement): (() => void) => {
     const options = { passive: true } as const;
-    const wheel = (): void => {
+    const wheel = (event: WheelEvent): void => {
       this.fingerInput = false;
-      this.inputBegins();
+      // By lines or pages, how far is the browser's to say.
+      this.inputBegins(
+        event.deltaMode === WheelEvent.DOM_DELTA_PIXEL
+          ? event.deltaY
+          : Math.sign(event.deltaY)
+      );
       this.inputEnds();
     };
     const touch = (): void => {
@@ -395,7 +457,11 @@ export class ScrollPin {
         (target === document.body || node.contains(target))
       ) {
         this.fingerInput = false;
-        this.inputBegins();
+        this.inputBegins(
+          event.key === "End"
+            ? Number.POSITIVE_INFINITY
+            : Number(DOWN_KEYS.has(event.key))
+        );
       }
     };
     const keyUp = (event: KeyboardEvent): void => {
@@ -490,13 +556,18 @@ export class ScrollPin {
     if (!(this.scroller && this.list && this.#host.landed)) {
       return;
     }
+    const down = offset > this.lastTop;
     this.lastTop = offset;
+    this.#readerTop = null;
     // A far landing's scroll: what it left and the screen above follow.
     if (this.#host.mounted.narrow) {
       this.#host.mounted.catchUpRest();
     }
     const height = this.scroller.scrollHeight;
-    const shrank = height < this.lastHeight;
+    const clamped =
+      !down &&
+      height < this.lastHeight &&
+      offset >= height - this.scroller.clientHeight - 1;
     this.lastHeight = height;
     const turned = this.#turned;
     this.#turned = false;
@@ -523,7 +594,7 @@ export class ScrollPin {
       this.#host.jumper.jumpScrolled(this.scroller);
       return;
     }
-    const whose = this.whoseScroll(offset, shrank, height, turned);
+    const whose = this.whoseScroll(offset, clamped, turned);
     // A room held under the reader is theirs to scroll out of. Any other
     // scroll (virtua's for rows measured above the view, the view held for
     // them, a clamp) is read against a list that has not caught up with it:
@@ -577,22 +648,46 @@ export class ScrollPin {
     this.atBottom = false;
     const tail = this.tailTop(this.scroller);
     const distance = tail - offset;
-    // Reaching the end marks where it stood; the reader is at the tail for
-    // as long as they stay at or past that mark (into a held room
-    // included). Rows arriving while the scroll bounces off the end move the
-    // end on, and the bounce settles short of it, at the end the reader
-    // reached.
-    if (distance <= TAIL_SLACK) {
-      this.tailMark = tail;
-    } else if (this.tailMark !== null && offset < this.tailMark - TAIL_SLACK) {
-      this.tailMark = null;
-    }
-    this.restsAtTail = this.tailMark !== null;
+    this.restsAtTail = this.#reachesEnd(offset, tail);
     // Hysteresis: up past the far mark, and it stays until back at the tail.
     this.farFromLatest =
       !this.restsAtTail &&
       (this.farFromLatest ||
         distance > FAR_FROM_LATEST * this.scroller.clientHeight);
+  }
+
+  /**
+   * Whether the reader's own scroll to `offset` has them at the end, which
+   * stands at `tail` now: at or past it, or the end they set out for
+   * (`tailMark`), where that scroll stops. Once there they are at the end
+   * for as long as they stay at or past the one they reached (into a held
+   * room included): rows arriving while the scroll bounces off the end move
+   * the end on, and the bounce settles short of it.
+   */
+  #reachesEnd(offset: number, tail: number): boolean {
+    if (tail - offset <= TAIL_SLACK) {
+      this.tailMark = this.#host.keeper.placeAt(tail);
+      return true;
+    }
+    const end = this.tailMark && this.#host.keeper.offsetOf(this.tailMark);
+    if (end !== null && offset >= end - TAIL_SLACK) {
+      return true;
+    }
+    if (this.restsAtTail) {
+      this.tailMark = null;
+    }
+    return false;
+  }
+
+  /**
+   * The list got shorter under a reader who has come to its end and is not
+   * at rest there yet: the browser clamps them to the end as it is now, and
+   * that is the end they reached.
+   */
+  endCameUp(): void {
+    if (this.restsAtTail && this.scroller) {
+      this.tailMark = this.#host.keeper.placeAt(this.tailTop(this.scroller));
+    }
   }
 
   /**
@@ -609,8 +704,9 @@ export class ScrollPin {
   }
 
   /**
-   * Whose scroll to `offset` was, in a scroller `height` tall that `shrank`,
-   * and whose width changed since the last one (`turned`).
+   * Whose scroll to `offset` was: one that may be the browser's clamp
+   * (`clamped`), in a scroller whose width changed since the last one or not
+   * (`turned`).
    *
    * Every write this component makes is tagged with the position it wrote.
    * An event that matches the tag is our OWN motion — the paced follow, or
@@ -618,7 +714,8 @@ export class ScrollPin {
    * where the reader is looking, even under their finger. Neither does the
    * browser clamping the offset because the content under it got shorter
    * (a tail row folding shut): that event comes with a smaller scroll
-   * height and leaves the offset at its end. Nor does any scroll that
+   * height, leaves the offset at its end, and never takes the view down (a
+   * glide that comes to the end as the list gets shorter does). Nor does any scroll that
    * follows none of the reader's input (`inputOn`): virtua keeping the rows
    * on screen where they are while rows above them change size, measured
    * as they mount under a ride to the tail or a landing, a history chunk
@@ -635,8 +732,7 @@ export class ScrollPin {
    */
   whoseScroll(
     offset: number,
-    shrank: boolean,
-    height: number,
+    clamped: boolean,
     turned: boolean
   ): "ours" | "reader" | "turn" | "other" {
     if (turned) {
@@ -645,8 +741,6 @@ export class ScrollPin {
     if (this.lastWrite !== null && Math.abs(offset - this.lastWrite) <= 1) {
       return "ours";
     }
-    const clamped =
-      shrank && offset >= height - (this.scroller?.clientHeight ?? 0) - 1;
     return clamped || !this.inputOn ? "other" : "reader";
   }
 
@@ -657,8 +751,35 @@ export class ScrollPin {
    */
   restsAtTail: boolean | null = null;
 
-  /** The offset of the end as it stood when the reader's scroll last reached it. */
-  tailMark: number | null = null;
+  /**
+   * The reader's last input sent the view to the end: the End key, or a
+   * wheel that turned further than the way left. Where their glide comes to
+   * rest is the end then, though it stops short: virtua writes the scroll to
+   * keep the rows in place (a page put in front, a row above that settles),
+   * and WebKit ends the glide there (5 returns in 48).
+   */
+  #sentToEnd = false;
+
+  /** The reader is at the end: at rest there, or come to it and about to be. No row holds their view then. */
+  get atEnd(): boolean {
+    return this.atBottom || this.restsAtTail === true;
+  }
+
+  /**
+   * THE END A READER CAN REACH IS THE ONE THEY SET OUT FOR: as it stood when
+   * their input last sent the view down (`inputBegins`), and once they are
+   * at the end, as it stood when they reached it. An engine that glides to
+   * where a wheel or a key sends the view (WebKit 130ms, Firefox 200ms)
+   * stops at the end there was then: with a line of a reply come in on the
+   * way, the reader stood 32px short of the end they had scrolled to, and
+   * the conversation went on without them (20 returns in 48, WebKit). Kept
+   * as the reader's own place is (KeptPlace `placeAt`): a page put in front
+   * on the way moves every offset, and not that; nor does what virtua held
+   * back while a finger's glide ran, and writes once it is at rest. It
+   * stands until their next input. Null for a scroll that is sent nowhere:
+   * up, a finger's, the scrollbar's.
+   */
+  tailMark: ReaderPlace | null = null;
 
   /**
    * The scroll has come to rest. virtua says so 150ms after the last scroll
@@ -681,14 +802,15 @@ export class ScrollPin {
       }
       return;
     }
-    const tail = this.restsAtTail;
+    const tail = this.restsAtTail || this.#sentToEnd;
     this.restsAtTail = null;
-    this.tailMark = null;
+    this.#sentToEnd = false;
     if (tail) {
       this.atBottom = true;
       this.farFromLatest = false;
       this.#host.landing.followBottom();
     } else {
+      this.tailMark = null;
       this.restsAway += 1;
     }
   };
@@ -1192,6 +1314,9 @@ export class ScrollPin {
       if (this.awayAtTail()) {
         this.landAway();
       } else {
+        if (this.inputOn) {
+          this.#readerTop = this.scroller?.scrollTop ?? null;
+        }
         this.endMoved(shrank);
       }
       return;
