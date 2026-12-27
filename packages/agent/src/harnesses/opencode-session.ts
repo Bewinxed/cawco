@@ -694,6 +694,22 @@ const instructionEntries = async (
 };
 
 /**
+ * Writes `kept` to `file` once something in it is over. Nothing's end waits on
+ * that: a disk that takes no write is said, and the file is right again at its
+ * next write. An agent that starts before then finds there what has ended, and
+ * looks at how it did.
+ */
+const writeOver = (file: string, kept: unknown): void => {
+  try {
+    writeStateFileSync(file, JSON.stringify(kept));
+  } catch (error) {
+    console.warn(
+      `[opencode] ${file} still names what has ended: ${errorText(error)}`
+    );
+  }
+};
+
+/**
  * The OpenCode sessions with a turn this agent opened and has not ended: the
  * hub is waiting on each for its `result`. On disk because an agent restart
  * loses the process that would have sent it; the process that reattaches the
@@ -717,13 +733,14 @@ const markTurn = (sessionId: string, open: boolean): void => {
     return;
   }
   const next = new Set(ids);
+  // Commit before publishing the result: no deferred write can be lost at restart.
   if (open) {
     next.add(sessionId);
+    writeStateFileSync(OPEN_TURNS_PATH, JSON.stringify([...next]));
   } else {
     next.delete(sessionId);
+    writeOver(OPEN_TURNS_PATH, [...next]);
   }
-  // Commit before publishing the result: no deferred write can be lost at restart.
-  writeStateFileSync(OPEN_TURNS_PATH, JSON.stringify([...next]));
   openTurns = next;
 };
 
@@ -759,10 +776,13 @@ const keepBackground = (sessionId: string, jobs: ReadonlySet<string>): void => {
   const next = new Map(loadBackground());
   if (jobs.size > 0) {
     next.set(sessionId, [...jobs]);
-  } else if (!next.delete(sessionId)) {
-    return;
+    writeStateFileSync(
+      BACKGROUND_PATH,
+      JSON.stringify(Object.fromEntries(next))
+    );
+  } else if (next.delete(sessionId)) {
+    writeOver(BACKGROUND_PATH, Object.fromEntries(next));
   }
-  writeStateFileSync(BACKGROUND_PATH, JSON.stringify(Object.fromEntries(next)));
   backgroundJobs = next;
 };
 
