@@ -238,15 +238,18 @@ export class OlderPages {
    */
   #stoodBefore: number | null = null;
 
-  /** The room is let go (`go`: `#roomStands`, `roomHeld`): where the view stands is kept (`#stoodBefore`) if the strip goes with it. */
+  /**
+   * The room is let go (`go`: `#roomStands`, `roomHeld`): where the view
+   * stands is kept (`#stoodBefore`) if the strip goes with it. Read only
+   * then, which is still before that is drawn: every rest of a scroll comes
+   * here, the pin's own too, and WebKit lays the page out for the read
+   * (6.5ms in each conversation that follows its end, at each of its writes).
+   */
   #letRoomGo(go: () => void): void {
-    const stood =
-      this.strip === "room"
-        ? (this.#host.pin.scroller?.scrollTop ?? null)
-        : null;
+    const stood = this.strip === "room";
     go();
-    if (stood !== null && this.strip !== "room") {
-      this.#stoodBefore = stood;
+    if (stood && this.strip !== "room") {
+      this.#stoodBefore = this.#host.pin.scroller?.scrollTop ?? null;
     }
   }
 
