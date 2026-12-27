@@ -126,9 +126,9 @@ const bearingOnTheDatabase = async (
  * own words when the database is newer.
  *
  * A stable's repair comes off an older line than the nightly this hub runs
- * (0.1.23, 2026-12-26). The stable is the one people install, read from the
- * release host with its signature checked, never a tag, which stands before
- * its release does and may stand without one.
+ * (one was prepared on 2026-12-26). The stable is the one people install,
+ * read from the release host with its signature checked, never a tag, which
+ * stands before its release does and may stand without one.
  */
 const notRunFor = async (
   live: string,
