@@ -965,6 +965,22 @@ const SCHEMAS = {
       sourceMachineId: text,
     }),
   ]),
+  "browser.passkeyAnswer": tuple([
+    object({
+      answer: object({
+        authenticatorAttachment: optional(text),
+        id: text,
+        response: object({
+          authenticatorData: text,
+          clientDataJSON: text,
+          signature: text,
+          userHandle: optional(text),
+        }),
+      }),
+      ceremony: text,
+      key: BrowserKey,
+    }),
+  ]),
   "browser.passkeyRefuse": tuple([KeyArgs]),
   "passkey.scanStart": tuple([KeyArgs]),
   "passkey.scanStop": tuple([KeyArgs]),

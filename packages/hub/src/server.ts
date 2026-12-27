@@ -16352,18 +16352,6 @@ export const createServer = (
     fs: (ws, message) => {
       forward(message, ws);
     },
-    // Only the Chrome extension's BLE advert: it belongs to no machine.
-    frames: (_ws, message) => {
-      const { serviceData, rssi, capturedAt } = message.payload;
-      detach(
-        browsers.relayPasskeyAdvert("extension", {
-          serviceData,
-          rssi,
-          capturedAt,
-        }),
-        "relay the passkey advert"
-      );
-    },
   };
 
   /** `message` to its verb's handler ({@link dashboardVerbs}). */

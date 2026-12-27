@@ -29,6 +29,10 @@ const FRAMES = new Map([
     "src/lib/cawco/canvas/CanvasStages.svelte",
     "a canvas, which runs CawCo's script alone and takes no pick",
   ],
+  [
+    "src/lib/cawco/preview/passkey-here.svelte.ts",
+    "CawCo's extension's own page, hidden, which says who it answers and shows nothing",
+  ],
   // A decision page's own pieces, framed inside it and only shown there.
   ["src/lib/cawco/decisions/host/Canvas.svelte", "only shown in its page"],
   ["src/lib/cawco/decisions/host/Preview.svelte", "only shown in its page"],

@@ -12,11 +12,14 @@
  * and the bridge meets the phone on the caBLE tunnel, gets the assertion, and
  * writes `passkey-response:<id>` with the credential as
  * `PublicKeyCredential.toJSON()` gives it. The extension answers the page.
+ * A request a passkey on the person's own computer can answer as well goes
+ * on with the QR, and the answer comes back at {@link PasskeyBridge.answer},
+ * held to the request (passkey-answer.ts): the first answer of the two ends it.
  *
  * Only the page in front of the person may ask (passkey-asker.ts): any
  * other's request is refused as the browser refuses one. A ceremony stands
  * while the document that asked stands in front, and every way it is over
- * ends it at one place ({@link PasskeyBridge.#end}): the phone's answer or
+ * ends it at one place ({@link PasskeyBridge.#end}): an answer, the phone's
  * failure, the page's abort or timeout, its document gone, another page in
  * front, a newer request of the page's, the person closing the card, the
  * take-over over.
@@ -27,8 +30,10 @@
  * worker by the browser's own target events for service workers
  * (`Target.setDiscoverTargets`), attaching to it as it starts.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import type { PasskeyAnswer, PasskeyRequest } from "@cawco/core/browser";
 import { boundedRead } from "@cawco/core/effect/bounded";
+import { passkeyHereWords } from "@cawco/core/words/browser";
 import { Deferred, Effect } from "effect";
 import { z } from "zod";
 import { every, runPromise } from "../daemon-runtime";
@@ -41,6 +46,7 @@ import {
   isOwnAdvert,
 } from "./cable-initiator";
 import { CdpLink } from "./cdp-takeover";
+import { answerFault } from "./passkey-answer";
 import { type Asker, askerIn } from "./passkey-asker";
 
 /** The extension's id, which its manifest's key gives it (chromium.conf). */
@@ -84,6 +90,7 @@ const RequestDetails = z.object({
   allowCredentials: z
     .array(z.object({ type: z.string(), id: z.string() }))
     .optional(),
+  timeout: z.number().optional(),
   userVerification: z.enum(["required", "preferred", "discouraged"]).optional(),
   extensions: z.object({
     remoteDesktopClientOverride: z.object({
@@ -145,6 +152,8 @@ interface Ceremony {
   qr: CableInitiatorResult;
   /** ms epoch when the QR was made. */
   raisedAt: number;
+  /** The page's request, where a passkey on the person's own computer can answer it too ({@link requestOf}). */
+  request: ReturnType<typeof requestOf>;
   requestId: number;
   rpOrigin: string;
 }
@@ -154,6 +163,8 @@ interface BridgeQr {
   fidoUri: string;
   /** ms epoch when it was made. */
   raisedAt: number;
+  /** The page's request, where a passkey on the person's own computer can answer it too. */
+  request?: PasskeyRequest;
   /** The page's origin (`https://github.com`). */
   rpOrigin: string;
 }
@@ -193,6 +204,31 @@ const credentialJson = (
     clientExtensionResults: {},
   });
 
+/**
+ * A page's request as the person's own browser makes it again (core
+ * `PasskeyRequest`, which says what it leaves out and why); undefined for one
+ * from a frame of another site, or from a page not on https.
+ */
+const requestOf = (
+  details: z.infer<typeof RequestDetails>
+): (PasskeyRequest & { rpId: string }) | undefined => {
+  const { origin, sameOriginWithAncestors } =
+    details.extensions.remoteDesktopClientOverride;
+  if (!(sameOriginWithAncestors && origin.startsWith("https://"))) {
+    return;
+  }
+  const { allowCredentials, challenge, rpId, timeout, userVerification } =
+    details;
+  return {
+    ceremony: randomUUID(),
+    challenge,
+    rpId: rpId ?? new URL(origin).hostname,
+    ...(allowCredentials ? { allowCredentials } : {}),
+    ...(timeout === undefined ? {} : { timeout }),
+    ...(userVerification ? { userVerification } : {}),
+  };
+};
+
 /** The browser's end of a `get` (`webauthn.get` clientDataJSON in Chromium's key order, content client_data_json.cc) and the phone's options. */
 const ceremonyOf = (
   requestId: number,
@@ -217,6 +253,7 @@ const ceremonyOf = (
     asker,
     rpOrigin: origin,
     raisedAt: Date.now(),
+    request: requestOf(details),
     qr: generateQr(),
     clientDataJson,
     abort,
@@ -350,18 +387,59 @@ export class PasskeyBridge {
     );
     completeCeremony(ceremony.qr, serviceData, ceremony.options).then(
       (assertion) =>
-        this.#answer(ceremony, {
-          responseJson: credentialJson(assertion, ceremony.clientDataJson),
-        }),
+        this.#answer(
+          ceremony,
+          { responseJson: credentialJson(assertion, ceremony.clientDataJson) },
+          "the phone"
+        ),
       (error: unknown) =>
-        this.#answer(ceremony, {
-          error: {
-            name: "NotAllowedError",
-            message: error instanceof Error ? error.message : String(error),
+        this.#answer(
+          ceremony,
+          {
+            error: {
+              name: "NotAllowedError",
+              message: error instanceof Error ? error.message : String(error),
+            },
           },
-        })
+          "the phone"
+        )
     );
     return true;
+  }
+
+  /**
+   * A passkey on the person's own computer answered request `id`: its page is
+   * signed in. Refused in the person's words when that request is over, or
+   * the answer is none to it, which ends nothing: the page goes on waiting.
+   */
+  async answer(id: string, answer: PasskeyAnswer): Promise<void> {
+    const ceremony = this.#ceremony;
+    const request = ceremony?.request;
+    const fault =
+      ceremony && request?.ceremony === id
+        ? answerFault(request, ceremony.rpOrigin, answer)
+        : "its request is over";
+    if (!ceremony || fault) {
+      console.info(
+        `[passkey] an answer from the person's computer was not taken: ${fault}`
+      );
+      throw new Error(passkeyHereWords.failed.over);
+    }
+    const { authenticatorAttachment, response } = answer;
+    await this.#answer(
+      ceremony,
+      {
+        responseJson: JSON.stringify({
+          type: "public-key",
+          id: answer.id,
+          rawId: answer.id,
+          ...(authenticatorAttachment ? { authenticatorAttachment } : {}),
+          response,
+          clientExtensionResults: {},
+        }),
+      },
+      "a passkey on the person's computer"
+    );
   }
 
   /** Tells how it stands now: the QR its ceremony waits on, or that none does. */
@@ -371,8 +449,13 @@ export class PasskeyBridge {
       this.#ends.onStatus("ended");
       return;
     }
-    const { qr, raisedAt, rpOrigin } = ceremony;
-    this.#ends.onQr({ fidoUri: qr.fidoUri, raisedAt, rpOrigin });
+    const { qr, raisedAt, request, rpOrigin } = ceremony;
+    this.#ends.onQr({
+      fidoUri: qr.fidoUri,
+      raisedAt,
+      rpOrigin,
+      ...(request ? { request } : {}),
+    });
     if (ceremony.meeting) {
       this.#ends.onStatus("captured");
     }
@@ -635,13 +718,14 @@ export class PasskeyBridge {
 
   async #answer(
     ceremony: Ceremony,
-    answer: { responseJson: string } | { error: CeremonyError }
+    answer: { responseJson: string } | { error: CeremonyError },
+    by: string
   ): Promise<void> {
     if (!this.#end(ceremony)) {
       return;
     }
     console.info(
-      `[passkey] the sign-in to ${ceremony.options.rpId} ${"error" in answer ? `failed: ${answer.error.message}` : "was signed by the phone"}`
+      `[passkey] the sign-in to ${ceremony.options.rpId} ${"error" in answer ? `failed: ${answer.error.message}` : `was signed by ${by}`}`
     );
     await this.#write(ceremony.requestId, answer).catch(this.#ends.onFail);
   }

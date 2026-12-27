@@ -35,6 +35,7 @@ import type {
   BrowserListenArgs,
   BrowserListening,
   BrowserPageArgs,
+  BrowserPasskeyAnswerArgs,
   BrowserRow,
   BrowserShieldArgs,
   BrowserSignInsArgs,
@@ -310,6 +311,7 @@ interface ControlTable {
   "browser.injectAdvert": Unread<[ask: BrowserInjectAdvertArgs]>;
   "browser.listen": Entry<[ask: BrowserListenArgs], BrowserListening>;
   "browser.page": Entry<[ask: BrowserPageArgs], BrowserAskedPage>;
+  "browser.passkeyAnswer": Unread<[ask: BrowserPasskeyAnswerArgs]>;
   "browser.passkeyRefuse": Unread<[ask: BrowserKeyArgs]>;
   "browser.remove": Unread<[ask: BrowserKeyArgs]>;
   "browser.rows": Entry<[], BrowserFrame>;

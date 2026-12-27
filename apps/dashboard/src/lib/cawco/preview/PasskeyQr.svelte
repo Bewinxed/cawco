@@ -3,85 +3,51 @@
    * A passkey QR overlay in the take-over view: a FIDO URI from the
    * browser's page, rendered as a scannable QR for the person's phone.
    * Shows inside the browser well over the stream, auto-dismisses when
-   * the take-over ends or the QR expires. The QR is also posted to the page's
-   * window, where the CawCo Chrome extension's content script (if installed)
-   * hears it and scans for the phone's advert; the advert comes back the same
-   * way and goes to the hub over this page's own socket. Over the QR
+   * the take-over ends or the QR expires. Over the QR
    * stands what the browser ask said: the site, the session and project that
    * ask, and why. Under it, where the phone has to be, then to finish on it,
-   * or what keeps it from being heard. The store lets an expired QR go.
+   * or what keeps it from being heard; last, the passkeys on this computer
+   * (passkey-here.svelte.ts), where this browser can ask for one. The store
+   * lets an expired QR go.
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
-  import { isRecord } from "@cawco/core/is-record";
-  import { passkeyWords } from "@cawco/core/words/browser";
+  import { passkeyHereWords, passkeyWords } from "@cawco/core/words/browser";
   import { commonWords } from "@cawco/core/words/common";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
+  import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
   import { QrCode } from "#lib/components/ui/qr-code/index.js";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
-  import { IconClose, IconLaptop, IconPhone } from "#lib/icons.js";
+  import {
+    IconClose,
+    IconKey,
+    IconLaptop,
+    IconPhone,
+    IconWindow,
+  } from "#lib/icons.js";
   import { appear } from "#lib/platform/arrives.js";
   import { sessionProjectName } from "../home/home-state.svelte";
-  import { sendToHub } from "../hub/socket.svelte";
   import SiteIcon from "../SiteIcon.svelte";
   import { sessionLabel } from "../session-name";
   import { sessionAgentMark } from "../session-status";
   import { passkeyStatus } from "../stores/passkey-relay.svelte";
+  import type { HereOffer } from "./passkey-here.svelte";
 
   let {
     frame,
     browserKey,
+    here,
     onclose,
   }: {
     frame: PasskeyQrFrame;
     browserKey: BrowserKey;
+    /** The passkeys on this computer; absent where this browser can't ask for one. */
+    here?: HereOffer | undefined;
     /** The person closed the card: they won't sign in, so the page's request ends. */
     onclose: () => void;
   } = $props();
-
-  /** The QR goes to the CawCo Chrome extension's content script, if one listens on this page. */
-  $effect(() => {
-    window.postMessage(
-      {
-        type: "cawco:passkey_qr",
-        fidoUri: frame.fidoUri,
-        rpOrigin: frame.rpOrigin,
-        raisedAt: frame.raisedAt,
-        browserKey,
-      },
-      window.location.origin
-    );
-  });
-
-  /** An advert the extension captured goes to the hub over this page's own socket. */
-  $effect(() => {
-    function onMessage(event: MessageEvent) {
-      if (event.source !== window || event.origin !== window.location.origin) {
-        return;
-      }
-      const data: unknown = event.data;
-      if (!isRecord(data) || data.type !== "cawco:passkey_advert") {
-        return;
-      }
-      const { serviceData, rssi, capturedAt } = data;
-      if (
-        typeof serviceData !== "string" ||
-        typeof rssi !== "number" ||
-        typeof capturedAt !== "number"
-      ) {
-        return;
-      }
-      sendToHub({
-        verb: "frames",
-        machineId: "",
-        payload: { kind: "passkey_advert", serviceData, rssi, capturedAt },
-      });
-    }
-    window.addEventListener("message", onMessage);
-    return () => window.removeEventListener("message", onMessage);
-  });
 
   const site = $derived(frame.rpOrigin ? new URL(frame.rpOrigin) : undefined);
   const title = $derived(
@@ -207,6 +173,33 @@
             {@render fact(next.fact)}
           {/if}
         </div>
+      </div>
+    {/if}
+
+    {#if here}
+      {const line = $derived(
+        here.failure ??
+          (here.step === "adding" ? passkeyHereWords.adding : undefined)
+      )}
+      <div class="flex flex-col" data-slot="passkey-here">
+        <Button
+          icon={here.step === "asking" ? IconWindow : IconKey}
+          label={here.step === "asking"
+            ? passkeyHereWords.show
+            : passkeyHereWords.use}
+          onclick={here.press}
+        />
+        {#if line}
+          <Unfold
+            ><p
+              class="m-0 pt-items text-center type-meta text-pretty wrap-anywhere text-tx-2 data-failed:text-danger"
+              data-failed={here.failure ? "" : undefined}
+              role={here.failure ? "alert" : "status"}
+            >
+              {line}
+            </p></Unfold
+          >
+        {/if}
       </div>
     {/if}
   </div>

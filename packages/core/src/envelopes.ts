@@ -12,7 +12,6 @@
 
 import type { HeartbeatReads, RegisterReads, UsageReport } from "./agent-reads";
 import type { BinaryUpdateState } from "./binary-updates";
-import type { PasskeyAdvertFrame } from "./browser";
 import type { AddressedControl } from "./control-table";
 import type { FleetHeld } from "./fleet";
 import type { DaemonPermissionRequestFrame, FramePayload } from "./frames";
@@ -242,13 +241,11 @@ export type MachineInbound<V extends InboundVerb = InboundVerb> =
   EnvelopesOf<InboundPayloads>[V];
 
 /**
- * Each verb a client (the dashboard, the apps, the Chrome extension) sends
- * the hub on its socket, with its payload: `frames` is the extension's BLE
- * advert alone.
+ * Each verb a client (the dashboard, the apps) sends
+ * the hub on its socket, with its payload.
  */
 interface ClientPayloads {
   control: ControlPayload;
-  frames: PasskeyAdvertFrame;
   fs: FsPayload;
   spawn: ClientSpawn;
   stop: StopRequest;

@@ -357,8 +357,6 @@ const config = {
         "src/lib/cawco/decisions/host/dials.ts",
         // The decision host's sheet, compiled by Tailwind from its path: packages/hub/src/decision-host.ts.
         "src/lib/cawco/decisions/host/host.css",
-        // `$app/env` in the decision host's build, a Bun plugin's resolve Knip does not follow: packages/hub/src/decision-host.ts `appEnv`.
-        "src/lib/cawco/decisions/host/app-env.ts",
         // `$app/env` in the address preview build, an alias Knip does not follow: scripts/address-preview.vite.ts-43.
         "src/lib/cawco/address/preview/flow/kit-env.ts",
         // scripts/check.ts

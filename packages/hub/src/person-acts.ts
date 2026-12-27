@@ -176,7 +176,7 @@ const PERSON_ACTS: readonly PersonAct[] = [
   },
   {
     method: "*",
-    path: /^\/api\/browsers\/[^/]+\/passkey-(?:advert|refusal)$/u,
+    path: /^\/api\/browsers\/[^/]+\/passkey-(?:advert|answer|refusal)$/u,
     words: PASSKEY,
   },
   // The installer's own report of how it ended (an open route its code
@@ -332,8 +332,8 @@ export const controlRefusal = (
  * What a socket of an agent's browser may not send because the hub would
  * record it as the person's (server.ts `dashboardMessage`): a message to a
  * session and its withdrawal (Ledger `send`, `send.withdraw`), a session
- * started from the dashboard (`spawn`, its row the person's start), and
- * the extension's passkey advert (`frames`). The agent sends with
+ * started from the dashboard (`spawn`, its row the person's start). The
+ * agent sends with
  * `handoff`, starts with `delegate` or `start_session`, and names itself.
  * Beside them, the place picker's listing of a machine's folders (`fs`),
  * which reaches past any agent's own boundary, and no tool of an agent's
@@ -352,7 +352,6 @@ export const PERSON_SOCKET_WORDS: ReadonlyMap<string, string> = new Map([
     "spawn",
     "A session started from the dashboard is the person's: an agent starts one with delegate or start_session, which names it.",
   ],
-  ["frames", PASSKEY],
   // Not the person's words but the person's own reach: the place picker
   // lists any folder of a machine, and no agent tool does; an agent reads
   // its own workspace with its tools.

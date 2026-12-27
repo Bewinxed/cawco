@@ -338,8 +338,6 @@
       // Tailwind 4 syntax (`@theme static`, `@theme inline`), compiled by Tailwind in vite build;
       // Biome 2.5.15's parser does not read it.
       "!apps/dashboard/src/lib/tokens/theme.css",
-      // The Chrome extension: a standalone WXT project with its own build and types.
-      "!apps/chrome-extension",
     ],
   },
   // The dashboard's Tailwind theme, utilities and variants, which the
@@ -523,9 +521,12 @@
   // ignores them, so scripts/lint/biome-mocks.ts hands Biome each by name.
   "overrides": [
     {
-      // The agent browser's passkey bridge runs as a Chromium extension's
-      // service worker, where `chrome` is the extension API.
-      "includes": ["packages/agent/browser/passkey-extension/**"],
+      // Chromium extensions, where `chrome` is the extension API: the agent
+      // browser's passkey bridge, and the person's own CawCo extension.
+      "includes": [
+        "apps/chrome-extension/**",
+        "packages/agent/browser/passkey-extension/**",
+      ],
       "javascript": { "globals": ["chrome"] },
     },
     {

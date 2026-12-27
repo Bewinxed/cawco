@@ -111,6 +111,7 @@
   import CoverState from "./CoverState.svelte";
   import { SINK_PAD, sinkKeyRole, typedBetween } from "./keyboard-sink";
   import PasskeyQr from "./PasskeyQr.svelte";
+  import { PasskeyHere } from "./passkey-here.svelte";
 
   const primary = claimPrimary();
 
@@ -1556,6 +1557,9 @@
   /** The active passkey QR for this browser, while the person holds it. */
   const passkeyQr = $derived(mine ? activePasskeyQr(browser?.key) : null);
 
+  /** This computer's passkeys, as another way to answer it. */
+  const passkeyHere = new PasskeyHere(() => passkeyQr);
+
   /** The card goes at the press; one its machine could not end is said, since the page still waits. */
   async function closePasskey(asked: PasskeyQrFrame) {
     dismissPasskeyQr(asked.key);
@@ -1875,6 +1879,7 @@
       <PasskeyQr
         frame={passkeyQr}
         browserKey={browser.key}
+        here={passkeyHere.offer}
         onclose={() => closePasskey(passkeyQr)}
       />
     {/if}

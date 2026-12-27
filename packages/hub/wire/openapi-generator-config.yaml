@@ -191,6 +191,7 @@ typeOverrides:
     ParkedRequestScope: OpenEnums.ParkedRequestScope
     ParkedState: OpenEnums.ParkedState
     PasskeyRelayStatus: OpenEnums.PasskeyRelayStatus
+    PasskeyRequestUserVerification: OpenEnums.PasskeyRequestUserVerification
     PermissionFieldKind: OpenEnums.PermissionFieldKind
     PermissionSettledFrameOutcome: OpenEnums.PermissionSettledFrameOutcome
     PersonReadState: OpenEnums.PersonReadState

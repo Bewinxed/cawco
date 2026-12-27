@@ -183,6 +183,58 @@ export const passkeyWords = {
 };
 
 /**
+ * The other way to answer the same request: a passkey on the computer in
+ * front of the person, through the CawCo extension. The card's button and its
+ * one line, the extension's windows, and Settings' row.
+ */
+export const passkeyHereWords = {
+  /** The card's button. */
+  use: "Use a passkey on this computer",
+  /** The same button once the extension's window is open: it may stand behind this one. */
+  show: "Show the sign-in window",
+  /** Under the button while the store's page stands open. */
+  adding: "Add CawCo to this browser to go on",
+  /** Under the button when it did not work. */
+  failed: {
+    /** The site's page didn't open here, or lets nobody use a passkey on it. */
+    site: (host: string) => `Couldn't ask on ${host}. Use your phone.`,
+    /** The request the answer was for is over, or the answer isn't one to it. */
+    over: "That sign-in had already ended. Start it again on the page.",
+    /** The extension answers another CawCo. */
+    elsewhere: "This browser is connected to another CawCo.",
+  },
+  /** The extension's window, the first time a CawCo asks. */
+  connect: {
+    title: (address: string) => `Is ${address} your CawCo?`,
+    fact: (site: string) => `It wants to use your passkey for ${site}.`,
+    yes: "Yes, connect",
+    no: "No",
+  },
+  /** The extension's window every time after. */
+  signIn: {
+    /** The session that asks, by its title. */
+    fact: (asker: string) => `For “${asker}”`,
+    go: "Continue",
+    cancel: "Cancel",
+  },
+  /** The same window while the password manager or the system asks. */
+  waiting: "Waiting for your passkey",
+  /** What the extension's icon opens. */
+  icon: {
+    connected: "Connected to",
+    disconnect: "Disconnect",
+    none: "Not connected",
+  },
+  /** Settings' row. */
+  setting: {
+    name: "Passkeys on this computer",
+    here: "Ready in this browser",
+    away: "Not in this browser yet",
+    add: "Add to browser",
+  },
+};
+
+/**
  * What a browser ask says: to its agent, the person's hand-back (hub
  * browser-tools.ts) and the call's refusal when the agent has no page open
  * on the origin it named (agent shield.ts `askedPage`); to the person, the

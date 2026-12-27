@@ -3,6 +3,7 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { HttpResponse, http } from "msw";
 import { standHub } from "../hub/hub-fixture";
 import type { ProjectRow } from "../projects";
+import type { HereOffer } from "./passkey-here.svelte";
 
 export const key = "project:passkey-story" as const;
 
@@ -46,6 +47,14 @@ export const stand = async (): Promise<void> => {
       updatedAt: Date.now(),
     } as unknown as InstanceRow,
   ]);
+};
+
+/** What the card draws of this computer's passkeys, at rest. */
+export const here: HereOffer = {
+  press: () => {
+    /* The extension's windows have stories of their own (passkey-window). */
+  },
+  step: "ready",
 };
 
 export const frame = {

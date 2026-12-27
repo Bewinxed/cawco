@@ -30,6 +30,7 @@ import {
   BROWSER_INJECT_ADVERT,
   BROWSER_LISTEN,
   BROWSER_PAGE,
+  BROWSER_PASSKEY_ANSWER,
   BROWSER_PASSKEY_REFUSE,
   BROWSER_REMOVE,
   BROWSER_ROWS,
@@ -297,6 +298,7 @@ import {
 } from "./browser/relay";
 import { proveRelay } from "./browser/relay-reach";
 import {
+  answerPasskey,
   askedPage,
   browserViewers,
   carrySignIns,
@@ -3904,6 +3906,11 @@ const startDaemon = (rediscover = false) =>
       }
       await passkeyInjector.inject(data);
       console.info(`[passkey] injected advert for ${key} (${data.length}B)`);
+      return true;
+    });
+
+    supervisor.declareControl(BROWSER_PASSKEY_ANSWER, async (args) => {
+      await answerPasskey(args);
       return true;
     });
 

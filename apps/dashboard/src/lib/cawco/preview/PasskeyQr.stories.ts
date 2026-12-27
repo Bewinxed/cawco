@@ -3,10 +3,11 @@
  * components): each state its relay reaches, sent as the hub sends it.
  */
 import type { PasskeyStatusFrame } from "@cawco/core/browser";
+import { passkeyHereWords } from "@cawco/core/words/browser";
 import { dismissPasskeyQr } from "../stores/passkey-qr.svelte";
 import { takePasskeyStatus } from "../stores/passkey-relay.svelte";
 import PasskeyQr from "./PasskeyQr.svelte";
-import { frame, key, stand } from "./passkey-fixture";
+import { frame, here, key, stand } from "./passkey-fixture";
 
 const told =
   (status: PasskeyStatusFrame["status"], scanningMachines?: string[]) =>
@@ -50,4 +51,44 @@ export const NoBluetooth = { beforeEach: told("no_ble") };
 export const NobodyAsked = {
   args: { frame: { ...frame, asked: undefined } },
   beforeEach: told("scanning", ["Robin-MacBook-Pro"]),
+};
+
+const listening = told("scanning", ["Robin-MacBook-Pro"]);
+
+/** You can use a passkey on this computer instead. */
+export const OnThisComputer = { args: { here }, beforeEach: listening };
+
+/** You pressed it, and the store's page is open to add CawCo. */
+export const Adding = {
+  args: { here: { ...here, step: "adding" } },
+  beforeEach: listening,
+};
+
+/** The sign-in window is open, maybe behind this one. */
+export const Asking = {
+  args: { here: { ...here, step: "asking" } },
+  beforeEach: listening,
+};
+
+/** The site's page wouldn't open on this computer. */
+export const CouldNotAsk = {
+  args: {
+    here: {
+      ...here,
+      failure: passkeyHereWords.failed.site("accounts.google.com"),
+    },
+  },
+  beforeEach: listening,
+};
+
+/** You approved after the page had given up. */
+export const AlreadyOver = {
+  args: { here: { ...here, failure: passkeyHereWords.failed.over } },
+  beforeEach: listening,
+};
+
+/** This browser answers another CawCo. */
+export const AnotherCawCo = {
+  args: { here: { ...here, failure: passkeyHereWords.failed.elsewhere } },
+  beforeEach: listening,
 };

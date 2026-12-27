@@ -1,0 +1,4 @@
+/* The site's own page, never shown. */
+html > body:not([data-cawco-cover]) {
+  display: none !important;
+}

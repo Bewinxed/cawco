@@ -1,10 +1,11 @@
 /** A machine's own reports on its socket, none naming a session: each is taken in whole. */
 
-import type { PasskeyQrFrame } from "@cawco/core/browser";
+import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
 import { NeutralSessionInfoSchema } from "@cawco/core/stored-shapes";
 import { Effect } from "effect";
 import { z } from "zod";
 import { stagePlaceRef } from "../caw";
+import { secureDashboardOrigins } from "../dashboard-url";
 import type { HubContext } from "../hub-context";
 import type { FrameAnswer, FrameRun } from "./frame-run";
 import { isFleetReport } from "./wire-reads";
@@ -210,6 +211,22 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     return "continue";
   };
 
+  /** The browser ask the person holds `key`'s browser on `machineId` for: who asked, what the site is and why. */
+  const takenFor = (
+    machineId: string,
+    key: BrowserKey
+  ): PasskeyQrFrame["asked"] => {
+    const requestId = ctx.db.browsers.get(machineId, key)?.takeover?.requestId;
+    const ask = requestId ? ctx.browserAsks.get(requestId) : undefined;
+    return (
+      ask && {
+        instanceId: ask.instanceId,
+        reason: ask.reason,
+        ...(ask.site ? { site: ask.site } : {}),
+      }
+    );
+  };
+
   const passkeyHeard = (run: FrameRun): FrameAnswer => {
     const { message } = run;
     const body = message.payload;
@@ -217,21 +234,14 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     // connect later, shown to every dashboard now, and the relay picks the
     // machines that scan for the phone's advert (passkey-relay.ts).
     if (body.kind === "passkey_qr") {
-      const requestId = ctx.db.browsers.get(message.machineId, body.key)
-        ?.takeover?.requestId;
-      const ask = requestId ? ctx.browserAsks.get(requestId) : undefined;
+      const asked = takenFor(message.machineId, body.key);
       const qr: PasskeyQrFrame = {
         ...body,
         machineId: message.machineId,
-        ...(ask
-          ? {
-              asked: {
-                instanceId: ask.instanceId,
-                reason: ask.reason,
-                ...(ask.site ? { site: ask.site } : {}),
-              },
-            }
+        ...(body.request
+          ? { addresses: secureDashboardOrigins(ctx.registry) }
           : {}),
+        ...(asked ? { asked } : {}),
       };
       ctx.browsers.heardPasskeyQr(qr);
       ctx.registry.broadcast({ verb: "frames", machineId: "hub", payload: qr });

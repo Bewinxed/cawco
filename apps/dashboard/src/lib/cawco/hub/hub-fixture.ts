@@ -266,8 +266,7 @@ function take(message: unknown, reply: (message: unknown) => void): void {
         );
       }
       return;
-    // A passkey advert and a stop: no story's page sends either.
-    case "frames":
+    // No story's page sends a stop.
     case "stop":
       return;
     default:

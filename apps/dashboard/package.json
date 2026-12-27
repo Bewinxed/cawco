@@ -6,6 +6,13 @@
   "imports": {
     "#lib/*": "./src/lib/*"
   },
+  "exports": {
+    "./app-env": "./src/lib/cawco/decisions/host/app-env.ts",
+    "./house-faces": "./scripts/house-faces.ts",
+    "./package.json": "./package.json",
+    "./passkey-window/*": "./src/lib/cawco/passkey-window/*",
+    "./vite/theme-names": "./vite/theme-names.ts"
+  },
   "scripts": {
     "antigravity-mark": "bun scripts/antigravity-mark.ts",
     "bones": "bun scripts/bones.ts",

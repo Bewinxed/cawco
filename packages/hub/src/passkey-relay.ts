@@ -10,8 +10,8 @@
  *    missing) → scan on their own machines (the ones they opted in to their
  *    presence) that have it.
  * 3. None of those either → scan on every online fleet machine that has it.
- * 4. No machine has BLE → tell the dashboard `no_ble`, which keeps the QR
- *    with the extension and phone guidance.
+ * 4. No machine has BLE → tell the dashboard `no_ble`, which keeps the card
+ *    and says what would hear the phone.
  * 5. An advert is caught → browsers.ts hands it to the take-over browsers;
  *    the one whose QR it answers says `captured`, and all scanning stops.
  * 6. Nothing heard while the QR lives ({@link PASSKEY_QR_TTL_MS}) → all
