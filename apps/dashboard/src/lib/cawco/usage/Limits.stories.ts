@@ -65,3 +65,12 @@ export const NoAnswer = {
     await play.userEvent.wait(ANSWERED_MS);
   },
 };
+
+/** I have five accounts. */
+export const FiveAccounts = { beforeEach: () => standLimits("five") };
+
+/** I have seven accounts. */
+export const SevenAccounts = { beforeEach: () => standLimits("seven") };
+
+/** I have ten accounts. */
+export const TenAccounts = { beforeEach: () => standLimits("ten") };

@@ -2,7 +2,7 @@
  * Accounts shaped like a real fleet's, as the hub answers them
  * (`/api/accounts`, its forecast, its limit readings), for the sidebar
  * usage meter's states file: six with plenty of room, six about to run
- * out, six that just did, ten with room, one account, an account signed
+ * out, six that just did, five, seven and ten with room, one account, an account signed
  * out, a fleet with only other plans, one with nothing signed in, one
  * whose accounts hold unused resets while an offer runs, and one whose every
  * week runs out before it is full again. Each
@@ -77,14 +77,106 @@ export type FleetKind =
   | "all-out"
   | "alone"
   | "crunch"
+  | "five"
   | "none"
   | "offers"
   | "out"
   | "plans"
   | "plenty"
+  | "seven"
   | "signed-out"
   | "ten"
   | "three";
+
+/** Ten accounts with room. */
+const TEN: Fleet = {
+  claude: [
+    {
+      name: "Personal",
+      hue: "orange",
+      five: [18, at(4, 30), 10],
+      week: [12, 3 * DAY_MS, 1],
+    },
+    {
+      name: "Work",
+      hue: "blue",
+      five: [20, at(3, 10), 5],
+      week: [36, 4 * DAY_MS, 1],
+    },
+    {
+      name: "Research",
+      hue: "green",
+      five: [41, at(1, 50)],
+      week: [30, 2 * DAY_MS],
+    },
+    {
+      name: "Studio",
+      hue: "violet",
+      five: [8, at(2, 35)],
+      week: [53, 5 * DAY_MS],
+    },
+    {
+      name: "Client",
+      hue: "cyan",
+      five: [62, at(3, 55)],
+      week: [40, DAY_MS + at(8)],
+    },
+    {
+      name: "Nightly",
+      hue: "rose",
+      five: [29, at(4, 40)],
+      week: [22, 2 * DAY_MS],
+    },
+    {
+      name: "Evals",
+      hue: "amber",
+      five: [88, at(1, 15)],
+      week: [45, 6 * DAY_MS],
+    },
+    {
+      name: "Agency",
+      hue: "blue",
+      five: [100, at(0, 50)],
+      week: [61, 3 * DAY_MS],
+    },
+    {
+      name: "Sandbox",
+      hue: "green",
+      five: [4, at(4, 55)],
+      week: [10, 6 * DAY_MS],
+    },
+    {
+      name: "Team",
+      hue: "violet",
+      five: [33, at(2, 20)],
+      week: [45, 4 * DAY_MS],
+    },
+  ],
+  running: ["Personal", "Client"],
+  spans: [
+    ["Personal", at(4, 8)],
+    ["Work", at(4, 30)],
+    ["Personal", at(5)],
+  ],
+  stops: [
+    ["Personal", at(4, 8), "session"],
+    ["Client", at(1, 12), "session"],
+    ["Nightly", at(3, 24), "session"],
+    ["Evals", 0, "session"],
+    ["Agency", 0, "session"],
+  ],
+};
+
+/** The first `count` accounts of a fleet. */
+const firstOf = (fleet: Fleet, count: number): Fleet => {
+  const claude = fleet.claude.slice(0, count);
+  const names = new Set(claude.map((seed) => seed.name));
+  return {
+    ...fleet,
+    claude,
+    stops: fleet.stops.filter(([name]) => names.has(name)),
+  };
+};
 
 const FLEETS: Record<FleetKind, Fleet> = {
   plenty: {
@@ -254,83 +346,9 @@ const FLEETS: Record<FleetKind, Fleet> = {
       ["Nightly", 0, "session"],
     ],
   },
-  ten: {
-    claude: [
-      {
-        name: "Personal",
-        hue: "orange",
-        five: [18, at(4, 30), 10],
-        week: [12, 3 * DAY_MS, 1],
-      },
-      {
-        name: "Work",
-        hue: "blue",
-        five: [20, at(3, 10), 5],
-        week: [36, 4 * DAY_MS, 1],
-      },
-      {
-        name: "Research",
-        hue: "green",
-        five: [41, at(1, 50)],
-        week: [30, 2 * DAY_MS],
-      },
-      {
-        name: "Studio",
-        hue: "violet",
-        five: [8, at(2, 35)],
-        week: [53, 5 * DAY_MS],
-      },
-      {
-        name: "Client",
-        hue: "cyan",
-        five: [62, at(3, 55)],
-        week: [40, DAY_MS + at(8)],
-      },
-      {
-        name: "Nightly",
-        hue: "rose",
-        five: [29, at(4, 40)],
-        week: [22, 2 * DAY_MS],
-      },
-      {
-        name: "Evals",
-        hue: "amber",
-        five: [88, at(1, 15)],
-        week: [45, 6 * DAY_MS],
-      },
-      {
-        name: "Agency",
-        hue: "blue",
-        five: [100, at(0, 50)],
-        week: [61, 3 * DAY_MS],
-      },
-      {
-        name: "Sandbox",
-        hue: "green",
-        five: [4, at(4, 55)],
-        week: [10, 6 * DAY_MS],
-      },
-      {
-        name: "Team",
-        hue: "violet",
-        five: [33, at(2, 20)],
-        week: [45, 4 * DAY_MS],
-      },
-    ],
-    running: ["Personal", "Client"],
-    spans: [
-      ["Personal", at(4, 8)],
-      ["Work", at(4, 30)],
-      ["Personal", at(5)],
-    ],
-    stops: [
-      ["Personal", at(4, 8), "session"],
-      ["Client", at(1, 12), "session"],
-      ["Nightly", at(3, 24), "session"],
-      ["Evals", 0, "session"],
-      ["Agency", 0, "session"],
-    ],
-  },
+  five: firstOf(TEN, 5),
+  seven: firstOf(TEN, 7),
+  ten: TEN,
   three: {
     claude: [
       {

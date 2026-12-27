@@ -41,6 +41,7 @@
   import Rings from "./Rings.svelte";
   import RingsKey from "./RingsKey.svelte";
   import { nameFields } from "./rings";
+  import { tileCols } from "./tile-cols";
   import Words from "./Words.svelte";
 
   /**
@@ -86,6 +87,11 @@
     onuse: (accountId: string, reset: LimitReset) => Promise<AccountResetUse>;
   } = $props();
 
+  /** How many tiles the fullest provider has. */
+  const most = $derived(
+    Math.max(claudeTiles?.length ?? 0, chatgpt.length, antigravity.length, 1)
+  );
+
   const titleOf = (row: InstanceRow) =>
     row.title ?? row.derivedTitle ?? "untitled session";
   const projectOf = (row: InstanceRow) =>
@@ -127,8 +133,7 @@
         {/each}
       </div>
     {:else}
-      <span class="type-meta px-0 py-inside text-tx-2">No sessions running</span
-      >
+      <span class="type-meta text-tx-2">No sessions running</span>
     {/if}
   </div>
 {/snippet}
@@ -136,7 +141,7 @@
 {#snippet tile(
   { ring, figure, resets, say }: LimitsTile,
   index: number,
-  said: ShownNotice[] = []
+  said: ShownNotice[]
 )}
   <!-- An account stands on the card itself, parted from the row above by
        the hairline: the stat well is the one card-in-card (DESIGN.md, The
@@ -159,7 +164,9 @@
     </div>
     <div data-slot="mark" class="flex items-center gap-groups">
       <Rings {index} reveal {ring} size={56} />
-      <span class="flex min-w-0 flex-col gap-inside">
+      <!-- No gap: a figure (24) over a label of two lines (32) is as tall as
+           the rings, so what is under them stands level across a row. -->
+      <span class="flex min-w-0 flex-col">
         <span
           data-slot="value"
           class="type-title num text-tx data-muted:text-tx-2"
@@ -190,7 +197,25 @@
   </div>
 {/snippet}
 
-<div class="flex flex-col gap-groups">
+{#snippet grid(tiles: LimitsTile[], said: ShownNotice[] = [])}
+  {const count = $derived(tiles.length)}
+  <div
+    data-slot="grid"
+    class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
+    style:--tiles-in-2={tileCols(count, most, 2)}
+    style:--tiles-in-3={tileCols(count, most, 3)}
+    style:--tiles-in-4={tileCols(count, most, 4)}
+    style:--tiles-in-5={tileCols(count, most, 5)}
+    style:--tiles-in-6={tileCols(count, most, 6)}
+    style:--tiles-in-7={tileCols(count, most, 7)}
+  >
+    {#each tiles as one, i (one.ring.id)}
+      {@render tile(one, i, said)}
+    {/each}
+  </div>
+{/snippet}
+
+<div class="@container/tiles flex flex-col gap-groups">
   {#if lead}
     <div data-slot="lead" class="flex flex-col gap-items">
       <p class="flex flex-wrap items-baseline gap-items">
@@ -249,14 +274,7 @@
   </div>
   <Notices {notices} />
   {#if claudeTiles}
-    <div
-      data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
-    >
-      {#each claudeTiles as one, i (one.ring.id)}
-        {@render tile(one, i, notices)}
-      {/each}
-    </div>
+    {@render grid(claudeTiles, notices)}
     {#if extraText}
       <p class="type-body flex gap-items text-tx">
         <span data-slot="limits-block-label" class="type-label text-tx"
@@ -289,14 +307,7 @@
       >
       <span data-slot="name">ChatGPT</span>
     </div>
-    <div
-      data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
-    >
-      {#each chatgpt as one, i (one.ring.id)}
-        {@render tile(one, i)}
-      {/each}
-    </div>
+    {@render grid(chatgpt)}
   {/if}
 
   {#if openCode || (spend && spend.all > 0)}
@@ -310,12 +321,7 @@
       <span data-slot="name">opencode Go</span>
     </div>
     {#if openCode}
-      <div
-        data-slot="grid"
-        class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
-      >
-        {@render tile(openCode, 0)}
-      </div>
+      {@render grid([openCode])}
     {/if}
     {#if spend && spend.all > 0}
       <p class="type-body flex gap-items text-tx">
@@ -342,13 +348,6 @@
       >
       <span data-slot="name">Antigravity</span>
     </div>
-    <div
-      data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
-    >
-      {#each antigravity as one, i (one.ring.id)}
-        {@render tile(one, i)}
-      {/each}
-    </div>
+    {@render grid(antigravity)}
   {/if}
 </div>

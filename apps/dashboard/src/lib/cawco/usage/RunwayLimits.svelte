@@ -16,11 +16,11 @@
   import { DotLane } from "#lib/components/ui/dot-chart/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
   import { IconKey } from "#lib/icons.js";
+  import LimitTimes from "./LimitTimes.svelte";
   import { limits } from "./limits.svelte";
   import Notices from "./Notices.svelte";
   import type { ShownNotice } from "./offers";
   import type { Charge } from "./runway";
-  import TimesBadge from "./TimesBadge.svelte";
 
   let {
     charges,
@@ -47,76 +47,80 @@
       {/if}
     </div>
     <Notices {notices} />
-    <ul
-      class="rows-grid gap-x-items gap-y-items"
-      style:--row-cols="auto minmax(0, 1fr) auto auto"
-    >
-      <li aria-hidden="true" class="row-cells type-meta text-tx-2">
-        <span class="col-start-3 text-end">{usageMeterWords.leftColumn}</span>
-        <span class="text-end">{usageMeterWords.resetsColumn}</span>
-      </li>
-      {#each charges as charge (charge.id)}
-        <li class="row-cells items-center" data-account={charge.id}>
-          <span
-            class="col-span-full flex items-baseline justify-between gap-items"
-          >
-            <span class="min-w-0 type-label wrap-anywhere">{charge.name}</span>
-            {#if charge.blocked}
-              <span class="type-meta whitespace-nowrap text-tx-2"
-                >{charge.blocked}</span
+    {#if charges.length > 0}
+      <ul
+        class="rows-grid gap-x-items gap-y-items"
+        style:--row-cols="auto minmax(0, 1fr) auto auto"
+      >
+        <li aria-hidden="true" class="row-cells type-meta text-tx-2">
+          <span class="col-start-3 text-end">{usageMeterWords.leftColumn}</span>
+          <span class="text-end">{usageMeterWords.resetsColumn}</span>
+        </li>
+        {#each charges as charge (charge.id)}
+          <li class="row-cells items-center" data-account={charge.id}>
+            <span
+              class="col-span-full flex items-baseline justify-between gap-items"
+            >
+              <span class="min-w-0 type-label wrap-anywhere">{charge.name}</span
               >
-            {:else if charge.carrying}
-              <span class="type-meta whitespace-nowrap text-tx-2"
-                >{usageMeterWords.startsHere}</span
+              {#if charge.blocked}
+                <span class="type-meta whitespace-nowrap text-tx-2"
+                  >{charge.blocked}</span
+                >
+              {:else if charge.carrying}
+                <span class="type-meta whitespace-nowrap text-tx-2"
+                  >{usageMeterWords.startsHere}</span
+                >
+              {/if}
+            </span>
+            {#if charge.runsOut || charge.resets}
+              <Facts class="col-span-full" figures="tabular">
+                {#if charge.runsOut}
+                  <span class="text-tx">{charge.runsOut}</span>
+                {/if}
+                {#if charge.resets}
+                  <span>{charge.resets}</span>
+                {/if}
+              </Facts>
+            {/if}
+            {#if charge.estimate}
+              <span class="col-span-full type-meta text-tx-2"
+                >{charge.estimate}</span
               >
             {/if}
-          </span>
-          {#if charge.runsOut || charge.resets}
-            <Facts class="col-span-full" figures="tabular">
-              {#if charge.runsOut}
-                <span class="text-tx">{charge.runsOut}</span>
-              {/if}
-              {#if charge.resets}
-                <span>{charge.resets}</span>
-              {/if}
-            </Facts>
-          {/if}
-          {#if charge.estimate}
-            <span class="col-span-full type-meta text-tx-2"
-              >{charge.estimate}</span
-            >
-          {/if}
-          {#each charge.limits as limit (limit.name)}
-            <span class="flex items-center gap-inside type-meta text-tx-2"
-              >{limit.name}
-              {#if charge.claude}
-                <TimesBadge bare group={limit.group} {notices} />
-              {/if}</span
-            >
-            <DotLane
-              rows={2}
-              runs={[
-                {
-                  color: charge.color,
-                  dim: charge.blocked !== null,
-                  from: 0,
-                  to: limit.left / 100,
-                },
-              ]}
-            />
-            <span class="num text-end type-meta"
-              >{Math.round(limit.left)}%<span class="sr-only"
-                >&nbsp;{usageMeterWords.leftColumn}</span
-              ></span
-            >
-            <span class="num text-end type-meta text-tx-2"
-              ><span class="sr-only">{usageMeterWords.resetsColumn}&nbsp;</span
-              >{limit.resets ?? ""}</span
-            >
-          {/each}
-        </li>
-      {/each}
-    </ul>
+            {#each charge.limits as limit (limit.name)}
+              <span class="flex items-center gap-inside type-meta text-tx-2"
+                >{limit.name}
+                {#if charge.claude}
+                  <LimitTimes group={limit.group} {notices} />
+                {/if}</span
+              >
+              <DotLane
+                rows={2}
+                runs={[
+                  {
+                    color: charge.color,
+                    dim: charge.blocked !== null,
+                    from: 0,
+                    to: limit.left / 100,
+                  },
+                ]}
+              />
+              <span class="num text-end type-meta"
+                >{Math.round(limit.left)}%<span class="sr-only"
+                  >&nbsp;{usageMeterWords.leftColumn}</span
+                ></span
+              >
+              <span class="num text-end type-meta text-tx-2"
+                ><span class="sr-only"
+                  >{usageMeterWords.resetsColumn}&nbsp;</span
+                >{limit.resets ?? ""}</span
+              >
+            {/each}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </section>
   {#if limits.gap}
     <div class="flex flex-col items-start gap-items">

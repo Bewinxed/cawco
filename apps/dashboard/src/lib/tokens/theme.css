@@ -185,6 +185,14 @@
      draws its options compact (OptionCard). Written out, as a container
      query reads no variable. */
   --container-tiles-pair: 520px;
+  /* The room this many of the Limits card's tiles need side by side: 248
+     each, `groups` (16) between them (`grid-cols-usage-tiles`). */
+  --container-tiles-2: 512px;
+  --container-tiles-3: 776px;
+  --container-tiles-4: 1040px;
+  --container-tiles-5: 1304px;
+  --container-tiles-6: 1568px;
+  --container-tiles-7: 1832px;
   /* The room a project's head needs, inside its inset, for the name to keep
      120px beside Caw and More (ProjectHead); narrower, a split's least pane,
      the name stands under them (decision page `project-head-narrow`). */

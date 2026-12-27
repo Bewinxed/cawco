@@ -2899,13 +2899,30 @@
     opacity var(--duration-slow) var(--ease-drawer),
     background-color var(--duration-fast) var(--ease-out);
 }
-/* Tiles as many to a row as fit at their least width, a lone tile no wider
-   than its row (Limits, a project's spend). */
+/* The Limits card's tiles, in even rows. Where its box (`@container/tiles`)
+   holds that many tiles side by side at their least width, 248 each with
+   `groups` between them, it takes the columns their count makes there
+   (usage/tile-cols.ts, set as `--tiles-in-2` to `--tiles-in-7`). */
 @utility grid-cols-usage-tiles {
-  grid-template-columns: repeat(
-    auto-fill,
-    minmax(min(100%, calc(var(--spacing) * 62)), 1fr)
-  );
+  grid-template-columns: repeat(var(--tiles-in, 1), minmax(0, 1fr));
+  @container tiles (width >= --theme(--container-tiles-2)) {
+    --tiles-in: var(--tiles-in-2);
+  }
+  @container tiles (width >= --theme(--container-tiles-3)) {
+    --tiles-in: var(--tiles-in-3);
+  }
+  @container tiles (width >= --theme(--container-tiles-4)) {
+    --tiles-in: var(--tiles-in-4);
+  }
+  @container tiles (width >= --theme(--container-tiles-5)) {
+    --tiles-in: var(--tiles-in-5);
+  }
+  @container tiles (width >= --theme(--container-tiles-6)) {
+    --tiles-in: var(--tiles-in-6);
+  }
+  @container tiles (width >= --theme(--container-tiles-7)) {
+    --tiles-in: var(--tiles-in-7);
+  }
 }
 @utility grid-cols-stat-tiles {
   grid-template-columns: repeat(

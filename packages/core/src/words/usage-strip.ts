@@ -19,7 +19,7 @@ export const usageStripWords = {
   untilStopped: (limit: string) =>
     `until its ${limit} limit stops new sessions`,
   /** Beside the day and time a week runs out. */
-  weekRunsOut: "its week runs out at this pace",
+  weekRunsOut: "week runs out",
   /** Beside the day and time the last account runs out, where every one does. */
   lastRunsOut: "the last account runs out at this pace",
   /** Beside a time past the five hours: what it counts to, on an account and on a plan. */

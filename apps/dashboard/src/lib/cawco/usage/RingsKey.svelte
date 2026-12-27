@@ -3,14 +3,15 @@
    * An account's key, a limit each: the 5-hour (the disc) first, then the
    * week (the rim), then opencode's month. Its name, and under it which day a
    * week is on; at the end what is left of it, and under that when it is full
-   * again. A glyph is centred
+   * again. That second line stands where it says nothing too, so the limits of
+   * tiles side by side stand on the same lines. A glyph is centred
    * under its account's dot, so every word stands under the account's name.
    */
   import { usageStripWords } from "@cawco/core/words/usage-strip";
   import { usage } from "./forecast.svelte";
+  import LimitTimes from "./LimitTimes.svelte";
   import type { ShownNotice } from "./offers";
   import { keyRows, type RingAccount } from "./rings";
-  import TimesBadge from "./TimesBadge.svelte";
 
   let {
     notices,
@@ -69,15 +70,13 @@
       <span
         data-slot="rings-key-label"
         class="flex min-w-0 items-center gap-inside font-medium text-tx"
-        >{row.label} <TimesBadge group={row.group} {notices} /></span
+        >{row.label} <LimitTimes group={row.group} {notices} /></span
       >
       <span data-key-value class="text-end font-medium text-tx"
         >{usageStripWords.left(row.left)}</span
       >
-      {#if row.day || row.again}
-        <span class="col-start-2 text-tx-2">{row.day ?? ""}</span>
-        <span class="text-end text-tx-2">{row.again ?? ""}</span>
-      {/if}
+      <span class="col-start-2 min-h-lh text-tx-2">{row.day ?? ""}</span>
+      <span class="text-end text-tx-2">{row.again ?? ""}</span>
     </div>
   {/each}
 </div>

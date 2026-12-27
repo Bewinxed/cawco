@@ -105,13 +105,21 @@
      its top margin taking the rest, so layout sets it on the foot. A sheet
      names its own cap in --drawer-max-height. Only a sheet the kit places
      takes this (data-placed); one that fills a host of its own (the preview
-     on the composer, `hosted`) is left where its host puts it. */
+     on the composer, `hosted`) is left where its host puts it. Its cap is a
+     whole number of device pixels: the sheet is a layer of its own
+     (`will-change-transform`), and one standing on a part of a pixel lost a
+     row of pixels where two of the layer's tiles meet, 256px under its top,
+     through whatever line of words stood there. */
   [data-slot="drawer-content"][data-placed][data-side="bottom"] {
     top: 0;
     bottom: 0;
     height: fit-content;
     margin-top: auto;
-    max-height: min(var(--drawer-max-height, 85vh), 100dvh);
+    max-height: round(
+      down,
+      min(var(--drawer-max-height, 85vh), 100dvh),
+      var(--dpx, 1px)
+    );
   }
 }
 
