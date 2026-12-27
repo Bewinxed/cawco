@@ -131,10 +131,11 @@ export const defaultTip = (pool: string): Promise<string | undefined> =>
     () => undefined
   );
 
-/** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now; one that can't be reached leaves it as last fetched, which the log says. */
+/** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now; one that can't be reached leaves it as last fetched, which the log says, with who goes by that copy (`goesBy`). */
 export const refreshDefaultBranch = async (
   id: string,
-  pool: string
+  pool: string,
+  goesBy: string
 ): Promise<void> => {
   const { origin } = (await createRecordOf(id)) ?? {};
   if (origin === undefined) {
@@ -146,7 +147,8 @@ export const refreshDefaultBranch = async (
     id,
     origin,
     [`+refs/heads/${branch}:${at}`],
-    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
+    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment(),
+    `the fetch of origin's default branch failed, so ${goesBy} the copy of it last fetched`
   );
 };
 
@@ -172,7 +174,11 @@ export const refreshBehind = (id: string, pool: string): void => {
   const run = async (): Promise<void> => {
     try {
       const before = await defaultTip(pool);
-      await refreshDefaultBranch(id, pool);
+      await refreshDefaultBranch(
+        id,
+        pool,
+        "its sessions run the repository's hooks from"
+      );
       if ((await defaultTip(pool)) !== before) {
         for (const hear of moved) {
           hear(pool);

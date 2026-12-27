@@ -349,13 +349,14 @@ export const fetchIntoPool = async (
  * its sandbox does write, brings no other repository's objects into the pool.
  * `env` is git's, with the remote's credential. Answers the pool once it
  * holds them; undefined when the clone borrows from none, or the fetch
- * failed, which the log says.
+ * failed, which the log says, with what comes of it (`otherwise`).
  */
 export const poolFirst = async (
   id: string,
   url: string,
   refspecs: readonly string[],
-  env: Record<string, string>
+  env: Record<string, string>,
+  otherwise = "what its clone fetches did not come into its object pool first, so the clone stores what the pool lacks"
 ): Promise<string | undefined> => {
   try {
     const record = await createRecordOf(id);
@@ -369,7 +370,7 @@ export const poolFirst = async (
     }
   } catch (error) {
     console.warn(
-      `[workspace] ${id}: what its clone fetches did not come into its object pool first, so the clone stores what the pool lacks: ${error instanceof Error ? error.message : String(error)}`
+      `[workspace] ${id}: ${otherwise}: ${error instanceof Error ? error.message : String(error)}`
     );
   }
 };

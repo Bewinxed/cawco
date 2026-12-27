@@ -342,7 +342,11 @@ const ownConfigChanges = async (
     let { paths } = await judged(judge, commit);
     if (paths.length > 0 && !isFresh) {
       isFresh = true;
-      await refreshDefaultBranch(workspace.id, judge.pool);
+      await refreshDefaultBranch(
+        workspace.id,
+        judge.pool,
+        "what its commits change is judged by"
+      );
       ({ paths } = await judged(judge, commit));
     }
     for (const path of firstOf(paths, judge.isNamed)) {
