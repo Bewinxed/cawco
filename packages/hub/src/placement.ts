@@ -46,7 +46,7 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import { markOn } from "./account-marks";
 import type { DbShape } from "./db";
 import { breaksFloor, LOOK_AHEAD_MS, runsShortWith } from "./decide";
-import type { AccountPaces } from "./window-paces";
+import { type AccountPaces, paceFrom } from "./window-paces";
 
 /**
  * Which account a session runs on (core `PlacementExplain`): decided when it
@@ -172,7 +172,8 @@ const pct = (value: number): string => `${Math.round(value)}%`;
  * A session launched onto an account, or owed to it (a move at its turn's
  * end, a launch on its way), whose burn the account's pace does not count
  * yet: a pace is a window's average since it opened, so a session that came
- * in late in it shows in it only for the part of the window it ran there.
+ * in late in it shows in it only for the part of the window it ran there,
+ * and one there before a young window opened only since then.
  */
 export interface Arrival {
   accountId: string;
@@ -188,15 +189,17 @@ export interface CarryWindow extends Pick<
   LimitWindow,
   "group" | "kind" | "percent" | "resetsAt" | "scopeLabel"
 > {
-  /** Percent an hour since it opened; null when unmeasured. */
+  /** Percent an hour since it opened (window-paces.ts `WindowPace`); null when unmeasured. */
   pace: number | null;
 }
 
 /**
  * The burn arriving on `accountId` that `window`'s pace misses, weighted
- * tokens an hour: each arrival's burn times the part of the window so far it
- * was not there for (all of it in a window not open yet, or of no known
- * length; none for one there since the window opened).
+ * tokens an hour: each arrival's burn times the part of the pace's stretch
+ * (window-paces.ts `paceFrom`) the window did not see it burn in, before it
+ * came or before the window opened (all of it in a window not open yet, or
+ * of no known length; none for one there since a window opened half an hour
+ * ago or more).
  */
 export const arrivingBurn = (
   arrivals: readonly Arrival[],
@@ -205,14 +208,12 @@ export const arrivingBurn = (
   now: number
 ): number => {
   const opened = windowOpen(window, now) ? (openedAt(window) ?? now) : now;
+  const from = paceFrom(opened, now);
   return arrivals
     .filter((one) => one.accountId === accountId)
     .reduce((sum, one) => {
-      const missed =
-        opened >= now
-          ? 1
-          : Math.min(1, Math.max(0, (one.since - opened) / (now - opened)));
-      return sum + one.burn * missed;
+      const seenFrom = Math.min(now, Math.max(one.since, opened));
+      return sum + (one.burn * (seenFrom - from)) / (now - from);
     }, 0);
 };
 
