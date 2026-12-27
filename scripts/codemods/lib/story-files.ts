@@ -13,6 +13,9 @@
  * file has to name, so it is the product's, and all it reaches, though a
  * story mounts it too.
  *
+ * Nothing outside the dashboard goes, whatever names it: another package's
+ * file is that package's, and the dashboard's folder has no place for it.
+ *
  * One kind stays though only stories draw it yet: the component a states
  * file is named for (`bento.stories.ts`'s `bento.svelte`) is the project's,
  * its story being about it, and so are its folder's index and all it is
@@ -81,8 +84,12 @@ const LOADED_BY_NAME =
   /\/src\/(?:routes\/(?:.*\/)?\+[^/]+|params\/[^/]+|(?:hooks(?:\.client|\.server)?|service-worker|instrumentation\.server)(?:\/index)?\.[jt]s)$/u;
 
 /** Where a file that goes stands then: core's name for it, from the toolchain root. */
-export const movedTo = (file: string): string =>
-  `${MEMBER}${otherStatesName(file.slice(MEMBER.length))}`;
+export const movedTo = (file: string): string => {
+  if (!file.startsWith(MEMBER)) {
+    throw new Error(`${file} is outside ${MEMBER}, so it is no story file`);
+  }
+  return `${MEMBER}${otherStatesName(file.slice(MEMBER.length))}`;
+};
 
 /** The literals of `file` that name other files, by the call or statement each stands in. */
 const literalsOf = (
@@ -307,7 +314,9 @@ export const planOf = (
     );
   });
   const roots = tree.files.filter(
-    (file) => !fromStories.has(file) || isLoadedByName(file)
+    (file) =>
+      !(fromStories.has(file) && file.startsWith(MEMBER)) ||
+      isLoadedByName(file)
   );
   const used = reached([...roots, ...product], namings);
   const stays = reached([...used, ...components], namings);
