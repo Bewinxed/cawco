@@ -1832,6 +1832,47 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/BuildCrashStays`.
+    public enum BuildCrashStays: OpenEnum {
+        case database
+        case fleet
+        case none
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "database": self = .database
+            case "fleet": self = .fleet
+            case "none": self = .none
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .database: "database"
+            case .fleet: "fleet"
+            case .none: "none"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.database, .fleet, .none]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/BuiltOnSince`.
     public enum BuiltOnSince: OpenEnum {
         case decidedDifferently
@@ -2760,6 +2801,53 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.dead, .timeout]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/CrashPart`.
+    public enum CrashPart: OpenEnum {
+        case agent
+        case dashboard
+        case hub
+        case keeper
+        case preview
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "agent": self = .agent
+            case "dashboard": self = .dashboard
+            case "hub": self = .hub
+            case "keeper": self = .keeper
+            case "preview": self = .preview
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .agent: "agent"
+            case .dashboard: "dashboard"
+            case .hub: "hub"
+            case .keeper: "keeper"
+            case .preview: "preview"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.agent, .dashboard, .hub, .keeper, .preview]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

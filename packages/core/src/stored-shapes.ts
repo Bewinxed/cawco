@@ -17,7 +17,7 @@ import type { ConnectAccess as ConnectAccessType } from "./act-asks";
 import type { CapPeriod as CapPeriodType, OnCap as OnCapType } from "./areas";
 import type { AskState as AskStateType } from "./asks";
 import { IMAGE_MEDIA_TYPES } from "./attachments";
-import { BINARY_UPDATE_PHASES } from "./binary-updates";
+import { BINARY_UPDATE_PHASES, CRASH_PARTS } from "./binary-updates";
 import type {
   BrowserHostKind as BrowserHostKindType,
   BrowserState as BrowserStateType,
@@ -688,6 +688,39 @@ const BinaryUpdatePolicyShape = /* @__PURE__ */ builtOnUse(() =>
 export const BinaryUpdatePolicySchema = BinaryUpdatePolicyShape;
 export type BinaryUpdatePolicyOutput = z.output<typeof BinaryUpdatePolicyShape>;
 
+const CrashPartShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(CRASH_PARTS),
+    "CrashPart",
+    "packages/core/src/binary-updates.ts"
+  )
+);
+export type CrashPartOutput = z.output<typeof CrashPartShape>;
+
+const CrashStayShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["database", "fleet", "none"]),
+    "CrashStay",
+    "packages/core/src/binary-updates.ts"
+  )
+);
+export type CrashStayOutput = z.output<typeof CrashStayShape>;
+
+const BuildCrashShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      how: z.string(),
+      part: CrashPartShape.unwrap(),
+      stays: CrashStayShape.unwrap().optional(),
+      version: z.string(),
+    }),
+    "BuildCrash",
+    "packages/core/src/binary-updates.ts"
+  )
+);
+export type BuildCrashOutput = z.output<typeof BuildCrashShape>;
+
 const RestartHoldReasonShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum([
@@ -797,6 +830,7 @@ const BinaryUpdateStateShape = /* @__PURE__ */ builtOnUse(() =>
       availableVersion: z.string().optional(),
       channel: BinaryUpdatePolicyShape.unwrap().shape.channel,
       commands: z.array(z.string()).optional(),
+      crashed: BuildCrashShape.unwrap().optional(),
       cut: z.array(RestartHoldShape.unwrap()).optional(),
       download: BinaryDownloadShape.unwrap().optional(),
       error: z.string().optional(),

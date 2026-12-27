@@ -133,6 +133,26 @@ export const migrationState = (
 };
 
 /**
+ * Whether the hub of the build whose migrations are in `dir` opens the
+ * database at `path` as it stands: every migration it holds is one of that
+ * build's. A folder that doesn't read says nothing for it.
+ */
+export const opensWith = (path: string, dir: string): boolean => {
+  let entries: JournalEntry[];
+  try {
+    entries = journalEntries(dir);
+  } catch {
+    return false;
+  }
+  const db = new Database(path, { readwrite: true });
+  try {
+    return migrationState(appliedRows(db), entries).unknown.length === 0;
+  } finally {
+    db.close();
+  }
+};
+
+/**
  * Whether the log of the refused database at `path`, open on `client`, was
  * emptied into its file. A hub that runs on it has it as its own: a refusal
  * leaves that hub's files alone (db-lock.ts; a hub that is starting holds the

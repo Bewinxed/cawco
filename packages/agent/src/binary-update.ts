@@ -1033,6 +1033,8 @@ export class BinaryUpdater {
     const next = { ...this.#state, ...update };
     this.#state = {
       ...next,
+      // The helper's alone to write, at any moment of a pass (cli binary-apply.ts `answerCrash`).
+      crashed: (await readUpdateState())?.crashed,
       // How far a download is, while it runs, and never after.
       download: next.phase === "downloading" ? next.download : undefined,
       hubFetch: next.phase === "downloading" ? next.hubFetch : undefined,

@@ -86,6 +86,21 @@ export const updatesWords = {
   /** The same, once `tries` trials in a row ended so: the build is failed for good. */
   hubSilentTooOften: (version: string, tries: number) =>
     `the hub didn't answer through ${tries} tries of ${version}, so it isn't installed again by itself`,
+  /*
+   * A build one part of which keeps ending after it was kept (core
+   * `crashed`, cli crash-watch.ts).
+   */
+  /** The parts, as its error names the one that ends. */
+  crashParts: {
+    agent: "the agent",
+    dashboard: "the dashboard",
+    hub: "the hub",
+    keeper: "the session keeper",
+    preview: "the preview server",
+  },
+  /** Why a machine went back, in full, behind Read the error: `part` one of `crashParts`, `how` its last run's end ("exited with code 1"). */
+  keptCrashing: (part: string, how: string) =>
+    `${part} kept crashing (last time: ${how})`,
   /** An update's trial whose resumed deciders each failed: the trial is ended, the machine left on the build it runs. */
   trialUndecided: (version: string, tries: number, why: string) =>
     `${version}'s health could not be checked after ${tries} tries: ${why}.`,

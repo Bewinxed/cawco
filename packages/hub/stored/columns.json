@@ -755,6 +755,44 @@
           "type": "string"
         }
       },
+      "crashed": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "how": {
+            "type": "string"
+          },
+          "part": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "dashboard",
+              "hub",
+              "keeper",
+              "preview"
+            ]
+          },
+          "stays": {
+            "type": "string",
+            "enum": [
+              "database",
+              "fleet",
+              "none"
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "how",
+          "part",
+          "version"
+        ]
+      },
       "cut": {
         "type": "array",
         "items": {

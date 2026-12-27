@@ -51,6 +51,7 @@ typeOverrides:
     BrowserHostKind: OpenEnums.BrowserHostKind
     BrowserRuntimeKind: OpenEnums.BrowserRuntimeKind
     BrowserState: OpenEnums.BrowserState
+    BuildCrashStays: OpenEnums.BuildCrashStays
     BuiltOnSince: OpenEnums.BuiltOnSince
     CallerKind: OpenEnums.CallerKind
     CapPeriod: OpenEnums.CapPeriod
@@ -73,6 +74,7 @@ typeOverrides:
     ContinuationJobStage: OpenEnums.ContinuationJobStage
     ContinueStep: OpenEnums.ContinueStep
     ControlResultFrameReason: OpenEnums.ControlResultFrameReason
+    CrashPart: OpenEnums.CrashPart
     CreatedState: OpenEnums.CreatedState
     DamagedRowRemedy: OpenEnums.DamagedRowRemedy
     DecisionSentTo: OpenEnums.DecisionSentTo

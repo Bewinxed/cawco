@@ -10,13 +10,18 @@
  * installed on a Mac before the hub takes it is the canary, caught there
  * before it can crash-loop the hub. The guard is the wire-protocol overlap
  * check: a machine other than the hub's own installs only a build whose
- * `protocolRange` overlaps the hub's (agent binary-update.ts `#offer`). The
- * hub keeps every route a published nightly's agent calls, `/release`
+ * `protocolRange` overlaps the hub's (agent binary-update.ts `#offer`).
+ *
+ * A BUILD THAT KEEPS CRASHING ON ONE MACHINE IS OFFERED TO NO OTHER
+ * ({@link createBinaryUpdates}'s `offerable`): while any machine's update
+ * state says so (core `crashed`), every machine is offered the build before
+ * it, which is nothing newer to one that runs it, until a newer build is out.
+ *
+ * The hub keeps every route a published nightly's agent calls, `/release`
  * among them (scripts/openapi.ts holds it to them).
  */
 import { Database } from "bun:sqlite";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import {
   ARCHIVE_ASK_AGAIN_S,
   type ArchiveFetching,
@@ -26,14 +31,14 @@ import {
   type LocatedRelease,
   NoReleaseError,
   type SignedRelease,
+  storedRelease,
 } from "@cawco/core/binary-distribution";
 import {
   hubReleasesDir,
+  installedBefore,
   readInstallation,
-  readRunningManifest,
   readTrial,
   trialPath,
-  versionDirectory,
 } from "@cawco/core/binary-installation";
 import type {
   BinaryUpdateChannels,
@@ -46,9 +51,9 @@ import { makeFolderSync } from "@cawco/core/folders";
 import { onInstallMoved } from "@cawco/core/install-watch";
 import { hubUpdatePolicyPath } from "@cawco/core/paths/hub";
 import type { BuildInfo, DamagedHubRecord } from "@cawco/core/protocol";
+import { runtimeVersion } from "@cawco/core/runtime";
 import {
   isDamagedRecord,
-  parseRecord,
   readRecordSync,
   writeStateFileSync,
 } from "@cawco/core/state-file";
@@ -126,25 +131,26 @@ function databaseSchemaVersion(dbPath: string): number {
   }
 }
 
-/** The signed manifest and signature of the build this hub is running. */
-async function runningRelease(): Promise<LocatedRelease> {
-  const manifest = await readRunningManifest();
-  const signatureFile = join(
-    versionDirectory(manifest.version),
-    "release.signature.json"
-  );
-  const { signature } = parseRecord(
-    signatureFile,
-    readFileSync(signatureFile, "utf8"),
-    z.object({ signature: z.string() })
-  );
+/** Build `version`'s release as this machine holds it, and where its archives come from. */
+async function heldRelease(version: string): Promise<LocatedRelease> {
+  const release = await storedRelease(version);
   const installation = await readInstallation();
   return {
-    manifest,
-    signature,
-    assetBaseUrl: assetBase(manifest, installation?.releaseHost),
+    ...release,
+    assetBaseUrl: assetBase(release.manifest, installation?.releaseHost),
   };
 }
+
+/** The builds this machine holds: the one the hub runs, and the one before it. None of a hub that runs from a checkout. */
+const heldReleases = async (): Promise<LocatedRelease[]> => {
+  const versions = [runtimeVersion, await installedBefore(runtimeVersion)];
+  const found = await Promise.all(
+    versions
+      .filter((version) => version !== undefined)
+      .map((version) => heldRelease(version).catch(() => undefined))
+  );
+  return found.filter((release) => release !== undefined);
+};
 
 /** The policy a hub with no record yet starts with, and the one Reset writes. */
 const FIRST_POLICY: BinaryUpdatePolicy = {
@@ -314,12 +320,36 @@ export function createBinaryUpdates(options: Options) {
       ? current.release
       : await discover();
 
+  /** Whether a machine says build `version` kept crashing on it, connected now or as it last said. */
+  const crashedSomewhere = (version: string): boolean =>
+    [
+      ...options.states().values(),
+      ...options.kept().map(({ state }) => state),
+    ].some(({ crashed }) => crashed?.version === version);
+
+  /**
+   * The build every machine may take: the newest, unless it keeps crashing
+   * somewhere; then the newest this machine holds that doesn't, the one the
+   * hub runs or ran before it. A hub that holds neither (it runs from a
+   * checkout) has no other to offer, and offers the newest.
+   */
+  const offerable = async (): Promise<LocatedRelease> => {
+    const found = await newest();
+    if (!crashedSomewhere(found.manifest.version)) {
+      return found;
+    }
+    const sound = (await heldReleases()).find(
+      ({ manifest }) => !crashedSomewhere(manifest.version)
+    );
+    return sound ?? found;
+  };
+
   /** The build offered to every machine, signed, with the database's schema; none while the policy record is damaged. */
   const offer = async () => {
     if ("damaged" in held) {
       return;
     }
-    const found = await newest();
+    const found = await offerable();
     return {
       manifest: found.manifest,
       signature: found.signature,
@@ -554,13 +584,13 @@ export function createBinaryUpdates(options: Options) {
       "/api/binary-updates/artifacts/:version/:archive",
       { bytesOut: true },
       async ({ params, set }) => {
-        const candidates = [await runningRelease().catch(() => undefined)];
+        const candidates = await heldReleases();
         if (current) {
           candidates.push(current.release);
         }
         const found = candidates.find(
           (row) =>
-            row?.manifest.version === params.version &&
+            row.manifest.version === params.version &&
             row.manifest.artifacts.some((a) => a.archive === params.archive)
         );
         const artifact = found?.manifest.artifacts.find(
@@ -638,7 +668,7 @@ export function createBinaryUpdates(options: Options) {
     }
     const { channel } = held.policy;
     try {
-      return { channel, version: (await newest()).manifest.version };
+      return { channel, version: (await offerable()).manifest.version };
     } catch (error) {
       return {
         refused: `This hub could not find the newest ${channel} build to install: ${error instanceof Error ? error.message : String(error)}. Check that the hub reaches its release host, then Retry.`,

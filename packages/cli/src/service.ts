@@ -1678,7 +1678,10 @@ const specsOf = (
         dashboardCwd: homedir(),
       }
     : HERE;
-  return ids.map((id) => specFor(id, mode, layout));
+  return ids.map((id) => ({
+    ...specFor(id, mode, layout),
+    ...(binaryLayout ? { endsHeardBy: binaryLayout.wrapper } : {}),
+  }));
 };
 
 /**

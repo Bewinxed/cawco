@@ -14,6 +14,7 @@ import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { withFetchCap } from "@cawco/core/fetch-cap";
 import { launchdLog, launchdProgram, xml } from "@cawco/core/launchd";
 import { standalone } from "@cawco/core/runtime";
+import { systemProgram } from "@cawco/core/workspace-needs";
 import { label, socketName, unitName } from "./names";
 
 export const isServiceId = (value: string): value is ServiceId =>
@@ -150,6 +151,13 @@ export interface ServiceSpec {
   };
   /** systemd `Description=`. */
   readonly description: string;
+  /**
+   * The program told how each run of the service that ended by itself did, as
+   * `<it> binary-ended <name> <code> <status>` (cli crash-watch.ts): a binary
+   * install's wrapper. Absent, nothing hears it: a checkout has no build
+   * before to go back to.
+   */
+  readonly endsHeardBy?: string;
   /** On top of PATH, which every service gets. */
   readonly environment: Readonly<Record<string, string>>;
   readonly id: ServiceId;
@@ -294,6 +302,53 @@ const associatedBundles = (): string =>
 `
     : "";
 
+/**
+ * What tells {@link ServiceSpec.endsHeardBy} on macOS, which runs nothing as a
+ * job ends: a shell each run starts in, which reads how the last one ended
+ * (launchctl(1) `list`: "the last exit status of the job", negative for a
+ * signal) and then is the job's own command. 0 is a first run too.
+ */
+const LAST_END_SCRIPT = [
+  'heard="$1" name="$2" job="$3"; shift 3',
+  `status="$(launchctl list | awk -v job="$job" '$3 == job { print $2 }')"`,
+  'case "$status" in',
+  '  "" | 0) ;;',
+  '  -*) "$heard" binary-ended "$name" killed "$((0 - status))" ;;',
+  '  *) "$heard" binary-ended "$name" exited "$status" ;;',
+  "esac",
+  'exec "$@"',
+].join("\n");
+
+/** A job's command, behind {@link LAST_END_SCRIPT} where its ends are heard. */
+const launchdCommand = (spec: ServiceSpec): readonly string[] =>
+  spec.endsHeardBy
+    ? [
+        systemProgram("sh"),
+        "-c",
+        LAST_END_SCRIPT,
+        "cawco-last-end",
+        spec.endsHeardBy,
+        spec.name,
+        label(spec.name),
+        ...spec.command,
+      ]
+    : spec.command;
+
+/**
+ * What tells {@link ServiceSpec.endsHeardBy} on Linux, once per run however it
+ * ended (systemd.service(5) `ExecStopPost=`; systemd.exec(5) gives it
+ * `$SERVICE_RESULT`, `$EXIT_CODE` and `$EXIT_STATUS`): a stop someone asked for
+ * is a `success`, and costs no more than this shell, as does a run whose
+ * program never started (the last two are then unset: a step put before it
+ * failed, or the machine had no room for it), which says nothing of the build.
+ * `-`: a build that has no such verb, or that fails at it, changes nothing for
+ * the service.
+ */
+const stopPost = (spec: ServiceSpec): string =>
+  spec.endsHeardBy
+    ? `ExecStopPost=-${systemProgram("sh")} -c '[ "$$SERVICE_RESULT" = success ] || [ -z "$$EXIT_CODE" ] || exec ${spec.endsHeardBy} binary-ended ${spec.name} "$$EXIT_CODE" "$$EXIT_STATUS"'\n`
+    : "";
+
 export const plist = (
   spec: ServiceSpec
 ): string => `<?xml version="1.0" encoding="UTF-8"?>
@@ -304,7 +359,7 @@ export const plist = (
   <string>${xml(label(spec.name))}</string>
 ${associatedBundles()}  <key>ProgramArguments</key>
   <array>
-${launchdProgram(label(spec.name), spec.command)
+${launchdProgram(label(spec.name), launchdCommand(spec))
   .map((argument) => `    <string>${xml(argument)}</string>`)
   .join("\n")}
   </array>
@@ -376,7 +431,7 @@ ${[
 
 [Service]
 ExecStart=${spec.command.join(" ")}
-WorkingDirectory=${spec.workingDirectory}
+${stopPost(spec)}WorkingDirectory=${spec.workingDirectory}
 ${
   // Every socket it is handed, the units of its own name and the rest
   // (systemd.service(5), Sockets=: "Specifies the name of the socket units

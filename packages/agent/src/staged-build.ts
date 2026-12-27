@@ -2,7 +2,8 @@
  * A release's build in its own folder of the binary install (core
  * binary-installation.ts `versionDirectory`), before anything runs it: put
  * there from its archive, and known again there. The agent stages the build
- * its hub offers so (binary-update.ts).
+ * its hub offers so (binary-update.ts), and the update helper the one it takes
+ * itself where the hub can't run (cli take-fix.ts).
  */
 import { rename, rm } from "node:fs/promises";
 import { join } from "node:path";

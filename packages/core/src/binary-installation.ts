@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { namedAndMore } from "@cawco/providers/names";
 import { z } from "zod";
 import { AGENT_BUNDLE, AGENT_BUNDLE_EXECUTABLE } from "./agent-bundle";
-import type { BinaryUpdateState } from "./binary-updates";
+import { type BinaryUpdateState, CRASH_PARTS } from "./binary-updates";
 import { folderBytes } from "./folder-bytes";
 import { makeFolder } from "./folders";
 import { foldersHeldOpen, versionsInUse } from "./live-processes";
@@ -122,6 +122,14 @@ export async function readRunningManifest(): Promise<ReleaseManifest> {
  * crash loop). Nothing but a decider acts on it.
  */
 const TrialMarkerSchema = z.object({
+  /** The build is one that was kept, and is gone back from because a part of it kept ending (cli binary-apply.ts `answerCrash`): its rollback puts no database back. */
+  crash: z
+    .object({
+      at: z.number(),
+      how: z.string(),
+      part: z.enum(CRASH_PARTS),
+    })
+    .optional(),
   /** A rollback has removed the database an earlier rollback of the same build moved aside: what stands at that name since is this trial's. */
   asideCleared: z.boolean().optional(),
   /** The hub database copy a rollback restores: made on every update of the hub's machine (cli binary-apply.ts `backUpDatabase`). */
@@ -311,6 +319,24 @@ export async function recordInstall(
     [...before, ...(previous ? [previous] : []), version].slice(-KEPT_INSTALLS)
   );
 }
+
+/** The build that was installed here before `version`, which every prune keeps beside it; none on a machine that has had no other. */
+export const installedBefore = async (
+  version: string
+): Promise<string | undefined> => {
+  const order = await readInstallOrder();
+  const at = order.lastIndexOf(version);
+  return at > 0 ? order[at - 1] : undefined;
+};
+
+/** `version` is one this machine went back from: no build is gone back to it. */
+export const forgetInstall = async (version: string): Promise<void> => {
+  const order = await readInstallOrder();
+  await writeJsonAtomic(
+    installOrderPath(),
+    order.filter((name) => name !== version)
+  );
+};
 
 /**
  * The hub's cache of the release archives it serves its machines

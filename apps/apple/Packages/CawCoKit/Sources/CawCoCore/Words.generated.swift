@@ -3234,6 +3234,27 @@ public enum Words {
             "the hub didn't answer through \(tries) tries of \(version), so it isn't installed again by itself"
         }
 
+        /// The parts, as its error names the one that ends.
+        public enum CrashParts {
+            public static let agent = "the agent"
+
+            public static let dashboard = "the dashboard"
+
+            public static let hub = "the hub"
+
+            public static let keeper = "the session keeper"
+
+            public static let preview = "the preview server"
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["agent": agent, "dashboard": dashboard, "hub": hub, "keeper": keeper, "preview": preview]
+        }
+
+        /// Why a machine went back, in full, behind Read the error: `part` one of `crashParts`, `how` its last run's end ("exited with code 1").
+        public static func keptCrashing(part: String, how: String) -> String {
+            "\(part) kept crashing (last time: \(how))"
+        }
+
         /// An update's trial whose resumed deciders each failed: the trial is ended, the machine left on the build it runs.
         public static func trialUndecided(version: String, tries: Int, why: String) -> String {
             "\(version)'s health could not be checked after \(tries) tries: \(why)."

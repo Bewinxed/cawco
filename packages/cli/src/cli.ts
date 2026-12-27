@@ -10,6 +10,7 @@ import "@cawco/core/runtime-dir";
 import { toHttpBase } from "@cawco/agent/discovery";
 import { isServiceId } from "@cawco/agent/service-manager/units";
 import { readUpdateState, SERVICE_IDS } from "@cawco/core/binary-installation";
+import { CRASH_PARTS, type CrashPart } from "@cawco/core/binary-updates";
 import { CAWCO_ENV, readEnv } from "@cawco/core/cawco-env";
 import { detach } from "@cawco/core/detach";
 import { INSTALLER_CONTRACT } from "@cawco/core/install";
@@ -205,6 +206,8 @@ interface Args {
   channel?: "stable" | "nightly";
   command?: string;
   connection?: string;
+  /** `binary-apply --crashed <part>`: answer for the build one part of which keeps ending (crash-watch.ts). */
+  crashed?: CrashPart;
   dev: boolean;
   follow: boolean;
   force: boolean;
@@ -284,6 +287,16 @@ const parseArgs = (argv: string[]): Args => {
       case "--services":
         args.services = true;
         break;
+      case "--crashed": {
+        index += 1;
+        args.crashed = CRASH_PARTS.find((part) => part === argv[index]);
+        if (!args.crashed) {
+          throw new UsageError(
+            `--crashed needs one of ${CRASH_PARTS.join(", ")}`
+          );
+        }
+        break;
+      }
       case "--release-host":
         index += 1;
         args.releaseHost = argv[index];
@@ -717,11 +730,27 @@ const runBinaryApply = async (args: Args): Promise<number> => {
     await resumeBinary();
     return 0;
   }
+  if (args.crashed) {
+    const { answerCrash } = await import("./binary-apply");
+    await answerCrash(args.crashed);
+    return 0;
+  }
   if (!args.action) {
     throw new UsageError("binary-apply needs a staged version");
   }
   const { applyBinary } = await import("./binary-apply");
   await applyBinary(args.action, args.keeperOnly);
+  return 0;
+};
+
+/** `cawco binary-ended <service> <code> <status>`, run by that service's own manager as a run of it ends (agent service-manager/units.ts): how it ended (crash-watch.ts). */
+const runBinaryEnded = async ({ action, rest }: Args): Promise<number> => {
+  const [code, ended] = rest;
+  if (!(action && code && ended)) {
+    throw new UsageError("binary-ended needs a service, a code and a status");
+  }
+  const { partEnded } = await import("./crash-watch");
+  await partEnded(action, code, ended);
   return 0;
 };
 
@@ -1045,6 +1074,8 @@ const run = async (argv: string[]): Promise<number> => {
       return runWelcome(args);
     case "binary-apply":
       return runBinaryApply(args);
+    case "binary-ended":
+      return runBinaryEnded(args);
     case "binary-rejoin": {
       if (!args.hub) {
         throw new UsageError("binary-rejoin needs --hub <url>");

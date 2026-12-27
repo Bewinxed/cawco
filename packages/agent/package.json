@@ -21,6 +21,7 @@
     "./pi-mcp-list": "./src/harnesses/pi-mcp-list.ts",
     "./pin-record": "./src/pin-record.ts",
     "./sessiond-client": "./src/sessiond-client.ts",
+    "./staged-build": "./src/staged-build.ts",
     "./tools": "./src/tools.ts",
     "./service-manager/*": "./src/service-manager/*.ts"
   },

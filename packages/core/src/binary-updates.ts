@@ -487,6 +487,37 @@ export interface RetiringKeeper {
   version: string;
 }
 
+/** The parts of a build a service manager runs, each as it is asked after once its build was kept (cli crash-watch.ts). */
+export const CRASH_PARTS = [
+  "agent",
+  "dashboard",
+  "hub",
+  "keeper",
+  "preview",
+] as const;
+export type CrashPart = (typeof CRASH_PARTS)[number];
+
+/**
+ * Why a machine stays on a build one part of which keeps ending, instead of
+ * going back to the one before: the update changed the hub's database, which
+ * the build before can't open as it stands (`database`); the build before
+ * doesn't speak to the rest of the fleet as it is now (`fleet`); or there is
+ * none here (`none`).
+ */
+export type CrashStay = "database" | "fleet" | "none";
+
+/** A build one part of which kept ending by itself after the build was kept (cli crash-watch.ts). */
+export interface BuildCrash {
+  /** When it was called, in milliseconds: the event a notice announces, as `crashed:<machineId>:<at>`. */
+  at: number;
+  /** How that part's last run ended: "exited with code 1". */
+  how: string;
+  part: CrashPart;
+  /** Why the machine stays on it; absent once it went back to the build before. */
+  stays?: CrashStay;
+  version: string;
+}
+
 export interface BinaryUpdateState {
   availableVersion?: string;
   channel: BinaryUpdatePolicy["channel"];
@@ -495,6 +526,12 @@ export interface BinaryUpdateState {
    * first: one delivered again is answered and not acted on twice.
    */
   commands?: string[];
+  /**
+   * The build that kept crashing here after it was kept: the hub offers it to
+   * no machine while one says so (hub binary-updates.ts), and the next build
+   * kept here ends it.
+   */
+  crashed?: BuildCrash;
   /**
    * What the last install cut: the work in flight when it was applied anyway,
    * because a person pressed Install now or auto-update had waited its cap.

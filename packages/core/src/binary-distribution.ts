@@ -1,8 +1,10 @@
 /** Signed release discovery and immutable archive verification. */
-import { rename, rm } from "node:fs/promises";
+import { readFile, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { GitHubOctokit } from "@cawco/providers/github/client";
 import type { Octokit } from "@octokit/rest";
+import { z } from "zod";
+import { versionDirectory } from "./binary-installation";
 import type { BinaryUpdatePolicy } from "./binary-updates";
 import { readWithin } from "./bounded";
 import { makeFolder } from "./folders";
@@ -15,6 +17,7 @@ import {
   fileMatches,
   type HostAnswer,
 } from "./resumable-download";
+import { parseRecord } from "./state-file";
 import { ArchiveFetchingShape } from "./stored-shapes";
 import { secondsOf } from "./time";
 import { unhandled } from "./unhandled";
@@ -28,6 +31,24 @@ export interface SignedRelease {
 export interface LocatedRelease extends SignedRelease {
   /** Directory URL the archives sit beside the manifest in. */
   assetBaseUrl: string;
+}
+
+/**
+ * Build `version`'s release as this machine holds it, staged or installed:
+ * checked over the stored file's own bytes, the signed text and the line end
+ * its write adds, so it can be passed on under its signature (the hub offers
+ * one to machines) as well as read.
+ */
+export async function storedRelease(version: string): Promise<SignedRelease> {
+  const folder = versionDirectory(version);
+  const signatureFile = join(folder, "release.signature.json");
+  const { signature } = parseRecord(
+    signatureFile,
+    await readFile(signatureFile, "utf8"),
+    z.object({ signature: z.string() })
+  );
+  const text = await readFile(join(folder, "release.json"), "utf8");
+  return { manifest: verifyManifest(text.trimEnd(), signature), signature };
 }
 
 interface GithubRelease {

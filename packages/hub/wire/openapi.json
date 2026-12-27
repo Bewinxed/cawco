@@ -42280,6 +42280,10 @@
               "type": "string"
             }
           },
+          "crashed": {
+            "$ref": "#/components/schemas/BuildCrash",
+            "description": "The build that kept crashing here after it was kept: the hub offers it to\nno machine while one says so (hub binary-updates.ts), and the next build\nkept here ends it."
+          },
           "cut": {
             "description": "What the last install cut: the work in flight when it was applied anyway,\nbecause a person pressed Install now or auto-update had waited its cap.\nKept until the next install.",
             "type": "array",
@@ -44349,6 +44353,44 @@
           "pulling",
           "starting",
           "stopping"
+        ]
+      },
+      "BuildCrash": {
+        "description": "A build one part of which kept ending by itself after the build was kept (cli crash-watch.ts).",
+        "type": "object",
+        "properties": {
+          "at": {
+            "description": "When it was called, in milliseconds: the event a notice announces, as `crashed:<machineId>:<at>`.",
+            "type": "number"
+          },
+          "how": {
+            "description": "How that part's last run ended: \"exited with code 1\".",
+            "type": "string"
+          },
+          "part": {
+            "$ref": "#/components/schemas/CrashPart"
+          },
+          "stays": {
+            "$ref": "#/components/schemas/BuildCrashStays",
+            "description": "Why the machine stays on it; absent once it went back to the build before."
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "how",
+          "part",
+          "version"
+        ]
+      },
+      "BuildCrashStays": {
+        "type": "string",
+        "enum": [
+          "database",
+          "fleet",
+          "none"
         ]
       },
       "BuildInfo": {
@@ -46690,6 +46732,16 @@
         "enum": [
           "dead",
           "timeout"
+        ]
+      },
+      "CrashPart": {
+        "type": "string",
+        "enum": [
+          "agent",
+          "dashboard",
+          "hub",
+          "keeper",
+          "preview"
         ]
       },
       "Created": {

@@ -198,6 +198,14 @@ const askHubHealth = (hub: string, byMs: number | undefined) =>
     byMs
   );
 
+/** The hub's wire protocol range, as it says it itself; undefined when it says none, or doesn't answer. */
+export const hubProtocol = async (
+  hub: string
+): Promise<{ max: number; min: number } | undefined> => {
+  const health = await askHubHealth(hub, undefined);
+  return health.kind === "answered" ? health.value?.build?.protocol : undefined;
+};
+
 /**
  * What stands between the new build and healthy. `hubSilent`: the hub said
  * nothing of this machine's row (no answer in time, no connection, or an

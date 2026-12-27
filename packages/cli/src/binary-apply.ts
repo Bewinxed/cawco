@@ -13,7 +13,7 @@
  * its hub and holding its session keeper; and that keeper, the new build's
  * own; each started after the swap. No clock is waited out: a part that has
  * shown it works shows nothing more by standing for a minute, and what
- * breaks later no trial would have seen. A build that has not got
+ * breaks later is another watch's (crash-watch.ts). A build that has not got
  * there by the trial's deadline ({@link TRIAL_WINDOW_S}) is rolled back. A
  * rollback moves every link the apply moved, restores the database copy,
  * minutes old at most, and restarts every unit, so the machine runs one
@@ -33,7 +33,6 @@ import {
   link as addName,
   appendFile,
   copyFile,
-  readFile,
   rename,
   rm,
   symlink,
@@ -50,11 +49,14 @@ import {
 import { SessiondClient } from "@cawco/agent/sessiond-client";
 import { humanSize } from "@cawco/core/attachments";
 import { AwakeTime } from "@cawco/core/awake-time";
+import { storedRelease } from "@cawco/core/binary-distribution";
 import {
   type BinaryInstallation,
   binaryRoot,
   currentDirectory,
+  forgetInstall,
   installationPath,
+  installedBefore,
   keeperPath,
   lockFilePath,
   prune,
@@ -70,12 +72,13 @@ import {
   trialPath,
   trialUnits,
   updateStatePath,
-  versionDirectory,
   versionExecutable,
   writeJsonAtomic,
 } from "@cawco/core/binary-installation";
 import {
   type BinaryUpdateState,
+  type CrashPart,
+  type CrashStay,
   failedForGood,
   failureAfterInstall,
   type RecordedFailure,
@@ -101,21 +104,17 @@ import {
   publishKeeper,
 } from "@cawco/core/keepers";
 import { machineId } from "@cawco/core/machine-id";
-import { unknownMigrations } from "@cawco/core/migration-state";
+import { opensWith, unknownMigrations } from "@cawco/core/migration-state";
 import {
   markerIsLive,
   ownIdentity,
   ProcessMarkerSchema,
 } from "@cawco/core/process-identity";
-import {
-  type ReleaseManifest,
-  verifyManifest,
-} from "@cawco/core/release-manifest";
+import type { ReleaseManifest } from "@cawco/core/release-manifest";
 import { runCaptured } from "@cawco/core/run-captured";
-import { runtimeVersion } from "@cawco/core/runtime";
+import { runtimeRoot, runtimeVersion } from "@cawco/core/runtime";
 import {
   isDamagedRecord,
-  parseRecord,
   readRecord,
   writeStateFile,
 } from "@cawco/core/state-file";
@@ -123,17 +122,19 @@ import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { movedAside, SIDECARS, updaterFiles } from "@cawco/core/update-copies";
 import { updatesWords } from "@cawco/core/words/updates";
-import { z } from "zod";
 import { recordApply } from "./apply-record";
 import {
   type HealthProblem,
   HubStarts,
+  hubProtocol,
   own,
   type Probed,
   probeHealth,
 } from "./binary-health";
 import { binaryLayout } from "./binary-install";
+import { forgetEnds, lastEnd } from "./crash-watch";
 import { installedHubDbPath, type ServiceAction, service } from "./service";
+import { stageFix } from "./take-fix";
 
 /** How long a keeper handed over to gets to answer at its own endpoint. */
 const HEALTH_MS = 45_000;
@@ -284,21 +285,9 @@ async function migrationRunning(db: string | undefined): Promise<boolean> {
   return marker ? await markerIsLive(marker) : false;
 }
 
-async function readStaged(version: string): Promise<ReleaseManifest> {
-  const directory = versionDirectory(version);
-  const signatureFile = join(directory, "release.signature.json");
-  const { signature } = parseRecord(
-    signatureFile,
-    await readFile(signatureFile, "utf8"),
-    z.object({ signature: z.string() })
-  );
-  // Checked over the file's own bytes, as the agent staged them: the signed
-  // text and the line end its write adds.
-  return verifyManifest(
-    (await readFile(join(directory, "release.json"), "utf8")).trimEnd(),
-    signature
-  );
-}
+/** The signed manifest of build `version` as this machine holds it. */
+const readStaged = async (version: string): Promise<ReleaseManifest> =>
+  (await storedRelease(version)).manifest;
 
 /**
  * Lays `state` over the state as it stands now, read at the write, never over
@@ -438,6 +427,134 @@ async function endUndecided(
   });
   await rm(trialPath(), { force: true });
   await say(`ended ${trial.version} undecided after ${tries} resumes: ${why}`);
+}
+
+/**
+ * Why this machine can't go back from `version` to `previous`, the build
+ * before it, now that `version` was kept; undefined when it can, which takes
+ * the programs back and leaves the data as it is:
+ *
+ * - `database`: the update changed the hub's database, and the hub of the
+ *   build before doesn't open it as it stands. The copy from before the
+ *   update would open, and everything stored since would be set aside with
+ *   it: a price only the person may pay. What the build before would open, it
+ *   also reads, every stored shape of this one's among it (`stored-compat`).
+ * - `fleet`: the build before doesn't speak to the hub, or to the machines
+ *   that moved on with this one: gone back, it would be cut off from them, and
+ *   no machine is ever offered an older build to follow it.
+ * - `none`: no build before is on this machine.
+ */
+async function staysOn(
+  installed: BinaryInstallation,
+  version: string,
+  previous: string | undefined
+): Promise<CrashStay | undefined> {
+  if (!(previous && (await Bun.file(versionExecutable(previous)).exists()))) {
+    return "none";
+  }
+  const [before, now] = await Promise.all([
+    readStaged(previous),
+    readStaged(version),
+  ]);
+  const speaks = (other: { max: number; min: number }): boolean =>
+    before.protocol.max >= other.min && before.protocol.min <= other.max;
+  const hub =
+    installed.role === "hub" ? undefined : await hubProtocol(installed.hubUrl);
+  if (!(speaks(now.protocol) && (hub === undefined || speaks(hub)))) {
+    return "fleet";
+  }
+  const db = installed.role === "hub" ? await installedHubDbPath() : undefined;
+  return db && !opensWith(db, join(runtimeRoot(), previous, "drizzle"))
+    ? "database"
+    : undefined;
+}
+
+/**
+ * `--crashed <part>`: `part` of the build that runs keeps ending, long after
+ * the build was kept (crash-watch.ts). Where the machine can go back
+ * ({@link staysOn}), the build before comes back as a trial's rollback brings
+ * it, its programs alone, and this one is the failed build. Where it can't,
+ * the build stays and nothing of the person's is touched. Either way the
+ * state says so (`crashed`): the person is told, the hub offers the build to
+ * no machine, and the next one is taken up as any is.
+ *
+ * A build gone back to that keeps ending the same way says it was never the
+ * update: the mark is then this build's own, with nothing before it to go
+ * back to, and no longer the update's.
+ */
+export async function answerCrash(part: CrashPart): Promise<void> {
+  const installed = await readInstallation();
+  if (!installed) {
+    throw new Error("This machine has no binary installation");
+  }
+  const version = installed.installedVersion;
+  if (!(await takeLock(version))) {
+    console.log("update: another update helper is running; nothing to do");
+    return;
+  }
+  const release = await holdAwake(`going back from ${version}`, say);
+  try {
+    const last = await lastEnd(part, version);
+    if (!last || (await readTrial())) {
+      return;
+    }
+    if ((await readUpdateState())?.crashed?.version === version) {
+      await takeFix(installed);
+      return;
+    }
+    const crash = { at: Date.now(), how: last.how, part };
+    const previous = await installedBefore(version);
+    const stays = await staysOn(installed, version, previous);
+    await say(
+      `crashed ${version}: its ${part} keeps ending (${last.how}); ${stays ? `it stays (${stays})` : `back to ${previous}`}`
+    );
+    if (stays || !previous) {
+      await writeState({
+        crashed: { ...crash, stays: stays ?? "none", version },
+      });
+      if (part === "hub") {
+        await takeFix(installed);
+      }
+    } else {
+      const trial: TrialMarker = {
+        version,
+        previous,
+        role: installed.role,
+        swappedAt: Math.floor(crash.at / 1000),
+        decision: "roll-back",
+        reason: updatesWords.keptCrashing(
+          updatesWords.crashParts[part],
+          last.how
+        ),
+        crash,
+      };
+      await writeJsonAtomic(trialPath(), trial);
+      await rollBack(trial);
+    }
+    await forgetEnds();
+  } catch (error) {
+    // A trial it opened is finished by the next helper; with none, its next ends ask again.
+    await say(`crashed ${version}: not answered: ${message(error)}`);
+  } finally {
+    release();
+    await rm(lockPath(), { force: true });
+  }
+}
+
+/** The build that fixes a hub that can't stay up, when it is out, applied as any update is (take-fix.ts). */
+async function takeFix(installed: BinaryInstallation): Promise<void> {
+  try {
+    const fix = await stageFix(installed, say);
+    if (fix) {
+      await say(`start ${fix}, taken without the hub`);
+      await applyBuild(fix);
+    }
+  } catch (error) {
+    await say(`the build that fixes the hub was not taken: ${message(error)}`);
+    if ((await readUpdateState())?.phase === "installing") {
+      await writeState({ phase: "failed", error: message(error) });
+    }
+  }
 }
 
 type KeeperMove =
@@ -1354,8 +1471,10 @@ async function confirm(trial: TrialMarker): Promise<void> {
           version,
           notes: manifest.notes,
         };
+  await forgetEnds();
   await writeState({
     ...failureAfterInstall(before ?? {}, manifest.sequence),
+    crashed: undefined,
     phase: "installed",
     error: undefined,
     heldChildren: undefined,
@@ -1468,6 +1587,9 @@ async function rollBack(start: TrialMarker): Promise<void> {
     );
   }
   const manifest = await readStaged(trial.version).catch(() => undefined);
+  if (trial.crash) {
+    await forgetInstall(trial.version);
+  }
   const cause = rollbackCause(trial);
   const failed = rolledBack(
     (await readUpdateState()) ?? {},
@@ -1479,6 +1601,10 @@ async function rollBack(start: TrialMarker): Promise<void> {
     installedVersion: trial.previous,
     sessiondVersion: await readKeeperVersion(),
     ...failed,
+    // A trial's rollback says nothing of the build it goes back to, which may be one that keeps ending itself.
+    ...(trial.crash
+      ? { crashed: { ...trial.crash, version: trial.version } }
+      : {}),
     availableVersion: trial.version,
     ...(manifest ? { channel: manifest.channel, notes: manifest.notes } : {}),
     error: [
