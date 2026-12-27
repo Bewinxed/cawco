@@ -46,6 +46,7 @@ import { join } from "node:path";
 import type { BackoffPolicy } from "@cawco/core/backoff";
 import { readWithin } from "@cawco/core/bounded";
 import {
+  BROWSER_VIEW_HANDED_BACK,
   type BrowserAskedPage,
   type BrowserHandback,
   type BrowserHandedBackFrame,
@@ -1074,8 +1075,9 @@ export const browserViewers = (key: BrowserKey, count: number): void => {
  * `/__cawco/browser/<key>/cdp`): while the person holds it, the take-over's
  * frames and their input onto the page, on either host; while nobody does,
  * the local host's page in front's frames alone, its input dropped
- * (cdp-watch.ts), the container host's being neko's. Undefined when `key`
- * is no live browser held here or local, or shows no page.
+ * (cdp-watch.ts), the container host's being neko's. Closed as handed back
+ * where a take-over just ended and the screen has yet to hear so; undefined
+ * when a local `key` is not live or shows no page.
  */
 export const cdpView = async (
   key: BrowserKey,
@@ -1083,10 +1085,20 @@ export const cdpView = async (
 ): Promise<
   { input: (text: string) => void; leave: () => void } | undefined
 > => {
+  const handedBack = () => {
+    viewer.close(
+      BROWSER_VIEW_HANDED_BACK,
+      "The person handed the browser back."
+    );
+    return { input: () => undefined, leave: () => undefined };
+  };
   const take = held.get(key);
   if (!take) {
     const record = await readBrowser(key);
-    if (!(record?.host === "local" && record.state === "live")) {
+    if (record?.host === "container") {
+      return handedBack();
+    }
+    if (record?.state !== "live") {
       return;
     }
     const leave = await watchView(
@@ -1098,7 +1110,7 @@ export const cdpView = async (
   }
   const cdp = take.handedBack ? undefined : await take.cdp;
   if (!cdp) {
-    return;
+    return handedBack();
   }
   const leave = await cdp.attach(viewer);
   return {

@@ -406,6 +406,13 @@ export const browserMount = (key: BrowserKey): string =>
  */
 export const BROWSER_VIEW_MOVED = 4205;
 
+/**
+ * The close of a take-over's view as the browser is handed back, and of one
+ * opened before the screen heard so: nothing failed, and what the browser
+ * shows next opens once its machine says it is the agents' again.
+ */
+export const BROWSER_VIEW_HANDED_BACK = 4206;
+
 /** How long a take-over stands with no view open before the daemon hands it back itself. */
 export const TAKEOVER_UNWATCHED_MS = 2 * 60_000;
 

@@ -37,6 +37,7 @@
 import { readWithin } from "@cawco/core/bounded";
 import {
   BROWSER_SCREEN,
+  BROWSER_VIEW_HANDED_BACK,
   TAKEOVER_SCALE_MOST,
   type TakeoverFocus,
   type TakeoverInput,
@@ -574,7 +575,7 @@ export class CdpTakeover {
   /** A view attached: frames start with the first. Answers how it is let go. */
   async attach(viewer: CdpViewer): Promise<() => void> {
     if (this.#state === "stopped") {
-      viewer.close(1001, "The take-over ended.");
+      viewer.close(BROWSER_VIEW_HANDED_BACK, "The take-over ended.");
       return () => undefined;
     }
     this.#viewers.add(viewer);
@@ -1276,7 +1277,7 @@ export class CdpTakeover {
    * gone, ends it all the same.
    */
   async stop(
-    code = 1001,
+    code = BROWSER_VIEW_HANDED_BACK,
     why = "The person handed the browser back."
   ): Promise<void> {
     this.#cast = undefined;

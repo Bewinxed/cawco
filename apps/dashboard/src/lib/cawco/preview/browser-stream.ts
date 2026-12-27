@@ -19,6 +19,7 @@
 import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import {
   BROWSER_SCREEN,
+  BROWSER_VIEW_HANDED_BACK,
   BROWSER_VIEW_MOVED,
   type TakeoverFocus,
   type TakeoverInput,
@@ -74,10 +75,18 @@ const REFUSED_TO = 4600;
 /**
  * How a view's socket closed: what it shows moved (core
  * `BROWSER_VIEW_MOVED`: another page in front, or the person's take-over's
- * own screencast), opened again at once; refused by the hub, opened again
- * only by Try again; or lost, opened again on its own after a wait.
+ * own screencast), opened again at once; handed back (core
+ * `BROWSER_VIEW_HANDED_BACK`), a wait for what the browser shows next, its
+ * own again after a moment where this screen has yet to hear so; refused by
+ * the hub, opened again only by Try again; or lost, opened again on its own
+ * after a wait.
  */
-const closedHow = (code: number): "moved" | "refused" | "lost" => {
+const closedHow = (
+  code: number
+): "moved" | "handedBack" | "refused" | "lost" => {
+  if (code === BROWSER_VIEW_HANDED_BACK) {
+    return "handedBack";
+  }
   if (code === BROWSER_VIEW_MOVED) {
     return "moved";
   }
@@ -124,7 +133,11 @@ const reopening = (events: StreamEvents, open: () => void) => {
         events.state({ kind: "lost", why: said ?? named, over: true });
         return;
       }
-      events.state({ kind: "lost", why: said ?? named });
+      events.state(
+        how === "handedBack"
+          ? { kind: "connecting" }
+          : { kind: "lost", why: said ?? named }
+      );
       retry = setTimeout(open, step.ms);
     },
     stop: () => clearTimeout(retry),
