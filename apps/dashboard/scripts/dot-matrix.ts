@@ -24,7 +24,6 @@
  * the pieces are drawn from (a window, a tile's padding, a frame's step, a
  * cell's place in the atlas) a whole count of them.
  */
-import { formatText } from "../../../scripts/fmt";
 import {
   AGENT_STATES,
   AGENTS,
@@ -918,39 +917,33 @@ const HEAD = [
 ];
 
 /** The shared rules, the reader's mark, the glyphs, the ring and the bar: every page's. */
-const shared = await formatText(
-  OUT,
-  [
-    ...HEAD,
-    "@layer components {",
-    ...SHARED,
-    ...SHARED_ATLAS.css(),
-    ...tileCss,
-    ...fitCss,
-    ...readerCss,
-    ...glyphCss,
-    ...effortCss,
-    ...barCss,
-    ...columnsCss,
-    ...oneLaneCss,
-    ...meterBarCss,
-    "}",
-    "",
-  ].join("\n")
-);
+const shared = [
+  ...HEAD,
+  "@layer components {",
+  ...SHARED,
+  ...SHARED_ATLAS.css(),
+  ...tileCss,
+  ...fitCss,
+  ...readerCss,
+  ...glyphCss,
+  ...effortCss,
+  ...barCss,
+  ...columnsCss,
+  ...oneLaneCss,
+  ...meterBarCss,
+  "}",
+  "",
+].join("\n");
 /** The agent marks and the figures on the fine grid: loaded with the component that draws them. */
-const marks = await formatText(
-  MARKS,
-  [
-    ...HEAD,
-    "@layer components {",
-    ...MARKS_ATLAS.css(),
-    ...agentCss,
-    ...figureCss,
-    "}",
-    "",
-  ].join("\n")
-);
+const marks = [
+  ...HEAD,
+  "@layer components {",
+  ...MARKS_ATLAS.css(),
+  ...agentCss,
+  ...figureCss,
+  "}",
+  "",
+].join("\n");
 
 if (process.argv.includes("--table")) {
   for (const one of made) {

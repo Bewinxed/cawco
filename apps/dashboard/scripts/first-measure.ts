@@ -12,7 +12,6 @@
  *     nothing, and fails when the committed file is not what the build makes)
  */
 import { join } from "node:path";
-import { formatText } from "../../../scripts/fmt";
 import { writeOrCheck } from "./lib/generated";
 
 // Read at run time beyond its imports; check.ts keys the check on them.
@@ -38,17 +37,14 @@ if (script.includes("</script")) {
   throw new Error("The first paint's script would end its own script element.");
 }
 
-const made = await formatText(
-  OUT,
-  `/**
+const made = `/**
  * The first paint's script, built from first-measure.entry.ts by
  * scripts/first-measure.ts (\`bun run first-measure\`): generated, never
  * edited by hand: the script element the root layout draws, which runs
  * before the page is drawn.
  */
 export const FIRST_MEASURE_HTML = ${JSON.stringify(`<script>${script}</script>`)};
-`
-);
+`;
 
 await writeOrCheck({
   made,

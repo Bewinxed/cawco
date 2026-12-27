@@ -407,8 +407,8 @@
       var(--sunk-top),
       inset 0 2px 4px
         light-dark(
-          oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-          oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+          oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+          oklch(0% 0 0 / calc(0.24 * 0))
         );
     --ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
     --ink-caution: light-dark(oklch(50% 0.152 45), oklch(70% 0.154 49.3));
@@ -507,8 +507,8 @@
       var(--sunk-top),
       inset 0 2px 4px
         light-dark(
-          oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-          oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+          oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+          oklch(0% 0 0 / calc(0.24 * 0))
         );
     --ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
     --ink-caution: light-dark(oklch(50% 0.152 45), oklch(70% 0.154 49.3));
@@ -603,8 +603,8 @@
       var(--sunk-top),
       inset 0 2px 4px
         light-dark(
-          oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-          oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+          oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+          oklch(0% 0 0 / calc(0.24 * 0))
         );
     --ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
     --ink-caution: light-dark(oklch(50% 0.152 45), oklch(70% 0.154 49.3));
@@ -695,10 +695,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --from-ink-caution: light-dark(
@@ -756,8 +754,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --next-up-ink-caution: light-dark(
@@ -821,8 +819,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -893,8 +891,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -964,10 +962,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --from-ink-caution: light-dark(
@@ -1029,8 +1025,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --next-up-ink-caution: light-dark(
@@ -1094,8 +1090,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1170,8 +1166,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1245,10 +1241,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --from-ink-caution: light-dark(
@@ -1314,8 +1308,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --next-up-ink-caution: light-dark(
@@ -1379,8 +1373,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1459,8 +1453,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1544,10 +1538,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --from-ink-caution: light-dark(
@@ -1617,8 +1609,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(75% 0.132 36));
       --next-up-ink-caution: light-dark(
@@ -1692,8 +1684,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1776,8 +1768,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -1865,10 +1857,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(75% 0.132 36));
       --from-ink-caution: light-dark(
@@ -1954,8 +1944,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(80% 0.114 36));
       --next-up-ink-caution: light-dark(
@@ -2033,8 +2023,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2121,8 +2111,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2214,10 +2204,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(80% 0.114 36));
       --from-ink-caution: light-dark(
@@ -2307,8 +2295,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(85% 0.096 36));
       --next-up-ink-caution: light-dark(
@@ -2390,8 +2378,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2488,8 +2476,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2585,10 +2573,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(85% 0.096 36));
       --from-ink-caution: light-dark(
@@ -2682,8 +2668,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(90% 0.078 36));
       --next-up-ink-caution: light-dark(
@@ -2769,8 +2755,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2868,8 +2854,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -2969,10 +2955,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(90% 0.078 36));
       --from-ink-caution: light-dark(
@@ -3064,8 +3048,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(95% 0.06 36));
       --next-up-ink-caution: light-dark(
@@ -3155,8 +3139,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3254,8 +3238,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3356,10 +3340,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(95% 0.06 36));
       --from-ink-caution: light-dark(
@@ -3448,8 +3430,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3546,8 +3528,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3645,8 +3627,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3747,10 +3729,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.042 36));
       --from-ink-caution: light-dark(
@@ -3839,8 +3819,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -3935,8 +3915,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -4034,8 +4014,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -4136,10 +4116,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.024 36));
       --from-ink-caution: light-dark(
@@ -4228,8 +4206,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -4327,8 +4305,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -4426,8 +4404,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -4519,10 +4497,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.006 36));
       --from-ink-caution: light-dark(
@@ -4611,8 +4587,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -4698,8 +4674,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -4797,8 +4773,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -4890,10 +4866,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -4970,8 +4944,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -5057,8 +5031,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -5156,8 +5130,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -5249,10 +5223,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -5329,8 +5301,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -5416,8 +5388,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-down-ink-caution: light-dark(
@@ -5506,8 +5478,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -5599,10 +5571,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -5679,8 +5649,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -5766,8 +5736,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-down-ink-caution: light-dark(
@@ -5856,8 +5826,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -5932,10 +5902,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(70% 0.15 36));
       --from-ink-caution: light-dark(
@@ -6005,8 +5973,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(75% 0.132 36));
       --next-up-ink-caution: light-dark(
@@ -6080,8 +6048,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6164,8 +6132,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6253,10 +6221,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(75% 0.132 36));
       --from-ink-caution: light-dark(
@@ -6342,8 +6308,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(80% 0.114 36));
       --next-up-ink-caution: light-dark(
@@ -6421,8 +6387,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6509,8 +6475,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6602,10 +6568,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(80% 0.114 36));
       --from-ink-caution: light-dark(
@@ -6695,8 +6659,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(85% 0.096 36));
       --next-up-ink-caution: light-dark(
@@ -6778,8 +6742,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6876,8 +6840,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -6973,10 +6937,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(85% 0.096 36));
       --from-ink-caution: light-dark(
@@ -7070,8 +7032,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(90% 0.078 36));
       --next-up-ink-caution: light-dark(
@@ -7157,8 +7119,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -7256,8 +7218,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -7357,10 +7319,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(90% 0.078 36));
       --from-ink-caution: light-dark(
@@ -7452,8 +7412,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(95% 0.06 36));
       --next-up-ink-caution: light-dark(
@@ -7543,8 +7503,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -7642,8 +7602,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -7744,10 +7704,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(95% 0.06 36));
       --from-ink-caution: light-dark(
@@ -7836,8 +7794,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -7934,8 +7892,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 0.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 0))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8033,8 +7991,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8135,10 +8093,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.042 36));
       --from-ink-caution: light-dark(
@@ -8227,8 +8183,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8323,8 +8279,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8422,8 +8378,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8524,10 +8480,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.024 36));
       --from-ink-caution: light-dark(
@@ -8616,8 +8570,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8715,8 +8669,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -8814,8 +8768,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -8907,10 +8861,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0.006 36));
       --from-ink-caution: light-dark(
@@ -8999,8 +8951,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -9086,8 +9038,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -9185,8 +9137,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -9278,10 +9230,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -9358,8 +9308,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -9445,8 +9395,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(
         oklch(51% 0.17 33),
@@ -9544,8 +9494,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -9637,10 +9587,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -9717,8 +9665,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -9804,8 +9752,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-down-ink-caution: light-dark(
@@ -9894,8 +9842,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
@@ -9987,10 +9935,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(
-              0.0000% 0.000000 0.0000 / calc(0.0825 * var(--from-sink-share))
-            ),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--from-sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --from-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --from-ink-caution: light-dark(oklch(50% 0.152 45), oklch(100% 0 49.3));
@@ -10067,8 +10013,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-up-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-up-ink-caution: light-dark(
@@ -10154,8 +10100,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-down-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-down-ink-caution: light-dark(
@@ -10244,8 +10190,8 @@
         var(--sunk-top),
         inset 0 2px 4px
           light-dark(
-            oklch(0.0000% 0.000000 0.0000 / calc(0.0825 * var(--sink-share))),
-            oklch(0.0000% 0.000000 0.0000 / calc(0.2400 * 1.000))
+            oklch(0% 0 0 / calc(0.0825 * var(--sink-share))),
+            oklch(0% 0 0 / calc(0.24 * 1))
           );
       --next-float-ink-accent: light-dark(oklch(51% 0.17 33), oklch(100% 0 36));
       --next-float-ink-caution: light-dark(
