@@ -2,10 +2,9 @@
   /**
    * A plan's rows as a tree on the app's nesting lines, each ticked as it
    * completes (the tick draws along its stroke) or breathing while it is
-   * under way; rows that arrive or move reflow in place. The plan's panel
-   * (PlanPane) and the board's peek draw a plan with it.
+   * under way; rows that arrive or move reflow in place. The board's peek
+   * (PeekPane) draws a plan with it.
    */
-  import type { Attachment } from "svelte/attachments";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
   import { IconTick } from "#lib/icons.js";
   import { branch } from "../../platform/motion/branch.svelte";
@@ -25,59 +24,6 @@
     )
   );
   const MARK = '[data-slot="plan-mark"]';
-
-  /**
-   * The band a linked step lights (`data-linked`, set and taken off by
-   * PlanPane): the step's row and every row under it, as its `li` once held
-   * them all. Each row of the band is lit (`data-band`), marked where it
-   * stands in it (`data-band-at`: first, inside, last, or one alone, kept
-   * as the band fades out so its shape holds) and told the step's inset
-   * edge, the band's start (--band-start). Heard on the attribute
-   * alone; the step's inset is its own style, read once as it lights.
-   */
-  const linkedBand: Attachment<HTMLUListElement> = (list) => {
-    const light = () => {
-      for (const row of list.querySelectorAll<HTMLElement>("[data-band]")) {
-        row.removeAttribute("data-band");
-      }
-      for (const step of list.querySelectorAll<HTMLElement>(
-        ":scope > [data-linked]"
-      )) {
-        const depth = Number(step.dataset.lineDepth ?? 0);
-        const band = [step];
-        for (
-          let next = step.nextElementSibling;
-          next instanceof HTMLElement &&
-          Number(next.dataset.lineDepth ?? 0) > depth;
-          next = next.nextElementSibling
-        ) {
-          band.push(next);
-        }
-        const start = getComputedStyle(step).paddingInlineStart;
-        const last = band.length - 1;
-        band.forEach((row, at) => {
-          let place = "inside";
-          if (last === 0) {
-            place = "one";
-          } else if (at === 0) {
-            place = "first";
-          } else if (at === last) {
-            place = "last";
-          }
-          row.style.setProperty("--band-start", start);
-          row.dataset.band = "";
-          row.dataset.bandAt = place;
-        });
-      }
-    };
-    const heard = new MutationObserver(light);
-    heard.observe(list, {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-linked"],
-    });
-    return () => heard.disconnect();
-  };
 </script>
 
 {#snippet mark(status: PlanNode["status"])}
@@ -91,7 +37,7 @@
         class="size-icon-16 text-success motion-safe:animate-check-draw motion-safe:dash-unit"
       />
     {:else if status === "in_progress"}
-      <LiveDot data-plan-pane-live data-slot="dot" />
+      <LiveDot data-slot="dot" />
     {:else}
       <span
         data-slot="dot"
@@ -102,11 +48,7 @@
 {/snippet}
 
 <!-- One flat tree, every step keyed: a step's rows open from its mark as
-     every tree's do (motion/branch), and rows that arrive or move reflow. A
-     step brought to from elsewhere (`data-linked`, PlanPane) lights as one
-     band with every row under it (`linkedBand`): each row's fill stands from
-     the step's own inset edge (--band-start) and reaches up over the gap
-     above it, rounded only at the band's ends, fading in and out. Its
+     every tree's do (motion/branch), and rows that arrive or move reflow. Its
      lines meet each step's mark: an icon wide and a label line tall, at the
      row's start and top (design.css `kit-tree-plan`). -->
 <ul
@@ -114,14 +56,12 @@
   class="kit-tree kit-tree-plan flex flex-col"
   style:--line-gap="var(--spacing-inside)"
   {...reflow()}
-  {@attach linkedBand}
 >
   {#each rows as { key, line, node } (key)}
     <li
-      class="kit-tree-row before:pointer-events-none before:absolute before:inset-y-0 before:start-plan-tree-band-start before:end-0 before:bg-ui before:opacity-0 before:transition-opacity before:duration-(--duration-base) before:ease-out data-band:before:opacity-100 data-[band-at=inside]:before:-top-1 data-[band-at=last]:before:-top-1 data-[band-at=first]:before:rounded-t-sm data-[band-at=last]:before:rounded-b-sm data-[band-at=one]:before:rounded-sm"
+      class="kit-tree-row"
       {...lineAttrs(line)}
       data-flip
-      data-plan-row={node.id}
       data-status={node.status}
       style:--line-depth={line.depth}
       in:branch={{ glyph: MARK }}

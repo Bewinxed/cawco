@@ -29,18 +29,13 @@ import {
 } from "@cawco/core/overview-ask";
 import { isDone } from "@cawco/core/project-membership";
 import type { InstanceRow } from "@cawco/core/protocol";
-import type { TaskSummary } from "@cawco/core/task-views";
 import { untrack } from "svelte";
-import { SvelteMap } from "svelte/reactivity";
-import { newestRead } from "#lib/platform/newest-read.js";
 import { track } from "#lib/platform/track.js";
 import { epochOf } from "../board.svelte";
 import { artifactsOf, readArtifacts, waitingKey } from "../files/files.svelte";
 import { home } from "../home/home-state.svelte";
 import { atWork } from "../home/recent.svelte";
-import { load } from "../hub/load";
 import { connectionCount, connectionState } from "../hub/socket.svelte";
-import { listTasks } from "../project-tasks";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { madeOf } from "../stores/made.svelte";
@@ -49,6 +44,10 @@ import { openAsksStore } from "../stores/open-asks.svelte";
 import { holdParked, readParked } from "../stores/parked.svelte";
 import { plansState, plansStore } from "../stores/plans.svelte";
 import { previewsStore } from "../stores/previews.svelte";
+import {
+  projectTasksStore,
+  readProjectTasks,
+} from "../stores/project-tasks.svelte";
 import { projectsStore } from "../stores/projects.svelte";
 import { sessionsStore } from "../stores/sessions.svelte";
 import { followPlans } from "../stores/subscriptions.svelte";
@@ -60,20 +59,6 @@ export type OverviewCovers =
   | { kind: "everything" }
   | { id: string; kind: "project" }
   | { id: string; kind: "session" };
-
-/** Each project's tasks, as its last read here answered. */
-const taskLists = new SvelteMap<string, TaskSummary[]>();
-const taskReads = new Map<string, ReturnType<typeof newestRead>>();
-
-const readTasks = async (projectId: string): Promise<void> => {
-  const reads = taskReads.get(projectId) ?? newestRead();
-  taskReads.set(projectId, reads);
-  const newest = reads.next();
-  const read = await load(listTasks(projectId));
-  if (read && newest()) {
-    taskLists.set(projectId, read.tasks);
-  }
-};
 
 /** The board's sessions the overview may draw: none the person is done with, but one that still asks, and none that went on in another. */
 const drawn = $derived(
@@ -107,8 +92,8 @@ const taskAsks = $derived(
   home.taskRows.map((row) =>
     taskAskedOf(
       row,
-      taskLists
-        .get(row.task.projectId)
+      projectTasksStore
+        .of(row.task.projectId)
         ?.find((listed) => listed.id === row.task.id)
     )
   )
@@ -132,6 +117,7 @@ const records: OverviewRecords = {
   now: (session) => {
     const row = boardStore.rowOf(session);
     return {
+      busy: asksStore.busyOf(session),
       glance: asksStore.currentToolOf(session)?.glance ?? null,
       working: row !== undefined && atWork(row),
     };
@@ -145,7 +131,7 @@ const projectOf = (id: string): OverviewProject => ({
   conversations: conversations.filter((row) => row.projectId === id),
   id,
   name: projectsStore.project(id)?.name ?? id,
-  tasks: taskLists.get(id) ?? [],
+  tasks: projectTasksStore.of(id) ?? [],
 });
 
 /** The sessions of `covers` whose work it is, before their delegates. */
@@ -245,7 +231,9 @@ export function followOverview(covers: () => OverviewCovers): void {
   const artifactsMoved = readsMoved((id) =>
     detach(readArtifacts(id), "readArtifacts")
   );
-  const tasksMoved = readsMoved((id) => detach(readTasks(id), "readTasks"));
+  const tasksMoved = readsMoved((id) =>
+    detach(readProjectTasks(id), "readProjectTasks")
+  );
 
   $effect(() => followPlans(parted(tree)));
   $effect(() => {

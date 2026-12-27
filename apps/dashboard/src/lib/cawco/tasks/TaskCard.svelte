@@ -1,6 +1,7 @@
 <script lang="ts">
   import { externalItemWords } from "@cawco/core/words/external-items";
   import { projectWords } from "@cawco/core/words/project";
+  import { taskLinkWords } from "@cawco/core/words/task-links";
   import { flagsOf, type TaskSummary } from "#lib/cawco/project-tasks.js";
   import { isRetry } from "#lib/cawco/tasks/retry.js";
   /**
@@ -235,7 +236,9 @@
               class="mark-line relative z-1 inline-flex min-w-0 items-center gap-inside text-inherit no-underline"
               title={waitsOn
                 .map((wait) =>
-                  wait.flag ? `Blocked: ${wait.label} ${wait.flag}` : wait.label
+                  wait.flag
+                    ? taskLinkWords.blocked(wait.label, wait.flag)
+                    : wait.label
                 )
                 .join(", ")}
             >

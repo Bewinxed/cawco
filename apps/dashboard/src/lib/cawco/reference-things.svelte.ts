@@ -34,7 +34,7 @@ import { hub } from "#lib/platform/hub.js";
 import type { ServedFile } from "#lib/platform/hub-file.js";
 import { hubData, type Refused } from "#lib/platform/hub-read.js";
 import { treeFile } from "./files/tree-file";
-import { conversationHref } from "./links";
+import { conversationHref, taskHref } from "./links";
 import {
   folderFileHref,
   folderRawFile,
@@ -364,7 +364,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
         view.description.split("\n").find((line) => line.trim()) ?? "",
       ].filter(Boolean),
       place: {
-        href: `${projectHref(project)}?task=${encodeURIComponent(task)}`,
+        href: taskHref(project, task),
         task: { projectId: project, taskId: task },
       },
     };
@@ -386,7 +386,7 @@ const READS: Record<ThingKind, (id: string) => Thing | null | undefined> = {
           standing: found.done ? TICKED : UNTICKED,
           peek: [`${view.id}: ${view.title}`],
           place: {
-            href: `${projectHref(project)}?task=${encodeURIComponent(task)}&todo=${encodeURIComponent(todo)}`,
+            href: taskHref(project, task, todo),
             task: { projectId: project, taskId: task, todo },
           },
         }

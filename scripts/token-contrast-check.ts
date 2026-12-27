@@ -635,14 +635,14 @@ const pairsFor = (): Pair[] => [
   ...[1, 2, 3, 4]
     .flatMap((n) => [`strand-${n}`, `strand-${n}-quiet`])
     .flatMap((strand) =>
-    [0, 1, 2].map((level) => ({
-      label: `${strand} at level ${level}`,
-      fg: strand,
-      bg: [groundAt(level)],
-      floor: UI,
-      source: S.strand,
-    }))
-  ),
+      [0, 1, 2].map((level) => ({
+        label: `${strand} at level ${level}`,
+        fg: strand,
+        bg: [groundAt(level)],
+        floor: UI,
+        source: S.strand,
+      }))
+    ),
   {
     label: "nest on bg",
     fg: "nest",

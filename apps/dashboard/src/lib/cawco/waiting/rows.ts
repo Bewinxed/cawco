@@ -79,7 +79,7 @@ export const waitingTitle = (rows: readonly WaitingRow[]): string => {
 };
 
 /** Row `row`'s id on a composer that parks it (SessionPane `composerAsks`): an ask's own, a pick's by core `parkedId`. */
-const composerIdOfRow = (row: WaitingRow): string =>
+export const composerIdOfRow = (row: WaitingRow): string =>
   isAsk(row) ? row.requestId : `parked:${row.key}`;
 
 /** `rows` as the composer's cards are walked, `order` their ids: what waits on him first, then what is worked on; one the composer parks no card of (a sign-in, a pick made in the panel) after those of its own part. */

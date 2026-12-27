@@ -161,21 +161,18 @@
 :where(.before\:bg-transparent)::before,
 :where(.before\:bg-tx)::before,
 :where(.before\:bg-tx-3)::before,
-:where(.before\:bg-ui)::before,
 :where(.before\:bg-ui-2)::before,
 :where(.before\:bottom-0)::before,
 :where(.before\:bottom-full)::before,
 :where(.before\:content-\[\'\'\])::before,
 :where(.before\:content-data-n)::before,
 :where(.before\:content-placeholder)::before,
-:where(.before\:duration-\(--duration-base\))::before,
 :where(.before\:duration-\(--duration-fast\))::before,
 :where(.before\:duration-\(--duration-slow\))::before,
 :where(.before\:ease-in-out)::before,
 :where(.before\:ease-out)::before,
 :where(.before\:edge-float)::before,
 :where(.before\:edge-flow)::before,
-:where(.before\:end-0)::before,
 :where(.before\:from-ground-clear)::before,
 :where(.before\:glass-backdrop)::before,
 :where(.before\:glass-ground)::before,
@@ -189,7 +186,6 @@
 :where(.before\:inset-2)::before,
 :where(.before\:inset-x-0)::before,
 :where(.before\:inset-x-inset)::before,
-:where(.before\:inset-y-0)::before,
 :where(.before\:left-0)::before,
 :where(.before\:left-1\/2)::before,
 :where(.before\:lift)::before,
@@ -201,7 +197,6 @@
 :where(.before\:rounded-sm)::before,
 :where(.before\:size-1)::before,
 :where(.before\:size-1\.5)::before,
-:where(.before\:start-plan-tree-band-start)::before,
 :where(.before\:surface)::before,
 :where(.before\:text-tx-2)::before,
 :where(.before\:to-ground-here)::before,
@@ -209,24 +204,12 @@
 :where(.before\:top-1\/2)::before,
 :where(.before\:tracking-tight)::before,
 :where(.before\:transition-\[opacity\])::before,
-:where(.before\:transition-opacity)::before,
 :where(.before\:w-1)::before,
 :where(.before\:w-9)::before,
 :where(.before\:whitespace-nowrap)::before,
 :where(.before\:will-change-opacity)::before,
 :where(.contrast-more\:before\:backdrop-filter-none)::before,
 :where(.contrast-more\:before\:edge-ink-tx-2)::before,
-:where(
-  .data-\[band-at\=first\]\:before\:rounded-t-sm[data-band-at="first"]
-)::before,
-:where(
-  .data-\[band-at\=inside\]\:before\:-top-1[data-band-at="inside"]
-)::before,
-:where(.data-\[band-at\=last\]\:before\:-top-1[data-band-at="last"])::before,
-:where(
-  .data-\[band-at\=last\]\:before\:rounded-b-sm[data-band-at="last"]
-)::before,
-:where(.data-\[band-at\=one\]\:before\:rounded-sm[data-band-at="one"])::before,
 :where(
   .data-\[direction\=vertical\]\:before\:-translate-y-1\/2[data-direction="vertical"]
 )::before,
@@ -248,7 +231,6 @@
 :where(
   .data-\[direction\=vertical\]\:before\:w-full[data-direction="vertical"]
 )::before,
-:where(.data-band\:before\:opacity-100[data-band])::before,
 :where(.data-drop-before\:before\:-start-1[data-drop-before])::before,
 :where(.data-drop-before\:before\:absolute[data-drop-before])::before,
 :where(.data-drop-before\:before\:bg-tx[data-drop-before])::before,

@@ -5569,6 +5569,16 @@
     background-color: var(--color-ui);
   }
 }
+/* A row of the plan's card, a task's name or a part of it, lit as every
+   list's row is (`row-fill`). */
+@utility plan-row {
+  @apply row-inset row-fill row-tap;
+  display: flex;
+  align-items: start;
+  column-gap: var(--spacing-items);
+  border-radius: var(--radius-sm);
+  text-align: start;
+}
 /* A nested list's row steps in with its `--depth`, a mark and its gap a level
    (theme.css `row-inset` reads the step). */
 @utility row-steps-by-depth {

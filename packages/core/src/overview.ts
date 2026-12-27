@@ -12,7 +12,7 @@
  * | A line's               | From                                                                    |
  * | ---------------------- | ----------------------------------------------------------------------- |
  * | step, and its place    | `PlanStep.id` and `depth` (plan.ts `treeOf`); an attempt's to-dos where its plan has no steps |
- * | step's words and mark  | `content`, once `completed` its `outcome`; `status`, as its record says it |
+ * | step's words and mark  | `content`, once `completed` its `outcome`; plan-standing.ts, with what stands under it |
  * | delegate               | its work item: `title`, once done `firstLines.result`; `state`          |
  * | conversation           | its board row: its title, once its plan is done the last step's `outcome`, else `concluded` |
  * | `doing`                | the tool the session is in, on the step it is at work on; a line over a plan, that step; a delegate that waits, its item's own words for it |
@@ -36,6 +36,14 @@ import {
   type TaskTodo,
   treeOf,
 } from "./plan";
+import {
+  type SessionStanding,
+  type Standing,
+  sessionsOn,
+  standingOver,
+  stepInHand,
+  stepStanding,
+} from "./plan-standing";
 import {
   type ArtifactSummary,
   type InstanceRow,
@@ -136,8 +144,12 @@ export interface OverviewRecords {
   delegates: (session: string) => readonly WorkItemSummary[];
   /** What an ended work item made; nothing while it is not known. */
   made: (workItem: string) => MadeView | null | undefined;
-  /** What a session is doing: the glance of the tool it is in, and whether it is at work (its turn, its delegates' or a wait of its own). */
-  now: (session: string) => { glance: string | null; working: boolean };
+  /** What a session is doing: the glance of the tool it is in, whether a turn of its own runs, and whether it is at work (its turn, its delegates' or a wait of its own). */
+  now: (session: string) => {
+    busy: boolean;
+    glance: string | null;
+    working: boolean;
+  };
   /** A session's plan; nothing for one that keeps none, or that the hub keeps no more. */
   plan: (session: string) => SessionPlan | undefined;
   /** The sessions a session started that run no work item of its. */
@@ -271,20 +283,23 @@ interface StepNode {
   step: PlanStep;
 }
 
-const stepMark = (step: PlanStep, asks: boolean): OverviewMark => {
-  if (asks) {
-    return "needs";
+/** A step's mark, by how it stands with what is under it. */
+const STEP_MARK: Record<Standing, OverviewMark> = {
+  ahead: "todo",
+  done: "done",
+  failed: "failed",
+  held: "resting",
+  moving: "live",
+  needs: "needs",
+  still: "resting",
+};
+
+/** How a delegate on a step stands, by its line's mark. */
+const delegateStanding = (mark: OverviewMark): SessionStanding => {
+  if (mark === "live") {
+    return "moving";
   }
-  switch (step.status) {
-    case "completed":
-      return "done";
-    case "in_progress":
-      return "live";
-    case "pending":
-      return "todo";
-    default:
-      return step.status satisfies never;
-  }
+  return mark === "needs" || mark === "failed" ? mark : "still";
 };
 
 /** The work of session `id`: its plan's lines with what stands on each, and what of its own stands on none. */
@@ -298,14 +313,24 @@ const workOf = (
   const plan = records.plan(id);
   const steps = plan?.steps ?? [];
   const now = stepNow(plan);
-  const { glance } = records.now(id);
+  const { busy, glance } = records.now(id);
   const asks = take(unplaced.asks, (one) => one.from === id);
   const artifacts = take(unplaced.artifacts, (one) => one.madeBy === id);
   const delegates = records
     .delegates(id)
     .filter((item) => !seen.has(item.instanceId));
 
-  const lineOfStep = ({ children, step }: StepNode): OverviewLine => {
+  const givenSteps = new Set(
+    delegates.flatMap((item) =>
+      item.endedAt === null ? (item.step ?? []) : []
+    )
+  );
+  const inHand = stepInHand(steps, (step) => givenSteps.has(step));
+
+  const lineOfStep = ({
+    children,
+    step,
+  }: StepNode): { line: OverviewLine; standing: Standing } => {
     const asked = [
       ...take(asks, (one) => one.step === step.id),
       // What waits for the task the step is.
@@ -317,26 +342,43 @@ const workOf = (
           )),
     ];
     unplaced.named.add(taskKey(projectId, step.task));
-    return lineWith({
+    const under = children.map(lineOfStep);
+    const given = take(delegates, (item) => item.step === step.id).map(
+      (item) => ({
+        endedAt: item.endedAt,
+        line: delegateLine(item, projectId, unplaced),
+        startedAt: item.createdAt,
+        state: item.state,
+      })
+    );
+    const standing = standingOver(
+      stepStanding({
+        asks: asked.length > 0,
+        inHand: busy && step.id === inHand,
+        sessions: sessionsOn(given).map((one) =>
+          delegateStanding(one.line.mark)
+        ),
+        status: step.status,
+        waits: step.waitsOn !== undefined,
+      }),
+      under.map((one) => one.standing)
+    );
+    const line = lineWith({
       asks: asked,
       doing:
         step.id === now?.id && step.status === "in_progress"
           ? (glance ?? undefined)
           : undefined,
       id: step.id,
-      lines: [
-        ...children.map(lineOfStep),
-        ...take(delegates, (item) => item.step === step.id).map((item) =>
-          delegateLine(item, projectId, unplaced)
-        ),
-      ],
+      lines: [...under, ...given].map((one) => one.line),
       made: artifactThings(take(artifacts, (one) => one.step === step.id)),
-      mark: stepMark(step, asked.length > 0),
+      mark: STEP_MARK[standing],
       words:
         step.status === "completed"
           ? (step.outcome ?? step.content)
           : step.content,
     });
+    return { line, standing };
   };
 
   const lines =
@@ -346,7 +388,7 @@ const workOf = (
             depth: step.depth,
             node: { children: [], step },
           }))
-        ).map(lineOfStep)
+        ).map((node) => lineOfStep(node).line)
       : treeOf(
           (plan?.todos ?? []).map((todo) => ({
             depth: todo.depth,

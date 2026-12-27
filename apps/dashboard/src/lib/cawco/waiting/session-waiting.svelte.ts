@@ -102,25 +102,26 @@ export class SessionWaiting {
     this.#read(this.#input.instanceId());
   };
 
-  /** Row `row` pressed. */
-  open = (row: WaitingRow): void => {
+  /** Row `row` pressed: whether what asks it came up where the conversation answers it, so what the row stands on makes way. */
+  open = (row: WaitingRow): boolean => {
     if (row.workedOn) {
       this.#input.showWorkedOn(row.workedOn);
-      return;
+      return false;
     }
     if (isAsk(row)) {
       this.shown = false;
       this.#input.showAsk(row);
-      return;
+      return true;
     }
     if (this.#input.showParked?.(row)) {
       this.shown = false;
-      return;
+      return true;
     }
     detach(
       openArtifactIn(this.#input.instanceId(), row.artifact.id, row.stop),
       "openArtifactIn"
     );
+    return false;
   };
 
   /** Why row `row`'s last open did not go (the Needs-you row's own record of it). */

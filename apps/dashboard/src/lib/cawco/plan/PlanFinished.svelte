@@ -6,23 +6,23 @@
    */
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import { planWords } from "@cawco/core/words/plan";
-  import { unbroken } from "@cawco/core/words/unbroken";
   import { tick } from "svelte";
   import { TaskMark } from "#lib/components/ui/agent-mark/index.js";
   import { IconChevronDown } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
+  import { reflow } from "#lib/platform/motion/rows.svelte.js";
+  import PlanName from "./PlanName.svelte";
+  import PlanRow from "./PlanRow.svelte";
   import { NAMED_RUN, type PlanTask } from "./plan-line";
   import { getPlanLinked } from "./plan-linked.svelte";
 
   let {
     folds,
-    onopentask,
     tasks,
   }: {
     /** Something is open beside them. */
     folds: boolean;
-    onopentask: (step: string) => void;
     tasks: PlanTask[];
   } = $props();
 
@@ -35,54 +35,48 @@
     }
   });
   const many = $derived(folds && tasks.length > NAMED_RUN);
-  let first = $state<HTMLElement>();
+  let foot = $state<HTMLElement>();
   /** Shows them, or folds them; at the card's foot the first few come into view, so a press is seen to do something. */
   async function unfold(): Promise<void> {
     open = !open;
     await tick();
-    const seen = first?.parentElement?.children[NAMED_RUN];
+    const seen = foot?.children[NAMED_RUN];
     if (open && seen) {
       bringIntoView(seen, { behavior: scrollMotion(motionOk.current) });
     }
   }
 </script>
 
-{#if many}
-  <button
-    aria-expanded={open}
-    class="plan-row type-meta text-tx-2"
-    bind:this={first}
-    data-flip
-    onclick={unfold}
-    type="button"
-  >
-    <span class="grid h-lh w-icon-16 flex-none place-items-center">
-      <IconChevronDown
-        aria-hidden="true"
-        class={["size-icon-16", open && "rotate-180"]}
-      />
-    </span>
-    <span class="num">{planWords.finished(tasks.length)}</span>
-  </button>
-{/if}
-{#if open || !many}
-  {#each tasks as task (task.id)}
-    <button
-      class="plan-row type-meta text-tx-2"
+<div class="flex flex-col" bind:this={foot} {...reflow()}>
+  {#if many}
+    <PlanRow
+      aria-expanded={open}
+      class="type-meta text-tx-2"
       data-flip
-      data-plan-row={task.id}
-      data-row-lit={task.id === linked.step || undefined}
-      onclick={() => onopentask(task.id)}
-      type="button"
+      onpress={unfold}
     >
       <span class="grid h-lh w-icon-16 flex-none place-items-center">
-        <!-- Under "4 finished" each is, and says so no more. -->
-        {#if !many}
-          <TaskMark state="done" />
-        {/if}
+        <IconChevronDown
+          aria-hidden="true"
+          class={["size-icon-16", open && "rotate-180"]}
+        />
       </span>
-      <span class="sr-only">{planWords.state.done}</span>
-      <span class="min-w-0 wrap-anywhere">{unbroken(task.name)}</span>
-    </button>
-  {/each}
-{/if}
+      <span class="num">{planWords.finished(tasks.length)}</span>
+    </PlanRow>
+  {/if}
+  {#if open || !many}
+    {#each tasks as task (task.id)}
+      <PlanName class="type-meta text-tx-2" data-flip piece={task}>
+        {#snippet before()}
+          <span class="grid h-lh w-icon-16 flex-none place-items-center">
+            <!-- Under "4 finished" each is, and says so no more. -->
+            {#if !many}
+              <TaskMark state="done" />
+            {/if}
+          </span>
+          <span class="sr-only">{planWords.state.done}</span>
+        {/snippet}
+      </PlanName>
+    {/each}
+  {/if}
+</div>

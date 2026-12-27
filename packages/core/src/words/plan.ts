@@ -20,11 +20,8 @@ export const planWords = {
   /** The card's top edge, which sizes it. */
   resizeCard: "Resize the plan",
   steps: "Steps",
-  openInCanvas: "Open in canvas",
   /** A run of finished tasks, folded to how many. */
   finished: (n: number) => `${n} finished`,
-  /** Under a task that waits on another, before that task's name. */
-  waitsOn: "Waits on",
   /** The way into the session on a task, for a screen reader: its agent and machine, what it is called and what it is doing. */
   openSession: (who: string, title: string, doing: string) =>
     `Open ${title}, ${who}: ${doing}`,
@@ -60,6 +57,8 @@ export const planWords = {
     held: "Waiting",
     ahead: "Not started",
   },
+  /** The tasks its steps name could not be read: who is on them and what they wait on stands as last read, or unsaid. */
+  tasksUnread: (why: string) => `The tasks couldn't be read: ${why}.`,
   /** A step whose task or to-do is gone from the board, by the record it named. */
   gone: (handle: string) => `${handle} is no longer on the board`,
 };

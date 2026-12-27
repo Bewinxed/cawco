@@ -11,6 +11,7 @@
    * hub's flags, so they are opened, not unlinked, here.
    */
   import { conditionWords } from "@cawco/core/words/conditions";
+  import { taskLinkWords } from "@cawco/core/words/task-links";
   import Choice from "#lib/cawco/config/Choice.svelte";
   import type {
     TaskLinks,
@@ -198,7 +199,7 @@
   {/if}
   <span class="ps-items type-meta text-tx-2">
     {one.flag
-      ? `Blocked: ${one.label} ${one.flag}`
+      ? taskLinkWords.blocked(one.label, one.flag)
       : one.state}{#if one.via}<span class="ms-items"
         >through {byId.get(one.via)?.title ?? one.via}</span
       >{/if}

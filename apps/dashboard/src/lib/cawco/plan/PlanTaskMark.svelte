@@ -10,46 +10,38 @@
     TaskMark,
     type TaskMarkState,
   } from "#lib/components/ui/agent-mark/index.js";
-  import type { PlanTask, PlanTaskState } from "./plan-line";
-  import { isQuiet, standingOf } from "./standing";
+  import type { PlanTask } from "./plan-line";
+  import { doneIn } from "./standing";
 
   let { task }: { task: PlanTask } = $props();
 
-  const done = $derived(
-    task.todos.filter((todo) => todo.state === "done").length
-  );
-  const standing = $derived(standingOf(task));
-  /** Where it stands, its sessions' word for it over the plan's: begun, with none of them moving or reachable, it stands still. */
-  const stands = $derived.by((): PlanTaskState | "still" => {
-    if (standing === "needs" || standing === "failed") {
-      return standing;
-    }
-    return task.state === "moving" && isQuiet(task) ? "still" : task.state;
-  });
-  const said = $derived(
-    task.ask !== null ||
-      task.workers.length > 0 ||
-      task.todos.some(
-        (todo) =>
-          todo.state === "working" || todo.state === "needs" || todo.session
-      )
-  );
+  /** The standings a mark says. */
+  const MARKS: Partial<Record<PlanTask["stands"], TaskMarkState>> = {
+    done: "done",
+    failed: "failed",
+    moving: "working",
+    needs: "needs",
+  };
   const mark = $derived.by((): TaskMarkState | null => {
-    if (said) {
+    const said =
+      task.stands !== task.standing ||
+      task.asks.length > 0 ||
+      task.workers.length > 0;
+    if (said && task.stands !== "done") {
       return null;
     }
-    if (stands === "moving") {
-      return "working";
-    }
-    return stands === "needs" || stands === "failed" ? stands : null;
+    return MARKS[task.stands] ?? null;
   });
 </script>
 
-<span class="sr-only">{planWords.state[stands]}</span>
+<span class="sr-only">{planWords.state[task.stands]}</span>
 {#if mark}
-  <!-- The word joiner gives it a word's own baseline, so it stands on its name's line as a mark that leads a row does. -->
-  <span class="flex h-lh flex-none items-center"
-    >&NoBreak;
-    <TaskMark {done} holds state={mark} total={task.todos.length} /></span
+  <span class="ms-items inline-flex h-lh items-center align-top"
+    ><TaskMark
+      done={doneIn(task)}
+      holds
+      state={mark}
+      total={task.todos.length}
+    /></span
   >
 {/if}

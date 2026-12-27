@@ -23,6 +23,10 @@ const titled = (words: string): string =>
  * first.
  */
 export const changingWords = {
+  /** What waits for a time to come, a step of a plan too. */
+  waitingUntil: (at: number) => `Waiting until ${whenWords(at)}`,
+  /** What waits for a thing, by what it is called or by its link. */
+  waitingFor: (thing: string) => `Waiting for ${thing}`,
   /** After how many of them there are: "2 being worked on". */
   countWord: (state: ChangingQuestion["state"]) => STATE[state],
   /** Several of them, by their state: a list's title. */
@@ -30,13 +34,13 @@ export const changingWords = {
   /** One's state, whole in words: its row's mark, and a design's panel. */
   stateOf: ({ state, until }: Pick<ChangingQuestion, "state" | "until">) =>
     state === "waiting" && typeof until === "number"
-      ? `Waiting until ${whenWords(until)}`
+      ? changingWords.waitingUntil(until)
       : titled(STATE[state]),
   /** The title of its card: his comments where they are what is worked on, their chips under it; what it waits for, by its link, where nobody works on it. */
   title: ({ comments, state, until }: ChangingQuestion) => {
     if (state === "waiting") {
       return typeof until === "string"
-        ? `Waiting for ${until}`
+        ? changingWords.waitingFor(until)
         : changingWords.stateOf({ state, until });
     }
     if (comments.length === 0) {

@@ -68,6 +68,43 @@ const NOTE = /^note-[0-9a-f]{8}$/u;
 /** Whether a step handle names a note ({@link NOTE}): no task or to-do of the board. */
 export const isNoteStep = (handle: string): boolean => NOTE.test(handle);
 
+const LETTER = /\p{L}/u;
+const SENTENCE_END = /[.:!?]/u;
+
+/**
+ * Where the name in a note's words ends: at its first full stop, or the
+ * colon after a heading, past a number that only counts it ("1. Rebase") and
+ * never inside a bracket; their length where they are one sentence.
+ */
+const nameEnd = (words: string): number => {
+  let deep = 0;
+  let named = false;
+  for (let at = 0; at < words.length; at += 1) {
+    const char = words[at];
+    named ||= LETTER.test(char);
+    if (char === "(") {
+      deep += 1;
+    } else if (char === ")") {
+      deep = Math.max(0, deep - 1);
+    } else if (
+      named &&
+      deep === 0 &&
+      SENTENCE_END.test(char) &&
+      words[at + 1]?.trim() === ""
+    ) {
+      return at;
+    }
+  }
+  return words.length;
+};
+
+/** A note's words as its name, how they begin, and the rest: a session writes one as a sentence, or as a heading and a paragraph under it. */
+export const noteParts = (words: string): { name: string; rest: string } => {
+  const said = words.trim();
+  const end = nameEnd(said);
+  return { name: said.slice(0, end), rest: said.slice(end + 1).trim() };
+};
+
 /** A new note step's handle. */
 export const noteHandle = (): string =>
   `note-${crypto.randomUUID().slice(0, 8)}`;
@@ -436,25 +473,126 @@ export const treeOf = <N extends { children: N[] }>(
   return roots;
 };
 
-const counted = (steps: readonly { status: PlanStepStatus }[]) => ({
-  done: steps.filter((step) => step.status === "completed").length,
-  total: steps.length,
+/** A step under a task of a plan. */
+export interface PlanPart {
+  /** How far in it stands under its task: 0 for its task's own. */
+  depth: number;
+  /** The plan names it; else it is one of the attempt's task's to-dos its plan leaves out. */
+  planned: boolean;
+  step: PlanStep;
+}
+
+/** A plan's task, as its card lists it, with what stands under it. */
+export interface PlanGroup {
+  /** Its record says it is done; one the plan doesn't name, once all of it here is. */
+  done: boolean;
+  /** Its step; none where only to-dos of it are on the plan. */
+  head: PlanStep | null;
+  /** Its step's handle, or its task's. */
+  id: string;
+  parts: PlanPart[];
+}
+
+interface StepNode {
+  children: StepNode[];
+  step: PlanStep;
+}
+
+const partsUnder = (nodes: readonly StepNode[], depth: number): PlanPart[] =>
+  nodes.flatMap(({ children, step }) => [
+    { depth, planned: true, step },
+    ...partsUnder(children, depth + 1),
+  ]);
+
+/** To-do `todo` of `task` as a step no plan wrote. */
+const todoStep = (task: string, todo: TaskTodo): PlanStep => ({
+  content: todo.text,
+  depth: todo.depth,
+  id: stepHandle({ task, todo: todo.id ?? todo.path }),
+  status: todo.done ? "completed" : "pending",
+  task,
+  todo: todo.id ?? todo.path,
 });
 
 /**
- * How far a plan has got, in what its card lists: its tasks, or, while it is
- * one task alone, the to-dos under it; with no steps, its task's to-dos.
+ * A plan as its tasks, in its order: each step nothing stands over, with the
+ * steps under it. A to-do written with no task over it stands under its own
+ * task, one task for all of its to-dos; and an attempt's task holds every
+ * to-do of its file in the file's order, those its plan leaves out too. What
+ * the plan's card draws and what its button counts ({@link planProgress}).
+ */
+export const planGroups = (
+  plan: Pick<SessionPlan, "steps" | "taskId" | "todos">
+): PlanGroup[] => {
+  const groups: Omit<PlanGroup, "done">[] = [];
+  const groupOf = (task: string) => {
+    const there = groups.find((one) => one.id === task);
+    if (there) {
+      return there;
+    }
+    const made = { head: null, id: task, parts: [] };
+    groups.push(made);
+    return made;
+  };
+  for (const { children, step } of treeOf(
+    plan.steps.map((one) => ({
+      depth: one.depth,
+      node: { children: [], step: one } as StepNode,
+    }))
+  )) {
+    if (step.todo) {
+      groupOf(step.task).parts.push(
+        { depth: 0, planned: true, step },
+        ...partsUnder(children, 1)
+      );
+      continue;
+    }
+    // A to-do of it may stand before it.
+    const group = groupOf(step.id);
+    group.head = step;
+    group.parts.push(...partsUnder(children, 0));
+  }
+  const { taskId, todos = [] } = plan;
+  if (taskId && todos.length > 0) {
+    const named = new Set(plan.steps.map((step) => step.id));
+    if (todos.some((todo) => !named.has(todoStep(taskId, todo).id))) {
+      const group = groupOf(taskId);
+      const own = new Map(group.parts.map((part) => [part.step.id, part]));
+      const filed = todos.map((todo): PlanPart => {
+        const step = todoStep(taskId, todo);
+        const part = own.get(step.id);
+        own.delete(step.id);
+        return {
+          depth: todo.depth,
+          planned: named.has(step.id),
+          step: part?.step ?? step,
+        };
+      });
+      group.parts = [...own.values(), ...filed];
+    }
+  }
+  return groups.map((group) => ({
+    ...group,
+    done: group.head
+      ? group.head.status === "completed"
+      : group.parts.every(({ step }) => step.status === "completed"),
+  }));
+};
+
+/**
+ * How far a plan has got, in what its card lists ({@link planGroups}): its
+ * tasks, or, while it is one task alone, the to-dos under it.
  */
 export const planProgress = (
-  plan: Pick<SessionPlan, "steps" | "todos">
+  plan: Pick<SessionPlan, "steps" | "taskId" | "todos">
 ): { done: number; total: number } => {
-  if (plan.steps.length === 0) {
-    return todoProgress(plan.todos ?? []);
-  }
-  const least = Math.min(...plan.steps.map((step) => step.depth));
-  const tasks = plan.steps.filter((step) => step.depth === least);
-  const under = plan.steps.filter((step) => step.depth === least + 1);
-  return counted(tasks.length === 1 && under.length > 0 ? under : tasks);
+  const groups = planGroups(plan);
+  const [only] = groups;
+  return groups.length === 1 && only.parts.length > 0
+    ? todoProgress(
+        only.parts.map(({ step }) => ({ done: step.status === "completed" }))
+      )
+    : todoProgress(groups);
 };
 
 /** One RFC 6902 operation (https://www.rfc-editor.org/rfc/rfc6902). */

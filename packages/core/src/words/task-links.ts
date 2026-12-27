@@ -42,6 +42,8 @@ export const taskLinkWords = {
    * `builtOnOf`, migration 0427): it may have been decided differently since.
    */
   maybeDecidedDifferently: "maybe decided differently",
+  /** A wait that will not settle by itself, by what it is called and its flag ("Blocked: PR #418 closed unmerged"). */
+  blocked: (label: string, flag: string): string => `Blocked: ${label} ${flag}`,
   /** A pull request waited on, closed without merging: its wait's flag. */
   closedUnmerged: "closed unmerged",
   /** An Actions run waited on, red: its wait's flag. */
@@ -69,6 +71,8 @@ export const taskLinkWords = {
   /** Why a project cannot wait on a pull or merge request or run: no connection reads its forge (`GitHub`, `GitLab`, `Gitea`). */
   noForge: (service: string): string =>
     `the project has no ${service} connection. Connect ${service} first.`,
+  /** What a wait's row calls an Actions run whose title is not known, before its number. */
+  run: "Actions run",
   /** What a wait's row calls a pull request (GitHub, Gitea) or a merge request (GitLab), before its `#12` or `!7`. */
   changeRequest: (provider: ForgeId): string =>
     provider === "gitlab" ? "MR" : "PR",

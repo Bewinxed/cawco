@@ -98,6 +98,7 @@
   import { planShows } from "./plan";
   import PlanPane from "./plan/PlanPane.svelte";
   import PlanRing from "./plan/PlanRing.svelte";
+  import { PlanRead } from "./plan/plan-read.svelte";
   import {
     listTasks,
     movesFrom,
@@ -207,7 +208,12 @@
   import Transcript from "./transcript/Transcript.svelte";
   import TranscriptWaiting from "./transcript/TranscriptWaiting.svelte";
   import { setVoice } from "./turn/voice";
-  import { type WaitingAsk, waitingTitle } from "./waiting/rows";
+  import {
+    composerIdOfRow,
+    type WaitingAsk,
+    type WaitingRow,
+    waitingTitle,
+  } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
   import { SessionWaiting } from "./waiting/session-waiting.svelte";
   import WaitingCard from "./waiting/WaitingCard.svelte";
@@ -1685,6 +1691,24 @@
         }
       : null
   );
+  const planRead = new PlanRead({
+    instanceId: () => viewId,
+    shown: () => planOpen,
+    waiting: () => waitList.rows,
+  });
+  /** The plan shows the question the composer is asked, on its task. */
+  const planTells = $derived(
+    planOpen &&
+      planRead.tasks.some((task) =>
+        task.asks.some((row) => composerIdOfRow(row) === run.front)
+      )
+  );
+  /** A question on the plan pressed: one the composer brings up takes the plan's place. */
+  const openPlanAsk = (row: WaitingRow): void => {
+    if (waitList.open(row)) {
+      openPlan(false);
+    }
+  };
   const planLayer = $derived<StackLayer | null>(
     planProgressNow
       ? {
@@ -1694,6 +1718,7 @@
           kind: "plan",
           label: planWords.plan,
           open: planOpen,
+          tells: planTells,
         }
       : null
   );
@@ -1875,6 +1900,7 @@
     if (run.ids.includes(id)) {
       untrack(() => {
         openWaiting(false);
+        openPlan(false);
         bringUp(id);
         changingStore.took();
       });
@@ -2585,7 +2611,13 @@
 {/snippet}
 
 {#snippet planBody(shown: boolean)}
-  <PlanPane instanceId={viewId} onclose={() => openPlan(false)} {shown} />
+  <PlanPane
+    instanceId={viewId}
+    onclose={() => openPlan(false)}
+    onopenask={openPlanAsk}
+    read={planRead}
+    {shown}
+  />
 {/snippet}
 
 <!-- A named state, not an empty pane: what happened, in one line, and the one

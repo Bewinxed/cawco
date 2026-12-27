@@ -4,14 +4,14 @@
  * the one whose rows come next in the list, so what stands under a name is
  * always its own. The
  * graph says which (PlanGraph), the card draws them over its list
- * (PlanLinePane), so what a task waits on is named wherever the list stands
+ * (PlanPane), so what a task waits on is named wherever the list stands
  * and no row of it moves.
  */
 import { createContext } from "svelte";
 import type { PlanTask } from "./plan-line";
 
 /** One line that starts at a pinned task: its lane, the strand it wears, where it leaves the mark, and whether it keeps its colour. */
-export interface PinnedLine {
+interface PinnedLine {
   at: number;
   lane: number;
   lit: boolean;
@@ -96,5 +96,4 @@ export class PlanPinned {
   points = $state(false);
 }
 
-export const [getPlanPinned, setPlanPinned, hasPlanPinned] =
-  createContext<PlanPinned>();
+export const [getPlanPinned, setPlanPinned] = createContext<PlanPinned>();

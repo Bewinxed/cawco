@@ -75,6 +75,14 @@ export function conversationHref(
   return `/session/${instance?.id ?? id}`;
 }
 
+/** Task `task`'s place on its project's page, opened at its to-do `todo` where one is named. */
+export const taskHref = (
+  project: string,
+  task: string,
+  todo?: string
+): string =>
+  `/project/${encodeURIComponent(project)}?task=${encodeURIComponent(task)}${todo ? `&todo=${encodeURIComponent(todo)}` : ""}`;
+
 /**
  * {@link conversationHref} for a row the instance index holds, by its id: a
  * hub row is found in the index under that id, so its address is always

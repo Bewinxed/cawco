@@ -2791,15 +2791,10 @@ public enum Words {
 
         public static let steps = "Steps"
 
-        public static let openInCanvas = "Open in canvas"
-
         /// A run of finished tasks, folded to how many.
         public static func finished(n: Int) -> String {
             "\(n) finished"
         }
-
-        /// Under a task that waits on another, before that task's name.
-        public static let waitsOn = "Waits on"
 
         /// The way into the session on a task, for a screen reader: its agent and machine, what it is called and what it is doing.
         public static func openSession(who: String, title: String, doing: String) -> String {
@@ -2871,6 +2866,11 @@ public enum Words {
 
             /// Each word by the key it stands under, for a lookup by data value.
             public static let byKey: [String: String] = ["done": done, "needs": needs, "failed": failed, "stopped": stopped, "moving": moving, "still": still, "held": held, "ahead": ahead]
+        }
+
+        /// The tasks its steps name could not be read: who is on them and what they wait on stands as last read, or unsaid.
+        public static func tasksUnread(why: String) -> String {
+            "The tasks couldn't be read: \(why)."
         }
 
         /// A step whose task or to-do is gone from the board, by the record it named.

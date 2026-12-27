@@ -479,10 +479,7 @@
   --color-strand-1-quiet: light-dark(var(--sky-65-soft), var(--sky-59));
   --color-strand-2-quiet: light-dark(var(--pink-63), var(--pink-58));
   --color-strand-3-quiet: light-dark(var(--violet-58), var(--violet-60));
-  --color-strand-4-quiet: light-dark(
-    var(--indigo-62-soft),
-    var(--indigo-59)
-  );
+  --color-strand-4-quiet: light-dark(var(--indigo-62-soft), var(--indigo-59));
   /* The label of a thing no hue was picked for (a face with no hue of its
      own: You, a member the hub gave none), under muted ink. */
   --color-label-neutral: light-dark(
@@ -1156,12 +1153,6 @@
 @utility row-lines {
   padding-inline-start: var(--lines);
 }
-/* A `row-inset` row beside its mark, not round it (a plan's task: its title,
-   its sessions, its to-dos): the 16 mark stands on the list's inset, and the
-   row's words stand `items` after it. */
-@utility row-under {
-  --row-step: calc(var(--spacing-icon-16) + var(--spacing-items));
-}
 /* A mark's strip that turns into the picture it keeps (TaskMark `holds`):
    past the two beats its first picture stands, so it turns at once. */
 @utility dm-turns {
@@ -1198,15 +1189,9 @@
     );
   }
 }
-/* A row of the plan's card, a task's name or a part of it: one press, lit as
-   every list's row is (`row-fill`). */
-@utility plan-row {
-  @apply row-inset row-fill press-tint focus-inset row-tap;
-  display: flex;
-  align-items: start;
-  column-gap: var(--spacing-items);
-  border-radius: var(--radius-sm);
-  text-align: start;
+/* A `row-inset` row of words alone under a row that leads with a mark: they start where its words do (a plan's note, its rest under its name). */
+@utility row-past-mark {
+  --row-step: calc(var(--spacing-icon-16) + var(--spacing-items));
 }
 /* A to-do under another (`--depth`, how many): a mark and its gap further in for each. */
 @utility row-nested {
@@ -3596,8 +3581,6 @@
     var(--spacing-control-xs) + var(--spacing-items) + 2 *
       var(--spacing-inside) - var(--inset)
   );
-  /* cawco/plan/PlanTree.svelte */
-  --spacing-plan-tree-band-start: var(--band-start);
   /* cawco/files/viewer/DeckView.svelte, PdfView.svelte: a slide's or a page's drawn width */
   --spacing-file-page: var(--file-page-width, 100%);
   /* cawco/files/viewer: a file two fingers zoom, a share of its view (`--file-zoomed`). */
