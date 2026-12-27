@@ -17,8 +17,8 @@ import type { PasskeyAnswer, PasskeyRequest } from "./browser";
  * a to p for each hex digit): the same wherever it is installed from.
  */
 export const PASSKEY_EXTENSION_KEY =
-  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyIflVqGmoUxaqghJXiznRZsW6StsfcTOpmtOBugwsRGKaIuDsody+9W8wfRcKovO9XBOgopn4xaoWS4HMj2FVI3gaqVWP7ek1QkMvrPjJYNNq8S+aieUrBcaZJGLR+J0zHGc0OKs6D8GRX474ilESWjNwK8WAtLQPqnolFd+60FWX/lgALQDe5J/LsZXS9+xTvi80oKKvhN05RK9SFBNC3oHncUeYTNHgyfgyDqLt4MrrzU0y1/x65lU+cT74HopRV+HYOzpDsjLiSnMFBR0eCnMOAfdlBKhklNfuD8M7pVagwYGYv0gzGfhwO5WIUPUt9Ey3hLN4+txy6eushluCQIDAQAB";
-export const PASSKEY_EXTENSION_ID = "gbkellachbkjkblegcekomlkfhoggamg";
+  "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAniE0g1sw2DBD8umhR/4kWmX1+iCwy+eLDXxn6Pglz3lZOrpfsYySPx69aJ0OIvKCFxh/r2BZaZGkASh/PjXst49otcD5fymuBT0t6JWGN0lXq+QFMZb9qQ1PchxfSimA14rC9ibqlyDgohNE11PUz5AW6ob4tJyIR2o26Vg3lAfu3Bh+B4U6StjXWXt2YBE1jt7otH3QGBZtsfS7bSWpkqr+38aqzd1Sv7kMBIgSftSP/oIl4UlUz07p8No3HrOzRPPUcacwmBuo1E2tjTsuHoK0RTmDWu5RvHTU/pTSagzB3hvWkBRql+sxxU++VtFjj7hOZAzEMPBWAZy4DYs/awIDAQAB";
+export const PASSKEY_EXTENSION_ID = "hfgbmeojgmcmbdpffkmojiclncfpgeil";
 
 /** The extension's origin, which its frame's messages come from. */
 export const PASSKEY_EXTENSION_ORIGIN = `chrome-extension://${PASSKEY_EXTENSION_ID}`;
