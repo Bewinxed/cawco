@@ -97,6 +97,14 @@ export const lockWhenFree = async (fd: number): Promise<void> => {
   });
 };
 
+/** Takes a share of `fd`'s file's lock ({@link tryShare}) once nobody holds it alone, however long that takes, as {@link lockWhenFree}. */
+export const shareWhenFree = async (fd: number): Promise<void> => {
+  await until(() => tryShare(fd), {
+    deadline: Number.POSITIVE_INFINITY,
+    every: LOCK_POLL_MS,
+  });
+};
+
 /**
  * Whether `path` still names the file open as `fd`: whoever waited on a lock
  * file its holder deleted holds a lock no newcomer meets, and opens `path`

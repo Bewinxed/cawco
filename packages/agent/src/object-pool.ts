@@ -30,7 +30,7 @@
  *   turns automatic maintenance off and keeps unreachable objects for ever
  *   ({@link POOL_CONFIG}), every git here runs with maintenance off on top
  *   ({@link poolGitEnv}), and past {@link MANY_PACKS} packs it is repacked
- *   geometrically, which rolls whole packs into one ({@link repackWhenMany});
+ *   geometrically, which rolls whole packs into one ({@link repack});
  * - is read only inside every boundary (core workspace-policy.ts
  *   `borrowedObjects`), so a sandbox's git, which freshens a borrowed
  *   object's timestamp where it can, writes its own copy instead;
@@ -52,7 +52,14 @@ import {
   stat,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { lockWhenFree, openLockFile, tryLock, unlock } from "@cawco/core/flock";
+import {
+  isStillAt,
+  lockWhenFree,
+  openLockFile,
+  shareWhenFree,
+  tryLock,
+  unlock,
+} from "@cawco/core/flock";
 import { folderBytes } from "@cawco/core/folder-bytes";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -98,15 +105,22 @@ const NO_MAINTENANCE: [string, string][] = [
   ["gc.auto", "0"],
 ];
 
-/** `env` with {@link NO_MAINTENANCE} after the git config it carries already: what a git in a pool runs with. */
+/** How long a git in a pool waits for a ref another is writing, in ms: two fetches may bring one branch at once. */
+// @limit measured: a ref is written in under a millisecond; git gives up after 100 ms by itself (core.filesRefLockTimeout, git-config(1)), which a loaded machine passes
+const REF_WAIT: [string, string][] = [["core.filesRefLockTimeout", "1000"]];
+
+/** `env` with {@link NO_MAINTENANCE} and {@link REF_WAIT} after the git config it carries already: what a git in a pool runs with. */
 export const poolGitEnv = (
   env: Record<string, string>
-): Record<string, string> => ({ ...env, ...configEnv(NO_MAINTENANCE, env) });
+): Record<string, string> => ({
+  ...env,
+  ...configEnv([...NO_MAINTENANCE, ...REF_WAIT], env),
+});
 
 /** The end of the name a pool is made under ({@link makePool}). */
 const MAKING = /\.making$/u;
 
-/** Past this many packs a pool is repacked ({@link repackWhenMany}). */
+/** Past this many packs a pool is repacked ({@link repack}). */
 const MANY_PACKS = 30;
 
 /** How old a pool's newest pack is before a pool no record names goes ({@link reclaimPools}). */
@@ -128,88 +142,203 @@ export interface PoolSource {
 export const formatFlag = (format: string): string[] =>
   format === "sha1" ? [] : [`--object-format=${format}`];
 
+/** Lock file `path` opened and taken by `take`, made when it is not there: the one at that path once it is taken, as {@link reclaimPools} removes a pool's with it. */
+const taken = async (
+  path: string,
+  take: (fd: number) => Promise<void>
+): Promise<number> => {
+  await makeFolder(objectPoolsDir());
+  for (;;) {
+    const fd = openLockFile(path, true);
+    await take(fd);
+    if (isStillAt(fd, path)) {
+      return fd;
+    }
+    unlock(fd);
+  }
+};
+
+const isThere = async (pool: string): Promise<boolean> =>
+  Boolean(await lstat(pool).catch(() => undefined));
+
 /**
- * `work` holding pool `pool`'s lock (`flock(2)` on `<pool>.lock` beside
- * it), once whoever holds it lets it go: one fetch, repack or removal at a
- * time per pool, by every process on this computer. The kernel lets a
- * holder's lock go as its process ends, and a holder's git runs only while
- * it writes or works (git/run.ts `gitLive`), so the wait ends.
+ * THE LOCK OF A POOL (`flock(2)` on `<pool>.lock` beside it, by every process
+ * on this computer). A pool is made, repacked and removed by one that holds
+ * it alone, which reaches no network. Whoever uses a pool holds a share of
+ * it, a fetch from the remote among them: so the pool stays while it runs,
+ * and a remote that says nothing holds up nobody but the one who asked it.
+ *
+ * Fetches run beside each other: git takes each ref it writes by a lock of
+ * its own ({@link besideOthers}), and keeps the pack it brings out of a
+ * repack until its refs are in (git-index-pack(1) `--keep`).
+ *
+ * `work` with a share of pool `pool`'s lock; undefined where there is no such
+ * pool. A pool that then holds many packs is repacked, if nobody else uses it
+ * just now.
  */
 const withPool = async <T>(
   pool: string,
+  run: Git,
+  work: () => Promise<T>
+): Promise<{ readonly value: T } | undefined> => {
+  const fd = await taken(`${pool}.lock`, shareWhenFree);
+  try {
+    if (!(await isThere(pool))) {
+      return;
+    }
+    const value = await work();
+    if ((await hasManyPacks(pool)) && tryLock(fd)) {
+      await repack(pool, run);
+    }
+    return { value };
+  } finally {
+    unlock(fd);
+  }
+};
+
+/** `work` with a share of pool `source.pool` ({@link withPool}), made first when it is not there ({@link makePool}). */
+const withPoolMade = async <T>(
+  source: PoolSource,
+  run: Git,
   work: () => Promise<T>
 ): Promise<T> => {
-  await makeFolder(objectPoolsDir());
-  const fd = openLockFile(`${pool}.lock`, true);
+  for (;;) {
+    const done = await withPool(source.pool, run, work);
+    if (done) {
+      return done.value;
+    }
+    const fd = await taken(`${source.pool}.lock`, lockWhenFree);
+    try {
+      if (!(await isThere(source.pool))) {
+        await makePool(source, run);
+      }
+    } finally {
+      unlock(fd);
+    }
+  }
+};
+
+/** Every ref of `pool` and what it is at. */
+const refsOf = (pool: string, run: Git): Promise<string> =>
+  run(pool, "for-each-ref", "--format=%(refname) %(objectname)");
+
+/** `fetch`, which writes refs of `pool`, run again where it failed and another moved a ref of the pool meanwhile: git refuses to write a ref that is not where it read it. */
+const besideOthers = async <T>(
+  pool: string,
+  run: Git,
+  fetch: () => Promise<T>
+): Promise<T> => {
+  for (;;) {
+    const before = await refsOf(pool, run);
+    try {
+      return await fetch();
+    } catch (error) {
+      if ((await refsOf(pool, run)) === before) {
+        throw error;
+      }
+    }
+  }
+};
+
+/**
+ * `work` in the turn of whoever fills pool `pool` first, for as long as it
+ * holds no branch: several cuts of a repository new to this machine download
+ * it once. Its own lock file, which nothing else waits on.
+ */
+const fillingFirst = async <T>(
+  pool: string,
+  run: Git,
+  work: () => Promise<T>
+): Promise<T> => {
+  if (await run(pool, "for-each-ref", "--count=1", "refs/remotes")) {
+    return await work();
+  }
+  const fd = await taken(`${pool}.first`, lockWhenFree);
   try {
-    await lockWhenFree(fd);
     return await work();
   } finally {
     unlock(fd);
   }
 };
 
+/** Pool `pool` told its `origin`, where an earlier build made it for a stage clone and told it none. */
+const nameOrigin = async (
+  { origin, pool }: PoolSource,
+  run: Git
+): Promise<void> => {
+  const named = (): Promise<string> =>
+    run(pool, "config", "remote.origin.url").catch(() => "");
+  if ((await named()) !== origin) {
+    await run(pool, "config", "remote.origin.url", origin).catch(
+      async (error: unknown) => {
+        // Another cut may be telling it the same.
+        if ((await named()) !== origin) {
+          throw error;
+        }
+      }
+    );
+  }
+};
+
 /**
  * Pool `source.pool` brought up to date for a cut, made first when it is not
- * there ({@link makePool}): its `origin` set to the source's, the remote's
- * default branch fetched into it from the remote ({@link fetchDefaultBranch},
- * `known` passed on), and repacked when it holds many packs. Answers that
- * branch and the commit it is at: the cut's base. `run` is git in the pool,
- * with the remote's credential when it is the hub's and {@link poolGitEnv}.
+ * there ({@link withPoolMade}): the remote's default branch fetched into it
+ * from the remote ({@link fetchDefaultBranch}, `known` passed on). Answers
+ * that branch and the commit it is at: the cut's base. `run` is git in the
+ * pool, with the remote's credential when it is the hub's and {@link
+ * poolGitEnv}.
  */
 export const readyPool = (
   source: PoolSource,
   run: Git,
   known: string | undefined
-): Promise<{ base: string; tip: string }> =>
-  withPool(source.pool, async () => {
-    if (!(await lstat(source.pool).catch(() => undefined))) {
-      await makePool(source, run);
-    }
-    await run(source.pool, "config", "remote.origin.url", source.origin);
-    const base = await fetchDefaultBranch(source.pool, run, known);
-    await repackWhenMany(source.pool, run);
-    const tip = await run(
-      source.pool,
-      "rev-parse",
-      "--verify",
-      `refs/remotes/origin/${base}^{commit}`
-    );
-    return { base, tip };
-  });
+): Promise<{ base: string; tip: string }> => {
+  const { pool } = source;
+  return withPoolMade(source, run, () =>
+    fillingFirst(pool, run, async () => {
+      await nameOrigin(source, run);
+      const base = await besideOthers(pool, run, () =>
+        fetchDefaultBranch(pool, run, known)
+      );
+      const tip = await run(
+        pool,
+        "rev-parse",
+        "--verify",
+        `refs/remotes/origin/${base}^{commit}`
+      );
+      return { base, tip };
+    })
+  );
+};
 
 /**
- * `refspecs` of pool `pool`'s origin fetched into it from the remote, once
- * whoever holds the pool lets it go, and the pool repacked when it holds many
- * packs. A fetch names every object by its content, so the pool takes in
+ * `refspecs` of pool `pool`'s origin fetched into it from the remote ({@link
+ * withPool}). A fetch names every object by its content, so the pool takes in
  * nothing a workspace wrote. A branch gone from the remote loses its ref here
  * (a branch `a` left behind would refuse a new `a/b`), and its objects stay.
  * `run` is git in the pool, with the remote's credential and
  * {@link poolGitEnv}. Answers whether the pool is there: one that is not is
  * not made, and nothing is fetched.
  */
-export const fetchIntoPool = (
+export const fetchIntoPool = async (
   pool: string,
   refspecs: readonly string[],
   run: Git
 ): Promise<boolean> =>
-  withPool(pool, async () => {
-    if (!(await lstat(pool).catch(() => undefined))) {
-      return false;
-    }
-    await run(
-      pool,
-      "fetch",
-      "--quiet",
-      "--no-tags",
-      "--prune",
-      "--no-write-fetch-head",
-      "origin",
-      ...refspecs
-    );
-    await repackWhenMany(pool, run);
-    return true;
-  });
+  (await withPool(pool, run, () =>
+    besideOthers(pool, run, () =>
+      run(
+        pool,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--prune",
+        "--no-write-fetch-head",
+        "origin",
+        ...refspecs
+      )
+    )
+  )) !== undefined;
 
 /**
  * What workspace `id`'s clone is about to fetch from `url`, fetched into the
@@ -256,10 +385,7 @@ export const poolFirst = async (
  * the pool, with {@link poolGitEnv}.
  */
 export const standingPool = (source: PoolSource, run: Git): Promise<boolean> =>
-  withPool(source.pool, async () => {
-    if (!(await lstat(source.pool).catch(() => undefined))) {
-      await makePool(source, run);
-    }
+  withPoolMade(source, run, async () => {
     const ref = await run(
       source.pool,
       "for-each-ref",
@@ -276,7 +402,7 @@ export const standingPool = (source: PoolSource, run: Git): Promise<boolean> =>
  * from the person's repository when the source is one ({@link seedPool}).
  */
 const makePool = async (
-  { format, pool, seed }: PoolSource,
+  { format, origin, pool, seed }: PoolSource,
   run: Git
 ): Promise<void> => {
   const making = `${pool}.making`;
@@ -290,6 +416,7 @@ const makePool = async (
     ...formatFlag(format),
     making
   );
+  await run(making, "config", "remote.origin.url", origin);
   for (const [key, value] of POOL_CONFIG) {
     await run(making, "config", key, value);
   }
@@ -364,16 +491,16 @@ const geometric = async (run: Git): Promise<boolean> => {
   return major > 2 || (major === 2 && minor >= 32);
 };
 
+/** Whether pool `pool` holds more than {@link MANY_PACKS} packs. */
+const hasManyPacks = async (pool: string): Promise<boolean> =>
+  (await packsIn(join(pool, "objects", "pack"))).length > MANY_PACKS;
+
 /**
- * Pool `pool` repacked once a fetch leaves more than {@link MANY_PACKS} packs
- * in it, every object kept: geometrically where git can, else every pack
- * into one with every unreachable object appended to it (`-a -d -k`).
+ * Pool `pool` repacked, every object kept: geometrically where git can, else
+ * every pack into one with every unreachable object appended to it
+ * (`-a -d -k`).
  */
-const repackWhenMany = async (pool: string, run: Git): Promise<void> => {
-  const packs = await packsIn(join(pool, "objects", "pack"));
-  if (packs.length <= MANY_PACKS) {
-    return;
-  }
+const repack = async (pool: string, run: Git): Promise<void> => {
   await run(
     pool,
     "repack",
@@ -452,6 +579,7 @@ export const reclaimPools = async (): Promise<void> => {
         if (!making) {
           // Held: no cut opens it meanwhile, and the next makes it again.
           await rm(`${pool}.lock`, { force: true });
+          await rm(`${pool}.first`, { force: true });
         }
       } finally {
         unlock(fd);

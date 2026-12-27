@@ -102,12 +102,12 @@ export const fetchDefaultBranch = async (
     "origin",
     `+refs/heads/${base}:refs/remotes/origin/${base}`
   );
-  await run(
-    dir,
-    "symbolic-ref",
-    "refs/remotes/origin/HEAD",
-    `refs/remotes/origin/${base}`
-  );
+  const head = "refs/remotes/origin/HEAD";
+  const at = `refs/remotes/origin/${base}`;
+  // Written only where it says otherwise: another may be at it in the same repository.
+  if ((await run(dir, "symbolic-ref", "-q", head).catch(() => "")) !== at) {
+    await run(dir, "symbolic-ref", head, at);
+  }
   return base;
 };
 
