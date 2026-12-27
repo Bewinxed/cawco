@@ -1,7 +1,7 @@
 /**
  * The page behind a WebAuthn ceremony. Chromium hands its proxy extension a
  * request's origin and nothing of the page that asked, and tells it when a
- * page aborts a request or lets it time out, never when the page itself
+ * page aborts a request, never when its time runs out or when the page itself
  * goes: reloaded, left, closed or crashed, its request is dropped without a
  * word (content authenticator_common_impl.cc, whose destructor cancels
  * nothing). So the page in front of the person is read for a document that

@@ -20,7 +20,7 @@
  * other's request is refused as the browser refuses one. A ceremony stands
  * while the document that asked stands in front, and every way it is over
  * ends it at one place ({@link PasskeyBridge.#end}): an answer, the phone's
- * failure, the page's abort or timeout, its document gone, another page in
+ * failure, the page's abort, its time run out, its document gone, another page in
  * front, a newer request of the page's, the person closing the card, the
  * take-over over.
  *
@@ -135,6 +135,34 @@ interface CeremonyError {
 const REFUSED: CeremonyError = {
   name: "NotAllowedError",
   message: "The operation either timed out or was not allowed.",
+};
+
+/** Why a ceremony is refused that its page no longer stands behind. */
+const GONE = "the page that asked is gone or no longer in front";
+
+/**
+ * Why a request made `at` (this process's clock) is over with nothing said
+ * of it: its page went, or the `timeout` its site gave it ran out, which
+ * nobody else says. Chromium's own timer leaves a request whose time is up
+ * to its passkey dialog, to end as the person puts that away
+ * (content authenticator_common_impl.cc `OnTimeout`), and a request it hands
+ * its proxy has no dialog: a page with 3 minutes still waited after 13
+ * (Chromium 160).
+ */
+const overBy = (
+  asker: Asker,
+  timeout: number | undefined,
+  at: number
+): Effect.Effect<string> => {
+  const gone = Deferred.await(asker.gone).pipe(Effect.as(GONE));
+  return timeout === undefined
+    ? gone
+    : Effect.raceFirst(
+        gone,
+        Effect.sleep(Math.max(0, at + timeout - performance.now())).pipe(
+          Effect.as("the time its site gave it ran out")
+        )
+      );
 };
 
 /** A `get` the bridge made a QR for, waiting for its phone's advert or meeting it. */
@@ -498,10 +526,7 @@ export class PasskeyBridge {
   }
 
   /** Ends a ceremony because `why`, its page told the person refused it; a page that is gone hears nothing, and Chromium lets its request go. */
-  #refuse(
-    ceremony: Ceremony,
-    why = "the page that asked is gone or no longer in front"
-  ): void {
+  #refuse(ceremony: Ceremony, why = GONE): void {
     if (this.#end(ceremony)) {
       console.info(
         `[passkey] the sign-in to ${ceremony.options.rpId} was refused: ${why}`
@@ -708,8 +733,8 @@ export class PasskeyBridge {
     const ceremony = ceremonyOf(requestId, details.data, front, asker);
     this.#ceremony = ceremony;
     this.say();
-    runPromise(Deferred.await(asker.gone)).then(
-      () => this.#refuse(ceremony),
+    runPromise(overBy(asker, details.data.timeout, at)).then(
+      (why) => this.#refuse(ceremony, why),
       this.#ends.onFail
     );
     // The front may have moved while the page was read.
