@@ -50,7 +50,7 @@
 {#if many}
   <button
     aria-expanded={open}
-    class="plan-row type-body text-tx-2"
+    class="plan-row type-meta text-tx-2"
     bind:this={first}
     data-flip
     onclick={unfold}
@@ -68,7 +68,7 @@
 {#if open || !many}
   {#each tasks as task (task.id)}
     <button
-      class="plan-row type-body text-tx-2"
+      class="plan-row type-meta text-tx-2"
       data-flip
       data-plan-row={task.id}
       data-row-lit={task.id === linked.step || undefined}

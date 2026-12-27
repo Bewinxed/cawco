@@ -93,7 +93,7 @@
         </PlanSession>
       {:else}
         <button
-          class="plan-row type-body text-tx-2"
+          class="plan-row type-meta text-tx-2"
           data-plan-row={one.id}
           data-row-lit={one.id === linked.step || undefined}
           onclick={() => onopentask(one.id)}
@@ -108,7 +108,7 @@
   {#if folds}
     <li class="flex flex-col" data-flip>
       <button
-        class="plan-row type-body text-tx-2"
+        class="plan-row type-meta text-tx-2"
         aria-expanded={whole}
         onclick={() => {
           whole = !whole;

@@ -38,10 +38,10 @@
   import {
     getPlanPinned,
     hasPlanPinned,
-    PIN_ROW,
-    PIN_TOP,
+    namesAt,
+    type TitlePlace,
   } from "./plan-pins.svelte";
-  import { placeOf, todoMoves } from "./standing";
+  import { placeOf, standingOf, todoMoves } from "./standing";
 
   let {
     bare = false,
@@ -97,6 +97,7 @@
     }
     const ports = portsOf(lines.lines);
     pinned.gutter = gutterOf(lines.lanes);
+    pinned.points = points;
     pinned.pins = out.flatMap((id) => {
       const task = byId.get(id);
       return task
@@ -128,14 +129,7 @@
     if (!(scroller && list)) {
       return;
     }
-    let titles: {
-      /** Where the last of its rows ends. */
-      end: number;
-      from: number;
-      id: string;
-      to: number;
-      waits: string[];
-    }[] = [];
+    let titles: TitlePlace[] = [];
     const measure = () => {
       const top =
         list.getBoundingClientRect().top -
@@ -155,41 +149,17 @@
         const from = top + row.offsetTop;
         const to = from + title.offsetHeight;
         const end = top + row.offsetTop + row.offsetHeight;
-        return [{ end, from, id: task.id, to, waits: task.waits }];
+        const words =
+          from + Number.parseFloat(getComputedStyle(title).paddingTop);
+        return [{ end, id: task.id, to, waits: task.waits, words }];
       });
     };
     const take = () => {
-      const from = scroller.scrollTop;
-      /** Where the list comes out from under `pins` names. */
-      const foot = (pins: number) => from + PIN_TOP + pins * PIN_ROW;
-      // Gone is a title the next name would stand on: the name takes its
-      // place. At the list's top every title stands.
-      const gone = (one: (typeof titles)[number], pins: number) =>
-        from > 0 && (one.from + one.to) / 2 < foot(pins + 1);
-      // A line runs down past here from each its task still to come waits on.
-      const wanted = new Set(
-        titles.flatMap((one) => (gone(one, 0) ? [] : one.waits))
-      );
-      const next: string[] = [];
-      for (const one of titles) {
-        if (wanted.has(one.id) && gone(one, next.length)) {
-          next.push(one.id);
-        }
+      const next = namesAt(titles, scroller.scrollTop);
+      if (next.names.join() !== out.join()) {
+        out = next.names;
       }
-      // The rows that come out under the names belong to the last title gone:
-      // it stands with them, or they read as the last name's, or no one's.
-      const last = titles.findLast((one) => gone(one, next.length));
-      const headed =
-        last && last.end > last.to && last.end > foot(next.length)
-          ? last.id
-          : null;
-      if (headed && !next.includes(headed)) {
-        next.push(headed);
-      }
-      if (next.join() !== out.join()) {
-        out = next;
-      }
-      heads = headed;
+      ({ heads } = next);
     };
     const both = () => {
       measure();
@@ -213,6 +183,9 @@
   const waitsOf = (task: PlanTask) =>
     AND.formatToParts(task.waits.flatMap((id) => byId.get(id)?.name ?? []));
 
+  /** It has nothing in it yet and nobody on it. */
+  const later = (task: PlanTask): boolean =>
+    standingOf(task) === "ahead" && task.todos.length === 0;
   const under = (task: PlanTask): boolean =>
     task.state !== "ahead" && task.state !== "held";
 </script>
@@ -234,14 +207,17 @@
   {...reflow()}
 >
   <div class="relative" {@attach reach}>
-    <ul
-      class={["flex flex-col", !bare && "gap-groups"]}
-      data-slot="plan-graph"
-      {...reflow()}
-    >
-      {#each rows as task (task.id)}
+    <ul class="flex flex-col" data-slot="plan-graph" {...reflow()}>
+      {#each rows as task, n (task.id)}
         <li
-          class="relative flex flex-col row-lines motion-safe:transition-[padding-inline-start] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
+          class={[
+            // Each with something in it is a group; what lies ahead is one, its names in a list.
+            !bare &&
+              n > 0 &&
+              !(later(task) && later(rows[n - 1])) &&
+              "mbs-groups pointer-coarse:mbs-sections",
+            "relative flex flex-col row-lines motion-safe:transition-[padding-inline-start] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out",
+          ]}
           data-flip
           data-status={task.state}
           onfocusin={() => {
@@ -261,7 +237,11 @@
         >
           <button
             class={[
-              "plan-row relative type-label text-tx transition-opacity",
+              "plan-row relative type-label transition-opacity",
+              // What needs the person, failed or moves leads; what stands still or lies ahead steps back.
+              ["needs", "failed", "moving"].includes(standingOf(task))
+                ? "text-tx"
+                : "text-tx-2",
               // Its name stands under the card's title: what is left of it here would say it twice.
               pinned && out.includes(task.id) && "opacity-0",
             ]}

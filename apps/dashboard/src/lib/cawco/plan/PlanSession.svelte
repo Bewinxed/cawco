@@ -51,7 +51,7 @@
 
 <a
   aria-label={stands ? `${stands}. ${on.label}` : on.label}
-  class="plan-row flex-col type-body text-tx-2 no-underline"
+  class="plan-row flex-col gap-y-inside type-meta text-tx-2 no-underline"
   data-row-lit={lit || undefined}
   data-session={on.id}
   data-slot="plan-session"
@@ -81,8 +81,8 @@
       <span
         class={[
           "min-w-0 wrap-anywhere",
+          on.works && "text-tx",
           on.state === "failed" && "text-danger",
-          about && !on.works && "type-meta",
         ]}
       >
         <MorphText text={unbroken(on.words)} wrap />

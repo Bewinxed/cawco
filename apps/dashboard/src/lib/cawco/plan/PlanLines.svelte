@@ -28,12 +28,12 @@
     between,
     CLEAR,
     type Course,
+    inkOf,
     joinOf,
     laneAt,
     type Placed,
     pathOf,
     placed,
-    STRANDS,
     type Stretch,
     stretchesOf,
     WEIGHT,
@@ -256,7 +256,7 @@
     return start !== -1 && start <= order.indexOf(one.from);
   };
   const ink = (line: Drawn, shown: boolean): string =>
-    shown ? STRANDS[line.strand] : "stroke-nest";
+    inkOf(line.strand, points, shown);
   /** A start pointed at, drawn once more over the lane it joins, which has stepped back above it. */
   const joining = (line: Drawn): string | undefined =>
     line.of === on

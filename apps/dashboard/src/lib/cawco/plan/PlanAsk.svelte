@@ -17,7 +17,7 @@
 </script>
 
 <button
-  class="plan-row type-body text-needs"
+  class="plan-row type-label text-needs"
   data-slot="plan-ask"
   onclick={() => onopenask(ask)}
   type="button"

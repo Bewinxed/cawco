@@ -9,8 +9,8 @@
  */
 import type { WaitLine } from "./plan-graph";
 
-/** A line's weight, the bars' in a task's mark. */
-export const WEIGHT = 2;
+/** A line's weight: thinner than a letter's stem, so the names stay over it. */
+export const WEIGHT = 1.5;
 /** From one lane to the next. */
 const LANE = 5;
 /** From a line's end to the name: the row's own padding, so the line ends on the edge its fill has. */
@@ -22,11 +22,11 @@ export const gutterOf = (lanes: number): string =>
   lanes > 0 ? `${(lanes - 1) * LANE + NEAREST + WEIGHT / 2}px` : "0px";
 
 /** The clear ground each side of a line that crosses over another. */
-export const CLEAR = 1.5;
+export const CLEAR = 1;
 /** An arrowhead's reach back from its tip, and to each side. */
-const HEAD = 2.5;
+const HEAD = 3;
 /** Between two lines that leave one mark, and from a line that comes in to the first that leaves. */
-const APART = 5;
+const APART = 7;
 const IN_ABOVE = 5;
 /** The most the lines that leave one mark spread over, so they stay beside it. */
 const SPREAD = 14;
@@ -38,12 +38,28 @@ const STRAIGHT = 3.5;
 const ROUND = 0.5523;
 
 /** The hues lines wear, by turn (theme.css `strand`). */
-export const STRANDS = [
+const STRANDS = [
   "stroke-strand-1",
   "stroke-strand-2",
   "stroke-strand-3",
   "stroke-strand-4",
 ];
+
+/** The same at rest, quiet: a line answers what holds a task up, which is asked now and then, so it waits until it is. */
+const STRANDS_QUIET = [
+  "stroke-strand-1-quiet",
+  "stroke-strand-2-quiet",
+  "stroke-strand-3-quiet",
+  "stroke-strand-4-quiet",
+];
+
+/** What a line of strand `strand` is drawn in: its colour in full while it is `lit` by a row pointed at, quiet while nothing is, and grey beside one that is. */
+export function inkOf(strand: number, points: boolean, lit: boolean): string {
+  if (!points) {
+    return STRANDS_QUIET[strand];
+  }
+  return lit ? STRANDS[strand] : "stroke-nest";
+}
 
 /** The strand each line takes: the one it `wore`, else the one fewest beside it wear. */
 export function strandsOf(
@@ -202,13 +218,24 @@ export interface Course {
   x: number;
 }
 
+/** The dot a line starts from, solid in the line's own stroke, so where one starts and where one ends are never taken for each other. */
+const dotAt = (x: number, y: number): string =>
+  [1, 2]
+    .map(
+      (r) =>
+        `M${px(x - r)} ${px(y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`
+    )
+    .join("");
+/** Its middle, before the line's own start. */
+const DOT_IN = 2;
+
 /** Out of a mark at `y` and round the corner down into the lane; and where it meets it. */
 function leave({ end, marks, x }: Course, y: number): { d: string; y: number } {
   const from = marks - GAP;
-  const across = Math.min(CORNER.across, from - x);
+  const across = Math.min(CORNER.across, from - DOT_IN - x);
   const down = Math.max(0, Math.min(CORNER.down, (end - y) / 2));
   return {
-    d: `M${px(from)} ${px(y)}H${px(x + across)}C${px(x + across * (1 - ROUND))} ${px(y)} ${px(x)} ${px(y + down * (1 - ROUND))} ${px(x)} ${px(y + down)}`,
+    d: `${dotAt(from - DOT_IN, y)}M${px(from - DOT_IN)} ${px(y)}H${px(x + across)}C${px(x + across * (1 - ROUND))} ${px(y)} ${px(x)} ${px(y + down * (1 - ROUND))} ${px(x)} ${px(y + down)}`,
     y: y + down,
   };
 }

@@ -9,7 +9,7 @@
    * screen reader hears what a task waits on in the task's own row.
    */
   import { unbroken } from "@cawco/core/words/unbroken";
-  import { CLEAR, joinOf, laneAt, STRANDS, WEIGHT } from "./plan-lines";
+  import { CLEAR, inkOf, joinOf, laneAt, WEIGHT } from "./plan-lines";
   import { PIN_FADE, PIN_ROW, type PlanPinned } from "./plan-pins.svelte";
 
   let { pinned }: { pinned: PlanPinned } = $props();
@@ -35,7 +35,7 @@
         const line = byLine.get(of) ?? { lane, ways: [] };
         line.ways.push({
           d: joinOf(course, y, foot + PIN_FADE),
-          ink: lit ? STRANDS[strand] : "stroke-nest",
+          ink: inkOf(strand, pinned.points, lit),
           key: task.id,
         });
         byLine.set(of, line);

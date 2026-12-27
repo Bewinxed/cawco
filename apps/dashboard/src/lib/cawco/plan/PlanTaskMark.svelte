@@ -47,7 +47,9 @@
 
 <span class="sr-only">{planWords.state[stands]}</span>
 {#if mark}
-  <span class="grid h-lh w-icon-16 flex-none place-items-center">
-    <TaskMark {done} holds state={mark} total={task.todos.length} />
-  </span>
+  <!-- The word joiner gives it a word's own baseline, so it stands on its name's line as a mark that leads a row does. -->
+  <span class="flex h-lh flex-none items-center"
+    >&NoBreak;
+    <TaskMark {done} holds state={mark} total={task.todos.length} /></span
+  >
 {/if}
