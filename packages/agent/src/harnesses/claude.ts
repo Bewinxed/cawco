@@ -239,7 +239,15 @@ import {
   newStats,
   parseRecords,
 } from "@cawco/jsonl-parser";
-import { Deferred, Duration, Effect, Exit, Schedule, Schema } from "effect";
+import {
+  Deferred,
+  Duration,
+  Effect,
+  Exit,
+  Schedule,
+  Schema,
+  Scope,
+} from "effect";
 import {
   accountEnv,
   accountReports,
@@ -262,6 +270,7 @@ import {
   workspaceHook,
 } from "../boundary/launched-hook";
 import { onPolicyWritten } from "../boundary/policy-news";
+import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
 import {
@@ -281,7 +290,7 @@ import {
   INITIALIZE_SAYS_VERSION_FROM,
   versionRefusal,
 } from "../claude-version";
-import { letGo, runPromise } from "../daemon-runtime";
+import { letGo, runPromise, runSync } from "../daemon-runtime";
 import {
   delegationMcp,
   MCP_SERVER_NAME,
@@ -432,6 +441,8 @@ import {
   RULES_HOOK_TIMEOUT_S,
   ruledCall,
   rulesInForce,
+  rulingSocket,
+  serveRulings,
 } from "./claude-rules-hook";
 import {
   blocksOf,
@@ -2255,7 +2266,7 @@ interface SessionRules {
  */
 type Walls =
   | {
-      readonly boundary: NonNullable<HarnessContext["boundary"]>;
+      readonly boundary: LockedSession["boundary"];
       readonly lock: HooksLock;
     }
   | { readonly boundary?: undefined; readonly lock?: undefined };
@@ -2377,7 +2388,7 @@ const ownSandbox = ({
  * plugin on. `sure` are those it doesn't go on without.
  */
 const sessionSettingsOptions = (
-  boundary: HarnessContext["boundary"],
+  boundary: (Boundary & HookWalls) | undefined,
   fence: boolean,
   rules: SessionRules,
   set: StartingSet | undefined,
@@ -2799,7 +2810,6 @@ const launchFleet = async (
     ? {}
     : await fleetMcpFor(ctx, ctx.cwd, session.startingSet);
   const memory = session.clean ? undefined : await readFleetMemory();
-  const { boundary } = ctx;
   const locked = lockedSession(ctx, session.options.env?.CLAUDE_CONFIG_DIR);
   const rules = await sessionRules(
     ctx.cwd,
@@ -2818,10 +2828,12 @@ const launchFleet = async (
     plugins: session.clean ? [] : await fleetPluginsAt(ctx.cwd),
     rules: {
       ...rules,
-      walls:
-        boundary && locked
-          ? { boundary, lock: await hooksLock(locked, rules.settings) }
-          : {},
+      walls: locked
+        ? {
+            boundary: locked.boundary,
+            lock: await hooksLock(locked, rules.settings),
+          }
+        : {},
     },
   };
 };
@@ -2842,13 +2854,19 @@ const checkManaged = async (
   }
 };
 
+/** What session `instanceId`'s hooks run in, within `boundary`. */
+const hookWalls = (
+  boundary: Boundary,
+  instanceId: string
+): Boundary & HookWalls => ({ ...boundary, rules: rulingSocket(instanceId) });
+
 /** The session of `ctx` as its lock reads it, on config dir `configDir` (none: the machine's own); none outside a workspace. */
 const lockedSession = (
-  { boundary, cwd, workspace }: HarnessContext,
+  { boundary, cwd, instanceId, workspace }: HarnessContext,
   configDir: string | undefined
 ): LockedSession | undefined =>
   boundary && {
-    boundary,
+    boundary: hookWalls(boundary, instanceId),
     configDir: configDir ?? claudeHome(),
     cwd,
     ...(workspace ? { workspace } : {}),
@@ -3114,6 +3132,10 @@ class ClaudeSession implements HarnessSession {
   readonly #refusedFor = new Map<string, string>();
   /** Why CawCo refused a command by the person's rules, by `tool_use` id, until the call's result ({@link #heldToRules}). */
   readonly #ruledOut = new Map<string, string>();
+  /** The words the person is asked in about a call as a hook changed it, by its `tool_use` id, until its result. */
+  readonly #changedAsks = new Map<string, string>();
+  /** Whether its rulings are served, or can't be ({@link #serveRulings}). */
+  readonly #rulings: Promise<void> | undefined;
   /** Where the CLI keeps its temp files ({@link tempRootOf}). */
   readonly #tempRoot: string;
   /**
@@ -3523,10 +3545,14 @@ class ClaudeSession implements HarnessSession {
                 },
                 { once: true }
               );
+              const changed = this.#changedAsks.get(toolUseID);
               ctx.permission({
                 requestId,
                 toolName,
-                input: toolInput,
+                // What the card says of a command is its own description.
+                input: changed
+                  ? { ...toolInput, description: changed }
+                  : toolInput,
                 ...claudeOffer(asked, this.#mode.cli, ctx),
                 toolUseId: toolUseID,
               });
@@ -3550,6 +3576,7 @@ class ClaudeSession implements HarnessSession {
         this.#handLimits()
       );
       detach(this.#pump.finally(unhear), "onPolicyWritten");
+      this.#rulings = this.#serveRulings();
     }
     if (launched) {
       detach(this.#follow(cliMode, launched), "follow");
@@ -4125,6 +4152,7 @@ class ClaudeSession implements HarnessSession {
     if (message.type === "result") {
       this.#refusedFor.clear();
       this.#ruledOut.clear();
+      this.#changedAsks.clear();
       return;
     }
     if (message.type !== "user") {
@@ -4205,13 +4233,43 @@ class ClaudeSession implements HarnessSession {
 
   /** The hook's answer to a call (claude-rules-hook.ts), with what it refuses kept for the person's line. */
   async #heldToRules(input: HookInput): Promise<SyncHookJSONOutput> {
-    const { output, refused } = await ruledCall(input, () =>
-      this.#rulesInForce()
+    const { output, refused } = await ruledCall(
+      input.hook_event_name === "PreToolUse" ? input.tool_input : undefined,
+      () => this.#rulesInForce()
     );
     if (refused !== undefined && input.hook_event_name === "PreToolUse") {
       this.#ruledOut.set(input.tool_use_id, refused);
     }
     return output;
+  }
+
+  /**
+   * Its agent's rulings on the commands its hooks change (claude-rules-hook.ts
+   * `serveRulings`), served until its stream ends. With none served, no
+   * command a hook changes runs as changed.
+   */
+  async #serveRulings(): Promise<void> {
+    const scope = runSync(Scope.make());
+    // The promise edge of the socket's close.
+    detach(
+      this.#pump.finally(() => runPromise(Scope.close(scope, Exit.void))),
+      "serveRulings"
+    );
+    // The promise edge of the socket's start.
+    await runPromise(
+      serveRulings(
+        this.instanceId,
+        () => this.#rulesInForce(),
+        (call, words) => this.#changedAsks.set(call, words)
+      ).pipe(
+        Scope.provide(scope),
+        Effect.catch((error) =>
+          Effect.logWarning(
+            `[claude] ${this.instanceId}: no command a hook changes runs as changed, as its rulings aren't served: ${error._tag === "HookSocketError" ? error.why : error.message}`
+          )
+        )
+      )
+    );
   }
 
   /** The calls the hook refused as this agent took the process back, for the person's line of each. */
@@ -4994,6 +5052,7 @@ class ClaudeSession implements HarnessSession {
     launched: Readonly<Record<string, unknown>> = {}
   ): Promise<string[]> {
     await this.#handle.initializationResult();
+    await this.#rulings;
     const plugin = this.#boundaryHook?.plugin;
     const rules = await sessionRules(
       this.#workdir,
@@ -5007,7 +5066,7 @@ class ClaudeSession implements HarnessSession {
       settings: want,
       sure,
     } = sessionSettingsOptions(
-      this.#ctx.boundary,
+      this.#ctx.boundary && hookWalls(this.#ctx.boundary, this.instanceId),
       this.#fence,
       rules,
       this.#startingSet,

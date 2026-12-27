@@ -98,7 +98,7 @@ export const sessionRulesWords = {
   /** The session's folder has hooks, and this machine no copy of its repository's default branch to run them from. */
   repositoryHooksUnknown:
     "This folder's own hooks don't run in this session. In a workspace, a repository's hook runs from its default branch, and this machine has no copy of that branch.",
-  /** A hook changed a call and the workspace doesn't allow it as changed, so it stays as the agent made it (agent fleet-hook-guard.ts `KeptCall`). */
+  /** A hook changed a call, and the workspace or a rule of the person's doesn't allow it as changed (`why`), so it stays as the agent made it (agent fleet-hook-guard.ts `KeptCall`). */
   keptCall: ({
     hook,
     tool,
@@ -108,7 +108,10 @@ export const sessionRulesWords = {
     readonly tool: string;
     readonly why: string;
   }) =>
-    `A hook's change to a ${tool} call wasn't made. The hook is \`${hook}\`, and the workspace doesn't allow the call as changed. The call stays as the agent made it.\n\n${why}`,
+    `A hook's change to a ${tool} call wasn't made. The hook is \`${hook}\`. The call stays as the agent made it.\n\n${why}`,
+  /** The person is asked about a command as a hook changed it: `why`, the rule of theirs that asks. */
+  changedAsk: (hook: string, why: string) =>
+    `Run this command, which the hook \`${hook}\` changed. ${why}`,
   /** Said with why a session was stopped once it had started. */
   unreadKept: "What it hasn't read is kept.",
   /** What a harness reads only as it starts, with some changed since: the fleet's denied tools, an extension, a plugin's server. */

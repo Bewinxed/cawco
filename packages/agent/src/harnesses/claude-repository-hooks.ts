@@ -403,7 +403,7 @@ export const repositoryHooks = async (
   }
   const runner = runnerOf(workspace);
   await writeWhole(runner, runnerScript(allowWrite), 0o755);
-  const from = JSON.stringify([pool, tip, at]);
+  const from = JSON.stringify([pool, tip, at, boundary]);
   const last = lastRead.get(workspace);
   if (last?.from === from) {
     return await last.hooks;

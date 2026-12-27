@@ -9,6 +9,10 @@
  * drops every hook call still unanswered as a host connects again, and the
  * command with it ("The SDK host reconnected before its PreToolUse hook
  * answered, so this tool call was not executed", 2.1.358).
+ *
+ * A command a hook of the session changed is held to the same rules by the
+ * same answer: CawCo's guard asks it of the session's agent on a socket of
+ * the session's own ({@link serveRulings}; ../fleet-hook-guard.ts).
  */
 import type {
   HookInput,
@@ -17,11 +21,17 @@ import type {
 import { readWithin } from "@cawco/core/bounded";
 import { CLAUDE } from "@cawco/core/harness/claude";
 import { isRecord } from "@cawco/core/is-record";
+import { agyJudgeSocket } from "@cawco/core/paths/hub";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
+import { sessionRulesWords } from "@cawco/core/words/session-rules";
 import { Effect } from "effect";
+import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
+import { fromPromise } from "../rejected";
 import type { SessiondClient } from "../sessiond-client";
+import { socketPlace } from "../tool-door";
 import { commandRuling, type ListedRule } from "./claude-command-rules";
+import { serveHookSocket } from "./hook-socket";
 
 /**
  * The tools a `Bash(…)` rule holds for: Claude Code's shell, and its
@@ -61,14 +71,12 @@ export interface RuledCall {
   readonly refused?: string;
 }
 
-/** The hook's answer to `input`, by the rules `listed` reads. An error refuses the call: Claude Code runs one whose hook failed. */
+/** The hook's answer to a call with `toolInput`, by the rules `listed` reads: one the agent made, or one a hook changed ({@link serveRulings}). An error refuses the call: Claude Code runs one whose hook failed. */
 export const ruledCall = async (
-  input: HookInput,
+  toolInput: unknown,
   listed: () => Promise<readonly ListedRule[]>
 ): Promise<RuledCall> => {
-  const held =
-    input.hook_event_name === "PreToolUse" ? input.tool_input : undefined;
-  const command = isRecord(held) ? held.command : undefined;
+  const command = isRecord(toolInput) ? toolInput.command : undefined;
   if (typeof command !== "string") {
     return { output: {} };
   }
@@ -233,7 +241,10 @@ export const answerLeftHooks = async (
     return refused;
   }
   for (const { input, requestId } of left) {
-    const ruled = await ruledCall(input, () => Promise.resolve(listed.value));
+    const ruled = await ruledCall(
+      isPreToolUse(input) ? input.tool_input : undefined,
+      () => Promise.resolve(listed.value)
+    );
     if (ruled.refused !== undefined && isPreToolUse(input)) {
       refused.set(input.tool_use_id, ruled.refused);
     }
@@ -251,3 +262,56 @@ export const answerLeftHooks = async (
   }
   return refused;
 };
+
+/** The socket session `instanceId`'s agent rules on a changed command on, beside the other harnesses' hooks'. */
+export const rulingSocket = (instanceId: string): string =>
+  agyJudgeSocket(`claude-${instanceId}`);
+
+/** What the guard asks: the call as the hook changed it, and the hook, by the name the person knows it by. */
+const ChangedCallSchema = z.object({
+  call: z.object({
+    hook_event_name: z.string().optional(),
+    tool_input: z.unknown().optional(),
+    tool_name: z.string(),
+    tool_use_id: z.string().optional(),
+  }),
+  hook: z.string(),
+});
+
+/**
+ * Rules on each command a hook of session `instanceId` changed, for as long
+ * as the scope is open, by the rules `listed` reads: {@link ruledCall}'s
+ * decision, or none. `asks` hears each call the person is to be asked about
+ * as changed, by its `tool_use` id, with the words that name the hook and the
+ * rule.
+ */
+export const serveRulings = Effect.fn("serveRulings")(function* (
+  instanceId: string,
+  listed: () => Promise<readonly ListedRule[]>,
+  asks: (call: string, words: string) => void
+) {
+  const socket = rulingSocket(instanceId);
+  yield* fromPromise(() => socketPlace(socket, "this session's rulings"));
+  yield* serveHookSocket(socket, "claude", async (line) => {
+    const { call, hook } = ChangedCallSchema.parse(JSON.parse(line));
+    const { output } = BASH_RULED.includes(call.tool_name)
+      ? await ruledCall(call.tool_input, listed)
+      : { output: {} };
+    const ruled = output.hookSpecificOutput;
+    if (
+      ruled?.hookEventName !== "PreToolUse" ||
+      ruled.permissionDecision !== "ask" ||
+      call.hook_event_name !== ruled.hookEventName
+    ) {
+      return JSON.stringify(ruled ?? {});
+    }
+    const words = sessionRulesWords.changedAsk(
+      hook,
+      ruled.permissionDecisionReason ?? ""
+    );
+    if (call.tool_use_id !== undefined) {
+      asks(call.tool_use_id, words);
+    }
+    return JSON.stringify({ ...ruled, permissionDecisionReason: words });
+  });
+});

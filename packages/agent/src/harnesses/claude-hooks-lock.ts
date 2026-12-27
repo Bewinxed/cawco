@@ -56,7 +56,7 @@ type Marketplace = NonNullable<HooksLock["strictKnownMarketplaces"]>[number];
 /** A session in a workspace, as its lock reads it. */
 export interface LockedSession {
   /** Its workspace's walls: its policy, and what its hooks run in. */
-  readonly boundary: HookWalls & Pick<Boundary, "policy">;
+  readonly boundary: Boundary & HookWalls;
   /** The config dir it runs on, whose settings are the person's own. */
   readonly configDir: string;
   /** The folder it runs in. */

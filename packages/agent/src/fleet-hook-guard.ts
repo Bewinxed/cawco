@@ -7,12 +7,15 @@
  * (`updatedInput`, which "replaces the entire input object",
  * code.claude.com/docs/en/hooks). The guard hands the changed call to the
  * workspace's own hook, which asks the judge of it as of any call
- * (boundary/hook-judge.ts `hookScript`). One it allows runs as changed. One
- * it doesn't stays as the agent made it, and the guard says so on its stderr
- * ({@link KEPT_CALL}), which the session names in its transcript
- * (harnesses/claude.ts). An `allow` given with such a change goes with it,
- * as it was given for the call as changed. The rest of the answer counts:
- * its deny, its ask, its context.
+ * (boundary/hook-judge.ts `hookScript`), and then to the session's agent,
+ * which holds a command to the person's rules as it does one the agent wrote
+ * (harnesses/claude-rules-hook.ts `serveRulings`). A call both allow runs as
+ * changed. One a rule of the person's asks about is asked of them as changed.
+ * Any other stays as the agent made it, one no agent answers for among them,
+ * and the guard says so on its stderr ({@link KEPT_CALL}), which the session
+ * names in its transcript (harnesses/claude.ts). An `allow` given with such
+ * a change goes with it, as it was given for the call as changed. The rest
+ * of the answer counts: its deny, its ask, its context.
  *
  * It holds for each command hook alike ({@link judgedHook}): the person's, the
  * fleet's and a repository's. Claude Code starts the guard on the host, as
@@ -51,6 +54,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { z } from "zod";
+import { JUDGE_ANSWER_END_PERL } from "./boundary/protocol";
 import type { Boundary } from "./boundary/state";
 import type { SetHook } from "./fleet-set-rows";
 import { removeOrSay } from "./remove-or-say";
@@ -119,10 +123,11 @@ export const keptCallsIn = (stderr: string): KeptCall[] =>
 const HOOK_GUARD_SOURCE = `# CawCo's guard around a hook (agent fleet-hook-guard.ts). Do not edit: CawCo
 # writes it again.
 #
-#   perl -t guard --judge DIR --name NAME -- PROGRAM [WORD...]
+#   perl -t guard --judge DIR --rules SOCKET --name NAME -- PROGRAM [WORD...]
 #       a command hook of a workspace session: the call it changes is asked of
-#       DIR/hook, the workspace's own, and runs as changed when that allows it
-#   perl -t guard [--judge DIR --name NAME] --http FILE
+#       DIR/hook, the workspace's own, and of the session's agent on SOCKET,
+#       and runs as changed when both allow it
+#   perl -t guard [--judge DIR --rules SOCKET --name NAME] --http FILE
 #       an HTTP hook, posted with curl to the URL the file holds
 #   perl guard LINE
 #       a command hook outside a workspace: it runs as itself
@@ -132,12 +137,13 @@ use strict;
 use warnings;
 no warnings "taint";
 
-my ($held, $judge, $url, @run) = (0);
+my ($held, $judge, $rules, $url, @run) = (0);
 my $name = "hook";
 while (@ARGV) {
   my $word = shift @ARGV;
   if ($word eq "--drop") { $held = 1 }
   elsif ($word eq "--judge") { $held = 1; $judge = shift(@ARGV) . "/hook" }
+  elsif ($word eq "--rules") { $rules = shift @ARGV }
   elsif ($word eq "--name") { $name = shift @ARGV }
   elsif ($word eq "--") { @run = @ARGV; last }
   elsif ($word eq "--http") {
@@ -261,8 +267,8 @@ sub answer_in {
 
 sub written { return JSON::PP->new->canonical->ascii->encode($_[0]) }
 
-# The hook's answer, with no change to the call in it but one the workspace
-# allows.
+# The hook's answer, with no change to the call in it but one that is allowed,
+# or that the person is asked about.
 sub guarded {
   my ($text) = @_;
   my $answer = answer_in($text);
@@ -272,56 +278,90 @@ sub guarded {
   }
   my $specific = $answer->{hookSpecificOutput};
   if (ref $specific eq "HASH") {
-    if (kept($specific) && ($specific->{permissionDecision} // "") eq "allow") {
+    my $decided = $specific->{permissionDecision} // "";
+    my ($kept, $ask) = judged($specific, 1);
+    if ($kept && $decided eq "allow") {
       delete $specific->{permissionDecision};
       delete $specific->{permissionDecisionReason};
     }
+    if (defined $ask && $decided ne "deny") {
+      $specific->{permissionDecision} = "ask";
+      $specific->{permissionDecisionReason} = $ask;
+    }
     my $decision = $specific->{decision};
-    if (ref $decision eq "HASH" && kept($decision) && ($decision->{behavior} // "") eq "allow") {
-      delete $specific->{decision};
+    if (ref $decision eq "HASH" && (judged($decision, 0))[0] && ($decision->{behavior} // "") eq "allow") {
+      # An answer to an ask is nothing without its decision.
+      delete $answer->{hookSpecificOutput};
     }
   }
   return written($answer);
 }
 
-# Whether the change \`$holder\` makes to the call was taken out of it, and said.
-sub kept {
-  my ($holder) = @_;
-  return 0 unless exists $holder->{updatedInput};
+# Whether the change \`$holder\` makes to the call was taken out of it, and
+# said; and what the person is asked of one that stays. Only an answer ahead
+# of the call can have them asked (\`$asks\`): one to an ask of theirs leaves
+# them the call they are asked about.
+sub judged {
+  my ($holder, $asks) = @_;
+  return (0) unless exists $holder->{updatedInput};
   my $call = answer_in($event) // {};
-  my $why = refusal($call, $holder->{updatedInput});
-  return 0 unless defined $why;
+  my ($why, $ask) = refusal($call, $holder->{updatedInput});
+  return (0, $ask) if !defined $why && ($asks || !defined $ask);
   delete $holder->{updatedInput};
-  print STDERR "${KEPT_CALL}" . written({ hook => $name, tool => $call->{tool_name} // "", why => $why }) . "\\n";
-  return 1;
+  print STDERR "${KEPT_CALL}" . written({ hook => $name, tool => $call->{tool_name} // "", why => $why // $ask }) . "\\n";
+  return (1);
 }
 
-# Why \`$call\` doesn't run with \`$input\` in place of its own; undefined for one
-# the workspace allows.
+# Why \`$call\` doesn't run with \`$input\` in place of its own, undefined for one
+# that may; and for that one, what the person is asked first, if anything.
 sub refusal {
   my ($call, $input) = @_;
   return "This session's workspace can't be asked about it until the session restarts." unless defined $judge;
   return "It names no tool and no input." unless defined $call->{tool_name} && ref $input eq "HASH";
-  my $prints = started(written({ %$call, tool_input => $input }), 1, "${systemProgram("perl")}", "-T", $judge);
+  my $changed = { %$call, tool_input => $input };
+  my $prints = started(written($changed), 1, "${systemProgram("perl")}", "-T", $judge);
   my $said = do { local $/; <$prints> } // "";
-  return undef if ended($prints) == 0 && $said eq "";
+  return ruling($changed) if ended($prints) == 0 && $said eq "";
   # Its first line names the workspace's hook.
   $said =~ s/\\A[^\\n]*\\n//;
   $said =~ s/\\A\\s*cawco: |\\s+\\z//g;
   return $said ne "" ? $said : "The workspace's hook gave no answer.";
+}
+
+# What the person's rules say of \`$changed\`, as refusal() answers: asked
+# of the session's agent, which holds every command to them.
+sub ruling {
+  my ($changed) = @_;
+  my $unasked = "CawCo couldn't hold it to your rules, as this session's agent didn't answer.";
+  return $unasked unless defined $rules && eval { require Socket; 1 };
+  socket(my $agent, Socket::AF_UNIX(), Socket::SOCK_STREAM(), 0) or return $unasked;
+  connect($agent, Socket::sockaddr_un($rules)) or return $unasked;
+  $agent->autoflush(1);
+  print {$agent} written({ call => $changed, hook => $name }) . "\\n" or return $unasked;
+  my $said = do { local $/ = "${JUDGE_ANSWER_END_PERL}"; <$agent> } // "";
+  my $ruled = $said =~ s/${JUDGE_ANSWER_END_PERL}\\z// ? answer_in($said) : undef;
+  return $unasked unless $ruled;
+  my $decision = $ruled->{permissionDecision} // "";
+  my $words = $ruled->{permissionDecisionReason} // "";
+  return (undef) if $decision eq "";
+  return $decision eq "ask" ? (undef, $words) : $words || $unasked;
 }
 `;
 
 /** The events whose hook may answer with the call it is asked of changed (core hooks.ts `HOOK_INPUT_EVENTS`). */
 export const CHANGES_CALLS: ReadonlySet<string> = new Set(HOOK_INPUT_EVENTS);
 
-/** The walls a workspace session's hooks run in: its judge's hook, and the shell prefix that runs a command inside. */
-export type HookWalls = Pick<Boundary, "hook" | "prefix">;
+/** The walls a workspace session's hooks run in: its judge's hook, and the shell prefix that runs a command inside; and the socket its agent rules on a changed command on (harnesses/claude-rules-hook.ts `rulingSocket`). */
+export interface HookWalls extends Pick<Boundary, "hook" | "prefix"> {
+  readonly rules: string;
+}
 
 /** The guard's arguments that have it ask `walls` of the calls the hook `name` changes. The hook's own path stays out of them: a failure whose words name it is the boundary's (boundary/launched-hook.ts `LaunchedHook.names`). */
-const judging = ({ hook }: HookWalls, name: string): string[] => [
+const judging = ({ hook, rules }: HookWalls, name: string): string[] => [
   "--judge",
   dirname(hook),
+  "--rules",
+  rules,
   "--name",
   name,
 ];
