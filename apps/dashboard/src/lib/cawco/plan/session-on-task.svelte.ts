@@ -50,7 +50,12 @@ export class SessionOnTask {
   }
 
   readonly id = $derived.by(() => this.#worker().id);
-  readonly #title = $derived(sessionLabel(this.id));
+  readonly #title = $derived.by(() => {
+    const { title } = this.#worker();
+    return title !== null && !boardStore.rowOf(this.id)
+      ? title
+      : sessionLabel(this.id);
+  });
   readonly #agent = $derived(sessionAgentMark(this.id));
 
   /** The agent its mark is of. */

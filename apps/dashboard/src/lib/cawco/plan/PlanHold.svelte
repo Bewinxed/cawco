@@ -4,7 +4,8 @@
    * What a step waits on that no line of the graph says: a time, a pull
    * request, a run, a session, a task that is not beside it. Under the
    * hourglass a question that only waits stands under (waiting/WorkMark),
-   * and the way to it, where it has one.
+   * and the way to it, where it has one. Its name is set apart from the words
+   * round it, so where it begins and ends is seen.
    */
   import { conversationHref } from "../links";
   import { boardStore } from "../stores/board.svelte";
@@ -33,6 +34,12 @@
         return opens satisfies never;
     }
   });
+  /** Its words round the name in them. */
+  const around = $derived.by((): [string, string] => {
+    const { name, words } = hold;
+    const at = name === null ? words.length : words.indexOf(name);
+    return [words.slice(0, at), words.slice(at + (name ?? "").length)];
+  });
 </script>
 
 <PlanRow
@@ -44,5 +51,9 @@
   <span class="grid h-lh w-icon-16 flex-none place-items-center">
     <WorkMark state="waiting" />
   </span>
-  <span class="min-w-0 wrap-anywhere">{unbroken(hold.words)}</span>
+  <span class="min-w-0 wrap-anywhere"
+    >{unbroken(around[0])}{#if hold.name}<span class="font-medium"
+        >{unbroken(hold.name)}</span
+      >{/if}{unbroken(around[1])}</span
+  >
 </PlanRow>

@@ -46,6 +46,8 @@ export interface PlanWorker {
   held: string | null;
   /** The session. */
   id: string;
+  /** What its delegate was called as it was handed over: one that waits to start has no session to name it yet. Null where only its task says it. */
+  title: string | null;
 }
 
 /** Where a press on what a step waits on goes: a task beside the conversation, an artifact in its panel, or an address. */
@@ -58,6 +60,8 @@ type HoldOpens =
 /** Something a step waits on that neither a line nor a question says. */
 export interface PlanHold {
   key: string;
+  /** What of its words is the name of what it waits for; null for a time. */
+  name: string | null;
   /** Null for a time. */
   opens: HoldOpens | null;
   words: string;
@@ -130,6 +134,7 @@ interface Given {
   id: string;
   startedAt: number;
   state: WorkItemState;
+  title: string | null;
   why: string;
 }
 
@@ -149,6 +154,7 @@ const givenByItem = (item: WorkItemSummary): Given => ({
   id: item.instanceId,
   startedAt: item.createdAt,
   state: item.state,
+  title: item.title,
   why: item.firstLines.error,
 });
 
@@ -159,6 +165,7 @@ const givenByTask = ({ attempts }: TaskSummary): Given[] =>
     id: attempt.instanceId,
     startedAt: attempt.startedAt,
     state: attempt.state,
+    title: null,
     why: attempt.endedHow ?? "",
   }));
 
@@ -175,6 +182,7 @@ const workerOf = (given: Given, asks: PlanRecords["asks"]): PlanWorker => ({
         },
   held: given.held,
   id: given.id,
+  title: given.title,
 });
 
 const workerStanding = (
@@ -187,15 +195,17 @@ const workerStanding = (
   return doing(worker.id);
 };
 
-/** Whether `target` is what question `row` asks: its card, or, for a pin, the artifact it stands on. */
-const asksFor = (target: WaitTarget | undefined, row: WaitingRow): boolean => {
-  if (isAsk(row)) {
-    return false;
-  }
-  return target?.kind === "card"
-    ? row.key === `${target.artifactId}/card:${target.card}`
-    : target?.kind === "pin" && row.artifact.id === target.artifactId;
-};
+/** Whether `target` is what question `row` asks: its card. A pin on the same page is a thing of its own to wait for. */
+const asksFor = (target: WaitTarget | undefined, row: WaitingRow): boolean =>
+  target?.kind === "card" &&
+  !isAsk(row) &&
+  row.key === `${target.artifactId}/card:${target.card}`;
+
+/** A wait for what is called `name`, in words. */
+const waitingFor = (name: string): Pick<PlanHold, "name" | "words"> => ({
+  name,
+  words: changingWords.waitingFor(name),
+});
 
 /** What a wait's target is called, and where it opens; a time that has passed holds nothing. */
 const holdOf = (
@@ -205,29 +215,33 @@ const holdOf = (
   switch (target?.kind) {
     case "time":
       return target.at > records.now
-        ? { opens: null, words: changingWords.waitingUntil(target.at) }
+        ? {
+            name: null,
+            opens: null,
+            words: changingWords.waitingUntil(target.at),
+          }
         : null;
     case "pr":
       return {
         opens: { kind: "url", url: target.url },
-        words: changingWords.waitingFor(
+        ...waitingFor(
           `${taskLinkWords.changeRequest(target.provider)} ${target.ref}`
         ),
       };
     case "run":
       return {
         opens: { kind: "url", url: target.url },
-        words: changingWords.waitingFor(`${taskLinkWords.run} ${target.id}`),
+        ...waitingFor(`${taskLinkWords.run} ${target.id}`),
       };
     case "session":
       return {
         opens: { id: target.instanceId, kind: "session" },
-        words: changingWords.waitingFor(records.session(target.instanceId)),
+        ...waitingFor(records.session(target.instanceId)),
       };
     case "task":
       return {
         opens: { kind: "task", step: target.id },
-        words: changingWords.waitingFor(
+        ...waitingFor(
           records.tasks.find((task) => task.id === target.id)?.title ??
             target.id
         ),
@@ -246,7 +260,7 @@ const holdOf = (
               id: target.artifactId,
               kind: "artifact",
             },
-            words: changingWords.waitingFor(name),
+            ...waitingFor(name),
           };
     }
     case undefined:
@@ -322,13 +336,14 @@ const waitsOn = (
     asks.some((row) => asksFor(target, row)) ||
     (target?.kind === "session" &&
       given.some((one) => one.id === target.instanceId));
-  const wordsOf = (wait: TaskWait | undefined): { words?: string } => {
+  const wordsOf = (
+    wait: TaskWait | undefined
+  ): Partial<Pick<PlanHold, "name" | "words">> => {
     if (wait?.flag) {
-      return { words: taskLinkWords.blocked(wait.label, wait.flag) };
+      const { flag, label } = wait;
+      return { name: label, words: taskLinkWords.blocked(label, flag) };
     }
-    return wait && wait.kind !== "time"
-      ? { words: changingWords.waitingFor(wait.label) }
-      : {};
+    return wait && wait.kind !== "time" ? waitingFor(wait.label) : {};
   };
   const isDrawn = (target: WaitTarget | undefined): string[] =>
     target?.kind === "task" && drawn(target.id) ? [target.id] : [];
