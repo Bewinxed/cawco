@@ -78,6 +78,7 @@ import {
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { outputTail } from "@cawco/core/output-tail";
 import { referenceHref, SESSION_TRAILER } from "@cawco/core/references";
+import { refuseOldHistory } from "@cawco/core/rewritten-history";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -85,6 +86,7 @@ import {
   delegateWaitWords,
   type WaitWords,
 } from "@cawco/core/words/delegate-waits";
+import { gitDoorWords } from "@cawco/core/words/git-door";
 import { Cause, Duration, Effect, Schedule, Schema } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
 import { CommandStopped, WouldWait } from "./machine-pause";
@@ -821,7 +823,10 @@ async function onBase(
   if (fetched.exitCode !== 0) {
     return refusal("fetch", fetched);
   }
-  const ahead = await run(`git rev-list --count ${target}..HEAD`, LOCAL_MS);
+  const ahead = await run(
+    `${refuseOldHistory(gitDoorWords.oldHistory)}; git rev-list --count ${target}..HEAD`,
+    LOCAL_MS
+  );
   if (ahead.exitCode !== 0) {
     return refusal("read", ahead);
   }
@@ -1210,7 +1215,7 @@ async function pushOwnBranch(
     return refusal("fetch", fetched);
   }
   const ahead = await run(
-    `git rev-list --count ${shellQuote(`origin/${base}`)}..HEAD`,
+    `${refuseOldHistory(gitDoorWords.oldHistory)}; git rev-list --count ${shellQuote(`origin/${base}`)}..HEAD`,
     LOCAL_MS
   );
   if (ahead.exitCode !== 0) {

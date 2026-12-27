@@ -150,6 +150,8 @@ const config = {
       entry: [
         // golar's CLI reads golar.config.ts from its cwd (node_modules/golar/dist/cli.js:15), run at scripts/check.ts and scripts/lint/golar-lint.ts.
         "golar.config.ts",
+        // scripts/git-hooks/pre-push
+        "scripts/git-hooks/old-history.ts",
         // scripts/check.ts
         "scripts/lint/golar-lint.ts",
         // scripts/scratch-stack.sh, with SCRATCH_MACHINE_TURNS

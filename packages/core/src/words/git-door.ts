@@ -12,4 +12,10 @@ export const gitDoorWords = {
    */
   credentialSilent: (url: string, host: string, seconds: number) =>
     `cawco: git did not run against ${url}: ${gitDoorWords.helperSilent(host, seconds)}, so it was stopped. It was waiting on a prompt nobody answered, such as a keychain's. Unlock the keychain or sign in at this machine, or store a login for ${host} in a helper there, then run the command again.`,
+  /** A push or a landing from the history CawCo's repository had before its rewrite (core rewritten-history.ts). */
+  oldHistory:
+    "this clone stands on CawCo's history from before its rewrite on 27 December 2026, which must not go back on origin. Nothing was pushed, and the work here is safe. The clone has to be moved to the new history first: tell the session that started yours",
+  /** A push that would bring back a file the rewrite took out. */
+  takenOut:
+    "it would bring back a file that was taken out of CawCo's history on 27 December 2026. Nothing was pushed. The commits were made before the rewrite: tell the session that started yours",
 };

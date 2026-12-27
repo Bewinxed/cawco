@@ -56,7 +56,7 @@ const WIRE_RECORD_CONFIG = "packages/hub/wire/openapi-generator-config.yaml";
  * has them"). Before it, openapi:check held the app's copy to the code at
  * every commit, so that copy is the record there.
  */
-const APP_COPY_STOOD_STILL = "f28ef72f475e7d8a274928ba1004236e5a491439";
+const APP_COPY_STOOD_STILL = "b450896b1976d8e7958295dd95495ca155dd2eb4";
 const STREAM = "packages/core/src/stream.ts";
 const WIRE_PROTOCOL_LINE = /export const WIRE_PROTOCOL = (\d+);/u;
 

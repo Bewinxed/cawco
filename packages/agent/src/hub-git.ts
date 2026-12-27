@@ -106,6 +106,7 @@ import {
   originEndpoint,
   urlOrigin,
 } from "./git/lfs";
+import { oldHistoryIn } from "./git/old-history";
 import { hubOrigins } from "./git-credential";
 import { hostGh } from "./host-gh";
 import {
@@ -1189,7 +1190,9 @@ const hostBackend = (
     const specs = lines.map((line) => line.slice("push ".length));
     // A dry run sends no large file: the remote's own `--dry-run` answers it.
     const sources = lines.map((line) => refspecOf(line).src).filter(Boolean);
-    let refused = unpushable(lines);
+    let refused =
+      unpushable(lines) ??
+      (await oldHistoryIn(sources, (args) => runOnHost(ref, args, env)));
     if (!(refused || dryRun)) {
       refused = origin
         ? await pushOriginLfs(ref, sources, origin)

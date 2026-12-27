@@ -12,18 +12,28 @@
 # (packages/core/src/safe-git.ts): a delegate runs `bun run check` itself
 # before finish_item (CLAUDE.md).
 #
-# Skipped only with CAWCO_SKIP_PRE_PUSH=1 in the push's environment.
+# A push to any branch is refused when it would put back what the rewrite of
+# the history took out (scripts/git-hooks/old-history.ts).
+#
+# The check of main is skipped only with CAWCO_SKIP_PRE_PUSH=1 in the push's environment.
 set -euo pipefail
 
 SKIP='CAWCO_SKIP_PRE_PUSH=1'
 ZERO='^0+$'
 
 pushed=
+going=()
 while read -r _local_ref local_sha remote_ref _remote_sha; do
+  if [[ ! $local_sha =~ $ZERO ]]; then
+    going+=("$local_sha")
+  fi
   if [[ $remote_ref == refs/heads/main && ! $local_sha =~ $ZERO ]]; then
     pushed=$local_sha
   fi
 done
+if ((${#going[@]} > 0)); then
+  bun "$(git rev-parse --show-toplevel)/scripts/git-hooks/old-history.ts" "${going[@]}"
+fi
 if [[ -z $pushed ]]; then
   exit 0
 fi
