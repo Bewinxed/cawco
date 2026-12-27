@@ -75,7 +75,13 @@ import {
   mcpGatewayPort,
 } from "@cawco/core/ports";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
-import { KEEPER_STOP_SEC, sessiondEndpointPath } from "@cawco/core/sessiond";
+import {
+  AGENT_STOP_SEC,
+  DASHBOARD_STOP_SEC,
+  KEEPER_STOP_SEC,
+  PREVIEW_STOP_SEC,
+} from "@cawco/core/service-stops";
+import { sessiondEndpointPath } from "@cawco/core/sessiond";
 import { unhandled } from "@cawco/core/unhandled";
 import { until } from "@cawco/core/until";
 import { hubDatabaseWords } from "@cawco/core/words/hub-database";
@@ -897,6 +903,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       requires: [socketName("dashboard")],
       restartOnSuccess: true,
       restartSec: 2,
+      stopSec: DASHBOARD_STOP_SEC,
       cpuWeight: OWN_CPU_WEIGHT,
       processType: "Interactive",
       // A unit without its build can only crash-loop, so none is written. What
@@ -935,6 +942,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       wants: [],
       restartOnSuccess: true,
       restartSec: 2,
+      stopSec: PREVIEW_STOP_SEC,
       cpuWeight: OWN_CPU_WEIGHT,
       processType: "Interactive",
       check: needs(layout.preview, "preview server"),
@@ -1093,6 +1101,7 @@ const servicesFor = (layout: Layout): Record<ServiceId, ServiceSpec> => {
       requires: [socketName("agent")],
       restartOnSuccess: false,
       restartSec: 5,
+      stopSec: AGENT_STOP_SEC,
       cpuWeight: OWN_CPU_WEIGHT,
       processType: "Interactive",
       launchAgentNote: [

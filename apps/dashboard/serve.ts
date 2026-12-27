@@ -56,6 +56,7 @@ import {
 } from "@cawco/core/dashboard-relay";
 import { failureOf } from "@cawco/core/detach";
 import { hubCookiesOf } from "@cawco/core/hub-auth";
+import { DASHBOARD_STOP_SEC } from "@cawco/core/service-stops";
 import { handedSockets, noSocketHanded } from "@cawco/core/socket-activation";
 import { applyRelayPeer, listenInherited } from "./inherited-relay.ts";
 import { publicOrigin } from "./public-origin.ts";
@@ -638,11 +639,12 @@ process.on("uncaughtException", outlived("a throw from a timer or a callback"));
 
 /**
  * How long a request already being answered gets to finish once a restart has
- * asked this process to stop. The restart waits on it: the next process only
+ * asked this process to stop: half of what its unit gives the stop (core
+ * service-stops.ts). The restart waits on it: the next process only
  * starts once this one has exited, and page loads queue on the socket until
  * then.
  */
-const DRAIN_MS = 5000;
+const DRAIN_MS = (DASHBOARD_STOP_SEC * 1000) / 2;
 
 /**
  * A restart stops this process with SIGTERM, and the runtime's default is to exit on

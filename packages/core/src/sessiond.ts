@@ -177,17 +177,6 @@ interface SessiondRelease {
   type: "release";
 }
 
-/**
- * How long a keeper is given to stop, in seconds, as its unit says it
- * (`TimeoutStopSec=`, launchd's `ExitTimeOut`): its drain gives what it holds
- * a grace inside it (sessiond server.ts `DRAIN_TIMEOUT_MS`). Said by the
- * unit, never left to the machine: systemd's default is 90 s but the
- * person's to set (`DefaultTimeoutStopSec=`; Omarchy sets 2 s, and a keeper
- * stopped there was killed with everything it held after two), and
- * launchd's is 20 s.
- */
-export const KEEPER_STOP_SEC = 90;
-
 /** A keeper that speaks `keep` ({@link SessiondKeep}) says so in its welcome's capabilities beside {@link SESSIOND_V1}. */
 export const SESSIOND_KEEP = "sessiond.keep";
 

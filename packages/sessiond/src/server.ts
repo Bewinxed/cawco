@@ -48,11 +48,11 @@ import { outerWorkspace } from "@cawco/core/outer-workspace";
 import { PacedWriter } from "@cawco/core/paced-write";
 import type { BuildInfo, SessionLimits } from "@cawco/core/protocol";
 import { SessionRing } from "@cawco/core/ring";
+import { KEEPER_STOP_SEC } from "@cawco/core/service-stops";
 import { serverEnvironment, sessionEnvironment } from "@cawco/core/session-env";
 // The protocol lives behind its own subpath: `sessiond.ts` reaches for `node:os`
 // to derive the endpoint, and the core barrel is imported by the browser bundle.
 import {
-  KEEPER_STOP_SEC,
   type KeptJob,
   keptJobsOf,
   type ProcSpec,
