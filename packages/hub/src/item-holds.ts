@@ -28,6 +28,10 @@ import { isBlocked, type WorkItemRow } from "./db/project-work";
  *   ending.
  * - `movedOn`: its session has moved on to another item.
  * - `offline`: its session's machine is not connected.
+ * - `hearerUnknown`: whether anyone is left to hear its reports is not known:
+ *   the machine of the one it reports to is away, or can't say which sessions
+ *   it runs (work-items.ts `hearing`). That machine's return says, or its
+ *   removal.
  * - `accountHeld`: its session waits for an account: at its account's limit
  *   or for its sign-in (at-limit.ts `stall`), or on none since its account
  *   went. The controller carries it on once one can take it.
@@ -50,6 +54,7 @@ export const HOLD_ORDER = [
   "finishing",
   "movedOn",
   "offline",
+  "hearerUnknown",
   "accountHeld",
   "sendComing",
   "onAnswer",
@@ -65,6 +70,7 @@ type FactHold = Extract<
   | "accountHeld"
   | "custody"
   | "finishing"
+  | "hearerUnknown"
   | "movedOn"
   | "offline"
   | "onAnswer"

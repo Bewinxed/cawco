@@ -15668,12 +15668,15 @@ export const createServer = (
       );
       flushOwedStarts(machineId);
     }
-    // A `starting` row is its start's to settle: one on its way, or kept
-    // at the hub for its machine, is there.
-    return db.reconcileHeartbeat(machineId, agentFrame.instances, [
-      ...heldProcesses(machineCustody.get(machineId)),
-      ...startsOn(machineId),
-    ]);
+    // A `starting` row is its start's to settle.
+    const held = machineCustody.get(machineId);
+    return db.reconcileHeartbeat(
+      machineId,
+      agentFrame.instances,
+      held?.state === "available"
+        ? [...held.instances, ...startsOn(machineId)]
+        : undefined
+    );
   };
 
   /**

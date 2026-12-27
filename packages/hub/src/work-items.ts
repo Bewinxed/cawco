@@ -2645,7 +2645,8 @@ export const createWorkItems = ({
    * paused machine under its workspace; a declared wait; a landing in flight
    * (here, or left by a hub before this one); a session that has moved on to
    * another item; a machine that is not connected (it settles its sessions
-   * when it registers); a session waiting for an account, at its limit or
+   * when it registers); a session whose reports go to one whose machine has
+   * yet to say how it stands ({@link hearing}); a session waiting for an account, at its limit or
    * for its sign-in; a check of its result, or of the work it checks, under
    * way: the reviewer's word, or the worker's next hand-in, is its next
    * turn; a send on its way to the session, which is its next
@@ -2661,6 +2662,7 @@ export const createWorkItems = ({
       finishing: () => landingRun.landingRuns(item.id),
       movedOn: () => row.workItemId !== item.id,
       offline: () => !online(row.machineId),
+      hearerUnknown: () => hearing(item, row) === "unknown",
       waiting: () => db.planWaitsOpen(row.id) > 0,
       verifying: () => checkHeld(item.id),
       accountHeld: () => stalled(row.id) !== undefined,
@@ -2676,7 +2678,7 @@ export const createWorkItems = ({
    * path a handoff takes, which starts its process; one that cannot take
    * that message (the hub's input gate refuses it, it never began a
    * conversation, its workspace is archived, nobody is left to hear its
-   * reports ({@link heard}), or the hub's word may not start a turn in it
+   * reports ({@link hearing}), or the hub's word may not start a turn in it
    * because it was stopped) fails with why, its parent told. A session woken
    * {@link SLEEP_WAKES} times in a row with no turn ended and found asleep
    * again fails too: something keeps stopping it.
@@ -2764,7 +2766,7 @@ export const createWorkItems = ({
     if (!row.sessionId) {
       return "Its session was asleep with its work item open, and it never began a conversation, so there is nothing to wake it into.";
     }
-    if (!heard(item, row)) {
+    if (hearing(item, row) === "nobody") {
       return "Its session was asleep with its work item open, and nobody is left to hear its reports.";
     }
     const gate = inputRefusal(row.id, WAKE_ORIGIN);
@@ -2846,18 +2848,31 @@ export const createWorkItems = ({
    * until they are on, ask-routing.ts `holdReport`), its task when it is an
    * attempt (dispatch.ts `keepReport`), or a
    * reportee that can still take a turn: running, starting, or asleep on a
-   * conversation of its own.
+   * conversation of its own. `unknown` while that one's machine has not said
+   * how it stands: nobody is left only on its machine's word.
    */
-  const heard = (item: WorkItemRow, row: InstanceRow): boolean =>
-    isHubParent(item.parentInstanceId) ||
-    item.taskId !== null ||
-    cawOff(item) === item.parentInstanceId ||
-    reportees(row).some(
-      (reportee) =>
-        reportee.status === "running" ||
-        reportee.status === "starting" ||
-        (reportee.status === "sleeping" && reportee.sessionId !== null)
-    );
+  const hearing = (
+    item: WorkItemRow,
+    row: InstanceRow
+  ): "nobody" | "someone" | "unknown" => {
+    const told = reportees(row);
+    if (
+      isHubParent(item.parentInstanceId) ||
+      item.taskId !== null ||
+      cawOff(item) === item.parentInstanceId ||
+      told.some(
+        (reportee) =>
+          reportee.status === "running" ||
+          reportee.status === "starting" ||
+          (reportee.status === "sleeping" && reportee.sessionId !== null)
+      )
+    ) {
+      return "someone";
+    }
+    return told.some((reportee) => reportee.status === "unknown")
+      ? "unknown"
+      : "nobody";
+  };
 
   lifetime.every("budget sweep", BUDGET_SWEEP_MS, () => {
     for (const item of db.liveWorkItems()) {

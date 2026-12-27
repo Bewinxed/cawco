@@ -1183,11 +1183,11 @@ export interface InstancesDb {
     liveIds: string[],
     /**
      * What is there or on its way: the processes sessiond still holds,
-     * attached yet or not, and the sessions whose launch to the machine is in
-     * flight (launches.ts `launches`) or kept at the hub for the machine
-     * ({@link oweSpawn}).
+     * attached yet or not, and the sessions whose start stands
+     * (launches.ts `startsOn`). None when the machine can't say: then
+     * nothing it does not list is settled.
      */
-    heldIds: string[]
+    heldIds: string[] | undefined
   ) => { promoted: string[]; settled: StoredInstanceRow[] };
   /**
    * Marks every running instance on the machine that `liveIds` does not name as
@@ -1269,11 +1269,13 @@ export interface InstancesDb {
     machineId: string,
     liveIds: string[],
     /**
-     * The processes sessiond still holds for the machine. One its daemon has
-     * not attached yet is alive, with an attach on its way: it is filed
-     * `starting`, never asleep.
+     * The processes sessiond still holds for the machine, and the sessions
+     * whose start stands (launches.ts `startsOn`). One its daemon has not
+     * attached yet is alive, with an attach or a start on its way: it is
+     * filed `starting`, never asleep. None when the machine can't say (a
+     * keeper that does not answer): then nothing it does not list is settled.
      */
-    heldIds: string[],
+    heldIds: string[] | undefined,
     /**
      * When each of its stored conversations last changed, ms epoch by session
      * id. Written onto every non-live row it names, because it is the only
@@ -3367,6 +3369,10 @@ export const instancesDb = (core: DbCore): InstancesDb => {
 
       const held = new Set(heldIds);
       for (const row of orphans) {
+        // Whether its process runs is not known: neither is how it stands.
+        if (!heldIds) {
+          continue;
+        }
         // Its process outlived the daemon that let go of it, and the attach
         // the caller sends next is how it comes back (`restore`). A process
         // is no nap: filed asleep, the asks its attach replays were refused
@@ -3392,9 +3398,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     // Every 15 seconds, the machine says what it is actually carrying. This is
     // the only place `running` is minted from evidence rather than intent.
     reconcileHeartbeat: (machineId, liveIds, heldIds) => {
-      // Attached or still being attached, the process is there: only a row
-      // with neither has gone.
-      const alive = [...new Set([...liveIds, ...heldIds])];
       const promoted = isReadonlyArrayNonEmpty(liveIds)
         ? db
             .update(instances)
@@ -3425,12 +3428,19 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         : [];
 
       // The beat's silence, which is the half that was missing. A row claiming a
-      // process the machine neither lists nor holds has no process; the only
-      // question left is whether the conversation outlived it.
+      // process the machine neither lists nor holds, attached or still being
+      // attached, has no process; the only question left is whether the
+      // conversation outlived it.
       // A `starting` row whose start is on its way or kept is in `heldIds`:
       // its start settles it (launches.ts `launchGoes`), never a beat that
       // was read before it arrived.
-      const gone = claimingProcesses(machineId, ["running", "starting"], alive);
+      const gone = heldIds
+        ? claimingProcesses(
+            machineId,
+            ["running", "starting", "unknown"],
+            [...new Set([...liveIds, ...heldIds])]
+          )
+        : [];
 
       // `updatedAt` deliberately absent: the hub concluding that a process
       // vanished is not the session doing anything. One that never named a

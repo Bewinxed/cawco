@@ -10,7 +10,6 @@ import { UNREAD } from "../sends";
 import { speaksContract } from "../speaks-contract";
 import type { MachineReturn } from "./machine-return";
 import {
-  heldProcesses,
   keptBuild,
   outlivedAgent,
   RESTORE_HORIZON_MS,
@@ -349,10 +348,9 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     const settled = ctx.db.settleInstances(
       message.machineId,
       agentFrame.instances,
-      [
-        ...heldProcesses(registrationCustody),
-        ...ctx.startsOn(message.machineId),
-      ],
+      registrationCustody.state === "available"
+        ? [...registrationCustody.instances, ...ctx.startsOn(message.machineId)]
+        : undefined,
       agentFrame.resumableAt
     );
     // Each conversation its catalogs name is there: a session marked as
