@@ -967,9 +967,10 @@ export interface AccountBench {
 
 /**
  * One window of an account, and where it is heading: `pace` is percent per
- * hour from the account's successive readings in this window, null when no
- * session runs on it (nothing CawCo can see is spending it); `runsOutAt` is
- * when it reaches 100% at that pace, only when that lands before its reset.
+ * hour since it opened, over half an hour at least (hub window-paces.ts), 0
+ * when no session runs on it (nothing CawCo can see is spending it) and null
+ * when unmeasured; `runsOutAt` is when it reaches 100% at that pace, only
+ * when that lands before its reset.
  * A window past its reset with no newer reading is a fresh one: 0%, no pace.
  */
 export interface WindowForecast {

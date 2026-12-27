@@ -16,6 +16,7 @@ import type { LimitWindow } from "@cawco/core/usage/types";
 import {
   bearing,
   freshWindows,
+  openedAt,
   resetMinute,
   windowKey,
   windowResetAt,
@@ -24,9 +25,9 @@ import {
 import type { DbShape } from "./db";
 import type { UsagePeriod, UsageSummary, WindowCost } from "./db/usage-periods";
 import { LOOK_AHEAD_MS } from "./decide";
-import { type Arrival, floorOf, place } from "./placement";
+import { type Arrival, arrivingBurn, floorOf, place } from "./placement";
 import { planSize } from "./plan-size";
-import type { AccountPaces, WindowPace } from "./window-paces";
+import { type AccountPaces, paceFrom, type WindowPace } from "./window-paces";
 
 /**
  * Where a provider's accounts are heading: each window's pace and when it
@@ -111,32 +112,49 @@ export const usdPerPercent = (
 ): number | null => perPercent(costOf(window, costs, accountId), "usd");
 
 /**
- * Percent per hour across the window's period that is open now (the period
- * of its reset minute, core `resetMinute`): from its first reading to its
- * latest, in percents as they cost now. What it moved before its latest use
- * began was moved at whatever a percent took then, so that part is its
- * turns' tokens at today's {@link perPercent}. Null with fewer than two
- * readings in it.
+ * Percent per hour of `window` since it opened, nothing used then, up to
+ * `now`, over the stretch a pace is read over (window-paces.ts `paceFrom`).
+ * One whose use was cleared before its reset opened anew there (db
+ * usage-periods.ts: the period that ended then is of another reset minute),
+ * and one of no known length is read from its first reading, null before one.
+ *
+ * In percents as they cost now: what it moved before its latest use began
+ * was moved at whatever a percent took then, so that part is its turns'
+ * tokens at today's {@link perPercent}.
  */
 const paceOf = (
   window: LimitWindow,
   { costs, periods }: UsageSummary,
-  accountId: string
+  accountId: string,
+  now: number
 ): number | null => {
   const minute = resetMinute(window);
-  const period = periods.find(
-    (one) => ofWindow(one, accountId, window) && one.resetMinute === minute
-  );
-  if (!period || period.lastAt <= period.firstAt) {
+  const own = periods.filter((one) => ofWindow(one, accountId, window));
+  const period = own.find((one) => one.resetMinute === minute);
+  const start = openedAt(window);
+  if (start === null && !period) {
     return null;
   }
+  const opened = own.reduce(
+    (latest, one) =>
+      one !== period && one.resetMinute !== null && one.resetMinute <= now
+        ? Math.max(latest, one.resetMinute)
+        : latest,
+    start ?? period?.firstAt ?? now
+  );
+  const before = start === null ? (period?.firstPercent ?? 0) : 0;
   const cost = costOf(window, costs, accountId);
   const perPct = perPercent(cost, "tokens");
   const moved =
-    cost && perPct !== null && cost.from > period.firstAt
-      ? cost.percent + (period.tokens - cost.tokens) / perPct
-      : period.lastPercent - period.firstPercent;
-  return Math.max(0, moved / ((period.lastAt - period.firstAt) / HOUR_MS));
+    period && cost && perPct !== null && cost.from > period.firstAt
+      ? period.firstPercent +
+        (period.tokens - cost.tokens) / perPct +
+        cost.percent
+      : window.percent;
+  return Math.max(
+    0,
+    (moved - before) / ((now - paceFrom(opened, now)) / HOUR_MS)
+  );
 };
 
 /** One window now: use, pace and when it runs out. */
@@ -158,7 +176,7 @@ const windowForecast = (
     return { ...base, utilization: 0, pace: null };
   }
   // Nothing runs there: it is heading nowhere, a pace of zero, never unknown.
-  const pace = running ? paceOf(window, summary, accountId) : 0;
+  const pace = running ? paceOf(window, summary, accountId, now) : 0;
   const left = 100 - window.percent;
   const runsOutAt =
     pace && pace > 0 ? now + (Math.max(left, 0) / pace) * HOUR_MS : undefined;
@@ -413,9 +431,10 @@ interface Fleet {
 /**
  * The fleet's whole burn as each account would spend it, percent an hour of
  * its own windows, by account id. Every account's pace in a window is
- * turned into what it takes ({@link percentSizes}), summed, and turned back
- * at the rate of the account it lands on, so a Max account's burn fills a Pro
- * account five times as fast.
+ * turned into what it takes ({@link percentSizes}), with the burn of its
+ * sessions the pace does not count yet (placement.ts `arrivingBurn`) where
+ * that is in tokens, summed, and turned back at the rate of the account it
+ * lands on, so a Max account's burn fills a Pro account five times as fast.
  *
  * An account without the window (a verified Ultra one has no 5 hours) burns
  * what its other windows say it does, where both kinds are in tokens; the
@@ -435,8 +454,13 @@ const fleetOf = (input: CarryInput): Fleet => {
       percentSizes(input, key),
     ])
   );
-  const spends = (id: string, window: WindowForecast): number =>
-    (window.pace ?? 0) * (sizes.get(windowKey(window))?.of.get(id) ?? 0);
+  const spends = (id: string, window: WindowForecast): number => {
+    const size = sizes.get(windowKey(window));
+    return (
+      (window.pace ?? 0) * (size?.of.get(id) ?? 0) +
+      (size?.tokens ? arrivingBurn(input.arrivals, id, window, input.now) : 0)
+    );
+  };
   const burns = new Map<string, Map<string, number>>();
   let tokens: number | null = null;
   for (const [key, size] of sizes) {
