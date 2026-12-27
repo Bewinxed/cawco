@@ -1271,21 +1271,19 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (archived instanceof ElysiaStatus) {
       return archived;
     }
-    const { workspace, carry, copy, missing } = archived;
+    const { workspace, carry, copy, missing, outputs } = archived;
     ctx.workspaceArchived(workspace);
     const ws = shortId(workspace.id);
     const comesBack = ctx.workItems.wontComeBack(workspace.id) === null;
     const said = isHostFolder(workspace)
-      ? workWords.hostDiscarded({
-          folder: workspace.path,
-          machine: machineName(ctx.db, workspace.machineId),
-          ofProject: ctx.db
-            .workItemsIn(workspace.id)
-            .some((item) => item.projectId !== null),
+      ? workWords.hostDiscarded(
           ws,
-        })
+          workspace.path,
+          machineName(ctx.db, workspace.machineId)
+        )
       : workWords.discardedNow({ carry, comesBack, copy, missing, ws });
-    return `${said}${ctx.leftoverWords(workspace.id, from)}`;
+    const saved = outputs ? ` ${workWords.outputsSaved(outputs)}` : "";
+    return `${said}${saved}${ctx.leftoverWords(workspace.id, from)}`;
   };
 
   /**

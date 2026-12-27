@@ -45,7 +45,8 @@ const momentOf = (name: string): number => {
 /**
  * The shell that reads a {@link PutAwayLook} on `workspace`'s machine, on
  * its host. A carry is whole once its README is there, which its machine
- * writes last (agent workspace.ts `carryAway`). A clone stands while its
+ * writes last (agent workspace.ts `carryAway`); one of its outputs alone
+ * (agent host-scratch.ts `carryOutputs`) has none of its work. A clone stands while its
  * `.git` does; a folder's view or copy, while its record does, and for a view
  * the upper of the folder that names first (agent layer.ts `copyStands`). A deleted
  * session's folder has its last answer under its own name (agent
@@ -62,7 +63,7 @@ export const lookCommand = (
       : '[ -e "$at/.git" ] && echo stands',
     `[ -e "$c/${session ? '$(basename "$at")' : "$id"}.json" ] && echo closed`,
     'echo "now $(date -u +%Y-%m-%dT%H%M%S)Z"',
-    'for d in "$c/$id"-[0-9]*Z; do [ -e "$d/README.md" ] || continue; echo "carry $d"; echo "branch $(cat "$d/branch" 2> /dev/null)"; echo "commit $(cat "$d/head" 2> /dev/null)"; echo "holds $(grep -m1 " held .* when " "$d/README.md")"; done',
+    'for d in "$c/$id"-[0-9]*Z; do [ -e "$d/README.md" ] && [ ! -d "$d/outputs" ] || continue; echo "carry $d"; echo "branch $(cat "$d/branch" 2> /dev/null)"; echo "commit $(cat "$d/head" 2> /dev/null)"; echo "holds $(grep -m1 " held .* when " "$d/README.md")"; done',
     "exit 0",
   ].join("\n");
 

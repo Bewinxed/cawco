@@ -16,18 +16,28 @@ export type TypeChoice = Pick<
 /** The full stop a reason ends with, dropped where it stands in brackets. */
 const LAST_STOP = /\.$/u;
 
-/** What a closing workspace's outputs came to ({@link workWords.outputsKeptNotice}): paths under `$TMPDIR/outputs/`. */
-interface OutputsKept {
-  carried: readonly { path: string; why: string }[];
+/** Where what a closing workspace had in `$TMPDIR/outputs/` is, by its paths there. */
+export interface OutputsSaved {
+  /** Those in the `carries` on `machine`; `why` its project's folder didn't take one, with a project. */
+  carried: readonly { path: string; why?: string }[];
   carries: readonly string[];
-  folder: string;
+  /** Where in its project's folder `kept` are; null for work of no project. */
+  folder: string | null;
   kept: readonly string[];
   links: readonly string[];
   machine: string;
   remade: readonly string[];
+}
+
+/** That, as its starter is told of it ({@link workWords.outputsKeptNotice}). */
+interface OutputsKept extends OutputsSaved {
   title: string;
   workspace: string;
 }
+
+/** The `outputs/` of each of `carries`. */
+const outputsIn = (carries: readonly string[]): string =>
+  andList(carries.map((carry) => `${carry}/outputs/`));
 
 /** The end of a sentence, taken off one said inside another. */
 const SENTENCE_END = /[.\s]+$/u;
@@ -101,7 +111,7 @@ export const workWords = {
     `${path.toWellFormed()} names no file in $TMPDIR/outputs/`,
   /** The README of a carry of outputs (agent host-scratch.ts `carryOutputs`). */
   outputsCarryReadme: (workspace: string, time: string) =>
-    `# Outputs of workspace ${workspace}\n\nThe project's folder does not take these files, so they were saved here on ${time}, before the workspace closed. Each is in \`outputs/\` at the path it had in the delegate's \`$TMPDIR/outputs/\`.\n`,
+    `# Outputs of workspace ${workspace}\n\nNo project's folder took these files, so they were saved here on ${time}, before the workspace closed. Each is in \`outputs/\` at the path it had in the delegate's \`$TMPDIR/outputs/\`.\n`,
   /**
    * The notice to the parent of what a closing workspace's
    * `$TMPDIR/outputs/` held that no report named (hub workspaces.ts
@@ -129,22 +139,58 @@ export const workWords = {
         : []),
       ...(carried.length > 0
         ? [
-            `The project's folder does not take these, so they are on ${machine} in ${carries.map((carry) => `${carry}/outputs/`).join(" and ")}:\n${carried.map((one) => `- ${one.path}: ${one.why}`).join("\n")}`,
+            `${folder === null ? "Its files are" : "The project's folder does not take these, so they are"} on ${machine} in ${outputsIn(carries)}:\n${carried.map(({ path, why }) => `- ${path}${why ? `: ${why}` : ""}`).join("\n")}`,
           ]
         : []),
-      ...(links.length > 0
-        ? [`Links, which are not saved: ${links.join(", ")}.`]
-        : []),
-      ...(remade.length > 0 ? [workWords.outputsRemade(remade)] : []),
+      ...workWords.outputsNotSaved({ links, remade }),
     ].join("\n\n"),
+  /** What of a closing workspace's outputs is not saved, a sentence each. */
+  outputsNotSaved: ({
+    links,
+    remade,
+  }: Pick<OutputsSaved, "links" | "remade">): string[] => [
+    ...(links.length > 0
+      ? [`Links, which are not saved: ${links.join(", ")}.`]
+      : []),
+    ...(remade.length > 0 ? [workWords.outputsRemade(remade)] : []),
+  ],
+  /** The same in short, to whoever cleared the workspace: the folders the files are in, each at its path there. */
+  outputsSaved: ({
+    carried,
+    carries,
+    folder,
+    kept,
+    links,
+    machine,
+    remade,
+  }: OutputsSaved): string => {
+    const files = (count: number): string =>
+      count === 1
+        ? "1 file from its outputs is"
+        : `${count} files from its outputs are`;
+    return [
+      ...(kept.length > 0
+        ? [`${files(kept.length)} in the project's folder, in ${folder}/.`]
+        : []),
+      ...(carried.length > 0
+        ? [`${files(carried.length)} on ${machine}, in ${outputsIn(carries)}.`]
+        : []),
+      ...workWords.outputsNotSaved({ links, remade }),
+    ].join(" ");
+  },
   /** The folders of a delegate's outputs that are not kept, since a tool makes each again (agent folder-inventory.ts `isRemade`). */
   outputsRemade: (folders: readonly string[]): string =>
     `Folders their tools make again, which are not saved: ${folders.map((one) => one.toWellFormed()).join(", ")}.`,
   /** That notice's headline. */
   outputsKeptHeadline: (title: string, files: number) =>
-    `“${title}” left ${files === 1 ? "1 file" : `${files} files`} in its outputs; each is saved.`,
+    files === 0
+      ? `“${title}” left things in its outputs that are not saved.`
+      : `“${title}” left ${files === 1 ? "1 file" : `${files} files`} in its outputs; each is saved.`,
   /** Why an output's name is refused: the hub names a file by its UTF-8 path. */
   outputNameUnread: "its name is not UTF-8",
+  /** Why a closing workspace stays: its outputs could not be kept, `folder` where in its project's folder they go, null for work of no project. */
+  outputsNotKept: (folder: string | null, why: string) =>
+    `its $TMPDIR/outputs/ could not be ${folder === null ? "saved on its machine" : `copied into ${folder}/ of its project's folder`}, so it stays: ${why}`,
   /** A finish or close that waits for its machine's agent, which is from before it handed outputs over one file a call. */
   outputsWaitForUpdate: (machine: string) =>
     `CawCo on ${machine} is too old to hand over the files in $TMPDIR/outputs/, so they stay there until it updates.`,
@@ -512,19 +558,21 @@ export const workWords = {
   /**
    * The same when some or all of what it held is missing: `missing` says it
    * ({@link workWords.missing}); `again`, whether it is made again, absent
-   * for one that still stands.
+   * for one that still stands; `copy`, a folder workspace's whose carry is put
+   * back then.
    */
   missingNotice: (
     ws: string,
     title: string,
     missing: string,
-    again?: boolean
+    again?: boolean,
+    copy?: FolderCopy
   ): string => {
     const said = `Workspace ${ws} of “${title}” is missing work. ${missing}`;
     if (again === undefined) {
       return said;
     }
-    return `${said} ${again ? "A handoff or a follow-up makes the workspace again without that." : "The workspace can't be made again."}`;
+    return `${said} ${again ? `A handoff or a follow-up makes the workspace again without that${carryWords.onceUpdated(copy)}.` : "The workspace can't be made again."}`;
   },
   /** The carries that may have what is missing. */
   lookIn: (carries: readonly string[], machine: string): string =>
@@ -714,21 +762,10 @@ export const workWords = {
   },
   /**
    * `discard_workspace`'s answer for a host-scope delegate's workspace, which
-   * has no copy: `folder`, where it ran on `machine`; `ofProject`, whether a
-   * project's folder took what it left in its outputs.
+   * has no copy: `folder`, where it ran on `machine`.
    */
-  hostDiscarded: ({
-    folder,
-    machine,
-    ofProject,
-    ws,
-  }: {
-    folder: string;
-    machine: string;
-    ofProject: boolean;
-    ws: string;
-  }) =>
-    `Cleared workspace ${ws}: its $TMPDIR on ${machine} is gone${ofProject ? ". Anything left in its outputs/ was kept first, and a notice says where" : ", its outputs/ with it"}. ${folder}, where it worked, is as it was, and a handoff to its session goes on there.`,
+  hostDiscarded: (ws: string, folder: string, machine: string) =>
+    `Cleared workspace ${ws}: its $TMPDIR on ${machine} is gone. ${folder}, where it worked, is as it was, and a handoff to its session goes on there.`,
   /** Why a workspace cleared with no word of where to make it again is not (hub workspaces.ts `archivedWords`): before 2026-12-26 by hand, or for good. */
   discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>
     `its workspace ${ws} was let go of: what it held is in the carry ${carry} on ${machine}, and its ${copy ? `private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}` : "clone"} is gone.`,

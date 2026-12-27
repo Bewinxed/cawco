@@ -3,6 +3,7 @@
  */
 
 import { artifactLink } from "@cawco/core/references";
+import { workWords } from "@cawco/core/words/work";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { addressOf } from "../client-address";
 import { hidden } from "../hidden";
@@ -12,6 +13,7 @@ import { createTreeFiles } from "../tree-files";
 import { viewedFile } from "../viewed-file";
 import { type WorkItemCallsDeps, workItemCalls } from "../work-item-calls";
 import { workItemOut, workspaceOut } from "../work-out";
+import { isHostFolder } from "../workspaces";
 import { sessionCallerRefusal } from "./session-caller";
 
 export const workspaceRoutes = (
@@ -126,7 +128,8 @@ export const workspaceRoutes = (
       // carry first, whose folder the answer names as `carry`, and it is made
       // again with them when its session goes on. One that could not be is
       // refused (409) once, saying why, and the same ask again clears it.
-      // `missing` says what it was known to hold and there is not all of.
+      // `missing` says what it was known to hold and there is not all of, and
+      // `outputs` where what it had left in its outputs was kept first.
       // What git ignores goes to the carry too, but for what a tool makes
       // again. Refused (409) whatever `discard` says while a project's folder is inside its
       // clone or scratch dir. A preview of it does not refuse: the archive
@@ -160,23 +163,26 @@ export const workspaceRoutes = (
           if (archived instanceof ElysiaStatus) {
             return archived;
           }
-          const { workspace, carry, missing } = archived;
+          const { workspace, carry, missing, outputs } = archived;
           workspaceArchived(workspace);
           return {
             ...workspaceOut(workspace),
             carry,
             missing: missing ?? null,
+            outputs: outputs ? workWords.outputsSaved(outputs) : null,
           };
         }
       )
       // What a workspace serves that waits on the person, each by its id,
       // name and link: what an archive of it waits on, which the person's
-      // confirm names (dashboard LiveSessionMenu).
+      // confirm names (dashboard LiveSessionMenu); and whether it is a
+      // host-scope one, which has no copy to go.
       .get("/api/workspaces/:id/waiting", ({ params }) => {
         const waiting = workItems.waiting(params.id);
         return waiting instanceof ElysiaStatus
           ? waiting
           : {
+              host: ctx.db.workspacesNamed(params.id).some(isHostFolder),
               waiting: waiting.map((one) => ({
                 ...one,
                 link: artifactLink(one.id, one.title),

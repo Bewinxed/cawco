@@ -132038,6 +132038,9 @@
       "getApiWorkspacesByIdWaiting200": {
         "type": "object",
         "properties": {
+          "host": {
+            "type": "boolean"
+          },
           "waiting": {
             "type": "array",
             "items": {
@@ -132062,6 +132065,7 @@
           }
         },
         "required": [
+          "host",
           "waiting"
         ]
       },
@@ -245892,6 +245896,9 @@
                 ]
               }
             ]
+          },
+          "outputs": {
+            "type": "string"
           },
           "path": {
             "$ref": "#/components/schemas/MachinePath"

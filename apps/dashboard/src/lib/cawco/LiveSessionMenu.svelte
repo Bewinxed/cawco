@@ -281,7 +281,7 @@
       return;
     }
     const where = machine ? machineLabel(machine.hostname) : "its machine";
-    const [held, waiting] = await Promise.all([
+    const [held, { host, waiting }] = await Promise.all([
       workspaceHeld(workspaceId).catch(() => undefined),
       workspaceWaiting(workspaceId),
     ]);
@@ -324,7 +324,9 @@
         ...(damagedWorkspace
           ? [sidebarWords.archiveWorkspaceDamaged(instance.damaged?.file ?? "")]
           : []),
-        sidebarWords.archiveWorkspaceGoes(where),
+        host
+          ? sidebarWords.archiveHostGoes(where)
+          : sidebarWords.archiveWorkspaceGoes(where),
         ...stillWaiting,
       ],
       confirmLabel: sidebarWords.archiveWorkspace,

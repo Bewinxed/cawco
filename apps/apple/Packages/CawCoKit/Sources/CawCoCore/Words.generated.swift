@@ -1982,6 +1982,11 @@ public enum Words {
             "Archiving deletes its private copy, its boundary and its records on \(`where`), for good. Your folder stays as it is, and every other workspace runs as before."
         }
 
+        /// The same for a session that worked on the machine itself, with no private copy.
+        public static func archiveHostGoes(`where`: String) -> String {
+            "Archiving deletes its scratch folder on \(`where`). Anything in the outputs folder there is saved first. The folder it worked in stays as it is."
+        }
+
         /// The archive confirm's title, when the workspace holds work that is nowhere else.
         public static let archiveHeldTitle = "This workspace holds work that is nowhere else"
 
@@ -2007,6 +2012,9 @@ public enum Words {
 
         /// After an archive whose workspace no longer had all the work it was known to hold: the hub's words say what (core words/work.ts `missing`).
         public static let archivedMissing = "Archived, but some of its work is missing"
+
+        /// After an archive whose workspace had outputs nobody was handed: the hub's words say where they are (core words/work.ts `outputsSaved`).
+        public static let archivedOutputs = "Archived, with files left in its outputs"
 
         /// What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks.
         public static func folderGoes(path: String, machine: String) -> String {

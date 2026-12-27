@@ -255,7 +255,7 @@ export const carryWords = {
   /** After words that a folder workspace comes back with its files: what has to happen first, when the CawCo on its machine can't do that. */
   onceUpdated: (copy: Pick<FolderCopy, "updateFirst"> | undefined): string =>
     copy?.updateFirst
-      ? `, but only once CawCo on ${copy.updateFirst} is updated, as the one there is too old to put them back`
+      ? `, but only once CawCo on ${copy.updateFirst} is updated, as the one there is too old to put its files back`
       : "",
   /** That notice's headline. */
   folderHeadline: (ws: string, carry: string, machine: string) =>

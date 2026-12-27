@@ -41,6 +41,9 @@ export const sidebarWords = {
   /** The archive confirm's line naming what goes, on the machine `where`. */
   archiveWorkspaceGoes: (where: string) =>
     `Archiving deletes its private copy, its boundary and its records on ${where}, for good. Your folder stays as it is, and every other workspace runs as before.`,
+  /** The same for a session that worked on the machine itself, with no private copy. */
+  archiveHostGoes: (where: string) =>
+    `Archiving deletes its scratch folder on ${where}. Anything in the outputs folder there is saved first. The folder it worked in stays as it is.`,
   /** The archive confirm's title, when the workspace holds work that is nowhere else. */
   archiveHeldTitle: "This workspace holds work that is nowhere else",
   /** What the workspace's private copy of `path` on `machine` holds, `holds` and `size` its machine's words. */
@@ -62,6 +65,8 @@ export const sidebarWords = {
   archiveHeldPending: "Saving…",
   /** After an archive whose workspace no longer had all the work it was known to hold: the hub's words say what (core words/work.ts `missing`). */
   archivedMissing: "Archived, but some of its work is missing",
+  /** After an archive whose workspace had outputs nobody was handed: the hub's words say where they are (core words/work.ts `outputsSaved`). */
+  archivedOutputs: "Archived, with files left in its outputs",
   /** What deleting or discarding a session does to the folder it worked in on `machine`: it goes, holding nothing the repository lacks. */
   folderGoes: (path: string, machine: string) =>
     `Its folder ${path} on ${machine} is deleted too.`,

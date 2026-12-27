@@ -22,6 +22,7 @@ import type { FleetFetchFrame } from "@cawco/core/frames";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { FsPayload } from "@cawco/core/protocol";
 import { knowsNotControl } from "@cawco/core/session/controls";
+import { commonWords } from "@cawco/core/words/common";
 import { machineWords } from "@cawco/core/words/machine";
 import { sidebarWords } from "@cawco/core/words/sidebar";
 import { hub } from "#lib/platform/hub.js";
@@ -230,14 +231,15 @@ export const workspaceHeld = (workspaceId: string) =>
 /**
  * What a workspace serves that still waits on the person, each by its id
  * and title (`GET /api/workspaces/:id/waiting`): what its archive's confirm
- * names, as confirming archives it anyway. None when the read fails: the
- * hub refuses an archive it wasn't told was confirmed, in its own words.
+ * names, as confirming archives it anyway; and whether its session worked on
+ * the machine itself (`host`), with no copy to go. None when the read fails:
+ * the hub refuses an archive it wasn't told was confirmed, in its own words.
  */
 export async function workspaceWaiting(workspaceId: string) {
   const read = await hubData(
     hub.api.workspaces({ id: workspaceId }).waiting.get()
   ).catch(() => null);
-  return read?.waiting ?? [];
+  return read ?? { host: false, waiting: [] };
 }
 
 /**
@@ -249,7 +251,9 @@ export async function workspaceWaiting(workspaceId: string) {
  * commits, changes and stashes to a carry first. Files git ignores go with
  * the clone. `anyway`: the person confirmed it knowing what still waits on
  * him there ({@link workspaceWaiting}), which the hub otherwise refuses.
- * Work it was known to hold and no longer had is said.
+ * Work it was known to hold and no longer had is said, and where the files
+ * left in its outputs were saved, until it is closed: nothing else says it to
+ * the person.
  */
 export async function archiveWorkspace(
   workspaceId: string,
@@ -258,13 +262,20 @@ export async function archiveWorkspace(
     anyway = false,
   }: { discard?: boolean; anyway?: boolean } = {}
 ): Promise<void> {
-  const { missing } = await hubData(
+  const { missing, outputs } = await hubData(
     hub.api.workspaces({ id: workspaceId }).archive.post({ discard, anyway }),
     (refused) => hubRefusal(refused, sidebarWords.notArchivedThen)
   );
   if (missing !== null) {
     toast.warning(sidebarWords.archivedMissing, {
       description: missing,
+    });
+  }
+  if (outputs !== null) {
+    toast.info(sidebarWords.archivedOutputs, {
+      description: outputs,
+      duration: Number.POSITIVE_INFINITY,
+      cancel: { label: commonWords.close, onClick: () => undefined },
     });
   }
   await rereadHub();

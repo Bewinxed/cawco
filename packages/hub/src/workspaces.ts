@@ -37,7 +37,7 @@ import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
-import { workWords } from "@cawco/core/words/work";
+import { type OutputsSaved, workWords } from "@cawco/core/words/work";
 import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
 import { isWorkspaceNeedsRefusal } from "@cawco/core/words/workspace-needs";
 import {
@@ -208,6 +208,8 @@ export interface ArchivedWorkspace {
   ignored?: IgnoredSaved | undefined;
   /** What it was known to hold and there is not all of, in words (core words/work.ts `missing`). */
   missing?: string;
+  /** Where what it had in `$TMPDIR/outputs/` was kept first; absent when nothing there was still to be kept. */
+  outputs?: OutputsSaved | undefined;
   /** Its starter was told already where what it held is. */
   told?: true;
   workspace: WorkspaceRow;
@@ -1140,55 +1142,90 @@ export const createWorkspaces = ({
    * Every file has a place, so no file keeps another from its own: the
    * project's folder takes what it can, under the latest item's assets
    * folder, and what it can't take goes to a carry on the machine
-   * ({@link CONTROL_OUTPUTS_CARRY}). The session that started the work is
-   * told of each one no report named.
+   * ({@link CONTROL_OUTPUTS_CARRY}), as every file does of work of no project,
+   * which has no such folder. The session that started the work is
+   * told of each one no report named, and so is whoever cleared it, by the
+   * answer ({@link ArchivedWorkspace} `outputs`).
    *
    * Listed first, then read one file a call ({@link CONTROL_OUTPUT_READ}),
    * passing over those the folder already holds. A clone's boundary is
    * killed before its listing ({@link CONTROL_WORKSPACE_OUTPUTS}), as for the
    * archive after it: a workspace whose boundary cannot start closes all the
    * same. A host-scope one's are read as they stand before its scratch dir
-   * goes ({@link settleHost}). When the machine or the folder's git fails,
-   * the workspace stays with why, and the next settle tries again. An item
-   * of no project has no folder to copy into.
+   * goes ({@link closeHost}). When the machine or the folder's git fails,
+   * the workspace stays with why, and the next settle tries again. A deleted
+   * session's own folder has no scratch dir.
    */
   const keepScratchOutputs = async (workspace: WorkspaceRow) => {
-    const items = db.workItemsIn(workspace.id);
-    const item = items.find((one) => one.projectId);
-    if (!item?.projectId) {
+    if (isSessionFolder(workspace)) {
       return;
     }
-    const folder = outputsFolder(item);
+    const items = db.workItemsIn(workspace.id);
+    const item = items.find((one) => one.projectId);
+    const folder = item ? outputsFolder(item) : null;
     try {
       const { listed, remade = [] } = isHostFolder(workspace)
         ? await hostOutputs(workspace)
         : await cloneOutputs(workspace);
-      const placed = await outputsPlaced(
-        workspace,
-        { ...item, projectId: item.projectId },
-        listed.filter((one) => !one.link)
-      );
+      const files = listed.filter((one) => !one.link);
+      const placed = item?.projectId
+        ? await outputsPlaced(
+            workspace,
+            { ...item, projectId: item.projectId },
+            files
+          )
+        : {
+            ...(await outputsCarried(
+              workspace,
+              files.map(({ path }) => ({ path }))
+            )),
+            kept: [],
+          };
       if (isProblem(placed)) {
         return problem(placed.status, {
           code: "workspace-outputs-not-kept",
-          detail: `its ${SCRATCH_OUTPUTS} could not be copied into ${folder}/ of its project's folder, so it stays: ${placed.response.detail}`,
+          detail: workWords.outputsNotKept(folder, placed.response.detail),
         });
       }
-      outputsNotice(workspace, items, {
+      const saved: OutputsSaved = {
         ...placed,
         folder,
         links: listed
           .filter((one) => one.link)
           .map((one) => one.path.toWellFormed()),
+        machine: machineName(db, workspace.machineId),
         remade: remade.map((path) => path.toWellFormed()),
-      });
+      };
+      const { carried, kept, links } = saved;
+      if ([carried, kept, links, remade].every((some) => some.length === 0)) {
+        return;
+      }
+      outputsNotice(workspace, items, saved);
+      return saved;
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw thrownAgain(
-        error,
-        `its ${SCRATCH_OUTPUTS} could not be copied into ${folder}/ of its project's folder, so it stays: ${reason}`
-      );
+      throw thrownAgain(error, workWords.outputsNotKept(folder, reason));
     }
+  };
+  /** `files` of a closing workspace's `$TMPDIR/outputs/`, which no project's folder takes, in a carry on its machine ({@link CONTROL_OUTPUTS_CARRY}). */
+  const outputsCarried = async (
+    workspace: WorkspaceRow,
+    files: readonly { path: string; why?: string }[]
+  ): Promise<Pick<OutputsSaved, "carried" | "carries">> => {
+    if (files.length === 0) {
+      return { carried: [], carries: [] };
+    }
+    const { carries } = await call(workspace.machineId, CONTROL_OUTPUTS_CARRY, [
+      { id: workspace.id, paths: files.map((one) => one.path) },
+    ]).catch((error: unknown) => {
+      throw waitsForUpdate(error, CONTROL_OUTPUTS_CARRY, workspace);
+    });
+    // None holds any: each was gone since it was listed.
+    const held = carries.length > 0 ? files : [];
+    return {
+      carried: held.map((one) => ({ ...one, path: one.path.toWellFormed() })),
+      carries,
+    };
   };
   /**
    * Each of `listed`, files of a closing workspace's `$TMPDIR/outputs/`, put
@@ -1233,20 +1270,8 @@ export const createWorkspaces = ({
       path: under(path),
       why,
     }));
-    const { carries } =
-      refused.length > 0
-        ? await call(workspace.machineId, CONTROL_OUTPUTS_CARRY, [
-            { id: workspace.id, paths: refused.map((one) => one.path) },
-          ]).catch((error: unknown) => {
-            throw waitsForUpdate(error, CONTROL_OUTPUTS_CARRY, workspace);
-          })
-        : { carries: [] };
     return {
-      carried: refused.map(({ path, why }) => ({
-        path: path.toWellFormed(),
-        why,
-      })),
-      carries,
+      ...(await outputsCarried(workspace, refused)),
       kept: taken.commits?.changed ? taken.commits.paths.map(under) : [],
     };
   };
@@ -1259,22 +1284,19 @@ export const createWorkspaces = ({
   const outputsNotice = (
     workspace: WorkspaceRow,
     items: readonly WorkItemRow[],
-    found: Omit<
-      Parameters<typeof workWords.outputsKeptNotice>[0],
-      "machine" | "title" | "workspace"
-    >
+    found: OutputsSaved
   ): void => {
-    const { carried, carries, folder, kept, links } = found;
-    const elsewhere = JSON.stringify([carried, carries, links]);
+    const { carried, carries, folder, kept, links, remade } = found;
+    const elsewhere = JSON.stringify([carried, carries, links, remade]);
     const isNew =
-      carried.length + links.length > 0 &&
+      carried.length + links.length + remade.length > 0 &&
       outputsTold.get(workspace.id) !== elsewhere;
     if (kept.length === 0 && !isNew) {
       return;
     }
     outputsTold.set(workspace.id, elsewhere);
     console.log(
-      `[workspaces] ${workspace.id}: of ${SCRATCH_OUTPUTS}, before it closed: ${kept.length} copied into ${folder}/, ${carried.length} in ${carries.join(", ") || "no carry"}, ${links.length} link(s) left`
+      `[workspaces] ${workspace.id}: of ${SCRATCH_OUTPUTS}, before it closed: ${folder === null ? "" : `${kept.length} copied into ${folder}/, `}${carried.length} in ${carries.join(", ") || "no carry"}, ${links.length} link(s) and ${remade.length} folder(s) a tool makes again left`
     );
     if (startedByNoOne(workspace, items)) {
       return;
@@ -1282,7 +1304,6 @@ export const createWorkspaces = ({
     workspaceNotice(workspace, (latest) => ({
       text: workWords.outputsKeptNotice({
         ...found,
-        machine: machineName(db, workspace.machineId),
         title: latest.title,
         workspace: shortId(workspace.id),
       }),
@@ -1330,7 +1351,9 @@ export const createWorkspaces = ({
   ): Promise<OutputsListed> => {
     const answer = await call(workspace.machineId, CONTROL_WORKSPACE_OUTPUTS, [
       refOf(workspace),
-    ]);
+    ]).catch((error: unknown) => {
+      throw waitsForUpdate(error, CONTROL_WORKSPACE_OUTPUTS, workspace);
+    });
     if ("listed" in answer) {
       return answer;
     }
@@ -1846,7 +1869,24 @@ export const createWorkspaces = ({
     console.log(
       `[workspaces] ${id} on ${machineName(db, now.machineId)}: ${stands ? "its last close had no answer" : `its copy at ${now.path} is not there`}, so its machine is asked what became of it before work goes on there`
     );
+    return await whatBecameOf(now, stands);
+  };
+  /** {@link asItStands} past its look: what `now`'s machine says became of it, filed. */
+  const whatBecameOf = async (
+    now: WorkspaceRow,
+    stands: boolean
+  ): Promise<WorkspaceRow | CopyBroken | undefined> => {
+    const { id } = now;
     try {
+      // A close that got no answer had kept its outputs before it asked.
+      const kept =
+        now.closingAt === null ? await keepScratchOutputs(now) : undefined;
+      if (kept instanceof ElysiaStatus) {
+        return problem(409, {
+          code: "workspace-copy-broken",
+          detail: kept.response.detail,
+        });
+      }
       const { held, workspace } = await filedAway(now, "keep", {
         goesOn: true,
         ifBack: true,
@@ -1969,13 +2009,17 @@ export const createWorkspaces = ({
   /**
    * Logs that some or all of what `workspace` held is missing, `missing` in
    * words, and tells its starter, unless it is `by`, who asked and is
-   * answered, or it heard already (`tells` false).
+   * answered, or it heard already (`tells` false). `copy`, a folder's whose
+   * carry is put back as it is made again ({@link folderCopyNow}).
    */
   const missingNotice = (
     workspace: WorkspaceRow,
     missing: string,
     by: string | undefined,
-    tells = true
+    {
+      copy,
+      tells = true,
+    }: { copy?: FolderCopy | undefined; tells?: boolean } = {}
   ): void => {
     console.warn(
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: ${workspace.state}, and some of its work is missing: ${missing}`
@@ -1987,7 +2031,8 @@ export const createWorkspaces = ({
           ws,
           latest.title,
           missing,
-          workspace.state === "archived" ? recuttable(workspace) : undefined
+          workspace.state === "archived" ? recuttable(workspace) : undefined,
+          copy
         ),
         headline: workWords.missingHeadline(ws),
       }));
@@ -2023,7 +2068,7 @@ export const createWorkspaces = ({
       }) ?? workspace;
     workspaceChanged?.(archived);
     const missing = missingOf(archived, lost) ?? "";
-    missingNotice(archived, missing, by, !said);
+    missingNotice(archived, missing, by, { tells: !said });
     return {
       workspace: archived,
       carry: null,
@@ -2282,7 +2327,12 @@ export const createWorkspaces = ({
     }
     closingNow.add(workspace.id);
     try {
-      return await filedAway(workspace, unlanded, { by, ifBack, skip });
+      const closed = await filedAway(workspace, unlanded, {
+        by,
+        ifBack,
+        skip,
+      });
+      return { ...closed, outputs: kept };
     } finally {
       closingNow.delete(workspace.id);
       startsFreed(workspace.machineId);
@@ -2310,7 +2360,7 @@ export const createWorkspaces = ({
     const { copy, workspace } = closed;
     const missing = missingOf(workspace, putAway);
     if (missing) {
-      missingNotice(workspace, missing, by);
+      missingNotice(workspace, missing, by, { copy });
       return { ...closed, missing, told: true };
     }
     const { carry, holding } = putAway;
@@ -3629,7 +3679,11 @@ export const createWorkspaces = ({
     console.log(
       `[workspaces] ${workspace.id} on ${machineName(db, workspace.machineId)}: a host-scope delegate's folder ${workspace.path}, archived: its items have ended, its scratch dir removed, its outputs kept`
     );
-    const closed: ArchivedWorkspace = { workspace: archived, carry: null };
+    const closed: ArchivedWorkspace = {
+      workspace: archived,
+      carry: null,
+      outputs: kept,
+    };
     return closed;
   };
   /**
