@@ -91,9 +91,17 @@ const chromium = spawn(
     `--user-data-dir=${mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "takeover-bench-"))}`,
     "--no-first-run",
     "--no-default-browser-check",
+    // An extension the machine's own policy installs opens pages of its own.
+    "--disable-extensions",
     `--host-resolver-rules=MAP ${SITE} 127.0.0.1, MAP ${PROVIDER} 127.0.0.1`,
-    // The site is this machine's: no proxy the environment names reaches it.
-    "--no-proxy-server",
+    // An address the person types goes out the way the environment names,
+    // as a workspace's does. The site is this machine's: no proxy reaches it.
+    ...(process.env.HTTPS_PROXY
+      ? [
+          `--proxy-server=${process.env.HTTPS_PROXY}`,
+          `--proxy-bypass-list=${SITE};${PROVIDER}`,
+        ]
+      : ["--no-proxy-server"]),
     `--screen-info={${BROWSER_SCREEN.width}x${BROWSER_SCREEN.height}}`,
     `--window-size=${BROWSER_SCREEN.width},${BROWSER_SCREEN.height}`,
     "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",

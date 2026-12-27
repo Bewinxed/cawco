@@ -849,6 +849,8 @@
         key: "address",
         priority: HEAD_PRIORITY.address,
         bar: addressBar,
+        // Held, it is a field with Back: narrowed before it goes to More.
+        ...(row.takeover ? { compact: addressCompact } : {}),
         menu: addressMenu,
         place: "lead",
       });
@@ -1128,20 +1130,28 @@
 {/snippet}
 
 <!-- A browser's address, in the head's centre (BrowserAddress). -->
-{#snippet address(as: "bar" | "menu")}
+{#snippet address(as: "bar" | "menu", narrow = false)}
   <LateModule load={() => import("./BrowserAddress.svelte")}>
     {#snippet children({ default: BrowserAddress })}
       <BrowserAddress
         {as}
+        {narrow}
         connecting={!paneBrowser.browserViewing}
         mine={!!paneBrowser.browserRow?.takeover}
+        onback={() => paneBrowser.browserView?.goBack()}
+        ongo={(typed) => paneBrowser.browserView?.goTo(typed) ?? false}
+        onleave={() => paneBrowser.browserView?.leaveAddress()}
         origin={paneBrowser.browserRow?.origin ?? null}
+        page={paneBrowser.browserPage}
       />
     {/snippet}
   </LateModule>
 {/snippet}
 {#snippet addressBar()}
   {@render address("bar")}
+{/snippet}
+{#snippet addressCompact()}
+  {@render address("bar", true)}
 {/snippet}
 {#snippet addressMenu()}
   {@render address("menu")}
@@ -1800,6 +1810,7 @@
           {artifactId}
           browser={paneBrowser.browserRow}
           bind:form={paneBrowser.browserForm}
+          bind:page={paneBrowser.browserPage}
           {instanceId}
           machine={paneBrowser.browserMachine}
           bind:viewing={paneBrowser.browserViewing}

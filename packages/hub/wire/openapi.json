@@ -58005,6 +58005,25 @@
         "description": "One browser of the fleet as the hub lists it (`GET /api/browsers`, and\n{@link BrowserListFrame}): the row its machine last reported, kept by the\nhub, with the machine's name and what the machine says of it now (`why`,\n`next`, `progress`, `origin`, `noPasskeys`, from its latest frame).",
         "type": "object",
         "properties": {
+          "asked": {
+            "description": "What the person holds it for, while they do: the site the agent asked about, and, for a sign-in, who can use it once it is handed back.",
+            "type": "object",
+            "properties": {
+              "origin": {
+                "type": "string"
+              },
+              "share": {
+                "$ref": "#/components/schemas/SignInShare",
+                "description": "Who keeps a sign-in made in an agent's browser: the asking agent alone, its project (its machine's sessions outside any project, for one outside any), or every project."
+              },
+              "site": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "origin"
+            ]
+          },
           "handBackGaveUp": {
             "description": "{@link BrowserRow.handBackGaveUp}",
             "const": true,

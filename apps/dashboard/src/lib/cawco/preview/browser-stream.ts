@@ -24,6 +24,7 @@ import {
   type TakeoverFocus,
   type TakeoverInput,
   type TakeoverLayout,
+  type TakeoverPage,
   type TakeoverTouchPoint,
 } from "@cawco/core/browser";
 import { z } from "zod";
@@ -385,13 +386,20 @@ const modifiersOf = (event: KeyboardEvent | MouseEvent): number =>
 const BUTTONS = ["left", "middle", "right"] as const;
 
 /** What the take-over's daemon says beside its frames (agent cdp-takeover.ts). */
-const FocusSchema = z.object({
-  t: z.literal("focus"),
-  x: z.number(),
-  y: z.number(),
-  width: z.number(),
-  height: z.number(),
-});
+const SaidSchema = z.discriminatedUnion("t", [
+  z.object({
+    t: z.literal("focus"),
+    x: z.number(),
+    y: z.number(),
+    width: z.number(),
+    height: z.number(),
+  }),
+  z.object({
+    t: z.literal("page"),
+    url: z.string().nullable(),
+    back: z.boolean(),
+  }),
+]);
 
 /**
  * How much of a soft frame may change and still be drawn over the sharp
@@ -404,6 +412,10 @@ const PATCH_MOST = 0.25;
 export interface TakeoverStream extends BrowserStream, StreamInput {
   /** Where the page's focus stands, asked: the daemon tells it as on a desktop layout's opening. */
   askFocus: () => void;
+  /** The page before this one, in the page's own history. */
+  back: () => void;
+  /** Another address opened in the page (core web-address.ts `typedAddress`). */
+  go: (url: string) => void;
   /** A finger held still at a point: the word there selected, and nothing under it activated. */
   hold: (x: number, y: number) => void;
   /** The layout the person holds: sent now, and first on every connection; frames of another size are dropped until the layout's come. */
@@ -467,8 +479,9 @@ const changed = (
 /**
  * A browser's page into `canvas`, frame by frame: the local browser's
  * while nobody holds it, a take-over's on either host. `drawn` is told
- * each frame's size once it is on the canvas; `focus`, where the page's
- * focus stands once a desktop layout is laid out.
+ * each frame's size once it is on the canvas; `said.focus`, where the
+ * page's focus stands once a desktop layout is laid out; `said.page`, the
+ * held page's address as it moves.
  *
  * The daemon sends the screencast's frames, one image px per CSS px, and
  * once the page is still a sharp picture at the layout's scale. A frame
@@ -481,7 +494,10 @@ export const cdpStream = (
   canvas: HTMLCanvasElement,
   events: StreamEvents,
   drawn: (width: number, height: number) => void,
-  focus: (at: TakeoverFocus) => void = () => undefined
+  said: {
+    focus?: (at: TakeoverFocus) => void;
+    page?: (page: TakeoverPage) => void;
+  } = {}
 ): TakeoverStream => {
   let socket: WebSocket | null = null;
   let size: { width: number; height: number } | null = null;
@@ -646,9 +662,11 @@ export const cdpStream = (
 
   const heard = (text: string) => {
     try {
-      const said = FocusSchema.safeParse(JSON.parse(text));
-      if (said.success) {
-        focus(said.data);
+      const told = SaidSchema.safeParse(JSON.parse(text)).data;
+      if (told?.t === "focus") {
+        said.focus?.(told);
+      } else if (told) {
+        said.page?.(told);
       }
     } catch (error) {
       // Not the daemon's JSON: nothing to act on.
@@ -725,6 +743,8 @@ export const cdpStream = (
     select: (x, y) => send({ t: "select", x, y }),
     reload: () => send({ t: "reload" }),
     askFocus: () => send({ t: "askFocus" }),
+    back: () => send({ t: "back" }),
+    go: (to) => send({ t: "go", url: to }),
     move: (x, y) => send({ t: "move", x, y }),
     button: (x, y, button, down) =>
       send({

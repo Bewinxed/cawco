@@ -378,6 +378,24 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         });
   };
 
+  /** What the person holds a browser for: the ask its take-over answers (core `ListedBrowser` `asked`). */
+  const askedOf = (
+    takeover: StoredBrowser["takeover"]
+  ): Pick<ListedBrowser, "asked"> => {
+    const ask = takeover?.requestId
+      ? deps.asks().get(takeover.requestId)
+      : undefined;
+    return ask
+      ? {
+          asked: {
+            origin: ask.origin,
+            ...(ask.keeper ? { share: ask.keeper } : {}),
+            ...(ask.site ? { site: ask.site } : {}),
+          },
+        }
+      : {};
+  };
+
   /** Every dashboard told the fleet's browsers as they stand now: after each change of any. */
   const told = (): void =>
     deps.publish({ kind: "browser_list", browsers: browsers.list() });
@@ -906,6 +924,8 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       if (asked.requestId) {
         movedAsks.delete(asked.requestId);
         deps.asks().taken(asked.requestId, { key: row.key, share });
+        // Its row says who keeps the sign-in from here ({@link askedOf}).
+        told();
       }
       const artifactId =
         session && session.machineId === machineId
@@ -1137,6 +1157,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
           ...row,
           machineName: deps.machineName(row.machineId),
           ...live.get(liveKey(row.machineId, row.key)),
+          ...askedOf(row.takeover),
           ...(relay ? { passkeyRelay: relay } : {}),
         };
       });

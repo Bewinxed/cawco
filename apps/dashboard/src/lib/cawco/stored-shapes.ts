@@ -243,6 +243,13 @@ export type PasskeyRelayCapabilityOutput = z.output<
 
 const ListedBrowserShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
+    asked: z
+      .object({
+        origin: z.string(),
+        share: SignInShareShape.unwrap().optional(),
+        site: z.string().optional(),
+      })
+      .optional(),
     handBackGaveUp: z.literal(true).optional(),
     host: BrowserHostKindShape.unwrap(),
     key: BrowserKeyShape.unwrap(),

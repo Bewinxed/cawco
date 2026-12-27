@@ -276,6 +276,14 @@
 :where(.focus-visible\:before\:outline-accent:focus-visible)::before,
 :where(.focus-visible\:before\:outline-offset-2:focus-visible)::before,
 :where(.focus-visible\:before\:outline-solid:focus-visible)::before,
+:where(
+  .has-\[input\:focus\]\:before\:edge-ink-tx-2:has(:is(input:focus))
+)::before,
+:where(
+  .has-\[input\[aria-invalid\=true\]\]\:before\:edge-ink-danger:has(
+    :is(input[aria-invalid="true"])
+  )
+)::before,
 :where(.hover\:before\:bg-over-tile:hover)::before,
 :where(.hover\:before\:bg-tx-2:hover)::before,
 :where(.katex .eqn-num)::before,

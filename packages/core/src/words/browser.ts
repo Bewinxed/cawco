@@ -1,5 +1,5 @@
 import { andList } from "@cawco/providers/names";
-import type { BrowserRow, SignInHandedBack, SignInShare } from "../browser";
+import type { BrowserRow, BrowserSharers, SignInHandedBack, SignInShare } from "../browser";
 import { commonWords } from "./common";
 
 /** Who can use a sign-in besides the agent it was made for, as that agent is told it. */
@@ -51,6 +51,28 @@ export const browserWords = {
   toDeskLayout: "Switch to desktop layout",
   /** In the head's More while you have control: the page loaded again in the layout you're in. */
   reloadPage: "Reload page",
+  /** Beside the address while you have control: the page before this one. */
+  back: "Back",
+  /** The address while you have control, a field, for a screen reader. */
+  address: "Page address",
+  /** An address typed there that opens nothing. */
+  addressRefused: {
+    "not-an-address": "That isn't a web address",
+    "own-machine":
+      "Addresses on the browser's own machine don't open in an agent's browser",
+  },
+  /** Under the page while you have control: what the agent asked for, wherever the page has gone since, and who can use what you sign in to. */
+  askedFor: (site: string, signIn: boolean) =>
+    signIn ? `Sign in to ${site}` : `The agent asked for ${site}`,
+  usedBy: (share: SignInShare, sharers: BrowserSharers): string =>
+    ({
+      agent: "Only this agent can use what you sign in to here.",
+      project:
+        sharers === "project"
+          ? "Every agent in this project can use what you sign in to here."
+          : "Every chat without a project on this machine can use what you sign in to here.",
+      everyone: "Agents in every project can use what you sign in to here.",
+    })[share],
   /** The desktop layout on a phone: the whole page in view, and back to reading size. */
   fitPage: "Fit the page",
   /** The desktop layout on a phone, zoomed in: the whole page in small, the part in view marked; a press there, or an arrow key, moves the view. */

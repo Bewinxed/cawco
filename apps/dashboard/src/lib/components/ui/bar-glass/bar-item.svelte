@@ -22,7 +22,8 @@
    * pointer rests on it (the hover only where a fine pointer can rest),
    * pressed in the kit's press tint, selected in the selected wash, open
    * (what it opens stands beside the page) in the hover's surface, deeper
-   * under the pointer, so each state still shows on it. Its
+   * under the pointer, so each state still shows on it; on offer but
+   * unavailable (`aria-disabled`) it fades to half, as the kit's chip does. Its
    * symbol (`data-slot="bar-symbol"`) is the bar's symbol size in the muted
    * ink, centred. A count takes no room in it: it is the kit Badge's
    * corner form (ui/badge, `corner`) on the symbol's top trailing corner,
@@ -37,7 +38,7 @@
    * buttons, MediaPlayer) takes this recipe on that element.
    */
   export const barItemVariants = tv({
-    base: "group/bar-item relative inline-flex h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx in-data-glass-coated:text-(--ink-tx) transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent in-data-glass-coated:data-lit:text-(--ink-accent) [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
+    base: "group/bar-item relative inline-flex h-glass-item min-w-glass-item flex-none select-none items-center justify-center rounded-sm glass-item:glass-at border-0 bg-transparent text-tx in-data-glass-coated:text-(--ink-tx) transition-control hitbox pointer-coarse:hitbox:touch-area glass-item:press-tint glass-item:hover:not-data-lit:not-shows-layer:bg-ui glass-item:shows-layer:not-data-lit:unhovered:bg-ui glass-item:shows-layer:not-data-lit:hover:bg-ui-2 glass-item:shows-layer:[--press-fill:var(--color-ui-3)] not-glass-item:hover:not-active:not-shows-layer:lift not-glass-item:active:edge-flat not-glass-item:shows-layer:edge-flat data-lit:bg-ui data-lit:text-accent in-data-glass-coated:data-lit:text-(--ink-accent) aria-disabled:opacity-50 [--mark-size:var(--spacing-icon-20)] [&>[data-slot=bar-symbol]]:size-icon-20 [&>[data-slot=bar-symbol]]:flex-none",
     variants: {
       /** What it holds: a symbol, a title's words and chevron (a bar's title as a control), an action's words, or Caw's head. */
       form: {

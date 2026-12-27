@@ -89,6 +89,7 @@ import {
 } from "@cawco/core/paths/workspace";
 import { PREVIEW_ENTER_PATH } from "@cawco/core/preview/routes";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
+import { loopbackOrigin } from "@cawco/core/web-address";
 import {
   MARK_WAIT_WORDS,
   SHIELD_CLOSE_WORDS,
@@ -308,34 +309,6 @@ const Viewport = z.object({
 /** Whether `url` opens one of the browser's own pages or a file of the machine. */
 const ownPage = (url: unknown): boolean =>
   typeof url === "string" && OWN_PAGE.test(url);
-
-/** IPv4 loopback (127.0.0.0/8) as the URL parser writes it, and its IPv6-mapped form (`::ffff:7f00:0/104`). */
-const LOOPBACK_V4 = /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/u;
-const LOOPBACK_MAPPED = /^\[::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}\]$/u;
-/** A fully qualified name's root dot (`localhost.`). */
-const TRAILING_DOT = /\.$/u;
-
-/**
- * The origin of `url` when its host is the machine's own loopback
- * (`localhost` and the names under it, 127.0.0.0/8, `::1`, `0.0.0.0`), as
- * the URL parser writes it, so `127.1` and `[0:0::1]` are read as such;
- * undefined for any other address.
- */
-const loopbackOrigin = (url: unknown): string | undefined => {
-  if (typeof url !== "string" || !URL.canParse(url)) {
-    return;
-  }
-  const parsed = new URL(url);
-  const host = parsed.hostname.toLowerCase().replace(TRAILING_DOT, "");
-  const loopback =
-    host === "localhost" ||
-    host.endsWith(".localhost") ||
-    host === "[::1]" ||
-    host === "0.0.0.0" ||
-    LOOPBACK_V4.test(host) ||
-    LOOPBACK_MAPPED.test(host);
-  return loopback ? parsed.origin : undefined;
-};
 
 const said = (data: string | Buffer): string =>
   typeof data === "string" ? data : data.toString("utf8");

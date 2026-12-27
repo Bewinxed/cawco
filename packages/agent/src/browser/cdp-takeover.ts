@@ -42,10 +42,13 @@ import {
   type TakeoverFocus,
   type TakeoverInput,
   type TakeoverLayout,
+  type TakeoverPage,
 } from "@cawco/core/browser";
 import { boundedRead } from "@cawco/core/effect/bounded";
+import { lookUntil } from "@cawco/core/effect/poll";
 import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
+import { isWebPage, typedAddress } from "@cawco/core/web-address";
 import { Effect, Fiber } from "effect";
 import { z } from "zod";
 import { runFork, runPromise } from "../daemon-runtime";
@@ -374,6 +377,8 @@ const InputSchema: z.ZodType<TakeoverInput> = z.discriminatedUnion("t", [
   z.object({ t: z.literal("hold"), ...AT }),
   z.object({ t: z.literal("select"), ...AT }),
   z.object({ t: z.literal("reload") }),
+  z.object({ t: z.literal("back") }),
+  z.object({ t: z.literal("go"), url: z.string() }),
   z.object({ t: z.literal("askFocus") }),
 ]);
 
@@ -389,6 +394,16 @@ export const cdpInputOf = (text: string): TakeoverInput | undefined => {
     }
   }
 };
+
+/** How long a page may take to move to another site's process, and how often its history is asked for meanwhile: a move took under 300 ms (Chromium 156, 2026-12-27). */
+const SWAP_MS = 5000;
+const SWAP_POLL_MS = 50;
+
+/** A page's own history (`Page.getNavigationHistory`), as far as going back reads it. */
+const History = z.object({
+  currentIndex: z.number(),
+  entries: z.array(z.object({ id: z.number(), url: z.string() })),
+});
 
 /** Where the page's focus stands, as {@link TakeoverFocus} reads it: the field the agent left the person at. */
 const FOCUS_SCRIPT = `(() => {
@@ -516,6 +531,10 @@ export class CdpTakeover {
   #skew: number | undefined;
   /** The page shown moved to another (a sign-in's popup, or back): the shield names it in the address. */
   onShown: (targetId: string) => void = () => undefined;
+  /** What the views were last told of the page shown ({@link TakeoverPage}), for one that attaches after. */
+  #page: string | undefined;
+  /** The page's address being read, and whether it moved again meanwhile ({@link #tellPage}). */
+  #reading: "once" | "again" | undefined;
   /** Each page's target, by session. */
   readonly #targets = new Map<string, string>();
 
@@ -596,6 +615,11 @@ export class CdpTakeover {
       await this.#castOn(this.#shown);
     } else if (this.#lastFrame) {
       viewer.send(this.#lastFrame);
+    }
+    if (this.#page === undefined) {
+      this.#tellPage();
+    } else {
+      viewer.send(this.#page);
     }
     return () => this.#detach(viewer);
   }
@@ -740,6 +764,30 @@ export class CdpTakeover {
       case "reload":
         await this.#link.call("Page.reload", {}, page);
         return;
+      case "back": {
+        const { before } = await this.#history(page);
+        if (before) {
+          // Its answer is the site's to give, and the person's next input
+          // does not wait on it (as a hand-back's load does not).
+          this.#link.post(
+            "Page.navigateToHistoryEntry",
+            { entryId: before.id },
+            page
+          );
+        }
+        return;
+      }
+      case "go": {
+        const to = typedAddress(input.url);
+        if ("url" in to) {
+          this.#link.post(
+            "Page.navigate",
+            { url: to.url, transitionType: "typed" },
+            page
+          );
+        }
+        return;
+      }
       case "askFocus":
         await this.#tellFocus();
         return;
@@ -977,6 +1025,75 @@ export class CdpTakeover {
     if (target) {
       this.onShown(target);
     }
+    this.#tellPage();
+  }
+
+  /**
+   * Page `session`'s own history: where it stands, and the web page before
+   * it, when there is one. Chromium refuses the read while the page moves
+   * to another site's process ("Not attached to an active page"), at the
+   * very event that says it moved, so it is asked again until that is done.
+   */
+  async #history(session: string) {
+    const looked = await runPromise(
+      lookUntil(
+        { every: SWAP_POLL_MS, deadlineMs: SWAP_MS },
+        this.#link
+          .request("Page.getNavigationHistory", {}, session)
+          .pipe(Effect.catchTag("CdpRefused", () => Effect.succeed(undefined)))
+      )
+    );
+    const read = History.safeParse(
+      looked.kind === "deadline" ? undefined : looked.value
+    ).data;
+    const at = read?.currentIndex ?? -1;
+    const before = read?.entries[at - 1];
+    return {
+      before: before && isWebPage(before.url) ? before : undefined,
+      url: read?.entries[at]?.url,
+    };
+  }
+
+  /** Tells the views the shown page's address and whether it has one to go back to, as it stands once it stops moving; never while a view only watches, whose address is its origin (core `BrowserRow.origin`). */
+  #tellPage(): void {
+    if (this.#watch) {
+      return;
+    }
+    if (this.#reading) {
+      this.#reading = "again";
+      return;
+    }
+    this.#reading = "once";
+    this.#readPage()
+      .catch(() => undefined)
+      .finally(() => {
+        const again = this.#reading === "again";
+        this.#reading = undefined;
+        if (again) {
+          this.#tellPage();
+        }
+      });
+  }
+
+  async #readPage(): Promise<void> {
+    const session = this.#shown;
+    if (!session) {
+      return;
+    }
+    const { before, url } = await this.#history(session);
+    const page: TakeoverPage = {
+      t: "page",
+      url: url && isWebPage(url) ? url : null,
+      back: before !== undefined,
+    };
+    const said = JSON.stringify(page);
+    if (said === this.#page || session !== this.#shown) {
+      return;
+    }
+    this.#page = said;
+    for (const viewer of this.#viewers) {
+      viewer.send(said);
+    }
   }
 
   /** Tells the views where the shown page's focus stands, for a view that opens a wide page where the person is to type. */
@@ -1095,6 +1212,13 @@ export class CdpTakeover {
         return;
       case "Target.detachedFromTarget":
         this.#detached(message);
+        return;
+      // The page moved: to another document, or within its own.
+      case "Page.frameNavigated":
+      case "Page.navigatedWithinDocument":
+        if (message.sessionId === this.#shown) {
+          this.#tellPage();
+        }
         return;
       // A method off the wire is any string, or none: one this does not
       // name is no business of the take-over's.
