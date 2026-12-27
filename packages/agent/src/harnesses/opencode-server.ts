@@ -650,6 +650,8 @@ export class OpencodeServerOwner {
   /** Each retired generation being ended, by procId: one end at a time each, an end asked meanwhile sharing it. */
   readonly #retiring = makeJoin<string, void, Rejected>();
   readonly #retryAt = new Map<string, number>();
+  /** Why each replaced generation's end was last put off, said once per reason: a command a session waits on there may run for hours. */
+  readonly #putOff = new Map<string, string>();
   /**
    * The last start of this server that failed, and what it was started
    * from (`ServerStart.inputs`). A start refused on those inputs answers
@@ -1218,15 +1220,18 @@ export class OpencodeServerOwner {
           identity.procId,
           fromPromise(() => this.#retire(identity)).pipe(
             Effect.catch((error) =>
-              Effect.sync(() => {
-                this.#retryAt.set(identity.procId, Date.now() + 5000);
-              }).pipe(
-                Effect.andThen(
-                  Effect.logWarning(
-                    `[opencode] retired generation ${identity.procId}: ${error.cause}; retry in 5s`
-                  )
-                )
-              )
+              Effect.suspend(() => {
+                const { procId } = identity;
+                this.#retryAt.set(procId, Date.now() + 5000);
+                const why = String(error.cause);
+                if (this.#putOff.get(procId) === why) {
+                  return Effect.void;
+                }
+                this.#putOff.set(procId, why);
+                return Effect.logWarning(
+                  `[opencode] retired generation ${procId}: ${why}; looked at again every 5 s`
+                );
+              })
             )
           )
         )

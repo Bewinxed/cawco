@@ -4036,6 +4036,36 @@ class OpencodeHarness implements Harness<"opencode"> {
   }
 
   /**
+   * Where session `sessionId` of `workspace`, at rest, opens in `home`: on
+   * the server work it left in the background still runs on ({@link
+   * #staysOn}), else on the home's active one. Asked once the home has its
+   * server: the first start of it after an update puts another in the place
+   * of the one the work runs on. Asked again when one took the active one's
+   * place meanwhile. One that does later finds the session on it, and its
+   * work keeps it there ({@link #migrate}).
+   */
+  async #opensOn(
+    sessionId: string,
+    home: string,
+    workspace: string | undefined
+  ): Promise<{ identity: ServerIdentity; stays: boolean }> {
+    const { account, view } = homeParts(home);
+    const { owner } = this.#slotOf(account, view);
+    await this.#ensureHome(home);
+    const { active } = owner;
+    if (!active) {
+      throw new Error("no OpenCode server is running for it");
+    }
+    const left = await this.#staysOn(sessionId, home, workspace);
+    if (left) {
+      return { identity: left, stays: true };
+    }
+    return owner.active?.procId === active.procId
+      ? { identity: active, stays: false }
+      : await this.#opensOn(sessionId, home, workspace);
+  }
+
+  /**
    * An attached session's conversation brought to its own server's database
    * ({@link #bringHome}), from the server of another home it ran on. One its
    * own server then can't read, or reads empty where it was not, is refused:
@@ -6754,6 +6784,13 @@ class OpencodeHarness implements Harness<"opencode"> {
         held.add(id);
       }
     }
+    // Each server one still runs on is followed to its end, which is that
+    // command's: after an agent restart nothing else follows a replaced one.
+    for (const identity of servers) {
+      if (commandsBehind.some(({ server }) => server === identity.procId)) {
+        detach(this.#ensurePump(identity).catch(console.warn), "ensurePump");
+      }
+    }
     // One that ended between the two looks has its end in the history now.
     await session.reconcileBackground();
     const its = new Set(servers.map(({ procId }) => procId));
@@ -7450,32 +7487,23 @@ class OpencodeHarness implements Harness<"opencode"> {
     const inspects =
       spec.reattachOnly === "busy" || spec.reattachOnly === "inspect";
     const account = spec.accountDir?.accountId;
-    const view = viewOf(ctx);
-    const stays =
+    const home = homeOf(account, viewOf(ctx));
+    const rests =
       runner || inspects
         ? undefined
-        : await this.#staysOn(
-            resume.sessionKey,
-            homeOf(account, view),
-            ctx.workspace
-          );
+        : await this.#opensOn(resume.sessionKey, home, ctx.workspace);
     // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: custody check, inspection-only policy and cancellation belong to one recovery transaction
     return this.#withRecovery(async () => {
       // A turn running anywhere is reattached where it runs. At rest, the
       // session opens in the server of the account it runs on now (moved
       // there first when its database is another server's), or where a
       // work it left in the background still runs.
-      if (!runner && inspects) {
+      const identity = runner ?? rests?.identity;
+      if (!identity) {
         return;
       }
-      const elsewhere = runner ?? stays;
-      if (!elsewhere) {
-        await this.#ensureHome(homeOf(account, view));
-        await this.#bringHome(resume.sessionKey, homeOf(account, view), ctx);
-      }
-      const identity = elsewhere ?? this.#slotOf(account, view).owner.active;
-      if (!identity) {
-        throw new Error("no OpenCode server is running for it");
+      if (rests && !rests.stays) {
+        await this.#bringHome(resume.sessionKey, home, ctx);
       }
       const running = runner !== undefined;
       const server = this.#clientForGeneration(identity);
