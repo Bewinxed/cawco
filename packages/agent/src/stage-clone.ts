@@ -119,7 +119,9 @@ import { forEach } from "./byte-names";
 import { poolSourceOf } from "./clone";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { expandHome } from "./fs";
+import { checkoutPins } from "./git/lfs";
 import { gitLive } from "./git/run";
+import { configEnv } from "./git-credential";
 import { createdAt } from "./interrupted-cut";
 import { folded } from "./kept-out";
 import { REMADE_IN_COPY } from "./layer";
@@ -481,9 +483,15 @@ const STAGE_REF = "refs/remotes/origin/stage";
  * (safe-git.ts `ALTERNATE_REFS`), so it sends only the objects past them, its
  * own commits and no more. One that borrows none fetches one commit
  * (`--depth=1`), whose tree is still whole: 84 MB for cockpit.
+ *
+ * Its large files come from the checkout at `repo` as well, and from no
+ * server a commit names (git/lfs.ts `checkoutPins`).
  */
-const atHead = async (clone: WorkspaceRef): Promise<void> => {
-  const git = gitLive();
+const atHead = async (clone: WorkspaceRef, repo: string): Promise<void> => {
+  const git = gitLive({
+    ...hostEnvironment(),
+    ...configEnv(checkoutPins(repo)),
+  });
   const borrows = await recordedPool(clone.id);
   await git(
     clone.path,
@@ -647,7 +655,7 @@ const toMirror = async (
   ]);
   const paths = [...changed, ...mocks];
   if (head !== kept.head) {
-    await atHead(boundary);
+    await atHead(boundary, kept.repo);
     // The checkout moved every tracked file in the clone: none is as copied.
     seen.clear();
   }
@@ -800,7 +808,7 @@ const cut = (
         );
       }
       await git(boundary.path, "remote", "add", "origin", `file://${repo}`);
-      await atHead(boundary);
+      await atHead(boundary, repo);
       const { kept } = await mirror(boundary, {
         kind: "clone",
         form: FORM,

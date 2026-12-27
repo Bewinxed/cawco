@@ -337,7 +337,10 @@ import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
-/** Whether `treeish` marks any file for LFS (`filter=lfs` in a `.gitattributes`). */
+/** `git grep`'s exit when it found nothing (git-grep(1)). */
+const GREP_NONE = 1;
+
+/** Whether `treeish` marks any file for LFS (`filter=lfs` in a `.gitattributes`). One that git can't answer for counts as marking, so its checkout is held to its own endpoint ({@link lfsCheckout}). */
 const marksLfs = (git: Git, repo: string, treeish: string): Promise<boolean> =>
   git(
     repo,
@@ -349,7 +352,8 @@ const marksLfs = (git: Git, repo: string, treeish: string): Promise<boolean> =>
     ":(glob)**/.gitattributes"
   ).then(
     () => true,
-    () => false
+    (error: unknown) =>
+      !(error instanceof GitExited && error.exitCode === GREP_NONE)
   );
 
 /**

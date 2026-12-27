@@ -106,6 +106,18 @@ export const declaredPins = (
   ];
 };
 
+/**
+ * git-lfs in a clone of the checkout at `repo` on this computer, held to
+ * that checkout's own large files whatever a committed `.lfsconfig` names
+ * ({@link lfsPins} says why `lfs.url` comes first): git-lfs copies them from
+ * its store, and reaches no server. One the checkout itself lacks stays a
+ * pointer (`lfs.skipdownloaderrors`, git-lfs-config(5)), as it is there.
+ */
+export const checkoutPins = (repo: string): [string, string][] => [
+  ["lfs.url", `file://${repo}`],
+  ["lfs.skipdownloaderrors", "true"],
+];
+
 /** The origin (`scheme://host[:port]`) of a remote URL; undefined for one that is no URL (`git@host:…`). */
 export const urlOrigin = (url: string): string | undefined => {
   try {

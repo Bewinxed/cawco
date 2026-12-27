@@ -15,6 +15,11 @@
  * mode) and nothing is fetched from it, and the project's conversation is
  * told the endpoint and how to declare it ({@link noteRefused}). It is a refusal
  * to fetch from an undeclared server, not a way round one.
+ *
+ * A clone this computer cuts from a checkout or a pool on it reaches no
+ * server for its large files at all: a stage's has the checkout's own
+ * (git/lfs.ts `checkoutPins`), and the tree designs are compiled in keeps
+ * pointers (made-store.ts).
  */
 
 import { spawn } from "node:child_process";

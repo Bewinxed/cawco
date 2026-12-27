@@ -108,7 +108,11 @@ const making = makeLock();
 /** Each pool whose making waits its turn: one more ask meanwhile is that one. */
 const waiting = new Set<string>();
 
-const git = gitLive(poolGitEnv(hostEnvironment()));
+/** Large files stay pointers: a compile reads none, and the tree has no origin of its own for git-lfs to fetch them from, only a server its commit's `.lfsconfig` may name. */
+const git = gitLive({
+  ...poolGitEnv(hostEnvironment()),
+  GIT_LFS_SKIP_SMUDGE: "1",
+});
 
 /** The default branch's commit in `pool`; undefined where it holds none yet. */
 const branchAt = (pool: string): Promise<string | undefined> =>
