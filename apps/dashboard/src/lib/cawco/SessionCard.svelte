@@ -311,7 +311,7 @@
           </div>
         {:else if answer}
           <p class="m-0 type-meta text-tx-2">
-            <Facts facts={sessionFacts(answer)} line="one" tone="inherit" />
+            <Facts facts={sessionFacts(answer)} tone="inherit" />
           </p>
         {:else}
           <p class="m-0 type-meta text-tx-2">{words.quiet}</p>
