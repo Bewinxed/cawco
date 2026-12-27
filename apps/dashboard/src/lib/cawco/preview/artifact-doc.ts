@@ -94,12 +94,11 @@ import { openPageWrites } from "./open-pages";
  */
 export const LINK_DOWN_MS = 15_000;
 
-/** A socket to the hub with the page's key as it stands at each open (page-key.ts): y-websocket opens every one it reopens with the protocols it was made with, so a key replaced since was refused each time. */
-class KeyedSocket extends WebSocket {
-  constructor(url: string | URL) {
-    super(url, socketProtocols());
-  }
-}
+/** A socket to the hub with the page's key as it stands at each open (page-key.ts): y-websocket opens every one it reopens with the protocols it was made with, so a key replaced since was refused each time. The browser's own is taken as each opens: the hub a states file stands the page on (hub/hub-fixture.ts) puts one in its place after this module is read. */
+const KeyedSocket = new Proxy(WebSocket, {
+  construct: (_browsers, [url]: [string | URL]) =>
+    new WebSocket(url, socketProtocols()),
+});
 
 /** The doc as the pane reads it. */
 export interface ArtifactView extends ArtifactChoices {

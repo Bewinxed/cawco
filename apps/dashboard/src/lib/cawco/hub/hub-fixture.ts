@@ -28,8 +28,8 @@
  * - an artifact's doc socket (`/ws/artifact/<session>/<artifact>`,
  *   preview/artifact-doc.ts `joinArtifact`) syncs as the hub's does (hub
  *   artifacts/sync.ts): its step 1 on connecting, a step 2 to each of the
- *   page's, the page's updates kept; each artifact's doc starts empty, no
- *   pin and no stage on it;
+ *   page's, the page's updates kept; each artifact's doc starts with its
+ *   page's hash, which a pick is kept under, and no pin and no stage on it;
  * - the story's `http` handlers answer the hub's routes they name, and
  *   every other request goes on as it was; an `<img>` asks no `fetch`, so
  *   one the page could not load from an `/api/` route is asked of them
@@ -48,6 +48,7 @@
  */
 
 import { detach } from "@cawco/core/detach";
+import { setMeta } from "@cawco/core/doc-meta";
 import type { ClientEnvelope, FrameEnvelope } from "@cawco/core/envelopes";
 import { isRecord } from "@cawco/core/is-record";
 import type { BuildInfo } from "@cawco/core/protocol";
@@ -104,6 +105,8 @@ type HubReach = "reached" | "unreached" | "closed";
 
 /** What a story's hub does with what the page asks of it. */
 export interface StoryHub {
+  /** The person answered on artifact `artifact`'s page: a pick or their words, kept under `key`. */
+  answered?: (artifact: string, key: string) => void;
   /** What the board it sends each socket holds, over a board nothing moved on. */
   board?: () => Partial<FrameEnvelope<"instances">["payload"]>;
   /** A command the page sent: what the hub does with it; it is acked `applied` after. */
@@ -383,9 +386,22 @@ const DOC_SOCKET = /\/ws\/artifact\/[^/]+\/(?<artifact>[^/?]+)/u;
 /** y-websocket's sync message type (its server's `messageSync`, hub artifacts/sync.ts). */
 const MESSAGE_SYNC = 0;
 
+/** The page every artifact of a story's hub stands on, by its hash. */
+const STORY_PAGE = "0".repeat(64);
+
 /** The doc of artifact `artifact` among `docs`, made the first time it is asked for. */
 const docOf = (docs: Map<string, Doc>, artifact: string): Doc => {
-  const doc = docs.get(artifact) ?? new Doc();
+  const held = docs.get(artifact);
+  if (held) {
+    return held;
+  }
+  const doc = new Doc();
+  setMeta(doc, "pageHash", STORY_PAGE);
+  doc.getMap("state").observe(({ keysChanged }) => {
+    for (const key of keysChanged) {
+      standOf().hub.answered?.(artifact, key);
+    }
+  });
   docs.set(artifact, doc);
   return doc;
 };
