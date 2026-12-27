@@ -14,3 +14,9 @@ export const processLimitSentence = (
   session: string
 ): string =>
   `${machine} can't start another process right now (its process limit is reached), so ${session} didn't start.`;
+
+export const sessionKeeperWords = {
+  /** A start on a machine whose keeper isn't running, where only its service manager starts one, and none came. */
+  notUp:
+    "CawCo's session keeper isn't running here, so no session can start. Run `cawco service restart sessiond` on this machine, then start it again.",
+};

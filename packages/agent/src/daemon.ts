@@ -1642,9 +1642,12 @@ const withoutCutStarts = async (held: HeldChild[]): Promise<HeldChild[]> => {
 
 /**
  * What the register says about this machine's sessions: what every keeper is
- * still holding, the current one and any retiring one, and what each harness
- * could resume. The current keeper must answer; so must every other one
- * there, or what it holds would be read as nothing.
+ * still holding, the current one and any retiring one. Every keeper that
+ * runs must answer, or what it holds would be read as nothing (keepers.ts
+ * `withKeepers`). Where none runs, nothing is held, and the next start
+ * brings one up (sessiond-client.ts `ensureSessiond`). Until 2026-12-26 that
+ * read as a keeper that does not answer, and where only a start brings one
+ * up, the start waited for the keeper that waited for a start.
  */
 const readCustody = async (
   stopSequence = 0,
@@ -1653,9 +1656,6 @@ const readCustody = async (
   const readStartedAt = Date.now();
   try {
     return await withKeepers(async (keepers) => {
-      if (!keepers.some((keeper) => keeper.current)) {
-        throw new Error(`no keeper answers at ${machineEndpoint()}`);
-      }
       const live = keepers.flatMap(({ client }) =>
         client.procs
           .filter((proc) => proc.alive)

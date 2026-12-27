@@ -10,6 +10,7 @@ import { Gone } from "@cawco/core/bounded";
 import { holderOf, type KeeperWord } from "@cawco/core/handover";
 import {
   currentEndpoint,
+  type FoundKeeper,
   type KeeperName,
   keeperEndpoints,
   machineEndpoint,
@@ -19,10 +20,13 @@ import { unhandled } from "@cawco/core/unhandled";
 import { Cache, Duration, Effect, Exit, Option, Schedule } from "effect";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
+import { keeperJobsHere } from "./service-manager/keeper-job";
 import {
+  adhocKeeperPid,
   END_GRACE_MS,
   ensureSessiond,
   SessiondClient,
+  serviceManaged,
 } from "./sessiond-client";
 
 /** How often a process told to end is looked for ({@link KeeperPool.ended}). */
@@ -53,6 +57,27 @@ const notKnown = (what: string, unanswered: readonly string[]): Error =>
   new Error(
     `[sessiond] ${what} is not known: ${unanswered.length === 1 ? "a keeper" : `${unanswered.length} keepers`} could not be read: ${unanswered.join("; ")}`
   );
+
+/**
+ * One look at every keeper there, `look`, that no handover moved under. A
+ * handover renames the keepers' sockets (core keepers.ts `publishKeeper`): a
+ * look across that moment dials a name that has gone on to the next keeper,
+ * and reads the one that had it as not there, with every session it holds.
+ * So the keepers are listed again after it, and a look they moved under is
+ * let go (`drop`) and taken again.
+ */
+const lookAtKeepers = async <T>(
+  look: (found: FoundKeeper[]) => Promise<T>,
+  drop: (seen: T) => void = () => undefined
+): Promise<T> => {
+  const found = await keeperEndpoints();
+  const seen = await look(found);
+  if (Bun.deepEquals(found, await keeperEndpoints())) {
+    return seen;
+  }
+  drop(seen);
+  return await lookAtKeepers(look, drop);
+};
 
 /** One held child, with the keeper that holds it and the epoch its seqs count in. */
 export interface HeldProc extends SessiondProcInfo {
@@ -155,16 +180,17 @@ export class KeeperPool {
 
   /** Connections to every keeper there, the current one first; one that is gone is left out, and one that could not be reached is unknown ({@link notKnown}). */
   async all(): Promise<SessiondClient[]> {
-    const found = await keeperEndpoints();
-    const clients = await Promise.all(
-      found.map(({ endpoint }) =>
-        this.#client(endpoint).catch((error: unknown) => {
-          if (keeperGone(error)) {
-            this.#sayGone(endpoint, error);
-            return;
-          }
-          return `${endpoint}: ${reasonOf(error)}`;
-        })
+    const clients = await lookAtKeepers((found) =>
+      Promise.all(
+        found.map(({ endpoint }) =>
+          this.#client(endpoint).catch((error: unknown) => {
+            if (keeperGone(error)) {
+              this.#sayGone(endpoint, error);
+              return;
+            }
+            return `${endpoint}: ${reasonOf(error)}`;
+          })
+        )
       )
     );
     const unanswered = clients.filter(
@@ -270,11 +296,13 @@ export class KeeperPool {
 
   /** One reading of every keeper there, the current one first, each {@link read}. */
   async #survey(): Promise<{ endpoint: string; reading: KeeperReading }[]> {
-    return await Promise.all(
-      (await this.endpoints()).map(async (endpoint) => ({
-        endpoint,
-        reading: await this.read(endpoint),
-      }))
+    return await lookAtKeepers((found) =>
+      Promise.all(
+        found.map(async ({ endpoint }) => ({
+          endpoint,
+          reading: await this.read(endpoint),
+        }))
+      )
     );
   }
 
@@ -406,6 +434,20 @@ export class KeeperPool {
   }
 }
 
+/**
+ * The keepers that run on this machine, by the word of whoever starts them:
+ * its service manager, or this agent's own record of the one it started.
+ */
+const keeperPids = async (): Promise<number[]> => {
+  if (!serviceManaged()) {
+    return [(await adhocKeeperPid()) ?? []].flat();
+  }
+  const pids = await Promise.all(
+    (await keeperJobsHere()).map((job) => job.pid())
+  );
+  return pids.flatMap((pid) => pid ?? []);
+};
+
 /** One keeper as {@link withKeepers} hands it: a connection of its own, closed after. */
 export interface KeeperConnection {
   client: SessiondClient;
@@ -441,18 +483,27 @@ export async function withEachKeeper<T>(
     unanswered: UnansweredKeeper[]
   ) => Promise<T>
 ): Promise<T> {
-  const found = await keeperEndpoints();
-  const settled = await Promise.all(
-    found.map(async (one) => {
-      try {
-        return {
-          ...one,
-          read: await SessiondClient.connect(one.endpoint),
-        };
-      } catch (error) {
-        return { ...one, refused: error };
+  const settled = await lookAtKeepers(
+    (found) =>
+      Promise.all(
+        found.map(async (one) => {
+          try {
+            return {
+              ...one,
+              read: await SessiondClient.connect(one.endpoint),
+            };
+          } catch (error) {
+            return { ...one, refused: error };
+          }
+        })
+      ),
+    (seen) => {
+      for (const one of seen) {
+        if ("read" in one && one.read.kind === "answered") {
+          one.read.value.close();
+        }
       }
-    })
+    }
   );
   const answered: KeeperConnection[] = [];
   const unanswered: UnansweredKeeper[] = [];
@@ -498,18 +549,23 @@ export async function withEachKeeper<T>(
  * reading unknown ({@link notKnown}), never a keeper read as holding nothing:
  * for what could take or end a session on it, or must know every keeper
  * (custody, a session's end on every keeper, an update's look at what the
- * new agent can speak to).
+ * new agent can speak to). So does one that runs while no socket of any is
+ * found (removed, or in another runtime folder): only a machine where none
+ * runs holds nothing, as a keeper's children end with it.
  */
 export function withKeepers<T>(
   use: (keepers: KeeperConnection[]) => Promise<T>
 ): Promise<T> {
-  return withEachKeeper((answered, unanswered) => {
-    if (unanswered.length > 0) {
-      throw notKnown(
-        "what the keepers hold",
-        unanswered.map(({ endpoint, why }) => `${endpoint}: ${why}`)
-      );
+  return withEachKeeper(async (answered, unanswered) => {
+    const unread = unanswered.map(({ endpoint, why }) => `${endpoint}: ${why}`);
+    if (answered.length + unread.length === 0) {
+      for (const pid of await keeperPids()) {
+        unread.push(`it runs as process ${pid}, and its socket is not there`);
+      }
     }
-    return use(answered);
+    if (unread.length > 0) {
+      throw notKnown("what the keepers hold", unread);
+    }
+    return await use(answered);
   });
 }

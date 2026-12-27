@@ -63,7 +63,7 @@ import {
   KeeperKept,
   keeperJob,
 } from "./service-manager/keeper-job";
-import { dialKeeper, serviceManaged } from "./sessiond-client";
+import { dialKeeper, KEEPER_BACK_MS, serviceManaged } from "./sessiond-client";
 
 /**
  * How often the keeper is dialled. Ours: a dial is one local socket open,
@@ -86,9 +86,6 @@ const KEEPER_WEDGED_DIALS = 5;
 
 /** How long the dead keeper gets to be gone before its leftovers are read. */
 const KEEPER_GONE_MS = 30_000;
-
-/** How long the restarted keeper gets to answer before the restart is called failed. */
-const KEEPER_BACK_MS = 30_000;
 
 /** The restart the dashboard announces (`BinaryUpdateState.keeperRestart`). */
 type KeeperRestart = NonNullable<BinaryUpdateState["keeperRestart"]>;

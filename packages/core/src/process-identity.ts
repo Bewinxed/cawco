@@ -1483,22 +1483,22 @@ export async function bootId(): Promise<string | undefined> {
   return code === 0 && trimmed ? trimmed : undefined;
 }
 
-/** The identity of this very process, to be written into a marker. */
-export async function ownIdentity(): Promise<{
+/** The identity of process `pid`, to be written into a marker. */
+export async function identityOf(pid: number): Promise<{
   bootId?: string;
   pid: number;
   procStart?: string;
 }> {
-  const [start, boot] = await Promise.all([
-    processStart(process.pid),
-    bootId(),
-  ]);
+  const [start, boot] = await Promise.all([processStart(pid), bootId()]);
   return {
-    pid: process.pid,
+    pid,
     ...(start ? { procStart: start } : {}),
     ...(boot ? { bootId: boot } : {}),
   };
 }
+
+/** {@link identityOf} this very process. */
+export const ownIdentity = () => identityOf(process.pid);
 
 /** A socket a process holds, as `/proc/<pid>/fd` links name it. */
 const SOCKET_LINK = /^socket:\[(\d+)\]$/u;

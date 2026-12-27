@@ -41,8 +41,14 @@ import { lookUntil } from "@cawco/core/effect/poll";
 import { answers } from "@cawco/core/keepers";
 import { LineSplitter } from "@cawco/core/lines";
 import { PacedWriter } from "@cawco/core/paced-write";
+import { cawcoDataDir } from "@cawco/core/paths/roots";
 // The protocol lives in its own module on purpose: `sessiond.ts` reaches for
 // `node:os`, and the dashboard's browser bundle must not import it.
+import {
+  identityOf,
+  markerIsLive,
+  ProcessMarkerSchema,
+} from "@cawco/core/process-identity";
 import type { SessionLimits } from "@cawco/core/protocol";
 import { watchTreeCpu } from "@cawco/core/run-captured";
 import { standalone } from "@cawco/core/runtime";
@@ -60,10 +66,11 @@ import {
   type SessiondServerMessage,
   sessiondEndpoint,
 } from "@cawco/core/sessiond";
+import { readRecord, writeStateFile } from "@cawco/core/state-file";
 import { SessiondServerMessageSchema } from "@cawco/core/stored-shapes";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
-import { notAliveReason } from "@cawco/core/words/sessiond";
+import { notAliveReason, sessionKeeperWords } from "@cawco/core/words/sessiond";
 import { Deferred, Effect, Exit, Schema } from "effect";
 import { z } from "zod";
 import { runPromise } from "./daemon-runtime";
@@ -167,21 +174,24 @@ export const serviceManaged = (
 };
 
 /**
- * A missing sessiond under service management. Deliberately its own type: the
- * caller must not paper over it with an ad-hoc spawn, and the message is the
- * whole fix.
+ * How long the service manager has to bring its keeper up before a start that
+ * waits for it fails: two seconds after one ended (its unit's `RestartSec=`),
+ * ten on a Mac (launchd's throttle), and its own start on a loaded machine.
+ */
+export const KEEPER_BACK_MS = 30_000;
+
+/**
+ * No sessiond under service management, and its service manager brought none
+ * up. Deliberately its own type: the caller must not paper over it with an
+ * ad-hoc spawn, whose children would land in the agent's cgroup and die with
+ * its next restart.
  */
 class SessiondUnavailableError extends Schema.TaggedError<SessiondUnavailableError>()(
   "SessiondUnavailableError",
-  { endpoint: Schema.String }
+  {}
 ) {
   override get message(): string {
-    return (
-      `[sessiond] nothing is listening on ${this.endpoint}, and this agent is service-managed — ` +
-      "refusing to ad-hoc spawn one (its children would land in the agent cgroup and die " +
-      "with the next agent restart). Install and start the unit: `cawco service install` " +
-      "then `systemctl --user start cawco-sessiond`."
-    );
+    return sessionKeeperWords.notUp;
   }
 }
 
@@ -267,6 +277,15 @@ export const dialKeeper = Effect.fnUntraced(function* (
  */
 declare const __CAWCO_RELEASE__: boolean | undefined;
 
+/** Where the ad-hoc keeper this agent started is written down: with CawCo's state, so it is found though the runtime folder with its socket is not. */
+const adhocKeeperPath = (): string => join(cawcoDataDir(), "adhoc-keeper.json");
+
+/** The process of the ad-hoc keeper started last on this machine, while it runs ({@link ensureSessiond}). */
+export const adhocKeeperPid = async (): Promise<number | undefined> => {
+  const started = await readRecord(adhocKeeperPath(), ProcessMarkerSchema);
+  return started && (await markerIsLive(started)) ? started.pid : undefined;
+};
+
 /** The ad-hoc sessiond command: this repo's own entry point, run under bun. */
 const adhocCommand = (): { command: string; args: string[] } => {
   if (standalone) {
@@ -290,14 +309,29 @@ const adhocCommand = (): { command: string; args: string[] } => {
   };
 };
 
+/** Whether a sessiond takes a connection at `endpoint` as this one try sees it: one that says nothing isn't bound yet, and the next try asks again. */
+const listening = (endpoint: string) =>
+  fromPromise(async () => {
+    const asked = await answers(endpoint);
+    switch (asked.kind) {
+      case "answered":
+        return asked.value;
+      case "unanswered":
+        return false;
+      default:
+        return unhandled("read", asked);
+    }
+  });
+
 /**
  * Guarantee a sessiond is listening, or explain why there will not be one.
  *
  * The guard, restated because it is the reason this function is not a plain
  * "spawn if absent": under systemd/launchd a child spawned from here inherits
  * the agent's cgroup, so the next `systemctl restart cawco-agent` kills every
- * session — the exact failure sessiond was built to remove. Service mode gets a
- * loud error; ad-hoc mode gets a detached daemon.
+ * session — the exact failure sessiond was built to remove. Service mode waits
+ * for the one its service manager starts again ({@link KEEPER_BACK_MS}), and
+ * fails when none comes; ad-hoc mode gets a detached daemon.
  */
 export const ensureSessiond = async (
   endpoint: string = sessiondEndpoint(),
@@ -321,7 +355,20 @@ export const ensureSessiond = async (
       unhandled("read", there);
   }
   if (serviceManaged(env)) {
-    throw new SessiondUnavailableError({ endpoint });
+    const back = await runPromise(
+      lookUntil(
+        {
+          every: 250,
+          deadlineMs: KEEPER_BACK_MS,
+          until: (up: boolean) => up,
+        },
+        listening(endpoint)
+      )
+    );
+    if (back.kind !== "found") {
+      throw new SessiondUnavailableError();
+    }
+    return;
   }
 
   const { command, args } = adhocCommand();
@@ -331,6 +378,12 @@ export const ensureSessiond = async (
     env: { ...env, CAWCO_SESSIOND_ENDPOINT: endpoint },
   });
   child.unref();
+  if (child.pid !== undefined) {
+    await writeStateFile(
+      adhocKeeperPath(),
+      JSON.stringify(await identityOf(child.pid))
+    );
+  }
 
   // Asked at once and again 50 ms after each answer, until it is bound: for
   // as long as the keeper starting works (its CPU time, core bounded.ts
@@ -341,20 +394,9 @@ export const ensureSessiond = async (
         lookUntil(
           {
             every: 50,
-            until: (listening: boolean) => listening,
+            until: (up: boolean) => up,
           },
-          fromPromise(async () => {
-            const asked = await answers(endpoint);
-            switch (asked.kind) {
-              case "answered":
-                return asked.value;
-              case "unanswered":
-                // Not bound yet as far as this one try saw: the next try asks again.
-                return false;
-              default:
-                return unhandled("read", asked);
-            }
-          })
+          listening(endpoint)
         ),
         Effect.callback<never, EndedFirst>((resume, signal) => {
           if (child.pid !== undefined) {

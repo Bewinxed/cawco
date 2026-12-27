@@ -226,7 +226,7 @@ export interface KeeperJob {
   readonly foreign: (children: readonly number[]) => Promise<KeptProcess[]>;
   /** Its name in the service manager, for a log line: `systemd (--user cawco-sessiond-x.service)`. */
   readonly name: string;
-  /** Its main process as the service manager knows it, or none when it is not running. */
+  /** Its main process as the service manager knows it, or none when it is not running. Throws when the service manager can't be read: then nobody knows. */
   readonly pid: () => Promise<Pid | undefined>;
   /**
    * Ends it and takes it off the machine, unit or plist and all. Only for a
@@ -336,7 +336,7 @@ const systemdJob = (service: string): KeeperJob => {
         : undefined;
     },
     async pid() {
-      const shown = await run([
+      const shown = await must([
         "systemctl",
         "--user",
         "show",
@@ -345,9 +345,9 @@ const systemdJob = (service: string): KeeperJob => {
         "--value",
         unit,
       ]);
-      // `MainPID=0`: no process runs it.
+      // `MainPID=0`: no process runs it, or systemd has no such unit.
       const pid = Number(shown.stdout.trim());
-      return shown.code === 0 && pid > 0 ? listedPid(pid) : undefined;
+      return pid > 0 ? listedPid(pid) : undefined;
     },
     async start() {
       await must(["systemctl", "--user", "start", unit]);
