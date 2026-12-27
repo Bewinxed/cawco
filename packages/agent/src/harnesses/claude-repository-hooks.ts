@@ -10,7 +10,8 @@
  * which every workspace of the project reads and none writes, named by what
  * it holds. The hook runs in that folder ({@link runnerScript}), and looks
  * for its programs in no folder the workspace writes. It runs inside the boundary,
- * through CawCo's guard, as the fleet's do (../fleet-hook-guard.ts).
+ * through CawCo's guard, as the fleet's do (../fleet-hook-guard.ts). One that
+ * posts to a URL goes through it too, as the person's do.
  *
  * A hook that would do something else there than in the project's folder is
  * left out and named (hook-reach.ts; core `LeftOutHook`), and so is each a
@@ -34,6 +35,7 @@ import { readPolicy } from "@cawco/core/workspace-judge";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect, Result } from "effect";
 import { roOf, writeWhole } from "../boundary/state";
+import { writeLaunchPost } from "../claude-launch-files";
 import { readSettingsFile } from "../claude-settings-file";
 import { runPromise } from "../daemon-runtime";
 import {
@@ -53,10 +55,15 @@ import {
 import {
   declaredHooks,
   joinedHooks,
+  judgedHooks,
   type LockedSession,
   type PluginHooks,
+  postLimits,
+  settingsOver,
 } from "./claude-hooks-lock";
 import { type BranchFiles, copiedHook } from "./hook-reach";
+
+type Settings = Readonly<Record<string, unknown>>;
 
 /** What of a repository's own hooks a session runs, and what it doesn't. */
 export interface RepositoryHooks {
@@ -64,6 +71,14 @@ export interface RepositoryHooks {
   readonly left: readonly LeftOutHook[];
   /** Its folder declares hooks, and this machine has no copy of the default branch to take them from. */
   readonly noBranch?: true;
+}
+
+/** A repository's hooks as its default branch has them, for any session of a workspace. */
+interface BranchHooks extends RepositoryHooks {
+  /** Its HTTP hooks that may change a call, as they are declared: what each posts with is kept for the session that runs it. */
+  readonly posted: PluginHooks;
+  /** What its settings files hold, whose lists say what those may reach. */
+  readonly settings: readonly Settings[];
 }
 
 /** Those of a session that takes none. */
@@ -212,6 +227,7 @@ const calledOn = (event: string, handler: HookHandler): string => {
 type Entry = PluginHooks[string][number];
 type Taken =
   | { readonly left: LeftOutHook }
+  | { readonly posted: Entry["hooks"][number] }
   | {
       /** The branch's files it runs or reads. */
       readonly files: ReadonlySet<string>;
@@ -233,7 +249,7 @@ const taken = async (
       return { files: new Set(), at: () => ({ ...handler }) };
     case "http":
       return CHANGES_CALLS.has(event)
-        ? { left: { hook, why: "answers" } }
+        ? { posted: { ...handler } }
         : { files: new Set(), at: () => ({ ...handler }) };
     case "command": {
       if (handler.shell === "powershell") {
@@ -287,12 +303,11 @@ const scopedIn = async ({
   );
 };
 
-/** The hooks a project's settings file `path` holds, by Claude Code's own reading of it, one handler each; none in one that turns every hook off. */
+/** The hooks a project's `settings` file holds, by Claude Code's own reading of it, one handler each; none in one that turns every hook off. */
 const declaredIn = async (
-  text: string
+  settings: Settings
 ): Promise<{ entry: Entry; event: string; handler: HookHandler }[]> => {
-  const settings: unknown = JSON.parse(text);
-  if (!isRecord(settings) || settings.disableAllHooks === true) {
+  if (settings.disableAllHooks === true) {
     return [];
   }
   return Object.entries(await declaredHooks(settings)).flatMap(
@@ -313,14 +328,18 @@ const readBranch = async (
   tip: string,
   at: string,
   runsIn: RunsIn
-): Promise<RepositoryHooks> => {
+): Promise<BranchHooks> => {
   const branch = await branchFiles(pool, tip, at);
   const paths = SETTINGS.filter((path) => branch.entries.has(path));
   const left = await scopedIn(branch);
+  const held: Settings[] = [];
   const runs: { entry: Entry; event: string; taken: Taken }[] = [];
   for (const [index, text] of (await branch.read(paths)).entries()) {
     try {
-      for (const { entry, event, handler } of await declaredIn(text)) {
+      const read: unknown = JSON.parse(text);
+      const settings = isRecord(read) ? read : {};
+      held.push(settings);
+      for (const { entry, event, handler } of await declaredIn(settings)) {
         const one = await taken(event, handler, branch, runsIn);
         runs.push({ entry, event, taken: one });
       }
@@ -333,27 +352,35 @@ const readBranch = async (
     }
   }
   const files = new Set(
-    runs.flatMap(({ taken: one }) => ("left" in one ? [] : [...one.files]))
+    runs.flatMap(({ taken: one }) => ("files" in one ? [...one.files] : []))
   );
   const folder = await copied(pool, branch, files);
   await placeHookGuard([]);
-  return {
-    hooks: joinedHooks(
-      runs.flatMap(({ entry: { matcher }, event, taken: one }) =>
-        "left" in one
-          ? []
-          : [
+  /** Each that `hookOf` answers, where it is declared. */
+  const those = (
+    hookOf: (one: Taken) => Entry["hooks"][number] | undefined
+  ): PluginHooks =>
+    joinedHooks(
+      runs.flatMap(({ entry: { matcher }, event, taken: one }) => {
+        const hook = hookOf(one);
+        return hook
+          ? [
               {
                 [event]: [
                   {
                     ...(matcher === undefined ? {} : { matcher }),
-                    hooks: [one.at(folder)],
+                    hooks: [hook],
                   },
                 ],
               },
             ]
-      )
-    ),
+          : [];
+      })
+    );
+  return {
+    hooks: those((one) => ("at" in one ? one.at(folder) : undefined)),
+    posted: those((one) => ("posted" in one ? one.posted : undefined)),
+    settings: held,
     left: [
       ...runs.flatMap(({ taken: one }) => ("left" in one ? [one.left] : [])),
       ...left,
@@ -364,7 +391,7 @@ const readBranch = async (
 /** The last reading for each workspace, by what it was made of: a commit is read once. */
 const lastRead = new Map<
   string,
-  { readonly from: string; readonly hooks: Promise<RepositoryHooks> }
+  { readonly from: string; readonly hooks: Promise<BranchHooks> }
 >();
 
 /** Whether the folder `cwd` itself declares hooks, which is all its own files are asked. */
@@ -384,10 +411,13 @@ const declaresHooks = async (cwd: string): Promise<boolean> => {
  * The {@link RepositoryHooks} of `session`, by the default branch as this
  * machine has it: no session waits for the network. `isStart`: it is
  * starting, so the branch is asked of origin behind it, and the session takes
- * what that moved as its next turn starts (claude.ts `#handLimits`).
+ * what that moved as its next turn starts (claude.ts `#handLimits`). `fleet`:
+ * the fleet's settings, whose lists hold for its HTTP hooks beside the
+ * person's and the branch's own.
  */
 export const repositoryHooks = async (
-  { boundary, cwd, workspace }: LockedSession,
+  { boundary, configDir, cwd, instanceId, workspace }: LockedSession,
+  fleet: Settings,
   isStart: boolean
 ): Promise<RepositoryHooks> => {
   const { allowWrite, clone } = readPolicy(boundary.policy);
@@ -410,20 +440,37 @@ export const repositoryHooks = async (
   await writeWhole(runner, runnerScript(allowWrite), 0o755);
   const from = JSON.stringify([pool, tip, at, boundary]);
   const last = lastRead.get(workspace);
-  if (last?.from === from) {
-    return await last.hooks;
+  const reading =
+    last?.from === from
+      ? last.hooks
+      : readBranch(pool, tip, at, { runner, walls: boundary }).catch(
+          (error: unknown): BranchHooks => {
+            lastRead.delete(workspace);
+            const by = error instanceof Error ? error.message : String(error);
+            console.warn(
+              `[claude] ${workspace}: its repository's hooks: ${by}`
+            );
+            return {
+              hooks: {},
+              left: [{ by, hook: "This repository's hooks", why: "failed" }],
+              posted: {},
+              settings: [],
+            };
+          }
+        );
+  lastRead.set(workspace, { from, hooks: reading });
+  const { hooks, left, posted, settings } = await reading;
+  if (Object.keys(posted).length === 0) {
+    return { hooks, left };
   }
-  const hooks = readBranch(pool, tip, at, { runner, walls: boundary }).catch(
-    (error: unknown): RepositoryHooks => {
-      lastRead.delete(workspace);
-      const by = error instanceof Error ? error.message : String(error);
-      console.warn(`[claude] ${workspace}: its repository's hooks: ${by}`);
-      return {
-        hooks: {},
-        left: [{ by, hook: "This repository's hooks", why: "failed" }],
-      };
-    }
-  );
-  lastRead.set(workspace, { from, hooks });
-  return await hooks;
+  const judged = judgedHooks(posted, {
+    limits: postLimits([
+      ...(await settingsOver(configDir, fleet)),
+      ...settings,
+    ]),
+    named: (runs) => runs,
+    posts: (text) => writeLaunchPost(instanceId, text),
+    within: boundary,
+  });
+  return { hooks: joinedHooks([hooks, judged]), left };
 };

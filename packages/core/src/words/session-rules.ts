@@ -11,7 +11,7 @@ const counted = (
  * Why a hook of a repository doesn't run in a workspace session (agent
  * claude-repository-hooks.ts): it reads or writes a file that may be the
  * workspace's; it runs a program that may; what it does can't be
- * told; a server gives its answer; it is a
+ * told; an MCP server gives its answer; it is a
  * skill's, a command's or an agent's own, which runs only while that
  * does; or reading it failed.
  */
@@ -51,7 +51,7 @@ const PLUGIN_LEFT_OUT: Readonly<Record<PluginLeftOut["why"], string>> = {
 const LEFT_OUT: Readonly<
   Record<LeftOutWhy, (by: string | undefined) => string>
 > = {
-  answers: () => "a server answers it, and CawCo can't check the answer",
+  answers: () => "an MCP server answers it, and CawCo can't check the answer",
   failed: (by) => by ?? "",
   opens: (by) => `it uses \`${by}\`, which may be one of the workspace's files`,
   runs: (by) => `it runs \`${by}\`, which may use the workspace's files`,

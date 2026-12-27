@@ -2359,7 +2359,7 @@ const sessionRules = async (
     person: locked && !clean ? await personHooks(locked, rows.settings) : {},
     repository:
       locked && !clean && !fence
-        ? await repositoryHooks(locked, isStart)
+        ? await repositoryHooks(locked, rows.settings, isStart)
         : NO_REPOSITORY_HOOKS,
     // A start's own is made next ({@link launchFleet}).
     swap: locked && !isStart ? swapOf(locked.instanceId) : NO_SWAP,
