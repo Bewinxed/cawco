@@ -67,7 +67,7 @@
       {#each pinned.pins as { heads, task } (task.id)}
         <span
           class={[
-            "row-inset flex h-5 items-center type-meta transition-opacity starting:opacity-0",
+            "row-inset flex h-5 items-center type-meta",
             heads ? "text-tx" : "text-tx-2",
           ]}
           data-heads={heads || undefined}

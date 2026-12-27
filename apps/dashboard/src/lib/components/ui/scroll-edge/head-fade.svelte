@@ -59,6 +59,7 @@
     solid,
     ground,
     shown,
+    stands = false,
     titled = false,
   }: {
     /**
@@ -82,6 +83,13 @@
      * below it. Absent, the whole band is the ramp.
      */
     solid?: string;
+    /**
+     * The solid ground stands at rest too, for a head no row of its surface
+     * lies under there, on the surface's own opaque ground: nothing has to
+     * bring it in. Safari scrolls ahead of the page's script, and drew the
+     * first rows over the title until the scroll was heard.
+     */
+    stands?: boolean;
   } = $props();
   /** Each layer, in or out: at once where the scroll writes it, over a moment where a page says it. */
   const come = $derived([
@@ -107,10 +115,10 @@
          (the plan's card, its top moving as it folds), and they showed whole
          under the title. -->
     <div
-      data-slot="layer"
+      data-slot={stands ? "ground" : "layer"}
       class={[
         "absolute inset-x-0 top-0 h-solid will-change-transform",
-        come,
+        !stands && come,
         tint,
       ]}
     ></div>

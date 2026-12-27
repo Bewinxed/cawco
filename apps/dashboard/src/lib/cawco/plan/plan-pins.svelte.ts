@@ -37,6 +37,8 @@ export interface TitlePlace {
   /** Where the last of its rows ends. */
   end: number;
   id: string;
+  /** Where the name in it ends: how many of its to-dos are done can stand on a line under it. */
+  named: number;
   /** Where the title itself ends. */
   to: number;
   /** What it waits on, by id. */
@@ -84,6 +86,57 @@ export function namesAt(
     names.push(heads);
   }
   return { heads, names };
+}
+
+/** A task's name held under the pinned ones by the browser alone (PlanStandIns). */
+export interface StandIn {
+  /** Where its window starts in the list, px: past its title's name, which uncovers it as it goes under. */
+  from: number;
+  id: string;
+  /** How long that window is, px: down to the last of its rows, or of what waits on it. */
+  long: number;
+}
+
+/** How far under the pinned names a stand-in stands, px: clear of the strongest of the fade there. */
+const LOWERED = 12;
+/** The room over the first pinned name that is still under the head's fade, px: a stand-in is gone before it comes out there. */
+const OVER = 12;
+
+/** Each task that will be pinned once it is scrolled away, with where. Its window starts no sooner than a stand-in ends that stands while the title does: at rest none shows. */
+export const standInsOf = (titles: readonly TitlePlace[]): StandIn[] =>
+  titles.flatMap(({ end, id, named, words }) => {
+    const from = Math.max(named, words + PIN_ROW + LOWERED);
+    const last = Math.max(
+      end,
+      ...titles.flatMap((one) => (one.waits.includes(id) ? [one.words] : []))
+    );
+    const long = last - from - OVER;
+    return long > 0 ? [{ from, id, long }] : [];
+  });
+
+/**
+ * How far under the card's top each of `titles` stands in for its name, px:
+ * a pinned one (`names`) where it is pinned, and each other one under those,
+ * one still to come after as many as will be pinned before it.
+ */
+export function placesOf(
+  titles: readonly TitlePlace[],
+  names: readonly string[]
+): Map<string, number> {
+  const foot = (pins: number) => PIN_TOP + pins * PIN_ROW;
+  const last = titles.findLastIndex((one) => names.includes(one.id));
+  let next = names.length;
+  return new Map(
+    titles.map(({ id }, at) => {
+      const pinned = names.indexOf(id);
+      if (pinned >= 0) {
+        return [id, foot(pinned)];
+      }
+      const place = foot(at < last ? names.length : next) + LOWERED;
+      next += at > last && titles.some((one) => one.waits.includes(id)) ? 1 : 0;
+      return [id, place];
+    })
+  );
 }
 
 export class PlanPinned {

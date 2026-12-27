@@ -56,6 +56,7 @@
     setPlanPinned,
   } from "./plan-pins.svelte";
   import type { PlanRead } from "./plan-read.svelte";
+  import { scrollsBack } from "./plan-scroll";
   import { setPlanWays } from "./plan-ways";
 
   let {
@@ -218,6 +219,7 @@
       ? `${PIN_FADE}px`
       : 'var(--spacing-fade-run)'})"
     solid={head}
+    stands
     tint="ground-here"
   />
   <PlanPins {pinned} />
@@ -239,7 +241,8 @@
     data-slot="body"
     bind:this={body}
     data-floor="scroller"
-    class="kit-edge-fade-block flex-auto min-h-0 overflow-y-auto touch-pan-y head-fade-scroller-body-top fold-room-items"
+    {@attach scrollsBack}
+    class="kit-edge-fade-block flex-auto min-h-0 overflow-x-hidden overflow-y-auto touch-pan-y head-fade-scroller-body-top fold-room-items"
     style:--more-px="0"
     style:--head-cover={pinned.pins.length > 0
       ? `${pinsFoot + PIN_ROW}px`

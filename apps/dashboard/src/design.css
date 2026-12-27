@@ -5619,6 +5619,26 @@
   inset-block-start: var(--curves);
   block-size: calc(100% - var(--curves) + var(--spill, 0px));
 }
+/* A name of the plan the browser holds under the card's title by itself
+   (cawco/plan/PlanStandIns). It sticks `--place` under the card's top wherever
+   the list stands, and its room, as long as the list and scrolled with it,
+   shows it through a window alone: from `--from` down over `--long`. What
+   sticks is measured from the scroller's own padding. The window is a
+   `clip-path` over a name that is always in the card, since Safari gives a
+   layer wholly outside the boxes that clip it no picture (WebKit
+   GraphicsLayerCA `setBackingStoreAttached`) until the page's own thread
+   paints it: a name that waited cut off by its room's `overflow` had none for
+   a scroll ahead of that thread to bring out. */
+@utility plan-stand-in-room {
+  position: absolute;
+  inset: 0;
+  clip-path: inset(var(--from) 0 calc(100% - var(--from) - var(--long)));
+}
+@utility plan-stand-in {
+  position: sticky;
+  inset-block-start: calc(var(--place) - var(--spacing-body-top));
+  block-size: calc(var(--spacing) * 5);
+}
 /* A nested list's row steps in with its `--depth`, a mark and its gap a level
    (theme.css `row-inset` reads the step). */
 @utility row-steps-by-depth {

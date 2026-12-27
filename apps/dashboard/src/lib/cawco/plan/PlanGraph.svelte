@@ -32,13 +32,21 @@
   import PlanName, { foldsRest } from "./PlanName.svelte";
   import PlanProgress from "./PlanProgress.svelte";
   import PlanSession from "./PlanSession.svelte";
+  import PlanStandIns from "./PlanStandIns.svelte";
   import PlanTaskMark from "./PlanTaskMark.svelte";
   import PlanTodos from "./PlanTodos.svelte";
   import { inOrder, linesOf } from "./plan-graph";
   import type { PlanTask } from "./plan-line";
   import { gutterOf, portsOf, sharesOf, strandsOf } from "./plan-lines";
   import { getPlanLinked } from "./plan-linked.svelte";
-  import { getPlanPinned, namesAt, type TitlePlace } from "./plan-pins.svelte";
+  import {
+    getPlanPinned,
+    namesAt,
+    placesOf,
+    type StandIn,
+    standInsOf,
+    type TitlePlace,
+  } from "./plan-pins.svelte";
   import {
     inPlace,
     PlanPlace,
@@ -105,6 +113,9 @@
   let out = $state.raw<readonly string[]>([]);
   /** The pinned task whose rows come next under them; null where a title does. */
   let heads = $state<string | null>(null);
+  /** The names the browser holds there by itself, while a scroll it runs is ahead of those. */
+  let standIns = $state.raw<readonly StandIn[]>([]);
+  let places = $state.raw<ReadonlyMap<string, number>>(new Map());
   const pinned = getPlanPinned();
   const leads = $derived(
     lines.lines.some((line) => line.of === on || line.from.includes(on ?? ""))
@@ -166,8 +177,21 @@
         const end = top + row.offsetTop + row.offsetHeight;
         const words =
           from + Number.parseFloat(getComputedStyle(title).paddingTop);
-        return [{ end, id: task.id, to, waits: task.waits, words }];
+        const named =
+          words +
+          (title.querySelector<HTMLElement>('[data-slot="text"] > span')
+            ?.offsetHeight ?? 0);
+        return [{ end, id: task.id, named, to, waits: task.waits, words }];
       });
+      standIns = standInsOf(
+        titles.map((one) => ({
+          ...one,
+          end: one.end - top,
+          named: one.named - top,
+          to: one.to - top,
+          words: one.words - top,
+        }))
+      );
       const row = list.querySelector("li");
       const first = row?.querySelector("[data-line-at]");
       if (row && first) {
@@ -187,6 +211,10 @@
       const next = namesAt(titles, scroller.scrollTop);
       if (next.names.join() !== out.join()) {
         out = next.names;
+      }
+      const now = placesOf(titles, next.names);
+      if (JSON.stringify([...now]) !== JSON.stringify([...places])) {
+        places = now;
       }
       ({ heads } = next);
     };
@@ -350,12 +378,12 @@
           />
           <PlanName
             class={[
-              "relative type-label transition-opacity",
+              "relative type-label",
               // What needs the person, failed or moves leads; what stands still or lies ahead steps back.
               ["needs", "failed", "moving"].includes(task.stands)
                 ? "text-tx"
                 : "text-tx-2",
-              // Its name stands under the card's title: what is left of it here would say it twice.
+              // Its name stands under the card's title: what is left of it here would say it twice. Both change in one frame, with no fade: faded, neither was there for a moment.
               out.includes(task.id) && "opacity-0",
             ]}
             piece={task}
@@ -402,6 +430,11 @@
         </li>
       {/each}
     </ul>
+    <PlanStandIns
+      nameOf={(id) => byId.get(id)?.name ?? ""}
+      {places}
+      {standIns}
+    />
   </div>
   {#if finished.length > 0}
     <div
