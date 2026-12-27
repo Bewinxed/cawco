@@ -24,7 +24,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import { toolPath } from "../tools";
-import { codexToRead, linkFleetSkills } from "./codex-home";
+import { CAWCO_FEATURES, codexToRead, linkFleetSkills } from "./codex-home";
 import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
@@ -54,6 +54,7 @@ export const inStore = async <T>(
       check_for_update_on_startup: false,
       sqlite_home: join(store, "db"),
       analytics: { enabled: false },
+      features: CAWCO_FEATURES,
     }),
     { mode: 0o600 }
   );

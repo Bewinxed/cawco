@@ -311,8 +311,8 @@ const CAWCO_CONFIG: Toml = {
   analytics: { enabled: false },
 };
 
-/** Codex's feature flags CawCo sets, over the home's own `[features]`. */
-const CAWCO_FEATURES: Toml = { plugins: false };
+/** Codex's feature flags CawCo sets in every home it starts Codex in, over the home's own `[features]`. */
+export const CAWCO_FEATURES: Toml = { plugins: false };
 
 /** What a launch writes into its home first. */
 export interface HomeLaunch {
