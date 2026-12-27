@@ -28,7 +28,8 @@
  * page the IndexedDB API itself reads every database of the origin and makes
  * it again on the other side (sign-ins-page.ts), each database checked by
  * reading it back. An origin whose databases encode past
- * {@link IDB_CAP_CHARS} is not carried.
+ * {@link IDB_CAP_CHARS} is not carried, and neither is one Chromium ends
+ * over when anyone but its site answers for it ({@link WEB_STORE}).
  *
  * One store that can't be read or written costs only itself: Chromium keeps
  * each origin's databases in a LevelDB folder of its own and answers
@@ -36,7 +37,9 @@
  * open (reproduced: its manifest gone, its files unreadable, its lock held),
  * at every read until that folder is mended. Each is named
  * ({@link Uncarried}), and the rest carry; whoever carries decides whether
- * it can do without it.
+ * it can do without it. A Chromium that ends while it is read costs what was
+ * not read yet, and the origins it ended on are not opened in it again
+ * ({@link endedOn}).
  *
  * A sign-in is a site's, and a site is a registrable domain by the public
  * suffix list, private suffixes among them ({@link siteOf}): what a browser
@@ -50,7 +53,7 @@ import { getDomain } from "tldts";
 import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
-import { CdpLink } from "./cdp-takeover";
+import { CdpLink, LINK_CLOSED } from "./cdp-takeover";
 import { idbRead, idbWrite } from "./sign-ins-page";
 import { httpAnswers, type TraceBrowser } from "./state";
 
@@ -64,6 +67,35 @@ const IDB_CAP_CHARS = 32 * 1024 * 1024;
 
 /** How long a page's script may take to read or write an origin's databases. */
 const IDB_MS = 120_000;
+
+/**
+ * The Chrome Web Store's hosts: no page of the daemon's own opens one, or a
+ * host under one. Chromium guards the store's answers against framing, and
+ * reads the headers the network parsed for it: `CHECK(response_head->parsed_headers)`
+ * (chrome/common/google_url_loader_throttle.cc `WillProcessResponse`). An
+ * answer `Fetch.fulfillRequest` gives has none, so the check fails and the
+ * whole browser ends (Chromium 155, 2026-12-27; the same on its main branch
+ * that day). DevTools says nowhere which hosts these are, and a page stands
+ * at one without that answer only by asking the site itself. The list is
+ * Chromium's `extension_urls::IsWebstoreDomain`
+ * (extensions/common/extension_urls.cc), and is kept as that is.
+ */
+const WEB_STORE = ["chrome.google.com", "chromewebstore.google.com"];
+
+/** Whether Chromium holds `origin` for its Web Store ({@link WEB_STORE}). */
+const isWebStore = (origin: string): boolean => {
+  const { hostname } = new URL(origin);
+  return WEB_STORE.some(
+    (host) => hostname === host || hostname.endsWith(`.${host}`)
+  );
+};
+
+/**
+ * The origins being opened in a Chromium as it ended, by its DevTools
+ * address: any of them may be what ended it, so none is opened there again
+ * while this daemon runs, however often the copy is asked for.
+ */
+const endedOn = new Map<string, Set<string>>();
 
 /**
  * How long a cookie that would end with the browser is kept once CawCo stops
@@ -83,8 +115,8 @@ const LEADING_DOT = /^\./u;
 
 /** A store that did not carry. */
 export interface Uncarried {
-  /** Its databases encode past {@link IDB_CAP_CHARS}: left out by rule, not by a failure. */
-  tooLarge: boolean;
+  /** Left out by rule, not by a failure: its databases encode past {@link IDB_CAP_CHARS}, or it is the Web Store's ({@link WEB_STORE}). */
+  byRule: boolean;
   /** Whose, and which: `https://example.com's IndexedDB`. */
   what: string;
   why: string;
@@ -123,7 +155,13 @@ export const siteOfOrigin = (origin: string): string =>
 const failed = (what: string, error: unknown): Uncarried => {
   const why = error instanceof Error ? error.message : String(error);
   console.warn(`[browser] ${what} was not carried: ${why}`);
-  return { what, why, tooLarge: false };
+  return { what, why, byRule: false };
+};
+
+/** `what` is not carried by rule, `why`: said in the log, and named. */
+const leftOut = (what: string, why: string): Uncarried => {
+  console.info(`[browser] ${what} was not carried: ${why}`);
+  return { what, why, byRule: true };
 };
 
 /** A `Network.Cookie` as `Storage.getCookies` answers it. */
@@ -203,27 +241,75 @@ interface BlankPage {
 /** How many pages of the daemon's own a copy goes over a browser's origins on at once: our call, each a process of its own (site isolation). */
 const PAGES_AT_ONCE = 8;
 
-/** `work` on each of `items`, each on a page of the daemon's own, {@link PAGES_AT_ONCE} at once. */
-const onPages = async <T>(
+/**
+ * Of `origins`, those a page of the daemon's own opens in the Chromium at
+ * `devtools`, each other named in `uncarried` as `what` says it.
+ */
+const openable = (
+  devtools: string,
+  origins: readonly string[],
+  uncarried: Uncarried[],
+  what: (origin: string) => string
+): string[] =>
+  origins.filter((origin) => {
+    if (isWebStore(origin)) {
+      uncarried.push(
+        leftOut(
+          what(origin),
+          "Chromium ends when anyone but the site answers for its Web Store"
+        )
+      );
+      return false;
+    }
+    if (endedOn.get(devtools)?.has(origin)) {
+      uncarried.push(
+        failed(what(origin), "the browser ended as it was opened before")
+      );
+      return false;
+    }
+    return true;
+  });
+
+/**
+ * `work` on each of `origins` in the Chromium at `devtools`, each on a page
+ * of the daemon's own, {@link PAGES_AT_ONCE} at once; answers once every
+ * page is done with. A browser that ends on the way fails it, and what was
+ * open then is kept ({@link endedOn}).
+ */
+const onPages = async (
+  devtools: string,
   link: CdpLink,
-  items: readonly T[],
-  work: (page: BlankPage, item: T) => Promise<void>
+  origins: readonly string[],
+  work: (page: BlankPage, origin: string) => Promise<void>
 ): Promise<void> => {
-  const left = items.values();
-  await Promise.all(
-    Array.from({ length: Math.min(PAGES_AT_ONCE, items.length) }, async () => {
-      const page = await blankPage(link);
-      try {
-        for (const item of left) {
-          await work(page, item);
+  const left = origins.values();
+  const open = new Set<string>();
+  link.onClose = () => {
+    endedOn.set(devtools, new Set([...(endedOn.get(devtools) ?? []), ...open]));
+  };
+  const pages = await Promise.allSettled(
+    Array.from(
+      { length: Math.min(PAGES_AT_ONCE, origins.length) },
+      async () => {
+        const page = await blankPage(link);
+        try {
+          for (const origin of left) {
+            open.add(origin);
+            await work(page, origin);
+            open.delete(origin);
+          }
+        } finally {
+          await page.close();
         }
-      } finally {
-        // A browser that ended fails this too, so its end is never read as
-        // stores that did not carry.
-        await page.close();
       }
-    })
+    )
   );
+  // Closed by its opener from here on, which is no browser's end.
+  link.onClose = () => undefined;
+  const lost = pages.find((one) => one.status === "rejected");
+  if (lost) {
+    throw lost.reason;
+  }
 };
 
 /** A {@link BlankPage} on `link`: every request of the pages made on it is answered with an empty document. */
@@ -343,9 +429,10 @@ const readDatabases = async (
     })
     .parse(JSON.parse(answer));
   if (read.over !== undefined) {
-    const why = `it encodes past ${read.over} characters, over the ${IDB_CAP_CHARS}-character cap`;
-    console.info(`[browser] ${origin}'s IndexedDB was not carried: ${why}`);
-    return { what: `${origin}'s IndexedDB`, why, tooLarge: true };
+    return leftOut(
+      `${origin}'s IndexedDB`,
+      `it encodes past ${read.over} characters, over the ${IDB_CAP_CHARS}-character cap`
+    );
   }
   return read.databases?.length ? answer : undefined;
 };
@@ -385,17 +472,6 @@ export const sitesWithCookies = async (
   }
 };
 
-/** The sites `stores` holds anything of. */
-export const sitesIn = (stores: CarriedStores): string[] => [
-  ...new Set([
-    ...stores.cookies.map((cookie) =>
-      siteOf(String(cookie.domain ?? new URL(String(cookie.url)).hostname))
-    ),
-    ...stores.storage.map(({ origin }) => siteOfOrigin(origin)),
-    ...stores.databases.map(({ origin }) => siteOfOrigin(origin)),
-  ]),
-];
-
 /** The part of `stores` of the sites `site` names. */
 export const storesOf = (
   stores: CarriedStores,
@@ -410,7 +486,12 @@ export const storesOf = (
   storage: stores.storage.filter(({ origin }) => site(siteOfOrigin(origin))),
 });
 
-/** The sign-ins of the Chromium whose DevTools answer at `devtools` (`http://127.0.0.1:<port>`): every one, or those `wanted`. */
+/**
+ * The sign-ins of the Chromium whose DevTools answer at `devtools`
+ * (`http://127.0.0.1:<port>`): every one, or those `wanted`. A Chromium that
+ * ends on the way has its cookies, read first, and each origin read by then
+ * answered, and the rest named: reading it again would end it again.
+ */
 export const readSignIns = async (
   devtools: string,
   wanted: Wanted = EVERY
@@ -421,11 +502,18 @@ export const readSignIns = async (
     const storage: SignIns["storage"] = [];
     const databases: SignIns["databases"] = [];
     const uncarried: Uncarried[] = [];
-    await onPages(link, originsOf(cookies, wanted), async (page, origin) => {
+    const both = (origin: string) => `${origin}'s localStorage and IndexedDB`;
+    const unread = new Set(
+      openable(devtools, originsOf(cookies, wanted), uncarried, both)
+    );
+    await onPages(devtools, link, [...unread], async (page, origin) => {
       try {
         await page.open(origin);
       } catch (error) {
-        uncarried.push(failed(`${origin}'s localStorage and IndexedDB`, error));
+        if (!link.closed) {
+          unread.delete(origin);
+          uncarried.push(failed(both(origin), error));
+        }
         return;
       }
       // An origin the page did not land on (Chromium upgraded its http
@@ -448,17 +536,29 @@ export const readSignIns = async (
           typeof entry[0] === "string" &&
           typeof entry[1] === "string"
       );
+      const found = await readDatabases(link, page.session, origin).catch(
+        (error: unknown) =>
+          link.closed ? undefined : failed(`${origin}'s IndexedDB`, error)
+      );
+      if (link.closed) {
+        return;
+      }
+      unread.delete(origin);
       if (items.length > 0) {
         storage.push({ origin, items });
       }
-      const found = await readDatabases(link, page.session, origin).catch(
-        (error: unknown) => failed(`${origin}'s IndexedDB`, error)
-      );
       if (typeof found === "string") {
         databases.push({ origin, snapshot: found });
       } else if (found) {
         uncarried.push(found);
       }
+    }).catch((error: unknown) => {
+      if (!link.closed) {
+        throw error;
+      }
+      uncarried.push(
+        ...[...unread].map((origin) => failed(both(origin), LINK_CLOSED))
+      );
     });
     return {
       cookies: cookies
@@ -499,7 +599,7 @@ const setCookies = async (
   }
 };
 
-/** Writes `signIns` into the Chromium whose DevTools answer at `devtools`: answers each store it did not take. */
+/** Writes `signIns` into the Chromium whose DevTools answer at `devtools`: answers each store it did not take. Fails when that Chromium ends on the way: what it took may not be on its disk. */
 export const writeSignIns = async (
   devtools: string,
   signIns: CarriedStores
@@ -516,8 +616,15 @@ export const writeSignIns = async (
     const stores = new Map(
       signIns.storage.map(({ origin, items }) => [origin, items])
     );
-    const origins = [...new Set([...snapshots.keys(), ...stores.keys()])];
-    await onPages(link, origins, async (page, origin) => {
+    const held = (origin: string) =>
+      `${origin}'s ${[snapshots.has(origin) && "IndexedDB", stores.has(origin) && "localStorage"].filter(Boolean).join(" and ")}`;
+    const origins = openable(
+      devtools,
+      [...new Set([...snapshots.keys(), ...stores.keys()])],
+      uncarried,
+      held
+    );
+    await onPages(devtools, link, origins, async (page, origin) => {
       const put = (what: string, work: () => Promise<unknown>) =>
         work().catch((error: unknown) => {
           uncarried.push(failed(`${origin}'s ${what}`, error));
@@ -527,12 +634,7 @@ export const writeSignIns = async (
       try {
         await page.open(origin);
       } catch (error) {
-        uncarried.push(
-          failed(
-            `${origin}'s ${[snapshot && "IndexedDB", items && "localStorage"].filter(Boolean).join(" and ")}`,
-            error
-          )
-        );
+        uncarried.push(failed(held(origin), error));
         return;
       }
       if (snapshot) {

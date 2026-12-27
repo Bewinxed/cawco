@@ -119,7 +119,7 @@ const FINGERS_MOST = 16;
 /** How long one call to Chromium may take before it is given up. */
 const CALL_MS = 15_000;
 /** Why a call on a {@link CdpLink} whose connection closed got no answer. */
-const LINK_CLOSED = "The browser's DevTools connection closed.";
+export const LINK_CLOSED = "The browser's DevTools connection closed.";
 
 /** What a step threw, as an `Error`. */
 const thrown = (error: unknown): Error =>
@@ -132,6 +132,7 @@ const thrown = (error: unknown): Error =>
 export class CdpLink {
   readonly #socket: WebSocket;
   readonly #calls: CdpCalls;
+  #closed = false;
   onEvent: (message: Message) => void = () => undefined;
   onClose: () => void = () => undefined;
 
@@ -152,6 +153,7 @@ export class CdpLink {
       this.onEvent(message);
     };
     socket.onclose = () => {
+      this.#closed = true;
       this.#calls.fail(LINK_CLOSED);
       this.onClose();
     };
@@ -198,10 +200,17 @@ export class CdpLink {
     return runPromise(CdpLink.opened(devtools));
   }
 
+  /** Whether its connection closed: Chromium ended, or let it go. */
+  get closed(): boolean {
+    return this.#closed;
+  }
+
   /**
    * One call, answered within `ms` (a page's script reading a whole
    * database takes longer than a protocol call): Chromium's refusal, or an
-   * `Error` saying the connection closed or the time ran out.
+   * `Error` saying the connection closed or the time ran out. One asked on a
+   * connection already closed fails at once: a closed socket takes what it
+   * is sent without a word, and the call would wait `ms` for nothing.
    */
   readonly request = Effect.fnUntraced(function* (
     this: CdpLink,
@@ -210,6 +219,9 @@ export class CdpLink {
     sessionId?: string,
     ms = CALL_MS
   ) {
+    if (this.#closed) {
+      return yield* Effect.fail(new Error(LINK_CLOSED));
+    }
     return yield* boundedRead(
       ms,
       this.#calls.request(method, params, sessionId)

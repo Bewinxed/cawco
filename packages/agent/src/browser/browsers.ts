@@ -1393,7 +1393,7 @@ const moveIntoContainer = (
       });
       // The local profile goes once the move is done, so a store that can't
       // be read keeps the browser here.
-      const unread = signIns.uncarried.filter((one) => !one.tooLarge);
+      const unread = signIns.uncarried.filter((one) => !one.byRule);
       if (unread.length > 0) {
         throw new Error(
           `${namedAndMore(unread.map((one) => `${one.what} (${one.why})`))} could not be read`
