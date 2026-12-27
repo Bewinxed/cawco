@@ -45,6 +45,7 @@
   import { provideTurnSession } from "../stores/turns.svelte";
   import { provideBlockSources } from "../views/openui/block-media";
   import { afterPaint } from "../workspace/warm.svelte";
+  import { workspace } from "../workspace/workspace.svelte";
   import AccountMoveDivider from "./AccountMoveDivider.svelte";
   import { ArrivalLedger } from "./arrival-ledger.svelte";
   import { provideLedger, type Ticket } from "./arrivals.svelte";
@@ -632,7 +633,12 @@
     void pin.atBottom;
     // biome-ignore lint/complexity/noVoid: read-only dependency
     void pin.restsAway;
-    return whenIdle(keeper.keepWhere);
+    return whenIdle(() => {
+      keeper.keepWhere();
+      if (seek.leftBehind) {
+        workspace.movedOn(session.instanceId);
+      }
+    });
   });
 
   // The first screen gone, the list stands where its rows stood: a press

@@ -38,6 +38,7 @@ export interface RecordSeekHost {
     keptPlace: { block: string; into: number } | null;
     readonly placeAt: (top: number) => { block: string; into: number } | null;
     readonly reachBack: (own: SessionState) => "failed" | "lacks" | "reading";
+    readonly readerMoved: number;
     readonly restore: () => boolean;
     resume: Landing | null;
     standsAtTail: boolean;
@@ -120,6 +121,19 @@ export class RecordSeek {
   /** The last ask, for {@link again}. */
   #last: OpenAsk | null = null;
 
+  /** The reader's moves as the last ask was made (KeptPlace `readerMoved`). */
+  #movedAsked = 0;
+
+  /** The reader has scrolled since the record was asked for, and nothing seeks it any more: the place they are at is theirs. */
+  get leftBehind(): boolean {
+    return (
+      this.#last !== null &&
+      this.seeking === null &&
+      this.#host.keeper.resume === null &&
+      this.#host.keeper.readerMoved !== this.#movedAsked
+    );
+  }
+
   /** Try again: the record that could not be read back to, sought again. */
   again = (): void => {
     if (this.#last) {
@@ -130,6 +144,7 @@ export class RecordSeek {
   seek(ask: OpenAsk): void {
     const { at, terms } = ask;
     this.#last = ask;
+    this.#movedAsked = this.#host.keeper.readerMoved;
     this.marked = null;
     this.unfound = null;
     this.#host.keeper.forgetBack();

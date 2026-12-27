@@ -10,6 +10,9 @@ export interface JumpToLatestHost {
   readonly arrivals: {
     readonly tickets: Map<string, Ticket>;
   };
+  readonly keeper: {
+    readerMoved: number;
+  };
   readonly landing: {
     readonly landInFrame: () => void;
   };
@@ -45,6 +48,7 @@ export class JumpToLatest {
    * tail (`jumpScrolled`). The reader's own input takes the scroll back.
    */
   jump = (): void => {
+    this.#host.keeper.readerMoved += 1;
     this.#host.arrivals.tickets.clear();
     this.#host.pin.farFromLatest = false;
     const node = this.#host.pin.scroller;

@@ -543,6 +543,11 @@ function project(sessionId: string | null, mode: "push" | "replace"): void {
         machineId: ctx?.machine,
         cwd: ctx?.cwd,
       });
+  write(url, mode);
+}
+
+/** `url` on its way to the bar ({@link writeUrls}). */
+function write(url: string, mode: "push" | "replace"): void {
   // A replacement of an address not written yet is that address: a landing
   // taken back (`unland`) never shows in the bar.
   const last = unwritten.at(-1);
@@ -850,6 +855,26 @@ export const workspace = {
    */
   followAddress(): void {
     this.followUrl(address().href);
+  },
+
+  /**
+   * The reader scrolled on from the record `viewId` was opened at (`?at=`,
+   * open-at.svelte.ts): its address names the conversation alone from then
+   * on, so a reload, or Back to it, comes to where they are (first-screen-fit.ts)
+   * and not to the record again.
+   */
+  movedOn(viewId: string): void {
+    const url = address();
+    if (
+      tabOfPath(url.pathname) !== viewId ||
+      viewId !== this.activeTab ||
+      !url.searchParams.has("at")
+    ) {
+      return;
+    }
+    url.searchParams.delete("at");
+    url.searchParams.delete(MATCH);
+    write(`${url.pathname}${url.search}`, "replace");
   },
 
   /**

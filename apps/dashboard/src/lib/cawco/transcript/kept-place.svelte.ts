@@ -744,7 +744,8 @@ export class KeptPlace {
   keepFrame = 0;
 
   /**
-   * Bumped each time the reader's own scroll moves the view (`readScroll`):
+   * Bumped each time the reader moves the view, by their own scroll
+   * (`readScroll`) or by Jump to latest (JumpToLatest `jump`):
    * a place put back stops being put back the moment the reader moves.
    */
   readerMoved = 0;
