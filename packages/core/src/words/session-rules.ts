@@ -11,11 +11,11 @@ const counted = (
  * Why a hook of a repository doesn't run in a workspace session (agent
  * claude-repository-hooks.ts): it reads or writes a file that may be the
  * workspace's; it runs a program that may; what it does can't be
- * told; it changes the call it judges; a server gives its answer; it is a
+ * told; a server gives its answer; it is a
  * skill's, a command's or an agent's own, which runs only while that
  * does; or reading it failed.
  */
-export type NotCopiedWhy = "opens" | "rewrites" | "runs" | "unread";
+export type NotCopiedWhy = "opens" | "runs" | "unread";
 type LeftOutWhy = NotCopiedWhy | "answers" | "failed" | "scoped";
 
 /** A hook of a repository that doesn't run, by its event and what it runs, or the file it is written in. */
@@ -32,7 +32,6 @@ const LEFT_OUT: Readonly<
   answers: () => "a server answers it, and CawCo can't check the answer",
   failed: (by) => by ?? "",
   opens: (by) => `it uses \`${by}\`, which may be one of the workspace's files`,
-  rewrites: () => "it changes the call it judges, which a workspace refuses",
   runs: (by) => `it runs \`${by}\`, which may use the workspace's files`,
   scoped: () => "they would run all session long, not only with it",
   unread: (by) => `CawCo can't tell what \`${by}\` does in it`,
@@ -99,6 +98,17 @@ export const sessionRulesWords = {
   /** The session's folder has hooks, and this machine no copy of its repository's default branch to run them from. */
   repositoryHooksUnknown:
     "This folder's own hooks don't run in this session. In a workspace, a repository's hook runs from its default branch, and this machine has no copy of that branch.",
+  /** A hook changed a call and the workspace doesn't allow it as changed, so it stays as the agent made it (agent fleet-hook-guard.ts `KeptCall`). */
+  keptCall: ({
+    hook,
+    tool,
+    why,
+  }: {
+    readonly hook: string;
+    readonly tool: string;
+    readonly why: string;
+  }) =>
+    `A hook's change to a ${tool} call wasn't made. The hook is \`${hook}\`, and the workspace doesn't allow the call as changed. The call stays as the agent made it.\n\n${why}`,
   /** Said with why a session was stopped once it had started. */
   unreadKept: "What it hasn't read is kept.",
   /** What a harness reads only as it starts, with some changed since: the fleet's denied tools, an extension, a plugin's server. */

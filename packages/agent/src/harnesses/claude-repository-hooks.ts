@@ -44,8 +44,10 @@ import {
   treeOf,
 } from "../default-branch";
 import {
+  CHANGES_CALLS,
   commandLineOf,
   guardedHandler,
+  type HookWalls,
   placeHookGuard,
 } from "../fleet-hook-guard";
 import {
@@ -192,12 +194,19 @@ const copied = async (
   return folder;
 };
 
+/** What a hook runs in: the script that takes it to its copy ({@link runnerScript}), and its session's walls. */
+interface RunsIn {
+  readonly runner: string;
+  readonly walls: HookWalls;
+}
+
+const firstLine = (text: string): string => text.trim().split("\n")[0] ?? "";
+
 /** What `handler` is called where it is named: its command, or its kind. */
 const calledOn = (event: string, handler: HookHandler): string => {
   const said =
     handler.type === "command" ? commandLineOf(handler) : handler.type;
-  const [line = ""] = said.trim().split("\n");
-  return `\`${line}\` on ${event}`;
+  return `\`${firstLine(said)}\` on ${event}`;
 };
 
 type Entry = PluginHooks[string][number];
@@ -210,18 +219,12 @@ type Taken =
       readonly at: (folder: string) => Entry["hooks"][number];
     };
 
-/** The events whose hook may answer with a change of the call it judges, which nothing in the answer's way takes out but CawCo's guard, around a command. */
-const CHANGES_CALLS: ReadonlySet<string> = new Set([
-  "PermissionRequest",
-  "PreToolUse",
-]);
-
 /** `handler` of `event`, as the session runs it or left out. */
 const taken = async (
   event: string,
   handler: HookHandler,
   branch: BranchFiles,
-  runner: string
+  { runner, walls }: RunsIn
 ): Promise<Taken> => {
   const hook = calledOn(event, handler);
   switch (handler.type) {
@@ -253,7 +256,8 @@ const taken = async (
               ...rest,
               command: [runner, folder, line].map(shellQuote).join(" "),
             },
-            true
+            { event, name: firstLine(commandLineOf(handler)) },
+            walls
           ),
         }),
       };
@@ -308,7 +312,7 @@ const readBranch = async (
   pool: string,
   tip: string,
   at: string,
-  runner: string
+  runsIn: RunsIn
 ): Promise<RepositoryHooks> => {
   const branch = await branchFiles(pool, tip, at);
   const paths = SETTINGS.filter((path) => branch.entries.has(path));
@@ -317,7 +321,7 @@ const readBranch = async (
   for (const [index, text] of (await branch.read(paths)).entries()) {
     try {
       for (const { entry, event, handler } of await declaredIn(text)) {
-        const one = await taken(event, handler, branch, runner);
+        const one = await taken(event, handler, branch, runsIn);
         runs.push({ entry, event, taken: one });
       }
     } catch (error) {
@@ -378,10 +382,10 @@ const declaresHooks = async (cwd: string): Promise<boolean> => {
 
 /** The {@link RepositoryHooks} of `session`. `isStart`: it is starting, so the branch is asked of origin first. */
 export const repositoryHooks = async (
-  { cwd, policy, workspace }: LockedSession,
+  { boundary, cwd, workspace }: LockedSession,
   isStart: boolean
 ): Promise<RepositoryHooks> => {
-  const { allowWrite, clone } = readPolicy(policy);
+  const { allowWrite, clone } = readPolicy(boundary.policy);
   // The policy's paths are real ones.
   const at = relative(clone, await realpath(cwd));
   const pool =
@@ -404,7 +408,7 @@ export const repositoryHooks = async (
   if (last?.from === from) {
     return await last.hooks;
   }
-  const hooks = readBranch(pool, tip, at, runner).catch(
+  const hooks = readBranch(pool, tip, at, { runner, walls: boundary }).catch(
     (error: unknown): RepositoryHooks => {
       lastRead.delete(workspace);
       const by = error instanceof Error ? error.message : String(error);

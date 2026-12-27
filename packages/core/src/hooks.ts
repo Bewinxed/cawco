@@ -464,25 +464,25 @@ export const hookToolInputBack = (
  * "inside the `decision` object" for PermissionRequest
  * (code.claude.com/docs/en/hooks).
  */
-const HOOK_INPUT_EVENTS: readonly HookEvent[] = [
+export const HOOK_INPUT_EVENTS: readonly HookEvent[] = [
   "PreToolUse",
   "PermissionRequest",
 ];
 
 /**
  * What a hook that could rewrite a call's input comes to in a workspace
- * session, on the machine's row: the boundary judged the call as the model
- * asked it, and "When multiple `PreToolUse` hooks return `updatedInput` …,
- * the last one to finish takes effect" (code.claude.com/docs/en/hooks-guide),
- * so no rewrite is taken there. A command or HTTP hook runs through CawCo's
- * guard (agent fleet-hook-guard.ts), which drops it from the reply. An MCP
+ * session, on the machine's row: the call the boundary judged is the call
+ * that runs. On Claude Code a command or HTTP hook runs behind CawCo's guard
+ * (agent fleet-hook-guard.ts), which has the workspace judge the call as
+ * changed; the harnesses whose hooks CawCo runs itself take no rewrite there.
+ * An MCP
  * tool hook runs as the owner approved it, the fleet's and a project's
  * alike, its rewrite kept: Claude Code reads its reply itself, and the owner
  * picked "Allow them" for these ("user choice in the end", 2026-10-23).
  */
 const hookWorkspaceWords = {
-  dropped:
-    "In a workspace session its input rewrite (updatedInput) is dropped: the boundary judged the call as asked. Its deny, ask and context still count.",
+  judged:
+    "In a Claude Code session in a workspace, a call it changes (updatedInput) runs as changed only when the workspace allows it. In any other agent's, the change isn't made. Its deny, ask and context count in each.",
   mcpToolKept:
     "In a workspace session an MCP tool hook's input rewrite is not dropped: Claude Code reads its reply itself.",
 } as const;
@@ -495,7 +495,7 @@ export const hookWorkspaceNote = (
     return;
   }
   if (hook.handler.type === "command" || hook.handler.type === "http") {
-    return hookWorkspaceWords.dropped;
+    return hookWorkspaceWords.judged;
   }
   if (hook.handler.type === "mcp_tool") {
     return hookWorkspaceWords.mcpToolKept;

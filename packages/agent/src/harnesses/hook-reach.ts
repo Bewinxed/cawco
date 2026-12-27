@@ -49,7 +49,7 @@ import {
 /** Why a hook doesn't run from the copy, and the part of it that says so. */
 export class NotCopied extends Schema.TaggedError<NotCopied>()("NotCopied", {
   name: Schema.String,
-  why: Schema.Literals(["opens", "rewrites", "runs", "unread"]),
+  why: Schema.Literals(["opens", "runs", "unread"]),
 }) {}
 
 /** The files a project's folder has on its repository's default branch, by path from that folder. */
@@ -168,8 +168,6 @@ const FIRST_LINE =
   /^#!\s*(?:\S*\/)?([^/\s]+)(?:[ \t]+(?:-S[ \t]+)?([^\s-]\S*))?/u;
 /** Where it runs and where it ran before: in the copy, no longer the session's folder. */
 const RUNS_AT = /\$\{?(?:OLD)?PWD\b/u;
-/** A hook's change of the call it judges, which no workspace session takes (fleet-hook-guard.ts). */
-const REWRITES = /updatedInput/u;
 /** `[`'s own tests of a file: its `-a` is most often "and". */
 const FILE_TEST = /^-[bcdefghkprsuwxGLNOS]$/u;
 const FILE_TESTS: ReadonlySet<string> = new Set(["-ef", "-nt", "-ot"]);
@@ -275,9 +273,6 @@ class Reach {
   /** A shell text, in the copy's folder: the functions it defines. */
   readonly shell: (text: string) => Reached<ReadonlySet<string>> =
     Effect.fnUntraced({ self: this }, function* (text: string) {
-      if (REWRITES.test(text)) {
-        return yield* fails("rewrites", text);
-      }
       const by = SETS_LOADING.exec(text) ?? RUNS_AT.exec(text);
       if (by) {
         return yield* fails("opens", by[0]);
@@ -390,9 +385,6 @@ class Reach {
   ) => Reached = Effect.fnUntraced(
     { self: this },
     function* (text: string, language: Language, folder: string) {
-      if (REWRITES.test(text)) {
-        return yield* fails("rewrites", text);
-      }
       const found = language.loads(text);
       if ("unknown" in found) {
         return yield* fails("unread", found.unknown);

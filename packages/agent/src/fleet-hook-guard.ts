@@ -1,40 +1,57 @@
 /**
- * CawCo's guard around every fleet hook Claude Code runs, the fleet's own in
- * `~/.claude/settings.json` and a project's in a session's flag settings,
- * or in a workspace its plugin (claude.ts `sessionSettingsOptions`). In a
- * workspace session a hook's
- * input rewrite is dropped: the boundary judged the call as the model asked
- * it, and "When multiple `PreToolUse` hooks return `updatedInput` to rewrite
- * a tool's arguments, the last one to finish takes effect"
- * (code.claude.com/docs/en/hooks-guide), so a rewrite would run a call the
- * boundary never judged. The hook's deny, ask and context still count.
- * Anywhere else the guard is the hook itself.
+ * CawCo's guard around the hooks Claude Code runs that CawCo hands it, for
+ * one thing: in a workspace, the call the boundary judged is the call that
+ * runs.
  *
- * A command hook runs as a shell-form command, `perl <guard> '<line>'`, so in
- * a workspace session it goes through the session's shell prefix, inside the
- * boundary, where `CAWCO_WORKSPACE` names the workspace. An HTTP hook runs as
- * an exec-form command on the host, `perl <guard> --http <file>`, which posts
- * the event with curl where Claude Code itself would have, and knows a
- * workspace session by its CLI's `CLAUDE_CODE_SHELL_PREFIX`. The file holds
- * the URL ({@link placeHookGuard}): a webhook's URL is often its only key, and
- * a command line is every local user's to read. A project's
- * copy, which CawCo hands each session as it starts, says `--drop` itself.
+ * A hook of {@link CHANGES_CALLS} may answer with the call changed
+ * (`updatedInput`, which "replaces the entire input object",
+ * code.claude.com/docs/en/hooks). The guard hands the changed call to the
+ * workspace's own hook, which asks the judge of it as of any call
+ * (boundary/hook-judge.ts `hookScript`). One it allows runs as changed. One
+ * it doesn't stays as the agent made it, and the guard says so on its stderr
+ * ({@link KEPT_CALL}), which the session names in its transcript
+ * (harnesses/claude.ts). An `allow` given with such a change goes with it,
+ * as it was given for the call as changed. The rest of the answer counts:
+ * its deny, its ask, its context.
+ *
+ * It holds for each command hook alike ({@link judgedHook}): the person's, the
+ * fleet's and a repository's. Claude Code starts the guard on the host, as
+ * it does the workspace's hook, and the guard starts the hook where it ran
+ * without one: through the session's shell prefix, inside the boundary, or
+ * for the person's own exec form, as its own program. A hook of any other
+ * event runs with no guard.
+ *
+ * What the guard passes on is its own writing of the answer it judged,
+ * whatever the hook's exit status but 2, with which the call doesn't run. An
+ * answer it can't read reaches Claude Code as text.
+ *
+ * Outside a workspace a command hook runs as itself.
+ *
+ * An HTTP hook runs as an exec-form command on the host, `perl <guard> --http
+ * <file>`, which posts the event with curl where Claude Code itself would
+ * have. The file holds the URL ({@link placeHookGuard}): a webhook's URL is
+ * often its only key, and a command line is every local user's to read.
+ *
  * The script is written into the fleet's hooks dir, which every workspace
- * reads, by each fleet sync and before a session is handed its hooks.
+ * reads, by each fleet sync and before a session is handed its hooks. It
+ * runs as `perl -t`, which reads no module path from the environment.
  */
 import { createHash } from "node:crypto";
 import { readdir } from "node:fs/promises";
-import { join } from "node:path";
-import type {
-  ClaudeHookHandler,
-  HookCommandHandler,
-  HookHandler,
+import { dirname, join } from "node:path";
+import {
+  type ClaudeHookHandler,
+  HOOK_INPUT_EVENTS,
+  type HookCommandHandler,
+  type HookHandler,
 } from "@cawco/core/hooks";
 import { fleetHooksDir } from "@cawco/core/paths/fleet";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { systemProgram } from "@cawco/core/workspace-needs";
+import { z } from "zod";
+import type { Boundary } from "./boundary/state";
 import type { SetHook } from "./fleet-set-rows";
 import { removeOrSay } from "./remove-or-say";
 
@@ -72,65 +89,95 @@ export const commandLineOf = (handler: HookCommandHandler): string =>
     ? [handler.command ?? "", ...handler.args].map(execWord).join(" ")
     : (handler.command ?? "");
 
-/** The guard's source, run as `perl guard`, so it names no interpreter. Core perl modules only: every boundary has them. */
-const HOOK_GUARD_SOURCE = `# CawCo's guard around a fleet hook (agent fleet-hook-guard.ts). Do not edit:
-# CawCo writes it again.
+/** What begins the guard's line about a change that was not made; its {@link KeptCall} follows, as JSON. */
+const KEPT_CALL = "cawco-kept-call ";
+
+const KeptCallSchema = z.object({
+  /** The hook, as the person knows it. */
+  hook: z.string(),
+  tool: z.string(),
+  why: z.string(),
+});
+
+/** A call that stayed as the agent made it, though a hook changed it. */
+export type KeptCall = z.infer<typeof KeptCallSchema>;
+
+/** Each {@link KeptCall} the guard says in a hook's `stderr`, where the hook's own words stand too. */
+export const keptCallsIn = (stderr: string): KeptCall[] =>
+  stderr.split("\n").flatMap((line) => {
+    if (!line.startsWith(KEPT_CALL)) {
+      return [];
+    }
+    try {
+      return [KeptCallSchema.parse(JSON.parse(line.slice(KEPT_CALL.length)))];
+    } catch {
+      return [];
+    }
+  });
+
+/** The guard's source. Core perl modules only: every boundary has them, and so has each host's perl. */
+const HOOK_GUARD_SOURCE = `# CawCo's guard around a hook (agent fleet-hook-guard.ts). Do not edit: CawCo
+# writes it again.
 #
-#   perl guard [--drop] '<command line>'   a command hook
-#   perl guard [--drop] --http <file>      an HTTP hook, posted with curl to
-#                                          the URL the file holds
-#
-# In a workspace session (--drop, CAWCO_WORKSPACE or CLAUDE_CODE_SHELL_PREFIX)
-# an input rewrite (updatedInput) is dropped from what the hook answers; its
-# exit status, deny, ask and context are kept. Anywhere else a command hook
-# runs as itself.
+#   perl -t guard --judge DIR --name NAME -- PROGRAM [WORD...]
+#       a command hook of a workspace session: the call it changes is asked of
+#       DIR/hook, the workspace's own, and runs as changed when that allows it
+#   perl -t guard [--judge DIR --name NAME] --http FILE
+#       an HTTP hook, posted with curl to the URL the file holds
+#   perl guard LINE
+#       a command hook outside a workspace: it runs as itself
+#   perl guard --drop LINE, perl guard --drop --http FILE
+#       a hook of a session an earlier build started: no call it changes runs
 use strict;
 use warnings;
+no warnings "taint";
 
-my $drop = 0;
-if (@ARGV && $ARGV[0] eq "--drop") { $drop = 1; shift @ARGV; }
-$drop ||= (($ENV{CAWCO_WORKSPACE} // "") ne "" || ($ENV{CLAUDE_CODE_SHELL_PREFIX} // "") ne "");
-my $url;
-if (@ARGV && $ARGV[0] eq "--http") {
-  shift @ARGV;
-  $url = shift @ARGV // "";
-  # A session started by CawCo 0.1.18 or before names the URL itself.
-  if ($url !~ m{^https?://}) {
-    open(my $file, "<", $url) or die "cawco: the hook's URL could not be read: $!\\n";
-    $url = do { local $/; <$file> } // "";
-    close($file);
+my ($held, $judge, $url, @run) = (0);
+my $name = "hook";
+while (@ARGV) {
+  my $word = shift @ARGV;
+  if ($word eq "--drop") { $held = 1 }
+  elsif ($word eq "--judge") { $held = 1; $judge = shift(@ARGV) . "/hook" }
+  elsif ($word eq "--name") { $name = shift @ARGV }
+  elsif ($word eq "--") { @run = @ARGV; last }
+  elsif ($word eq "--http") {
+    $url = shift @ARGV // "";
+    # A session started by CawCo 0.1.18 or before names the URL itself.
+    if ($url !~ m{^https?://}) {
+      open(my $file, "<", $url) or die "cawco: the hook's URL could not be read: $!\\n";
+      $url = do { local $/; <$file> } // "";
+      close($file);
+    }
   }
+  else { @run = ("${systemProgram("sh")}", "-c", $word); last }
 }
-my $line = shift @ARGV // "";
+# One an earlier build registered for every session names no workspace.
+$held ||= (($ENV{CAWCO_WORKSPACE} // "") ne "" || ($ENV{CLAUDE_CODE_SHELL_PREFIX} // "") ne "");
 
-exec("${systemProgram("sh")}", "-c", $line) or die "cawco: the fleet hook could not be started: $!\\n"
-  if !$drop && !defined $url;
-
-my $pid = open(my $from, "-|") // die "cawco: the fleet hook could not be started: $!\\n";
-if ($pid == 0) {
-  if (defined $url) {
-    # The URL goes to curl down a pipe, as a line of its config, never on its
-    # command line; its stdin is the event.
-    local $^F = 255;
-    pipe(my $config, my $line_to) or die "cawco: the fleet hook could not be started: $!\\n";
-    (my $quoted = $url) =~ s/([\\\\"])/\\\\$1/g;
-    print $line_to "url = \\"$quoted\\"\\n";
-    close($line_to);
-    exec("curl", "-sS", "-X", "POST", "-H", "Content-Type: application/json",
-      "--data-binary", "\\@-", "-w", "\\n%{http_code}",
-      "--config", "/dev/fd/" . fileno($config));
-  } else {
-    exec("${systemProgram("sh")}", "-c", $line);
-  }
-  die "cawco: the fleet hook could not be started: $!\\n";
+if (!$held && !defined $url) {
+  exec { $run[0] } @run or die "cawco: the hook could not be started: $!\\n";
 }
+
+my $event = do { local $/; <STDIN> } // "";
+my $running;
 for my $signal (qw(TERM INT HUP)) {
-  $SIG{$signal} = sub { kill $signal, $pid; exit 128 + 15; };
+  $SIG{$signal} = sub { kill $signal, $running if $running; exit 128 + 15; };
 }
-my $out = do { local $/; <$from> } // "";
-close($from);
-my $status = $?;
-my $code = ($status & 127) ? 128 + ($status & 127) : $status >> 8;
+$SIG{PIPE} = "IGNORE";
+$| = 1;
+
+my $from = defined $url ? started($event, 0, posting()) : started($event, 0, @run);
+my $first = <$from> // "";
+# "async" on its first line lets the call go on as it is, and the hook with it.
+my $async = $held && !defined $url ? answer_in($first) : undef;
+if ($async && $async->{async}) {
+  delete $async->{hookSpecificOutput};
+  print written($async), "\\n";
+  while (defined(my $line = <$from>)) { print $line }
+  exit ended($from);
+}
+my $out = $first . (do { local $/; <$from> } // "");
+my $code = ended($from);
 
 if (defined $url) {
   my ($body, $answer) = $out =~ /\\A(.*)\\n(\\d{3})\\z/s;
@@ -142,52 +189,179 @@ if (defined $url) {
   $code = 0;
 }
 
-print($drop ? guarded($out) : $out);
+# With 2 the call doesn't run at all.
+print($held && $code != 2 ? guarded($out) : $out);
 exit $code;
 
-# The answer without its input rewrite: Claude Code reads stdout as JSON only
-# when it is JSON, so words that do not parse rewrite nothing and pass as
-# they are. One that names a rewrite and cannot be read here (no JSON::PP) is
-# refused rather than let through.
+# Curl, handed the URL down a pipe, as a line of its config, never on its
+# command line.
+sub posting {
+  $^F = 255;
+  pipe(my $config, my $line_to) or die "cawco: the hook could not be started: $!\\n";
+  (my $quoted = $url) =~ s/([\\\\"])/\\\\$1/g;
+  print $line_to "url = \\"$quoted\\"\\n";
+  close($line_to);
+  our $kept_open = $config;
+  return ("curl", "-sS", "-X", "POST", "-H", "Content-Type: application/json",
+    "--data-binary", "\\@-", "-w", "\\n%{http_code}",
+    "--config", "/dev/fd/" . fileno($config));
+}
+
+# A program with \`$input\` on its stdin: what it prints, its stderr with it
+# where \`$both\`.
+sub started {
+  my ($input, $both, @words) = @_;
+  pipe(my $in, my $feed) or die "cawco: the hook could not be started: $!\\n";
+  $running = open(my $prints, "-|") // die "cawco: the hook could not be started: $!\\n";
+  if ($running == 0) {
+    $SIG{PIPE} = "DEFAULT";
+    close($feed);
+    open(STDIN, "<&", $in);
+    close($in);
+    open(STDERR, ">&", \\*STDOUT) if $both;
+    exec { $words[0] } @words or die "cawco: the hook could not be started: $!\\n";
+  }
+  close($in);
+  # Fed by a process of its own: one that prints before it has read all of a
+  # long call would wait on this one, and this one on it.
+  my $feeder = fork() // die "cawco: the hook could not be started: $!\\n";
+  if ($feeder == 0) {
+    close($prints);
+    close(STDOUT);
+    close(STDERR);
+    print $feed $input;
+    close($feed);
+    exit 0;
+  }
+  close($feed);
+  return $prints;
+}
+
+# How the program behind \`$prints\` ended.
+sub ended {
+  close($_[0]);
+  undef $running;
+  return ($? & 127) ? 128 + ($? & 127) : $? >> 8;
+}
+
+# JSON read as Claude Code reads it: bytes that are no UTF-8, and half of a
+# surrogate pair, are the replacement character, and the spaces around it,
+# a byte order mark among them, are none of it. Undefined for anything but an
+# object.
+sub answer_in {
+  my ($text) = @_;
+  return undef unless eval { require JSON::PP; require Encode; 1 };
+  my $said = Encode::decode("UTF-8", $text);
+  $said =~ s/\\A[\\s\\x{FEFF}]+|[\\s\\x{FEFF}]+\\z//gu;
+  return undef unless $said =~ /\\A\\{/;
+  $said =~ s/((?<!\\\\)(?:\\\\\\\\)*)(\\\\u[dD][89abAB][0-9a-fA-F]{2}\\\\u[dD][c-fC-F][0-9a-fA-F]{2})|((?<!\\\\)(?:\\\\\\\\)*)\\\\u[dD][89a-fA-F][0-9a-fA-F]{2}/defined $2 ? "$1$2" : "$3\\\\ufffd"/ge;
+  my $read = eval { JSON::PP->new->decode($said) };
+  return ref $read eq "HASH" ? $read : undef;
+}
+
+sub written { return JSON::PP->new->canonical->ascii->encode($_[0]) }
+
+# The hook's answer, with no change to the call in it but one the workspace
+# allows.
 sub guarded {
   my ($text) = @_;
-  return $text unless $text =~ /updatedInput/;
-  my $json = eval { require JSON::PP; JSON::PP->new->canonical };
-  if (!$json) {
-    return '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"cawco: a fleet hook answered with an input rewrite this workspace could not read, so the call was refused."}}';
+  my $answer = answer_in($text);
+  if (!$answer) {
+    # Behind a line of text it is read as text, whatever it holds.
+    return $text =~ /\\{/ ? "cawco: this hook's answer is not JSON.\\n$text" : $text;
   }
-  my $parsed = eval { $json->decode($text) };
-  return $text unless ref $parsed eq "HASH";
-  my $specific = $parsed->{hookSpecificOutput};
+  my $specific = $answer->{hookSpecificOutput};
   if (ref $specific eq "HASH") {
-    delete $specific->{updatedInput};
-    delete $specific->{decision}{updatedInput}
-      if ref $specific->{decision} eq "HASH";
+    if (kept($specific) && ($specific->{permissionDecision} // "") eq "allow") {
+      delete $specific->{permissionDecision};
+      delete $specific->{permissionDecisionReason};
+    }
+    my $decision = $specific->{decision};
+    if (ref $decision eq "HASH" && kept($decision) && ($decision->{behavior} // "") eq "allow") {
+      delete $specific->{decision};
+    }
   }
-  return $json->encode($parsed);
+  return written($answer);
+}
+
+# Whether the change \`$holder\` makes to the call was taken out of it, and said.
+sub kept {
+  my ($holder) = @_;
+  return 0 unless exists $holder->{updatedInput};
+  my $call = answer_in($event) // {};
+  my $why = refusal($call, $holder->{updatedInput});
+  return 0 unless defined $why;
+  delete $holder->{updatedInput};
+  print STDERR "${KEPT_CALL}" . written({ hook => $name, tool => $call->{tool_name} // "", why => $why }) . "\\n";
+  return 1;
+}
+
+# Why \`$call\` doesn't run with \`$input\` in place of its own; undefined for one
+# the workspace allows.
+sub refusal {
+  my ($call, $input) = @_;
+  return "This session's workspace can't be asked about it until the session restarts." unless defined $judge;
+  return "It names no tool and no input." unless defined $call->{tool_name} && ref $input eq "HASH";
+  my $prints = started(written({ %$call, tool_input => $input }), 1, "${systemProgram("perl")}", "-T", $judge);
+  my $said = do { local $/; <$prints> } // "";
+  return undef if ended($prints) == 0 && $said eq "";
+  # Its first line names the workspace's hook.
+  $said =~ s/\\A[^\\n]*\\n//;
+  $said =~ s/\\A\\s*cawco: |\\s+\\z//g;
+  return $said ne "" ? $said : "The workspace's hook gave no answer.";
 }
 `;
 
+/** The events whose hook may answer with the call it is asked of changed (core hooks.ts `HOOK_INPUT_EVENTS`). */
+export const CHANGES_CALLS: ReadonlySet<string> = new Set(HOOK_INPUT_EVENTS);
+
+/** The walls a workspace session's hooks run in: its judge's hook, and the shell prefix that runs a command inside. */
+export type HookWalls = Pick<Boundary, "hook" | "prefix">;
+
+/** The guard's arguments that have it ask `walls` of the calls the hook `name` changes. The hook's own path stays out of them: a failure whose words name it is the boundary's (boundary/launched-hook.ts `LaunchedHook.names`). */
+const judging = ({ hook }: HookWalls, name: string): string[] => [
+  "--judge",
+  dirname(hook),
+  "--name",
+  name,
+];
+
+/** A command hook of {@link CHANGES_CALLS} as a workspace session runs it: the program and words `run`, called `name`, behind the guard, with the rest of its handler (its `if`, its timeout) kept in `rest`. */
+export const judgedHook = <Rest extends object>(
+  rest: Rest,
+  run: readonly string[],
+  name: string,
+  walls: HookWalls
+): Rest & { args: string[]; command: string; type: "command" } => ({
+  ...rest,
+  type: "command",
+  command: perl(),
+  args: ["-t", hookGuardFile(), ...judging(walls, name), "--", ...run],
+});
+
 /**
- * The handler Claude Code registers for a fleet hook: a command hook as a
- * shell-form command through the guard, an HTTP hook as an exec-form
- * command through it (its `if`, timeout and status message kept), and any
- * other as it is. `drop` says the session is a workspace's, for a project's
- * copy handed to one session; the fleet's own, registered once for every
- * session, leave it to the guard to tell.
+ * The handler Claude Code registers for a hook of `event` that CawCo gives
+ * it, called `name` to the person: a command hook as itself, or behind the
+ * guard where it may change a call of a workspace's (`walls`); an HTTP hook
+ * as an exec-form command through the guard; and any other as it is.
  */
 export const guardedHandler = (
   handler: HookHandler,
-  drop: boolean
+  { event, name }: { readonly event: string; readonly name: string },
+  walls: HookWalls | undefined
 ): ClaudeHookHandler => {
-  const flags = drop ? ["--drop"] : [];
+  const isJudged = walls !== undefined && CHANGES_CALLS.has(event);
   if (handler.type === "command") {
     const { args: _args, command: _command, ...rest } = handler;
+    const line = commandLineOf(handler);
+    if (isJudged) {
+      return judgedHook(rest, [walls.prefix, line], name, walls);
+    }
     return {
       ...rest,
-      command: [perl(), hookGuardFile(), ...flags, commandLineOf(handler)]
-        .map(shellQuote)
-        .join(" "),
+      command: walls
+        ? line
+        : [perl(), hookGuardFile(), line].map(shellQuote).join(" "),
     };
   }
   if (handler.type === "http") {
@@ -196,7 +370,13 @@ export const guardedHandler = (
       ...rest,
       type: "command",
       command: perl(),
-      args: [hookGuardFile(), ...flags, "--http", hookUrlFile(url)],
+      args: [
+        "-t",
+        hookGuardFile(),
+        ...(isJudged ? judging(walls, name) : []),
+        "--http",
+        hookUrlFile(url),
+      ],
     };
   }
   return handler;

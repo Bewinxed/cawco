@@ -307,7 +307,12 @@ import {
   syncFleetConfig,
 } from "../fleet";
 import { hooksAt, readFleetHarnessSet } from "../fleet-harness-set";
-import { guardedHandler, placeHookGuard } from "../fleet-hook-guard";
+import {
+  guardedHandler,
+  type HookWalls,
+  keptCallsIn,
+  placeHookGuard,
+} from "../fleet-hook-guard";
 import { proxiedFleetMcpUrl, proxiedToolCount } from "../fleet-mcp-listing";
 import { loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
@@ -603,6 +608,7 @@ interface HookFrame {
   stdout?: string;
   subtype?: string;
   type: string;
+  uuid?: string;
 }
 
 /**
@@ -2146,9 +2152,9 @@ type FlagHookEntry = FlagHooks[string][number];
  * code.claude.com/docs/en/hooks), and each handler's `type` comes after its
  * other fields.
  *
- * Each command or HTTP hook runs through CawCo's guard
- * (fleet-hook-guard.ts), told in a workspace session (`bounded`) to drop
- * the hook's input rewrite: the boundary judged the call as asked. An MCP
+ * In a workspace session (`walls`) each command or HTTP hook that may change
+ * a call runs behind CawCo's guard (fleet-hook-guard.ts), which has the
+ * workspace judge the call as changed. An MCP
  * tool hook, whose reply only Claude Code reads, runs as the owner approved
  * it, its rewrite kept (core `hookWorkspaceNote`).
  */
@@ -2180,11 +2186,11 @@ const typeLast = (
 
 const placedHookEntries = (
   hooks: readonly SetHook[],
-  bounded: boolean
+  walls: HookWalls | undefined
 ): FlagHooks => {
   const byEvent: FlagHooks = {};
   for (const hook of hooks) {
-    const handler = typeLast(guardedHandler(hook.handler, bounded));
+    const handler = typeLast(guardedHandler(hook.handler, hook, walls));
     const matcher = hook.matcher?.trim();
     byEvent[hook.event] = [
       ...(byEvent[hook.event] ?? []),
@@ -2390,7 +2396,7 @@ const sessionSettingsOptions = (
     rules.denied,
     rules.settings.permissions
   );
-  const placed = placedHookEntries(rules.hooks, boundary !== undefined);
+  const placed = placedHookEntries(rules.hooks, boundary);
   const sure = joinedHooks(locked ? [own, placed] : [placed, own]);
   const inSettings = Object.keys(sure).length > 0 ? { hooks: sure } : {};
   return {
@@ -2842,9 +2848,9 @@ const lockedSession = (
   configDir: string | undefined
 ): LockedSession | undefined =>
   boundary && {
+    boundary,
     configDir: configDir ?? claudeHome(),
     cwd,
-    policy: boundary.policy,
     ...(workspace ? { workspace } : {}),
   };
 
@@ -4087,6 +4093,7 @@ class ClaudeSession implements HarnessSession {
       return false;
     }
     this.#watchBoundary(hook);
+    this.#sayKeptCalls(hook);
     if (
       hook.subtype === "hook_response" &&
       hook.outcome === "error" &&
@@ -5137,6 +5144,19 @@ class ClaudeSession implements HarnessSession {
       session_id: this.sessionId ?? "",
       content: sessionRulesWords.gained(gained),
     });
+  }
+
+  /** The calls a hook changed that stayed as the agent made them (fleet-hook-guard.ts), said in its transcript. */
+  #sayKeptCalls({ stderr = "", uuid }: HookFrame): void {
+    for (const [at, call] of keptCallsIn(stderr).entries()) {
+      this.#ctx.frame({
+        type: "system",
+        subtype: CLI_OUTDATED,
+        uuid: `kept-call-${uuid ?? Bun.hash(JSON.stringify(call))}-${at}`,
+        session_id: this.sessionId ?? "",
+        content: sessionRulesWords.keptCall(call),
+      });
+    }
   }
 
   /** What was last said of them ({@link #sayLeftOut}). */

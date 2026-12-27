@@ -39,11 +39,13 @@ import { Effect } from "effect";
 import { z } from "zod";
 import { heldQuery, initialized } from "../accounts";
 import { idle } from "../auth";
+import type { Boundary } from "../boundary/state";
 import { readRow } from "../claude-rows";
 import { readSettingsFile } from "../claude-settings-file";
 import { claudeToStart } from "../claude-version";
 import { runPromise } from "../daemon-runtime";
 import { knownMarketplaceSources } from "../fleet";
+import { CHANGES_CALLS, type HookWalls, judgedHook } from "../fleet-hook-guard";
 import { fromPromise } from "../rejected";
 import { heldSettings } from "./claude-rules";
 
@@ -53,12 +55,12 @@ type Marketplace = NonNullable<HooksLock["strictKnownMarketplaces"]>[number];
 
 /** A session in a workspace, as its lock reads it. */
 export interface LockedSession {
+  /** Its workspace's walls: its policy, and what its hooks run in. */
+  readonly boundary: HookWalls & Pick<Boundary, "policy">;
   /** The config dir it runs on, whose settings are the person's own. */
   readonly configDir: string;
   /** The folder it runs in. */
   readonly cwd: string;
-  /** Its workspace's policy file. */
-  readonly policy: string;
   /** Its workspace's id. */
   readonly workspace?: string;
 }
@@ -167,10 +169,10 @@ const declaredIn = (settings: Settings): unknown[] =>
  * Claude Code knows, or the person's own settings or the `fleet`'s declare.
  */
 export const hooksLock = async (
-  { configDir, policy }: LockedSession,
+  { boundary, configDir }: LockedSession,
   fleet: Settings
 ): Promise<HooksLock> => ({
-  strictKnownMarketplaces: takenFrom(readPolicy(policy), [
+  strictKnownMarketplaces: takenFrom(readPolicy(boundary.policy), [
     ...(await knownMarketplaceSources()),
     ...declaredIn(await personSettings(configDir)),
     ...declaredIn(fleet),
@@ -339,8 +341,56 @@ const hooksIn = (settings: Settings): PluginHooks =>
 export const declaredHooks = async (settings: Settings): Promise<PluginHooks> =>
   hooksIn((await readRow(settings)).settings);
 
+/** A command hook, by what Claude Code starts it with. */
+const CommandSchema = z.looseObject({
+  args: z.array(z.string()).optional(),
+  command: z.string(),
+  shell: z.string().optional(),
+  type: z.literal("command"),
+});
+
+/**
+ * The person's own `handler` of `event` as a session in `walls` runs it: as
+ * it is, or where it may change a call, behind the guard
+ * (../fleet-hook-guard.ts), which starts it as Claude Code does: a shell form
+ * through the session's prefix, and an exec form or PowerShell as itself.
+ */
+const personHook = (
+  event: string,
+  handler: PluginHooks[string][number]["hooks"][number],
+  walls: HookWalls
+): PluginHooks[string][number]["hooks"][number] => {
+  const { data } = CommandSchema.safeParse(handler);
+  if (!(data && CHANGES_CALLS.has(event))) {
+    return handler;
+  }
+  const { args = [], command, shell, ...rest } = data;
+  const [name = ""] = [command, ...args].join(" ").trim().split("\n");
+  const inShell =
+    shell === "powershell"
+      ? ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command]
+      : [walls.prefix, command];
+  return judgedHook(
+    rest,
+    args.length > 0 ? [command, ...args] : inShell,
+    name,
+    walls
+  );
+};
+
 /** The person's own hooks, which the plugin gives `session` with CawCo's. */
 export const personHooks = async ({
+  boundary,
   configDir,
 }: LockedSession): Promise<PluginHooks> =>
-  hooksIn(await personSettings(configDir));
+  Object.fromEntries(
+    Object.entries(hooksIn(await personSettings(configDir))).map(
+      ([event, entries]) => [
+        event,
+        entries.map((entry) => ({
+          ...entry,
+          hooks: entry.hooks.map((one) => personHook(event, one, boundary)),
+        })),
+      ]
+    )
+  );
