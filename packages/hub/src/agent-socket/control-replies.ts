@@ -28,6 +28,7 @@ export type ControlRepliesContext = Pick<
   | "pickAsks"
   | "registry"
   | "sendToClient"
+  | "startAnswered"
   | "streams"
   | "transcripts"
   | "welcomeConverge"
@@ -119,6 +120,10 @@ export const controlReplyStagesOf = (ctx: ControlRepliesContext) => {
     // answer and nobody else's news.
     if (body.kind === "control_result" && message.requestId) {
       ctx.lifecycle.answered(message.requestId, body.ok);
+      ctx.startAnswered(
+        message.requestId,
+        body.ok ? undefined : (body.error ?? "")
+      );
       // A request the hub watches (a forwarded one, a launch's start) is
       // answered: its watch ends, and its reply is routed, never unrouted.
       if (ctx.machineCalls.sentAnswered(message.requestId)) {

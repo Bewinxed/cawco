@@ -320,7 +320,15 @@ import {
 } from "./redaction";
 import { fromPromise, Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
-import { arrive, holdNamed, keepAnswer, nameHeld } from "./request-record";
+import {
+  arrive,
+  arriveStart,
+  cutStartOver,
+  holdNamed,
+  keepAnswer,
+  nameHeld,
+  startLaunches,
+} from "./request-record";
 import { fenced, throughFence } from "./restart";
 import { ranIn } from "./seen-folders";
 import {
@@ -1895,7 +1903,10 @@ export class SessionSupervisor {
           () => this.dispatch(envelope)
         );
       }
-      const seen = arrive(requestId);
+      const seen =
+        envelope.verb === "spawn"
+          ? arriveStart(requestId, envelope.payload.instanceId)
+          : arrive(requestId);
       if (seen !== "run") {
         if (seen !== "running") {
           this.sink(seen);
@@ -3484,6 +3495,7 @@ export class SessionSupervisor {
     }
     // Claimed before the first await: its custody is being decided from here.
     this.#adopting.add(id);
+    cutStartOver(id);
     // A start that attaches to a held child is cut short by a stop, as a
     // custody attach is.
     // A custody attach queued behind it keeps the one it holds.
@@ -3704,6 +3716,9 @@ export class SessionSupervisor {
         // Ended by this daemon: its end is no failure ({@link LiveSessions.stopsHere}).
         this.#live.drop(instanceId, { why: "relaunched", ended: running });
         launching = !payload.reattachOnly;
+        if (launching) {
+          startLaunches(ack);
+        }
         await this.#stopForRestart(instanceId, running);
       }
       // What the process this replaces was handed and never read goes back to
@@ -3788,6 +3803,9 @@ export class SessionSupervisor {
         if (refusal) {
           throw new Error(refusal);
         }
+      }
+      if (launching) {
+        startLaunches(ack);
       }
       const started = launching
         ? await startsWith(workdir, spec.clean === true)

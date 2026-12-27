@@ -7223,8 +7223,8 @@ export const createWorkItems = ({
     },
 
     /**
-     * `instanceId`'s kept start has gone to its machine (start-holds.ts
-     * `sendNextStart`, the one path a kept start takes): the inputs its
+     * `instanceId`'s start has gone to its machine (start-holds.ts
+     * `sendStart`, the one path a start takes): the inputs its
      * item held for it go in now, then its brief ({@link handInsHeld}).
      */
     startSent(instanceId: string): void {

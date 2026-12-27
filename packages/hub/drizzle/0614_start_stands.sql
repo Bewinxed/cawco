@@ -1,0 +1,1 @@
+ALTER TABLE `instances` ADD `start_sent_at` integer;

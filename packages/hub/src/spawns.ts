@@ -2004,33 +2004,56 @@ export const createSpawns = (ctx: SpawnsContext) => {
     if (sent instanceof ElysiaStatus) {
       return sent;
     }
-    if (!requestId) {
+    // One kept for its machine goes by itself, as its caller is told
+    // (start-holds.ts `startHeldWords`).
+    if (!(requestId && sent)) {
       return;
     }
+    // Its start stands on its row, which sends it again (launches.ts): the
+    // wait holds no copy of its own to send.
     const reply = await ctx.machineCalls.awaitStart(
       machineId,
       requestId,
-      () => sent
+      () => undefined
     );
-    switch (reply.kind) {
-      case "unanswered":
-        return silentProblem(
-          `the session on ${ctx.machineName(machineId)} did not start within ${secondsOf(reply.after)} s`
-        );
-      case "answered":
-        if (!reply.value.ok) {
-          return reply.value.error === MACHINE_DISCONNECTED
-            ? awayProblem(machineId, ctx.machineFault(machineId, "offline"))
-            : problem(502, {
-                code: "spawn-start-failed",
-                detail: reply.value.error ?? "the session failed to start",
-              });
-        }
-        return;
-      default:
-        throw unreachable(reply);
+    if (
+      reply.kind === "answered" &&
+      (reply.value.ok || reply.value.error !== MACHINE_DISCONNECTED)
+    ) {
+      return reply.value.ok ? undefined : startFailed(reply.value.error);
     }
+    return startUnheard(machineId, payload.instanceId, reply);
   };
+
+  /**
+   * What whoever waits on a start hears when no answer to it came: what its
+   * row says became of it. It failed; it runs; or it stands, kept until its
+   * machine is back, or with a machine that is there and silent.
+   */
+  const startUnheard = (
+    machineId: string,
+    instanceId: string,
+    reply: Awaited<ReturnType<typeof ctx.machineCalls.awaitStart>>
+  ) => {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (row?.status === "error") {
+      return startFailed(row.lastError ?? undefined);
+    }
+    return reply.kind === "unanswered" &&
+      ctx.registry.agent(machineId) &&
+      ctx.db.startStands(instanceId)
+      ? silentProblem(
+          spawnWords.silent(ctx.machineName(machineId), secondsOf(reply.after))
+        )
+      : undefined;
+  };
+
+  /** A start its machine refused, or a session that failed as it started: in the machine's words. */
+  const startFailed = (why: string | undefined) =>
+    problem(502, {
+      code: "spawn-start-failed",
+      detail: why || "the session failed to start",
+    });
 
   /**
    * Shared by session tools and the hub's own starts; never an HTTP
@@ -2345,12 +2368,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
         if (!reply.value.ok) {
           throw reply.value.error === MACHINE_DISCONNECTED
             ? ctx.awayError(machineId)
-            : new MachineProblem(
-                problem(502, {
-                  code: "spawn-start-failed",
-                  detail: reply.value.error ?? "the session failed to start",
-                })
-              );
+            : new MachineProblem(startFailed(reply.value.error));
         }
         return;
       default:

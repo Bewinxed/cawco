@@ -83,6 +83,7 @@ type OfTheSurvivor =
   | "launched"
   | "workplace"
   | "spawnedAt"
+  | "startSentAt"
   | "status"
   | "turnEndedAt"
   | "turnOpenAt"

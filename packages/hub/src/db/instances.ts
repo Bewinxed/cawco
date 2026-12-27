@@ -119,6 +119,16 @@ const MISFILED_LIVE = [
 const promotedTo = (status: "running" | "starting") =>
   ({ status, lastErrorKind: null }) as const;
 
+/** A row whose session has no start standing ({@link InstancesDb.oweSpawn}). */
+const NO_START = { owedSpawn: null, owedAt: null, startSentAt: null } as const;
+
+/** A start that stands on its session's row ({@link InstancesDb.oweSpawn}); `sent`: on its way to its machine. */
+export interface OwedStart {
+  envelope: HubEnvelope<"spawn">;
+  id: string;
+  sent: boolean;
+}
+
 const END_PRIORITY: Record<SessionEndIntent, number> = {
   stop: 0,
   discard: 1,
@@ -194,6 +204,7 @@ export type PublicInstanceRow = Omit<
   | "endAttempts"
   | "owedSpawn"
   | "owedAt"
+  | "startSentAt"
   | "freshStartAt"
   | "turnOpenAt"
   | "personStoppedAt"
@@ -376,6 +387,7 @@ const {
   endConfirmedAt: _endConfirmedAt,
   owedSpawn: _owedSpawn,
   owedAt: _owedAt,
+  startSentAt: _startSentAt,
   freshStartAt: _freshStartAt,
   turnOpenAt: _turnOpenAt,
   personStoppedAt: _personStoppedAt,
@@ -1092,17 +1104,15 @@ export interface InstancesDb {
      */
     keepTurn?: boolean;
   }) => void;
-  /** What a machine is owed, in the order it was asked for. */
-  readonly owedSpawns: (
-    machineId: string
-  ) => { envelope: HubEnvelope<"spawn">; id: string }[];
-  /** Keeps a start the machine could not be sent yet, on the row already written for it. */
+  /** The starts `machineId` has yet to bring up ({@link oweSpawn}), in the order they were asked for; `sent`: on their way to it. */
+  readonly owedSpawns: (machineId: string) => OwedStart[];
+  /** Puts a start the hub has taken on the row already written for it, where it stands until a process of it is up, or it is over ({@link takeOwedSpawn}). */
   readonly oweSpawn: (
     id: string,
     envelope: HubEnvelope<"spawn">,
     at: number
   ) => void;
-  /** Whether the session's start is still owed to its machine ({@link oweSpawn}). */
+  /** Whether the hub keeps the session's start: taken ({@link oweSpawn}), and not on its way to its machine. */
   readonly owesSpawn: (id: string) => boolean;
   /** `machineId`'s rows among `ids`, hidden and discarded ones too. */
   readonly ownedByIds: (
@@ -1319,6 +1329,16 @@ export interface InstancesDb {
    * is two sessions where one was meant.
    */
   readonly splitContinuations: () => { sourceId: string; targetId: string }[];
+  /** The session's start, on its way until now, is the hub's to send again: its machine has nothing of it. */
+  readonly startGoesAgain: (id: string) => void;
+  /** Whether the session's start stands ({@link oweSpawn}), kept here or on its way. */
+  readonly startStands: (id: string) => boolean;
+  /** The session's start went to its machine, as `envelope`: it stands, on its way ({@link oweSpawn}). */
+  readonly startWent: (
+    id: string,
+    envelope: HubEnvelope<"spawn">,
+    at: number
+  ) => void;
   /**
    * `running`/`starting` → `unknown` at the hub's start, answering how many
    * rows moved: this process holds no sockets on its first line, so it cannot
@@ -1333,7 +1353,7 @@ export interface InstancesDb {
    * emptied: what the board lays again.
    */
   readonly takeBoardChanges: () => BoardChange[];
-  /** Takes one owed start off the books; true for exactly one caller. */
+  /** The session's start is over (a process of it is up, or it was refused): off its row. Whether one stood; true for exactly one caller. */
   readonly takeOwedSpawn: (id: string) => boolean;
   /**
    * The session moved. This is the only write anywhere that means it: every
@@ -1488,7 +1508,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     ]);
   };
 
-  /** A machine's rows filed under one of `statuses`, owed no spawn, whose process `listed` leaves out. */
+  /** A machine's rows filed under one of `statuses` whose process `listed` leaves out. */
   const claimingProcesses = (
     machineId: string,
     statuses: NonEmptyReadonlyArray<InstanceStatus>,
@@ -1501,7 +1521,6 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         and(
           eq(instances.machineId, machineId),
           eq(instances.machineRemoved, false),
-          isNull(instances.owedSpawn),
           inArray(instances.status, statuses),
           listed.length > 0 ? notInArray(instances.id, listed) : undefined
         )
@@ -2156,6 +2175,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               endReason,
               endRetryAt: null,
               endAttempts: 0,
+              // Ended, it starts no more, however long its machine is away.
+              ...NO_START,
               keepAliveEnabled: false,
               keepAliveTurn: null,
               keepAliveStopped: null,
@@ -2414,6 +2435,8 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             folderGone: false,
             spawnedAt: now,
             ...(keepTurn ? {} : { turnOpenAt: null }),
+            // The start this opens it for takes the place of any before it.
+            ...NO_START,
             endIntent: null,
             endConfirmedAt: null,
             endReason: null,
@@ -3150,19 +3173,47 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     // not the session doing anything.
     oweSpawn: (id, envelope, at) => {
       db.update(instances)
-        .set({ owedSpawn: envelope, owedAt: at })
+        .set({ owedSpawn: envelope, owedAt: at, startSentAt: null })
         .where(eq(instances.id, id))
         .run();
     },
-    owesSpawn: (id) =>
+    startWent: (id, envelope, at) => {
+      db.update(instances)
+        .set({ owedSpawn: envelope, startSentAt: at })
+        .where(eq(instances.id, id))
+        .run();
+    },
+    startGoesAgain: (id) => {
+      db.update(instances)
+        .set({ startSentAt: null })
+        .where(eq(instances.id, id))
+        .run();
+    },
+    startStands: (id) =>
       db
         .select({ id: instances.id })
         .from(instances)
         .where(and(eq(instances.id, id), isNotNull(instances.owedSpawn)))
         .get() !== undefined,
+    owesSpawn: (id) =>
+      db
+        .select({ id: instances.id })
+        .from(instances)
+        .where(
+          and(
+            eq(instances.id, id),
+            isNotNull(instances.owedSpawn),
+            isNull(instances.startSentAt)
+          )
+        )
+        .get() !== undefined,
     owedSpawns: (machineId) =>
       db
-        .select({ id: instances.id, envelope: instances.owedSpawn })
+        .select({
+          id: instances.id,
+          envelope: instances.owedSpawn,
+          sentAt: instances.startSentAt,
+        })
         .from(instances)
         .where(
           and(
@@ -3172,19 +3223,19 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         )
         .orderBy(asc(instances.owedAt), asc(instances.id))
         .all()
-        .flatMap(({ id, envelope }) => {
+        .flatMap(({ id, envelope, sentAt }) => {
           // The column keeps any verb, as it always took one: one kept
           // under another is no start the hub wrote.
           if (envelope?.verb !== "spawn") {
             return [];
           }
           const { verb, ...kept } = envelope;
-          return [{ id, envelope: { ...kept, verb } }];
+          return [{ id, envelope: { ...kept, verb }, sent: sentAt !== null }];
         }),
     takeOwedSpawn: (id) =>
       db
         .update(instances)
-        .set({ owedSpawn: null, owedAt: null })
+        .set(NO_START)
         .where(and(eq(instances.id, id), isNotNull(instances.owedSpawn)))
         .returning({ id: instances.id })
         .all().length > 0,
@@ -3265,7 +3316,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .where(
           and(
             eq(instances.machineId, machineId),
-            // A start owed to a machine is not a process that went away.
+            // A start that stands is not a process that went away.
             isNull(instances.owedSpawn),
             inArray(instances.status, ["running", "starting"]),
             liveIds.length > 0 ? notInArray(instances.id, liveIds) : undefined

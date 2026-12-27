@@ -3534,11 +3534,12 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * Whether a session cannot take a send now though its machine is
-   * connected: its start is held while the machine installs an update
-   * (start-holds.ts `sendSpawn`), or a send owed before this one has not gone yet.
+   * connected: its start stands, kept here (start-holds.ts `sendSpawn`) or on
+   * its way and not up, or a send owed before this one has not gone yet.
    */
   const sendWaits = (instanceId: string): boolean =>
-    ctx.db.owesSpawn(instanceId) || ctx.db.owedSends({ instanceId }).length > 0;
+    ctx.db.startStands(instanceId) ||
+    ctx.db.owedSends({ instanceId }).length > 0;
 
   /**
    * Whether a send to `instanceId` waits at the hub because of its account's
@@ -3764,11 +3765,11 @@ export const createSends = (ctx: SendsContext) => {
     if (ctx.db.waitsForFolder(record.instanceId)) {
       return "folder";
     }
-    if (!ctx.db.owesSpawn(record.instanceId)) {
+    if (!ctx.db.startStands(record.instanceId)) {
       return "behind";
     }
     // A machine away was answered above, by why it is away; a start no hold
-    // keeps waits its turn among the hub's own (`paceSpawn`).
+    // keeps is on its way, or waits its turn among the hub's own (`paceSpawn`).
     const held = row && ctx.startHold(row.machineId)?.kind;
     return held && held !== "away" ? held : "starting";
   };
@@ -4475,13 +4476,13 @@ export const createSends = (ctx: SendsContext) => {
    * rest, nor at its account's limit (it goes once the limit is over or the
    * session has moved, its machine back by then), nor while its folder moves
    * (the move waits for its machines, and releases it as it ends), nor one
-   * whose start an update still holds.
+   * whose session's start stands: it goes once that start does.
    */
   const waitsOnMachine = (send: SentMessageRow): boolean => {
     const [row] = ctx.db.getInstancesByIds([send.instanceId]);
     const { origin } = send.body;
     return !(
-      ctx.db.owesSpawn(send.instanceId) ||
+      ctx.db.startStands(send.instanceId) ||
       (row && ctx.keptAsleep(row)) ||
       folderMoveHold(send.instanceId) !== undefined ||
       (origin && heldAtLimit(send.instanceId, origin, send.uuid))

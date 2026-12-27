@@ -74,6 +74,7 @@ typeOverrides:
     ConnectionTransport: OpenEnums.ConnectionTransport
     ContinuationJobStage: OpenEnums.ContinuationJobStage
     ContinueStep: OpenEnums.ContinueStep
+    ControlResultFrameAgentEnded: OpenEnums.ControlResultFrameAgentEnded
     ControlResultFrameReason: OpenEnums.ControlResultFrameReason
     CrashPart: OpenEnums.CrashPart
     CreatedState: OpenEnums.CreatedState

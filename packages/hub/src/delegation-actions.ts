@@ -548,6 +548,7 @@ const startedText = ({
   id,
   title,
   folder,
+  held,
   name,
   spinOff,
   on,
@@ -558,6 +559,8 @@ const startedText = ({
 }: {
   folder: MachinePath;
   harness: string;
+  /** Why its start waits; it goes by itself. */
+  held: string | undefined;
   id: string;
   model: string;
   /** What its handle is named by: the folder it was started in, as {@link sessionLabel} names it. */
@@ -568,7 +571,10 @@ const startedText = ({
   title: string;
   type: { effort?: string; name: string } | undefined;
 }): string =>
-  `Started ${sessionLink(id, title)} (${name})${spinOff ? " as a spin-off" : ""}${on} in ${folder}, ` +
+  (held
+    ? `${workWords.heldStart(sessionLink(id, title), name, held)}${spinOff ? "a spin-off" : "a session"}`
+    : `Started ${sessionLink(id, title)} (${name})${spinOff ? " as a spin-off" : ""}`) +
+  `${on} in ${folder}, ` +
   `on ${harness} ${model}${type?.effort ? ` at ${type.effort} effort` : ""}${type ? ` (type '${type.name}')` : ""}, ` +
   `in ${permissionMode ?? "this session's own"} permission mode where its harness has modes. ` +
   "It is in the sidebar now, under this session, and the user can open its transcript. " +
@@ -878,6 +884,8 @@ export interface HandoffDeps {
    * so the hub stops it if the call's harness cuts the call (call-cuts.ts).
    */
   readonly started?: (thing: Started) => void;
+  /** Why the start of a session stands and does not go on now (start-holds.ts `startHeldWords`). */
+  readonly startHeld: (instanceId: string) => string | undefined;
   /**
    * The work-item calls its tools make, the same functions their routes
    * call (work-item-calls.ts): called directly, as the session the MCP
@@ -1546,6 +1554,7 @@ export const handoffActions = ({
   answerAsk,
   emit,
   spawn,
+  startHeld,
   callId,
   started: startedBy,
   projectId,
@@ -2001,6 +2010,7 @@ export const handoffActions = ({
           id,
           title,
           folder: settled,
+          held: startHeld(id),
           name: leafOf(workdir),
           spinOff,
           on: target

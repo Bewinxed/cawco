@@ -26,6 +26,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { until } from "@cawco/core/until";
 import { connectWords } from "@cawco/core/words/connect";
 import { Schema } from "effect";
+import { noteEndAsked } from "../end-asked";
 import { foreignIn, KeeperKept } from "./keeper-job";
 import {
   guiDomain,
@@ -636,6 +637,9 @@ export const restartLaunchAgent = async (
   }
   // The run this starts writes its own start record (launchd.ts).
   await forgetLaunchdStart(label(spec.name));
+  if (spec.id === "agent") {
+    noteEndAsked();
+  }
   const kicked = await run([
     "launchctl",
     "kickstart",
@@ -659,6 +663,9 @@ export const restartSystemdUnit = async (
     );
   }
   await mayStopKeeper(spec, force);
+  if (spec.id === "agent") {
+    noteEndAsked();
+  }
   const restarted = await run([
     "systemctl",
     "--user",

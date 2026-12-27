@@ -336,6 +336,7 @@ import {
 import { damagedRecords, sweepRecords } from "./damaged-records";
 import { dropWrittenDenials } from "./denied-tools";
 import { hubIdAt, rediscoverHub, toHttpBase, toWsUrl } from "./discovery";
+import { noteEndAsked } from "./end-asked";
 import { placedCopiesIn } from "./fleet";
 import { moveLegacyFleetSidecar } from "./fleet-sidecar-move";
 import { carryConversations } from "./folder-carry";
@@ -454,7 +455,7 @@ import {
 import { fromPromise, Rejected } from "./rejected";
 import { removalRefusal, removeFolder } from "./remove-folder";
 import { repoRoot } from "./repo-top";
-import { runningIds } from "./request-record";
+import { cutStartOver, cutStarts, runningIds } from "./request-record";
 import {
   moveOpencodeAccountHomes,
   moveRedactionStores,
@@ -462,7 +463,7 @@ import {
 import { TranscriptSearch } from "./search";
 import { folderStands, foldersStand, sameFolderAs } from "./seen-folders";
 import { type SessionSupervisor, Supervisor } from "./session";
-import { setSessionLimits } from "./sessiond-client";
+import { type SessiondClient, setSessionLimits } from "./sessiond-client";
 import { waitedOn } from "./spare-turns";
 import {
   buildStage,
@@ -1602,6 +1603,43 @@ const adoptable = (payload: SpawnPayload): payload is NamedSpawn =>
   payload.bootstrap === undefined &&
   payload.scratch === undefined;
 
+/** A live child of a keeper's, by the connection to that keeper. */
+interface HeldChild {
+  client: SessiondClient;
+  procId: string;
+}
+
+/**
+ * `held` without the processes of the starts this agent's last process was
+ * cut in (request-record.ts `cutStarts`), which are ended: taken back, one
+ * failed its session for the credential it never got. The hub sends such a
+ * start again, and it makes its process anew.
+ */
+const withoutCutStarts = async (held: HeldChild[]): Promise<HeldChild[]> => {
+  const cut = cutStarts();
+  if (cut.size === 0) {
+    return held;
+  }
+  const left = await Promise.all(
+    held.map(async (child) => {
+      const { client, procId } = child;
+      const instanceId = sessionOfProc(procId)?.instanceId;
+      if (instanceId === undefined || !cut.has(instanceId)) {
+        return [child];
+      }
+      runSync(
+        Effect.logInfo(
+          `${procId}: its start was cut before it was made whole; ended, for the start to go again`
+        )
+      );
+      await client.signal(procId, "SIGKILL");
+      cutStartOver(instanceId);
+      return [];
+    })
+  );
+  return left.flat();
+};
+
 /**
  * What the register says about this machine's sessions: what every keeper is
  * still holding, the current one and any retiring one, and what each harness
@@ -1618,9 +1656,12 @@ const readCustody = async (
       if (!keepers.some((keeper) => keeper.current)) {
         throw new Error(`no keeper answers at ${machineEndpoint()}`);
       }
-      const held = keepers.flatMap(({ client }) =>
-        client.procs.filter((proc) => proc.alive)
+      const live = keepers.flatMap(({ client }) =>
+        client.procs
+          .filter((proc) => proc.alive)
+          .map(({ procId }) => ({ client, procId }))
       );
+      const held = await withoutCutStarts(live);
       return {
         state: "available" as const,
         readStartedAt,
@@ -4367,6 +4408,7 @@ export const runDaemon = (rediscover = false): void => {
   );
   const drain = (signal: NodeJS.Signals): void => {
     process.off(signal, drain);
+    noteEndAsked();
     detach(
       runPromise(Fiber.interrupt(daemon)).then(() => process.exit(0)),
       "runPromise"

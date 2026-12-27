@@ -109,6 +109,12 @@ export const spawnWords = {
   /** A start that failed because CawCo's own `folder` takes no write from it, with the system's `code`. */
   startNotWritable: (folder: string, code: string) =>
     `CawCo can't write to its folder ${folder} (${code}), so the session didn't start. What it was sent is kept. Make that folder writable again, then send it a message to start it.`,
+  /** What whoever asked for a start hears when its machine, connected, has said nothing of it for so long: it may be up yet. */
+  silent: (machine: string, seconds: number | string) =>
+    `${machine} has said nothing of this session's start for ${seconds} s. It may still start: look for it before you start another.`,
+  /** A start under way both times its machine's agent ended with nobody asking it to: it is not begun a third time. */
+  endedItsAgent: (machine: string) =>
+    `CawCo's agent on ${machine} ended twice while starting this session, so it isn't started again. Check that ${machine} has memory free, then start it again.`,
   /**
    * A start refused because its project's starting-set file does not read
    * (hub server.ts `startingSetOf`), to the agent or person who asked: it

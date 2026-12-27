@@ -526,6 +526,8 @@ export function createDelegationMcp(options: {
   projectAt: (machineId: string, cwd: string) => string | undefined;
   /** A session's start_session, held until the session is in place; answers its settled folder (delegation-sends.ts `spawn`). */
   spawn: DelegationSends["spawn"];
+  /** Why the start of a session stands and does not go on now (start-holds.ts `startHeldWords`). */
+  startHeld: HandoffDeps["startHeld"];
   /**
    * Hands a session's send to the hub's one send path now, and answers what
    * became of it (`handoff` words its reply from this); a send that does not
@@ -1423,6 +1425,7 @@ export function createDelegationMcp(options: {
         options.handOff(target, inputs, compose, actor),
       emit: (envelope) => emitted.push(envelope),
       spawn: (envelope) => options.spawn(envelope, actor),
+      startHeld: options.startHeld,
       started: startedBy(actor, name, cut),
       signal: cut,
       work: options.workItemCalls,

@@ -1450,7 +1450,7 @@ export interface ClosureContext {
         waitingFor: number;
       }
   >;
-  /** A kept start has gone to its machine (start-holds.ts `sendNextStart`): its item's held inputs go (work-items.ts `startSent`). */
+  /** A start has gone to its machine (start-holds.ts `sendStart`): its item's held inputs go (work-items.ts `startSent`). */
   startSent: (instanceId: string) => void;
   startsFreed: (_machineId: string) => void;
   startsOnHomeLogin: (machineId: string, payload: SpawnPayload) => boolean;
@@ -1461,6 +1461,8 @@ export interface ClosureContext {
       shouldQuery,
     }: { origin: NeutralOrigin; shouldQuery?: boolean | undefined }
   ) => boolean;
+  /** No answer came to the session's start under this request while its machine could give one: whoever waits on it hears what became of it (server.ts). */
+  startUnanswered: (instanceId: string, requestId: string) => void;
   stepping: Set<string>;
   stepUuids: (plan: LimitCompaction) => string[];
   /** The waits sessions set on their plans' steps, and their wakes (step-waits.ts). */

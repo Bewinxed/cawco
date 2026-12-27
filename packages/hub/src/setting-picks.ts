@@ -136,11 +136,11 @@ export const createSettingPicks = (ctx: SettingPicksContext) => {
         break;
     }
     // A process that may run on a machine that is away takes it as the
-    // machine is back; a start still owed to its machine (kept while it
-    // updates, or paced) was made before the pick, and its launch takes it.
+    // machine is back; a start that stands (kept, paced, or on its way) was
+    // asked before the pick, and takes it as it goes, or once it is up.
     if (
       (!ctx.registry.agent(row.machineId) && MAY_RUN.has(row.status)) ||
-      ctx.db.owesSpawn(row.id)
+      ctx.db.startStands(row.id)
     ) {
       hold(row, pick);
     }
@@ -261,8 +261,8 @@ export const createSettingPicks = (ctx: SettingPicksContext) => {
    * process of its goes to that process now, as its control, ahead of what
    * was held for the session (its sends), so its next turn runs on it. A
    * session whose process is gone runs on its row from its next launch,
-   * which already holds the pick: its hold ends. One whose start is still
-   * owed keeps it for that start's launch (`bounded`).
+   * which already holds the pick: its hold ends. One whose start stands
+   * keeps it for that start's launch (start-holds.ts `sendStart`).
    */
   const applyHeldPicks = (machineId: string, live: readonly string[]) => {
     for (const [id, held] of ctx.db.heldPicks.list()) {
@@ -272,7 +272,7 @@ export const createSettingPicks = (ctx: SettingPicksContext) => {
       }
       if (row && live.includes(id)) {
         applyHeld(row, held);
-      } else if (!ctx.db.owesSpawn(id)) {
+      } else if (!ctx.db.startStands(id)) {
         ctx.db.heldPicks.delete(id);
       }
     }

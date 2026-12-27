@@ -1334,13 +1334,16 @@ export const instances = sqliteTable(
     endIntent: storedEnum(SessionEndIntentSchema)("end_intent"),
     endConfirmedAt: timestamp("end_confirmed_at"),
     /**
-     * A start the hub accepted but did not forward because its machine was
-     * installing an update: the envelope to send, kept until the machine can take
-     * it. The row stays `starting` meanwhile, which is how the person sees it.
+     * The session's start as it was asked, from the moment the hub took it
+     * until a process of it is up, it was refused, or the session is ended
+     * (hub launches.ts): the one record of it that a restart of the hub or of
+     * its machine leaves. The row stays `starting` meanwhile.
      */
     owedSpawn: storedJson(SpawnEnvelopeSchema)("owed_spawn"),
     /** When it was asked for, so what a machine is owed goes out in order. */
     owedAt: integer("owed_at"),
+    /** When {@link owedSpawn} went to its machine; null while the hub keeps it: its machine takes no start, it waits its turn, or it goes again. */
+    startSentAt: integer("start_sent_at"),
     /**
      * When the session started again fresh under its id (core `relaunchOf`):
      * its first start read a message and ended before its conversation was
@@ -1699,7 +1702,7 @@ export const instances = sqliteTable(
     index("instances_forked_from")
       .on(table.forkedFrom)
       .where(sql`${table.forkedFrom} is not null`),
-    // The starts the hub owes a machine, asked at every beat: none, nearly
+    // The starts a machine has yet to bring up, asked at every beat: none, nearly
     // always, where it walked every session the machine ever had.
     index("instances_spawn_owed")
       .on(table.machineId, table.owedAt)

@@ -2811,6 +2811,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/ControlResultFrameAgentEnded`.
+    public enum ControlResultFrameAgentEnded: OpenEnum {
+        case asked
+        case itself
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "asked": self = .asked
+            case "itself": self = .itself
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .asked: "asked"
+            case .itself: "itself"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.asked, .itself]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/ControlResultFrameReason`.
     public enum ControlResultFrameReason: OpenEnum {
         case dead

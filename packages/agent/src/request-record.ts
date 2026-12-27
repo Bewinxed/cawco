@@ -7,7 +7,8 @@
  * seen before is never run again: one with its answer kept is answered with
  * it, one still running answers when it ends (through whatever socket is up
  * then), and one this agent's last process was running when it ended is
- * answered that it was not run again. Workspace creates and archives, inputs
+ * answered that it was not run again. But for a session's start, which the
+ * hub sends again only where no process of it is ({@link arriveStart}). Workspace creates and archives, inputs
  * written and a landing's commands so run once however often the
  * request comes.
  *
@@ -23,16 +24,23 @@
  * characters of JSON in all, in memory; on disk, the ids and the answers
  * of up to {@link ANSWER_CHARS_ON_DISK} each.
  */
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync } from "node:fs";
 import { appendFile, open, rm } from "node:fs/promises";
+import { hostname } from "node:os";
 import { join } from "node:path";
 import { AGENT_RESTARTED_MID_REQUEST } from "@cawco/core/binary-updates";
-import { makeFolder } from "@cawco/core/folders";
-import type { ControlResultFrame as ControlResult } from "@cawco/core/frames";
+import { makeFolder, makeFolderSync } from "@cawco/core/folders";
+import type {
+  ControlRefusal,
+  ControlResultFrame as ControlResult,
+} from "@cawco/core/frames";
 import { jsonSizeEstimate } from "@cawco/core/json-stream";
 import { makeLock } from "@cawco/core/keyed-lock";
+import { machineLabel } from "@cawco/core/machine-names";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { writeStateFile } from "@cawco/core/state-file";
+import { spawnWords } from "@cawco/core/words/spawn";
+import { endAskedAt } from "./end-asked";
 
 /**
  * Ids remembered. Our choice: far more than the requests a hub has in flight
@@ -58,21 +66,40 @@ const FLUSH_AFTER_MS = 1000;
 /** Lines appended before the file is written whole as the entries kept. Our choice: each id's two lines, twice over. */
 const COMPACT_AFTER = 4 * REQUESTS_KEPT;
 
+/** A start as it runs: whose, whether it has asked for its process, and how many of this agent's processes ended by themselves while on it. */
+interface StartRun {
+  ends: number;
+  instanceId: string;
+  launching?: true;
+}
+
 type Entry =
-  | { state: "running" }
+  /** Since `at`, epoch ms. */
+  | { at: number; start?: StartRun; state: "running" }
   /** `answer` absent: answered, and the answer was too large to keep. */
   | { answer?: ControlResult; chars: number; state: "answered" }
-  /** Running in this agent's last process when it ended. */
-  | { state: "interrupted" };
+  /** Running in this agent's last process when it ended, by `itself` or as somebody asked it to (end-asked.ts): for a start, its {@link StartRun}, that end counted. */
+  | { itself: boolean; start?: StartRun; state: "interrupted" };
 
 /** One line of the file: an id and its state as kept on disk. */
-type Line = [string, { answer?: ControlResult; state: string }];
+type Line = [
+  string,
+  {
+    answer?: ControlResult;
+    at?: number;
+    itself?: boolean;
+    start?: StartRun;
+    state: string;
+  },
+];
 
 const path = (): string => join(cawcoDataDir(), "requests.jsonl");
 /** The whole record earlier agents kept, rewritten at every change: read once, by the first start that keeps lines, and removed once it writes its file whole. */
 const formerPath = (): string => join(cawcoDataDir(), "requests.json");
 
 const entries = new Map<string, Entry>();
+/** When somebody last asked this agent to end: what its last process began before then was cut by that, not by an end of its own. */
+const askedToEnd = endAskedAt();
 let answerChars = 0;
 /** Lines in the file since it was last written whole. */
 let appended = 0;
@@ -87,7 +114,7 @@ const lineOf = (id: string, entry: Entry): Line => [
           ? { answer: entry.answer }
           : {}),
       }
-    : { state: entry.state },
+    : entry,
 ];
 
 /** A line the last process wrote, taken in: what it ran stays ran. */
@@ -101,7 +128,23 @@ const take = ([id, entry]: Line): void => {
     entries.set(id, { state: "answered", answer: entry.answer, chars });
     answerChars += chars;
   } else {
-    entries.set(id, { state: "interrupted" });
+    // One the last process was on carries when it began (none from an agent
+    // before it was kept: that end is nobody's word); one interrupted before,
+    // how it was. A line says all of it, so one written twice counts once.
+    const cutNow = entry?.state === "running";
+    const itself = cutNow
+      ? (entry.at ?? 0) > askedToEnd
+      : entry?.itself === true;
+    const start = entry?.start;
+    entries.set(id, {
+      state: "interrupted",
+      itself,
+      ...(start
+        ? {
+            start: { ...start, ends: start.ends + Number(cutNow && itself) },
+          }
+        : {}),
+    });
   }
 };
 
@@ -233,11 +276,16 @@ function trim(): void {
   }
 }
 
-const refused = (requestId: string, error: string): ControlResult => ({
+const refused = (
+  requestId: string,
+  error: string,
+  refusal?: ControlRefusal
+): ControlResult => ({
   kind: "control_result",
   requestId,
   ok: false,
   error,
+  ...(refusal ? { refusal } : {}),
 });
 
 /**
@@ -250,7 +298,7 @@ export const arrive = (
 ): "run" | "running" | ControlResult => {
   const entry = entries.get(requestId);
   if (entry === undefined) {
-    entries.set(requestId, { state: "running" });
+    entries.set(requestId, { state: "running", at: Date.now() });
     trim();
     persist(requestId);
     return "run";
@@ -259,7 +307,11 @@ export const arrive = (
     return "running";
   }
   if (entry.state === "interrupted") {
-    return refused(requestId, AGENT_RESTARTED_MID_REQUEST);
+    return refused(requestId, AGENT_RESTARTED_MID_REQUEST, {
+      kind: "unknown",
+      message: AGENT_RESTARTED_MID_REQUEST,
+      agentEnded: entry.itself ? "itself" : "asked",
+    });
   }
   return (
     entry.answer ??
@@ -268,6 +320,102 @@ export const arrive = (
       "This machine ran this request once already, and its answer was too large to keep for the time it came again; ask again for a fresh answer."
     )
   );
+};
+
+/** How many ends of this agent by itself, each while on the same start, end that start: once may be anything. */
+const START_ENDS = 2;
+
+/**
+ * A session's start as it arrives, answered as {@link arrive} answers any
+ * request, but for one this agent's last process was on when it ended: that
+ * runs again. The hub sends it again where the machine's keepers have no
+ * process of it (hub launches.ts), so nothing of it runs twice. A start that
+ * takes its agent down with it would do so at each return, and the machine
+ * never come up: once {@link START_ENDS} of its processes ended while on it
+ * with nobody asking them to (end-asked.ts), it is answered that it is not
+ * run again. Said on disk before it is run, for a process it ends at once.
+ */
+export const arriveStart = (
+  requestId: string,
+  instanceId: string
+): "run" | "running" | ControlResult => {
+  const entry = entries.get(requestId);
+  if (entry && entry.state !== "interrupted") {
+    return arrive(requestId);
+  }
+  const ends = entry?.start?.ends ?? 0;
+  if (ends >= START_ENDS) {
+    return refused(
+      requestId,
+      spawnWords.endedItsAgent(machineLabel(hostname()))
+    );
+  }
+  keepStart(requestId, {
+    state: "running",
+    at: Date.now(),
+    start: { ends, instanceId },
+  });
+  trim();
+  return "run";
+};
+
+/** The start under `requestId` asks for its process now: what a keeper holds of it is not made until the start is answered ({@link cutStarts}). */
+export const startLaunches = (requestId: string | undefined): void => {
+  const entry = requestId ? entries.get(requestId) : undefined;
+  if (requestId && entry?.state === "running" && entry.start) {
+    keepStart(requestId, {
+      ...entry,
+      start: { ...entry.start, launching: true },
+    });
+  }
+};
+
+/**
+ * The sessions whose start this agent's last process was cut in after it
+ * asked for its process: one a keeper holds of them is half made (it may
+ * lack its credential or its mode) and was handed no message, as what is
+ * sent to a session waits behind its start.
+ */
+export const cutStarts = (): ReadonlySet<string> =>
+  new Set(
+    [...entries.values()].flatMap((entry) =>
+      entry.state === "interrupted" && entry.start?.launching
+        ? [entry.start.instanceId]
+        : []
+    )
+  );
+
+/** What the cut start of `instanceId` left is ended, or a start since has taken its place: a process held under it from here is whole. */
+export const cutStartOver = (instanceId: string): void => {
+  for (const [requestId, entry] of [...entries]) {
+    if (
+      entry.state === "interrupted" &&
+      entry.start?.launching &&
+      entry.start.instanceId === instanceId
+    ) {
+      const { launching: _over, ...start } = entry.start;
+      keepStart(requestId, { ...entry, start });
+    }
+  }
+};
+
+/**
+ * A start's entry, on disk before this returns: what comes next may end this
+ * process, or be a message only an answered start's session is handed. On a
+ * disk that takes no write the start goes on: the record is the next agent's.
+ */
+const keepStart = (requestId: string, entry: Entry): void => {
+  entries.set(requestId, entry);
+  try {
+    makeFolderSync(cawcoDataDir());
+    appendFileSync(path(), `${JSON.stringify(lineOf(requestId, entry))}\n`, {
+      mode: 0o600,
+    });
+  } catch (error) {
+    unwritten(error);
+  }
+  // Again behind the lines on their way, where the file is written whole meanwhile.
+  persist(requestId);
 };
 
 /**
@@ -336,8 +484,13 @@ export const keepAnswer = (frame: ControlResult): void => {
     return;
   }
   const chars = jsonSizeEstimate(frame);
-  entries.set(requestId, { state: "answered", answer: frame, chars });
+  const answered = { state: "answered", answer: frame, chars } as const;
   answerChars += chars;
+  if (entry.start) {
+    keepStart(requestId, answered);
+  } else {
+    entries.set(requestId, answered);
+    persist(requestId);
+  }
   trim();
-  persist(requestId);
 };

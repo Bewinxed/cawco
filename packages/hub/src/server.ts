@@ -1488,7 +1488,7 @@ export const createServer = (
     keepTasks: () => keepTasks,
     landSessionDir: () => landSessionDir,
     launchSettled: () => launchSettled,
-    launchingOn: () => launchingOn,
+    startsOn: () => startsOn,
     learnCheckout: () => learnCheckout,
     limitAnswerFailed: () => limitAnswerFailed,
     machineFor: () => machineFor,
@@ -1884,6 +1884,8 @@ export const createServer = (
     conversationLost: () => conversationLost,
     processFailed: () => processFailed,
     startsFreed: () => startsFreedPort.now(),
+    startAnswered: () => startAnswered,
+    startUnanswered: () => startUnansweredPort.now(),
     startSent: () => startSentPort.now(),
     homeMovedAccountOn: () => homeMovedAccountOn,
     placementInput: () => placementInput,
@@ -2302,7 +2304,7 @@ export const createServer = (
     launchSettled,
     launchStarted,
     launches,
-    launchingOn,
+    startsOn,
     modeOf,
     modeRefusal,
     noteSessionSettings,
@@ -2314,8 +2316,11 @@ export const createServer = (
     sessionWorkspace,
     settleLaunchesOn,
     settleMode,
+    startAnswered,
     startFolderOf,
+    underRequest,
     wakeOf,
+    withHeldPicks,
   } = createLaunches(ctx);
   const { applyHeldPicks, keepPick, processTakes } = createSettingPicks(ctx);
   const {
@@ -2329,9 +2334,10 @@ export const createServer = (
   } = createStartHolds(ctx, {
     bounded,
     inFlightRefusal,
-    launches,
     openInstance,
+    underRequest,
     wakeOf,
+    withHeldPicks,
   });
   const {
     accountLaunch,
@@ -3832,6 +3838,13 @@ export const createServer = (
     door: createSshDoor(lifetime, (port) => previewListeners.servedAt(port)),
   });
 
+  /** What a start no answer came to says to the dashboard that asked for it. Bound where dashboards' starts are taken ({@link sendDashboardStart}). */
+  const startUnansweredPort = portOf<
+    (instanceId: string, requestId: string) => void
+  >(
+    "startUnanswered",
+    (_instanceId: string, _requestId: string): void => undefined
+  );
   /**
    * The hub's own work that waits for a machine's held starts to end (a
    * continuation, {@link StartsHeld}) goes on: bound once that work exists
@@ -3842,7 +3855,7 @@ export const createServer = (
     (_machineId: string): void => undefined
   );
   /**
-   * A kept start has gone (start-holds.ts `sendNextStart`): its item's
+   * A start has gone (start-holds.ts `sendStart`): its item's
    * held inputs, then its brief, go (work-items.ts `startSent`). Bound once
    * the work items exist below.
    */
@@ -13695,6 +13708,7 @@ export const createServer = (
     handOff: delegationSends.handOff,
     projectAt: projectAtFolder,
     spawn: delegationSends.spawn,
+    startHeld: startHeldWords,
     // One in-process dispatcher in place of six relay routes
     // (delegation-sends.ts `forward`).
     forward: delegationSends.forward,
@@ -14384,13 +14398,13 @@ export const createServer = (
   };
 
   /**
-   * A dashboard's start, its row written: sent now, or, while its machine
-   * takes no such start ({@link holdingStarts}), kept on its row and sent, minted
-   * then, when the machine can take it ({@link flushOwedStarts}). A kept
-   * start is answered as taken now, as a start sent is answered by its
-   * machine: whoever asked is not left waiting out a hold that lasts until
-   * the machine updates. So is a rewind asked `inTurn`, which its machine
-   * makes once that turn ends and the hub keeps until then (db rewinds.ts).
+   * A dashboard's start, its row written: taken as every start is
+   * ({@link sendSpawn}), and answered by what became of it. One that went is
+   * answered by its machine, or by {@link startUnanswered}. One kept is
+   * answered as taken now: whoever asked is not left waiting out a hold that
+   * lasts until the machine updates. So is a rewind asked `inTurn`, which
+   * its machine makes once that turn ends and the hub keeps until then (db
+   * rewinds.ts).
    */
   const sendDashboardStart = (
     ws: ClientSocket,
@@ -14399,33 +14413,77 @@ export const createServer = (
     payload: SpawnPayload,
     inTurn: boolean
   ): void => {
-    if (!holdingStarts(message.machineId, payload.cwd)) {
-      // Bound as it goes: a launch that may run on no account goes nowhere.
-      const bound = bounded(payload);
-      if (bound instanceof ElysiaStatus) {
-        console.warn(spawnWords.refusedLine(bound.response.detail));
-        if (message.payload.resume?.atMessage) {
-          db.rewinds.drop(instanceId);
-          transcripts.reread(instanceId);
-        }
-        sendToClient(ws, failure(message, bound.response.detail));
-        return;
-      }
-      const taken = inTurn && bound.resume?.rewindId !== undefined;
-      forward({ ...message, payload: bound }, ws, !taken);
-      // What waited for this start goes right behind it ({@link sendSpawn}).
-      releaseOwed({ instanceId });
-      if (taken) {
-        answerTaken(ws, message);
-      }
+    const { machineId } = message;
+    const agent = registry.agent(machineId);
+    const held = holdingStarts(machineId, payload.cwd);
+    if (!(agent || held)) {
+      sendToClient(ws, failure(message, commandAwayWords(machineId)));
       return;
     }
-    db.oweSpawn(instanceId, { ...message, payload }, Date.now());
-    console.info(
-      `[hub] start of ${instanceId} kept for ${machineName(message.machineId)}: ${startHold(message.machineId)?.words ?? "its workspace is being closed"}`
-    );
-    answerTaken(ws, message);
+    // Bound as it goes: a launch that may run on no account goes nowhere.
+    const requestId = message.requestId ?? payload.requestId;
+    const asked = requestId ? { ...payload, requestId } : payload;
+    const taken = held || (inTurn && db.rewinds.of(instanceId) !== undefined);
+    if (requestId && !taken) {
+      registry.rememberRequester(requestId, ws);
+    }
+    const sent = sendSpawn(agent, machineId, { ...message, payload: asked });
+    if (sent instanceof ElysiaStatus) {
+      registry.takeRequester(requestId ?? "");
+      dashboardStartRefused(ws, message, instanceId, sent.response.detail);
+      return;
+    }
+    if (held) {
+      console.info(
+        `[hub] start of ${instanceId} kept for ${machineName(machineId)}: ${startHold(machineId)?.words ?? "its workspace is being closed"}`
+      );
+    }
+    if (taken) {
+      answerTaken(ws, message);
+    }
   };
+
+  /** A dashboard's start that may not go, for `why`: said, and a rewind it was for undone on every screen. */
+  const dashboardStartRefused = (
+    ws: ClientSocket,
+    message: ClientEnvelope<"spawn">,
+    instanceId: string,
+    why: string
+  ): void => {
+    console.warn(spawnWords.refusedLine(why));
+    if (message.payload.resume?.atMessage) {
+      db.rewinds.drop(instanceId);
+      transcripts.reread(instanceId);
+    }
+    sendToClient(ws, failure(message, why));
+  };
+
+  /**
+   * No answer came to the start of a session: whoever asked for it at a
+   * dashboard hears what became of it. Failed, why; else taken: it runs, or
+   * it stands on its row, to go again as its machine is back or to fail
+   * where that machine no longer has it (launches.ts `settleLaunchesOn`).
+   */
+  startUnansweredPort.fill((instanceId, requestId) => {
+    const asker = registry.takeRequester(requestId);
+    const [row] = db.getInstancesByIds([instanceId]);
+    if (!(asker && row)) {
+      return;
+    }
+    const failed = row.status === "error" ? row.lastError : null;
+    sendToClient(asker, {
+      verb: "frames",
+      machineId: row.machineId,
+      instanceId,
+      requestId,
+      payload: {
+        kind: "control_result",
+        instanceId,
+        requestId,
+        ...(failed ? { ok: false, error: failed } : { ok: true }),
+      },
+    });
+  });
 
   /**
    * Files a dashboard start's mode as the person's choice for its harness on
@@ -15587,9 +15645,9 @@ export const createServer = (
    * disagreed with the hub. Recovery is register's job, where it happens
    * once, bounded, on an event that means "the machine just came back".
    *
-   * A row whose launch is on its way is the machine's to settle: it is
-   * starting, whatever the beat lists, until that launch settles
-   * ({@link launches}). Filed asleep instead, it was owed its sends again
+   * A row whose start stands is that start's to settle: it is starting,
+   * whatever the beat lists, until that start is over (launches.ts
+   * `launches`). Filed asleep instead, it was owed its sends again
    * and woken by each one, every launch minting over the last (2026-10-10).
    */
   const beatReconciled = (machineId: string, agentFrame: HeartbeatReads) => {
@@ -15602,14 +15660,19 @@ export const createServer = (
         custody,
         attached: agentFrame.instances,
       });
-      settleLaunchesOn(machineId, agentFrame.instances, custody, "beat");
+      settleLaunchesOn(
+        machineId,
+        agentFrame.instances,
+        custody,
+        agentFrame.working
+      );
+      flushOwedStarts(machineId);
     }
     // A `starting` row is its start's to settle: one on its way, or kept
     // at the hub for its machine, is there.
     return db.reconcileHeartbeat(machineId, agentFrame.instances, [
       ...heldProcesses(machineCustody.get(machineId)),
-      ...launchingOn(machineId),
-      ...db.owedSpawns(machineId).map((owed) => owed.id),
+      ...startsOn(machineId),
     ]);
   };
 

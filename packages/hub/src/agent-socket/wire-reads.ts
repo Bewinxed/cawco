@@ -10,12 +10,14 @@ import {
   CREDENTIAL_RELAUNCH,
   GATEWAY_RELAUNCH,
 } from "@cawco/core/harness";
+import { traitsOf } from "@cawco/core/harness/traits";
 import { isRecord } from "@cawco/core/is-record";
 import type { HubPreviewOrigins } from "@cawco/core/preview/hub-previews";
 import type {
   BuildInfo,
   DeliveryMark,
   IngestMark,
+  InstanceRow,
   SessionCustody,
   SessionLimits,
 } from "@cawco/core/protocol";
@@ -139,6 +141,17 @@ export const RESTORE_MAX = 20;
  */
 export const heldProcesses = (custody: SessionCustody | undefined): string[] =>
   custody?.state === "available" ? custody.instances : [];
+
+/** Whether `row`'s process outlived its machine's agent, as `custody` reads it: a child sessiond keeps, or a conversation in the one server that keeps every session it holds. */
+export const outlivedAgent = (
+  custody: SessionCustody | undefined,
+  row: Pick<InstanceRow, "harness" | "id" | "sessionId">
+): boolean =>
+  custody?.state === "available" &&
+  (custody.instances.includes(row.id) ||
+    (custody.opencode &&
+      traitsOf(row.harness).custody === "server" &&
+      row.sessionId !== null));
 
 /** What is kept of a build a machine reported (a key this hub's type does not declare is left out). */
 export const keptBuild = (

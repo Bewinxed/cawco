@@ -12,6 +12,7 @@ import type { MachineReturn } from "./machine-return";
 import {
   heldProcesses,
   keptBuild,
+  outlivedAgent,
   RESTORE_HORIZON_MS,
   RESTORE_MAX,
   reattachable,
@@ -56,7 +57,6 @@ export type MachineReturnContext = Pick<
   | "keepPrompt"
   | "keptConversations"
   | "releaseTurns"
-  | "launchingOn"
   | "learnCheckout"
   | "lifetime"
   | "machineCalls"
@@ -88,6 +88,7 @@ export type MachineReturnContext = Pick<
   | "settlePending"
   | "socketAddress"
   | "sshRecordOf"
+  | "startsOn"
   | "streamRelay"
   | "streams"
   | "tailnetHttps"
@@ -279,7 +280,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // The contract this connection's agent speaks, read before any
     // start goes to it ({@link startHold}).
     ctx.agentProtocols.set(message.machineId, agentFrame.build?.protocol);
-    ctx.flushOwedStarts(message.machineId);
   };
 
   const relayConnected = (ret: MachineReturn): void => {
@@ -338,20 +338,20 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     for (const id of returningRemoved) {
       ctx.lifecycle.preserveUnattached(id);
     }
-    // A launch its agent still has stays the session's one; one it
-    // does not have is over, and the restore below starts it anew.
+    // What became of each start that was on its way as the last connection
+    // ended: its process there is taken back below; one with none goes again
+    // ({@link startsGo}).
     ctx.settleLaunchesOn(
       message.machineId,
       agentFrame.instances,
-      registrationCustody,
-      "register"
+      registrationCustody
     );
     const settled = ctx.db.settleInstances(
       message.machineId,
       agentFrame.instances,
       [
         ...heldProcesses(registrationCustody),
-        ...ctx.launchingOn(message.machineId),
+        ...ctx.startsOn(message.machineId),
       ],
       agentFrame.resumableAt
     );
@@ -387,15 +387,16 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       custody.state === "available" ? custody.instances : []
     );
     const heldOpencode = custody.state === "available" && custody.opencode;
-    // Whose process outlived the agent: a child sessiond kept alive,
-    // or the one opencode server, which keeps every session it holds.
     const outlived = (row: (typeof settled)[number]): boolean =>
-      heldIds.has(row.id) ||
-      (heldOpencode &&
-        traitsOf(row.harness).custody === "server" &&
-        row.sessionId !== null);
+      outlivedAgent(custody, row);
+    // One with no process there and one coming is its start's, which what it
+    // was sent waits behind already (launches.ts `goesAgain`).
+    const starting = new Set(ctx.startsOn(message.machineId));
+    const left = settled.filter(
+      (row) => outlived(row) || !starting.has(row.id)
+    );
     const registeredAt = Date.now();
-    for (const row of settled) {
+    for (const row of left) {
       // A process that outlived the agent holds what reached it and
       // has not been read, and nothing else: whatever the agent that
       // went away had not handed it yet went with that agent, and is
@@ -770,6 +771,14 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     ctx.takeUpMovesOn(message.machineId);
   };
 
+  const startsGo = (ret: MachineReturn): void => {
+    const { message } = ret;
+    // Every start it is owed, once its return is worked through: those kept
+    // while it was away, and those that went to it and never came up
+    // ({@link sessionsSettled}).
+    ctx.flushOwedStarts(message.machineId);
+  };
+
   const cutTurnsResumed = (ret: MachineReturn): void => {
     const { agentFrame } = ret;
     // Behind what it was owed, which is its next turn when it has
@@ -883,6 +892,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     reconciled,
     windowEnded,
     movesTakenUp,
+    startsGo,
     cutTurnsResumed,
     delegateWaitsAsked,
     keepAliveWake,

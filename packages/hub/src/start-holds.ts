@@ -1,6 +1,5 @@
 import { timerMs } from "@cawco/core/clock";
 import type { HubEnvelope } from "@cawco/core/envelopes";
-import type { SpawnPayload } from "@cawco/core/protocol";
 import { updatesWords } from "@cawco/core/words/updates";
 import { Schema } from "effect";
 import { ElysiaStatus } from "elysia";
@@ -25,7 +24,7 @@ export class StartsHeld extends Schema.TaggedError<StartsHeld>()("StartsHeld", {
   message: Schema.String,
 }) {}
 
-/** Each machine's paced launches: when the last went, those waiting their turn (each kept on its row, `db.oweSpawn`), and the timer that sends the next. */
+/** Each machine's paced launches: when the last went, those waiting their turn (each kept on its row), and the timer that sends the next. */
 interface Pacing {
   last: number;
   queue: string[];
@@ -42,6 +41,7 @@ export type StartHoldsContext = Pick<
   | "holdSignedOut"
   | "lifetime"
   | "machineCalls"
+  | "machineCustody"
   | "machineName"
   | "machinePause"
   | "machinePresence"
@@ -62,7 +62,12 @@ export type StartHoldsContext = Pick<
 /** What a start's send takes of the launches (launches.ts), made before it. */
 type StartHoldsLaunches = Pick<
   ReturnType<typeof createLaunches>,
-  "bounded" | "inFlightRefusal" | "launches" | "openInstance" | "wakeOf"
+  | "bounded"
+  | "inFlightRefusal"
+  | "openInstance"
+  | "underRequest"
+  | "wakeOf"
+  | "withHeldPicks"
 >;
 
 export const createStartHolds = (
@@ -124,27 +129,36 @@ export const createStartHolds = (
     startHold(machineId) !== undefined ||
     (cwd !== undefined && ctx.workItems.closingAt(machineId, cwd));
   /**
-   * Why `instanceId`'s start is kept on its row at the hub ({@link sendSpawn}),
-   * in {@link startHold}'s words; nothing once it went, or while it only
+   * Why `instanceId`'s start stands on its row and does not go on now
+   * ({@link sendSpawn}): its machine takes none ({@link startHold}), or is
+   * away, though it was sent there. Nothing while it is on its way, or only
    * waits its turn among the hub's own launches ({@link paceSpawn}). It goes
-   * by itself when the hold ends ({@link flushOwedStarts}).
+   * by itself once that is over ({@link flushOwedStarts}).
    */
   const startHeldWords = (instanceId: string): string | undefined => {
-    if (!ctx.db.owesSpawn(instanceId)) {
+    const [row] = ctx.db.getInstancesByIds([instanceId]);
+    if (!(row && ctx.db.startStands(instanceId))) {
       return undefined;
     }
-    const [row] = ctx.db.getInstancesByIds([instanceId]);
-    return row ? startHold(row.machineId)?.words : undefined;
+    const { machineId } = row;
+    if (!ctx.registry.agent(machineId)) {
+      return (
+        startHold(machineId)?.words ??
+        `${ctx.machineName(machineId)} is offline`
+      );
+    }
+    return ctx.db.owesSpawn(instanceId)
+      ? startHold(machineId)?.words
+      : undefined;
   };
 
   /**
-   * Sends a start as it was asked (`envelope`), bound now ({@link bounded}:
-   * its workspace, its generation, in flight from here); or, while its
-   * machine takes no such start ({@link holdingStarts}), keeps it on its row as
-   * asked, and binds it when it goes ({@link flushOwedStarts}). Either way
-   * its credential and account are the hub's as of its start
-   * (`grantLaunch`). A dashboard's start (`sendDashboardStart`)
-   * and a continuation's (spawns.ts `spawnFromHub`) meet the same hold.
+   * Takes a start as it was asked (`envelope`): put on its session's row,
+   * where it stands until a process of it is up (launches.ts `launches`),
+   * then sent now ({@link sendStart}); or, while its machine takes no start
+   * ({@link startHold}), kept there and sent when the hold ends
+   * ({@link flushOwedStarts}). Every start but one the hub's own job answers
+   * for (spawns.ts `spawnFromHub`) is taken here.
    */
   const sendSpawn = (
     agent: ReturnType<typeof ctx.registry.agent>,
@@ -153,29 +167,62 @@ export const createStartHolds = (
     /** The hub's own launch (a restore, a relaunch): it goes in its turn ({@link paceSpawn}). */
     paced = false
   ) => {
-    if (holdingStarts(machineId, envelope.payload.cwd) && envelope.instanceId) {
-      ctx.db.oweSpawn(envelope.instanceId, envelope, Date.now());
-      return;
-    }
+    const held = holdingStarts(machineId, envelope.payload.cwd);
     // No link and no hold: the caller found the machine offline first.
-    if (!agent) {
+    if (!(held || agent)) {
       return;
     }
-    if (paced && envelope.instanceId && paceSpawn(machineId)) {
-      ctx.db.oweSpawn(envelope.instanceId, envelope, Date.now());
-      queueStart(machineId, envelope.instanceId);
+    const { instanceId } = envelope.payload;
+    // Under one request however often it goes: its machine runs it once.
+    const start = {
+      ...envelope,
+      payload: launches.underRequest(envelope.payload),
+    };
+    ctx.db.oweSpawn(instanceId, start, Date.now());
+    if (held || !agent) {
       return;
     }
-    const bound = launches.bounded(envelope.payload);
+    if (paced && paceSpawn(machineId)) {
+      queueStart(machineId, instanceId);
+      return;
+    }
+    return sendStart(agent, machineId, start);
+  };
+
+  /**
+   * Sends a start that stands on its row, bound now ({@link bounded}: its
+   * workspace, its generation, in flight from here), to the id its machine
+   * has now: it may have re-joined under a new one since (`takeFormerId`).
+   * Its credential and account are the hub's as of its start (`grantLaunch`).
+   * What was picked for the session while it waited is part of it from here,
+   * so a start that goes again takes it along. One that may not go is over:
+   * answered with why.
+   */
+  const sendStart = (
+    agent: NonNullable<ReturnType<typeof ctx.registry.agent>>,
+    machineId: string,
+    asked: HubEnvelope<"spawn">
+  ) => {
+    const { instanceId } = asked.payload;
+    const start = { ...asked, payload: launches.withHeldPicks(asked.payload) };
+    let bound: ReturnType<typeof launches.bounded>;
+    try {
+      bound = launches.bounded(start.payload);
+    } catch (error) {
+      ctx.db.takeOwedSpawn(instanceId);
+      throw error;
+    }
     if (bound instanceof ElysiaStatus) {
+      ctx.db.takeOwedSpawn(instanceId);
       return bound;
     }
-    const frame = { ...envelope, payload: bound };
+    ctx.db.startWent(instanceId, start, Date.now());
+    const frame = { ...start, machineId, payload: bound };
     ctx.machineCalls.sendToMachine(agent, frame);
-    // What waited for this start goes right behind it, in the order taken.
-    if (envelope.instanceId) {
-      ctx.releaseOwed({ instanceId: envelope.instanceId });
-    }
+    // What waited for this start goes right behind it, in the order taken,
+    // and the inputs its item held for it, then its brief.
+    ctx.releaseOwed({ instanceId });
+    ctx.startSent(instanceId);
     return frame;
   };
 
@@ -240,18 +287,14 @@ export const createStartHolds = (
   };
 
   /**
-   * Sends the next start `machineId` is owed, exactly once: the row's claim
-   * is taken before the send. While the machine is away or takes no start,
-   * its line empties and each start stays on its row for its next flush
-   * ({@link flushOwedStarts}). A start the person has since stopped is
-   * dropped; one taken already, or dropped, gives its turn to the next.
+   * Sends the next start the hub keeps for `machineId` ({@link sendStart}).
+   * While the machine is away or takes no start, its line empties and each
+   * start stays on its row for its next flush ({@link flushOwedStarts}). One
+   * that went or ended meanwhile gives its turn to the next.
    *
-   * Each is bound as it goes ({@link bounded}), on the account its row runs
-   * on now, and its machine asks for its credential as it starts it
-   * (`grantLaunch`). One that may not go (its launch is refused) fails once
-   * with the reason: the row and its work item say so, and what it was sent
-   * stays owed; one refused for its account's sign-in waits for it
-   * (limit-moves.ts `holdSignedOut`).
+   * One that may not go fails once with the reason: the row and its work
+   * item say so, and what it was sent stays owed; one refused for its
+   * account's sign-in waits for it (limit-moves.ts `holdSignedOut`).
    */
   const sendNextStart = (machineId: string): void => {
     const pacing = pacingOf(machineId);
@@ -260,84 +303,59 @@ export const createStartHolds = (
       pacing.queue = [];
       return;
     }
-    const id = pacing.queue.shift();
-    const owed = ctx.db.owedSpawns(machineId).find((one) => one.id === id);
-    if (owed && holdingStarts(machineId, owed.envelope.payload.cwd)) {
-      return;
-    }
-    if (!(owed && ctx.db.takeOwedSpawn(owed.id))) {
-      return;
-    }
-    // Taken off its row: it is in flight below only if it goes.
-    launches.launches.delete(owed.id);
-    const row = ctx.db.ownedInstance(owed.id, machineId);
-    if (
-      !row ||
-      row.endIntent ||
-      ["stopped", "discarded"].includes(row.status)
-    ) {
-      return;
-    }
-    const asked = owed.envelope;
-    const launch = boundOwed(owed.id, asked.payload);
-    if (!launch) {
+    const next = pacing.queue.shift();
+    const kept = ctx.db
+      .owedSpawns(machineId)
+      .find(({ id, sent }) => id === next && !sent);
+    // One in a workspace its machine is closing stays for its next flush.
+    if (!kept || holdingStarts(machineId, kept.envelope.payload.cwd)) {
       return;
     }
     pacing.last = Date.now();
-    // To the id the machine has now: it may have re-joined under a new one
-    // since the start was owed (`takeFormerId`).
-    ctx.machineCalls.sendToMachine(agent, {
-      ...asked,
-      machineId,
-      payload: launch,
-    });
-    // What it was sent while its start was held goes right behind it, and
-    // the inputs its item held for it, then its brief.
-    ctx.releaseOwed({ instanceId: owed.id });
-    ctx.startSent(owed.id);
-  };
-
-  /**
-   * Every start a machine is owed goes, in the order they were asked for,
-   * one at a time ({@link sendNextStart}, {@link SPAWN_PACE_MS} apart). Runs
-   * when the machine registers and when its update state changes, and does
-   * nothing while it still takes no start ({@link startHold}).
-   */
-  const flushOwedStarts = (machineId: string): void => {
-    if (!ctx.registry.agent(machineId) || holdingStarts(machineId)) {
+    const refused = refusalOf(() => sendStart(agent, machineId, kept.envelope));
+    if (refused === undefined) {
       return;
     }
-    for (const owed of ctx.db.owedSpawns(machineId)) {
-      queueStart(machineId, owed.id);
+    console.warn(`[hub] not starting ${kept.id}: ${refused}`);
+    if (!ctx.holdSignedOut(kept.id)) {
+      ctx.processFailed(kept.id, refused);
     }
-    ctx.startsFreed(machineId);
+  };
+
+  /** Why `send` sent no start, in words; none when it went. */
+  const refusalOf = (
+    send: () => ReturnType<typeof sendStart>
+  ): string | undefined => {
+    try {
+      const sent = send();
+      return sent instanceof ElysiaStatus ? sent.response.detail : undefined;
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
   };
 
   /**
-   * A kept start bound as it goes ({@link flushOwedStarts}), or, when it may
-   * not go, held or failed once with the reason ({@link processFailed}).
+   * Every start the hub keeps for a machine goes, in the order they were
+   * asked for, one at a time ({@link sendNextStart}, {@link SPAWN_PACE_MS}
+   * apart): as the machine's return is worked through, at each of its beats,
+   * and as its update state or its pause changes. Nothing goes while it still
+   * takes no start ({@link startHold}), nor while it can't say which
+   * sessions it runs: a start that went to it before may be one of them.
    */
-  const boundOwed = (
-    instanceId: string,
-    asked: SpawnPayload
-  ): SpawnPayload | undefined => {
-    /** The start does not go: held for its account's sign-in, else its row fails once, with the reason. */
-    const notStarted = (reason: string): undefined => {
-      console.warn(`[hub] not starting ${instanceId}: ${reason}`);
-      if (!ctx.holdSignedOut(instanceId)) {
-        ctx.processFailed(instanceId, reason);
-      }
-    };
-    try {
-      // In flight from here (`launchGoes`), on the account it moves to when
-      // its own was signed out there while the machine updated.
-      const bound = launches.bounded(asked);
-      return bound instanceof ElysiaStatus
-        ? notStarted(bound.response.detail)
-        : bound;
-    } catch (error) {
-      return notStarted(error instanceof Error ? error.message : String(error));
+  const flushOwedStarts = (machineId: string): void => {
+    if (
+      !ctx.registry.agent(machineId) ||
+      holdingStarts(machineId) ||
+      ctx.machineCustody.get(machineId)?.state !== "available"
+    ) {
+      return;
     }
+    for (const { id, sent } of ctx.db.owedSpawns(machineId)) {
+      if (!sent) {
+        queueStart(machineId, id);
+      }
+    }
+    ctx.startsFreed(machineId);
   };
 
   /**
@@ -479,8 +497,8 @@ export const createStartHolds = (
   };
 
   return {
-    startHold,
     holdingStarts,
+    startHold,
     startHeldWords,
     sendSpawn,
     flushOwedStarts,

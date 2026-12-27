@@ -22,7 +22,7 @@ import type {
   SessionCustody,
   SpawnPayload,
 } from "@cawco/core/protocol";
-import { resumedKey, startedInOf } from "@cawco/core/protocol";
+import { OVER_STATUSES, resumedKey, startedInOf } from "@cawco/core/protocol";
 import type { Relaunch } from "@cawco/core/relaunch";
 import { relaunchOf, resumeOf } from "@cawco/core/relaunch";
 import type { ModeAsk } from "@cawco/core/session-messages";
@@ -32,6 +32,7 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
+import { outlivedAgent } from "./agent-socket/wire-reads";
 import { cleanSpawn, fencedSpawn } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
@@ -113,21 +114,29 @@ export type LaunchesContext = Pick<
   | "launchModel"
   | "launchRefusal"
   | "lifecycle"
+  | "losePending"
   | "machineCalls"
   | "machineName"
   | "modelRefusal"
   | "owedOn"
   | "ownMachineIdRead"
+  | "processFailed"
   | "processGeneration"
   | "projectMemory"
+  | "registry"
   | "releaseOwed"
   | "sessionName"
+  | "startUnanswered"
   | "stopOver"
   | "takeOwedMove"
   | "typeSettingsOf"
   | "unstrand"
   | "workItems"
 >;
+
+/** Whether the start replaces a process its machine may still be running: a session listed there, or held, says nothing of it. */
+const replacesProcess = (payload: SpawnPayload): boolean =>
+  payload.relaunch === true || payload.resume?.rewindId !== undefined;
 
 export const createLaunches = (ctx: LaunchesContext) => {
   /**
@@ -143,19 +152,27 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * the session meanwhile goes to its machine behind the launch, which runs
    * one session's envelopes in order. It settles when its process installs
    * its credential ({@link launchSettled} from the ack), when the machine
-   * says the session is up for a launch that replaces nothing, when it fails,
-   * sleeps or stops, when its machine's socket closes, when its machine
-   * stops naming its start's request (machine-calls.ts `watchSent`), and
-   * when its machine names it nowhere once the hub no longer waits on its
-   * start ({@link settleLaunchesOn}). A start kept while
-   * its machine installs an update is in flight from when it is kept
-   * (`db.owesSpawn`), and minted when it goes (`flushOwedStarts`).
+   * says the session is up for a launch that replaces nothing, when it
+   * fails, sleeps or stops, and as its machine says what it carries
+   * ({@link settleLaunchesOn}).
+   *
+   * A START THE HUB TOOK STANDS ON ITS SESSION'S ROW (`db.oweSpawn`) until
+   * then: written before it goes (start-holds.ts `sendSpawn`), so a restart
+   * of the hub, of its machine's agent or of both forgets none. This map is
+   * what this hub sent and has yet to hear of. Until 2026-12-26 sending a
+   * start took it off its row, and one whose agent died before it read it
+   * was filed asleep with no word to anyone. The hub's own launches a job
+   * of its own answers for (spawns.ts `spawnFromHub`) stand on no row.
    */
   const launches = new Map<
     string,
     {
       readonly machineId: string;
       readonly generation: string;
+      /** The connection of its machine it went on, by its socket's id. */
+      readonly link: string | undefined;
+      /** Why its machine refused it, in its answer: its session's failure once that machine has no process of it either. */
+      refused?: string;
       /** It replaces a process the machine may still be running: only its own ack says it is up. */
       readonly replaces: boolean;
       /** The request its start went under, watched while its machine names it; none for a launch its machine asked a grant for that the hub had not sent ({@link grantLaunch}). */
@@ -169,22 +186,23 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * part alone (pi's report, a second after an account is signed in) says
    * nothing of what is still starting. Read as gone, such a session was
    * filed asleep and started a second time over its first turn. Still on
-   * their way ({@link launchingOn}) until a beat that names what starts
+   * their way ({@link startsOn}) until a beat that names what starts
    * (its custody) has said ({@link settleLaunchesOn}).
    */
   const unheard = new Map<string, string>();
   const launchInFlight = (instanceId: string): boolean =>
-    launches.has(instanceId) || ctx.db.owesSpawn(instanceId);
+    launches.has(instanceId) || ctx.db.startStands(instanceId);
   /** Why another launch of `instanceId` does not go now; none when it may. */
   const inFlightRefusal = (instanceId: string): string | undefined =>
     launchInFlight(instanceId)
       ? `${instanceId} is already starting: its launch is still on its way to its machine, and only one goes at a time.`
       : undefined;
   /**
-   * The launch of `instanceId` is over, for `why`; only the one of
-   * `generation` when one is named. Settled before whatever its end does
-   * next (a sleep that wakes for what it is owed, a death started again),
-   * so the next launch may go; what it is owed follows that path.
+   * The launch of `instanceId` is over, for `why`, and its start off its
+   * row; only the one of `generation` when one is named. Settled before
+   * whatever its end does next (a sleep that wakes for what it is owed, a
+   * death started again), so the next launch may go; what it is owed follows
+   * that path. Whether this hub had it on its way.
    */
   const launchSettled = (
     instanceId: string,
@@ -193,9 +211,14 @@ export const createLaunches = (ctx: LaunchesContext) => {
   ): boolean => {
     const launch = launches.get(instanceId);
     if (
-      !launch ||
-      (generation !== undefined && generation !== launch.generation)
+      launch &&
+      generation !== undefined &&
+      generation !== launch.generation
     ) {
+      return false;
+    }
+    ctx.db.takeOwedSpawn(instanceId);
+    if (!launch) {
       return false;
     }
     launches.delete(instanceId);
@@ -229,24 +252,34 @@ export const createLaunches = (ctx: LaunchesContext) => {
       }
     }
   };
+  /** Its machine answered the launch that went under `requestId`: its session is in place, or `error`, why not ({@link settleLaunchesOn} files it, unless its failure's own frame has). */
+  const startAnswered = (requestId: string, error?: string): void => {
+    for (const [instanceId, launch] of launches) {
+      if (launch.requestId !== requestId) {
+        continue;
+      }
+      if (error === undefined) {
+        launchStarted(instanceId, "its machine has it in place");
+      } else {
+        launch.refused = error;
+      }
+      return;
+    }
+  };
   /**
    * A machine's own word on what it carries, at each register and each
-   * heartbeat with a custody reading: one it lists running that replaces
-   * nothing is up; a launch to it that it names nowhere (not running, not
-   * held, not on its way) is gone, dropped there or with an agent that
-   * restarted. At a beat, a launch whose start the hub still waits on
-   * (machine-calls.ts `waitsOn`: the beat may have been read before the
-   * start arrived) changes nothing: its start is its own to settle, by its
-   * answer or by its machine no longer naming it ({@link launchGoes}). A
-   * register is read after every launch to its last connection, so there
-   * one named nowhere is gone. Its socket closing alone settles nothing:
-   * an agent that only reconnected still has its launches.
+   * heartbeat, and what it means for each launch and each start of its
+   * sessions. A machine that cannot say (a keeper that does not answer) has
+   * said nothing: all of it waits for the beat that can. One it lists running
+   * that replaces nothing is up. Every other is decided by the connection it
+   * went on ({@link settleSentHere}, {@link settleSentBefore}).
    */
   const settleLaunchesOn = (
     machineId: string,
     live: readonly string[],
     custody: SessionCustody,
-    heard: "register" | "beat"
+    /** The requests the beat names as running there. */
+    working: readonly string[] = []
   ): void => {
     if (custody.state !== "available") {
       return;
@@ -259,19 +292,138 @@ export const createLaunches = (ctx: LaunchesContext) => {
     ]);
     heardOf(machineId, running, named);
     for (const [instanceId, launch] of [...launches]) {
-      if (launch.machineId !== machineId) {
-        continue;
-      }
-      if (running.has(instanceId) && !launch.replaces) {
+      if (
+        launch.machineId === machineId &&
+        running.has(instanceId) &&
+        !launch.replaces
+      ) {
         launchStarted(instanceId, "its machine runs it");
-      } else if (
-        !named.has(instanceId) &&
-        (heard === "register" ||
-          launch.requestId === undefined ||
-          !ctx.machineCalls.waitsOn(launch.requestId))
+      }
+    }
+    const link = ctx.registry.agent(machineId)?.id;
+    settleSentHere(machineId, link, running, named, working);
+    settleSentBefore(machineId, link, running, custody);
+    for (const [instanceId, launch] of [...launches]) {
+      if (
+        launch.machineId === machineId &&
+        launch.link !== link &&
+        !named.has(instanceId)
       ) {
         launchSettled(instanceId, "its machine no longer has it");
       }
+    }
+  };
+  /**
+   * The launches sent on the connection `machineId` has now (`link`): its to
+   * answer. While the hub waits on one (machine-calls.ts `waitsOn`) or the
+   * beat names it, nothing is decided. Past that, one it refused is over
+   * ({@link launchFailed}); one nothing is heard of goes again, under its
+   * request: a machine that let it fall makes it now, and one that has it
+   * still to read (an agent held up for a minute says its beat before it
+   * reads its socket) knows the second for the first.
+   */
+  const settleSentHere = (
+    machineId: string,
+    link: string | undefined,
+    running: ReadonlySet<string>,
+    named: ReadonlySet<string>,
+    working: readonly string[]
+  ): void => {
+    for (const [instanceId, { refused, ...launch }] of [...launches]) {
+      const waited =
+        launch.requestId !== undefined &&
+        (ctx.machineCalls.waitsOn(launch.requestId) ||
+          working.includes(launch.requestId));
+      const goesOn = refused !== undefined && running.has(instanceId);
+      if (
+        launch.machineId !== machineId ||
+        launch.link !== link ||
+        waited ||
+        (named.has(instanceId) && !goesOn)
+      ) {
+        continue;
+      }
+      if (refused === undefined && ctx.db.startStands(instanceId)) {
+        goesAgain(instanceId, "its machine has said nothing of it");
+      } else {
+        launchFailed(
+          instanceId,
+          refused ?? "its machine has said nothing of it",
+          goesOn
+        );
+      }
+    }
+  };
+  /**
+   * The starts sent to `machineId` on a connection that ended, by this hub or
+   * the one before it: each was made where its process runs, or is there for
+   * the register to take back (held by a keeper, nothing starting it). Else
+   * it goes again ({@link goesAgain}).
+   */
+  const settleSentBefore = (
+    machineId: string,
+    link: string | undefined,
+    running: ReadonlySet<string>,
+    custody: Extract<SessionCustody, { state: "available" }>
+  ): void => {
+    const starts = ctx.db
+      .owedSpawns(machineId)
+      .filter(({ id, sent }) => sent && launches.get(id)?.link !== link);
+    const envelopes = new Map(
+      starts.map((start) => [start.id, start.envelope])
+    );
+    for (const row of ctx.db.getInstancesByIds([...envelopes.keys()])) {
+      const asked = envelopes.get(row.id)?.payload;
+      const there =
+        running.has(row.id) ||
+        (!custody.pending?.includes(row.id) && outlivedAgent(custody, row));
+      if (there && asked && !replacesProcess(asked)) {
+        launchSettled(row.id, "its process is there");
+        continue;
+      }
+      goesAgain(
+        row.id,
+        "the connection it went on ended before its machine had made it"
+      );
+      // What it was sent and its last process never read waits for this one.
+      if (!there) {
+        ctx.losePending(row.id, true);
+      }
+    }
+  };
+  /**
+   * The start of `instanceId` went to its machine, which has not made it, for
+   * `why`: the hub sends it again, under the request it went under, so a
+   * machine that is at it still, or was done with it, starts nothing twice
+   * (agent request-record.ts). What the session is sent meanwhile waits here
+   * for it, and goes behind it.
+   */
+  const goesAgain = (instanceId: string, why: string): void => {
+    console.info(`[hub] the start of ${instanceId} goes again: ${why}`);
+    launches.delete(instanceId);
+    ctx.db.startGoesAgain(instanceId);
+  };
+  /**
+   * The launch of `instanceId` came to nothing, for `why`: its session failed
+   * to start; `goesOn`, its process before it runs on and only the start
+   * failed, in one turn, so the publish reads the row live with why. A
+   * launch that stands on no row is its job's to answer for.
+   */
+  const launchFailed = (
+    instanceId: string,
+    why: string,
+    goesOn: boolean
+  ): void => {
+    const stands = ctx.db.startStands(instanceId);
+    launchSettled(instanceId, why);
+    if (!stands) {
+      return;
+    }
+    if (goesOn) {
+      ctx.db.failInstance(instanceId, why);
+      ctx.db.markInstanceLive(instanceId);
+    } else {
+      ctx.processFailed(instanceId, why);
     }
   };
   /**
@@ -289,24 +441,17 @@ export const createLaunches = (ctx: LaunchesContext) => {
     launches.set(payload.instanceId, {
       machineId: stored.machineId,
       generation,
-      replaces:
-        payload.relaunch === true || payload.resume?.rewindId !== undefined,
+      link: ctx.registry.agent(stored.machineId)?.id,
+      replaces: replacesProcess(payload),
       requestId,
     });
-    if (requestId === undefined) {
-      return;
+    if (requestId !== undefined) {
+      // Waited on while its machine's beats name it; what one they stop
+      // naming means is that machine's next word's ({@link settleLaunchesOn}).
+      ctx.machineCalls.watchSent(stored.machineId, requestId, () =>
+        ctx.startUnanswered(payload.instanceId, requestId)
+      );
     }
-    // Its start is waited on while its machine's beats name it: one they
-    // stop naming for a quiet spell never landed, and the launch is over.
-    ctx.machineCalls.watchSent(stored.machineId, requestId, () => {
-      if (launches.get(payload.instanceId)?.requestId === requestId) {
-        launchSettled(
-          payload.instanceId,
-          "its machine stopped naming its start",
-          generation
-        );
-      }
-    });
   };
   /**
    * What a launching session puts in its own instructions: the fleet's
@@ -415,7 +560,9 @@ export const createLaunches = (ctx: LaunchesContext) => {
    * The row of the launch asking ({@link grantLaunch}), when it is the one
    * the row is on now, from the machine it runs on; why it may not ask,
    * otherwise. One the hub has no record of in flight (it restarted since the
-   * launch went) is in flight again from here.
+   * launch went) is in flight again from here, unless its session has failed,
+   * ended or been filed asleep since: whoever asked for it was told so, and a machine that wakes
+   * with it still to read starts nothing behind their back.
    */
   const askingLaunch = (
     machineId: string,
@@ -437,9 +584,10 @@ export const createLaunches = (ctx: LaunchesContext) => {
     const launch = launches.get(read.id);
     const current =
       asked.processGeneration === ctx.processGeneration(read) &&
-      (!launch ||
-        (launch.machineId === machineId &&
-          launch.generation === asked.processGeneration));
+      (launch
+        ? launch.machineId === machineId &&
+          launch.generation === asked.processGeneration
+        : !(OVER_STATUSES.has(read.status) || read.status === "sleeping"));
     if (!current) {
       return {
         refusal:
@@ -454,14 +602,17 @@ export const createLaunches = (ctx: LaunchesContext) => {
     }
     return read;
   };
-  /** The sessions whose launch to `machineId` is on its way: a process the machine is about to have, or has and is about to list ({@link unheard}). */
-  const launchingOn = (machineId: string): string[] => [
-    ...[...launches]
-      .filter(([, launch]) => launch.machineId === machineId)
-      .map(([instanceId]) => instanceId),
-    ...[...unheard]
-      .filter(([, machine]) => machine === machineId)
-      .map(([instanceId]) => instanceId),
+  /** The sessions of `machineId` a process is coming for: their start stands, kept here or on its way, or their launch is ({@link launches}), or is up and about to be listed ({@link unheard}). */
+  const startsOn = (machineId: string): string[] => [
+    ...new Set([
+      ...ctx.db.owedSpawns(machineId).map(({ id }) => id),
+      ...[...launches]
+        .filter(([, launch]) => launch.machineId === machineId)
+        .map(([instanceId]) => instanceId),
+      ...[...unheard]
+        .filter(([, machine]) => machine === machineId)
+        .map(([instanceId]) => instanceId),
+    ]),
   ];
   /**
    * Sessions launched with no effort of their own: the first effort each
@@ -1346,13 +1497,16 @@ export const createLaunches = (ctx: LaunchesContext) => {
     launchSettled,
     launchStarted,
     settleLaunchesOn,
+    startAnswered,
     grantLaunch,
-    launchingOn,
+    startsOn,
     effortUnasked,
     forkedFromOf,
     forkLineage,
     forkNoticeFor,
     sessionWorkspace,
+    underRequest,
+    withHeldPicks,
     bounded,
     settleMode,
     modeOf,
