@@ -319,6 +319,7 @@
       {words.runsOnNote}
     </p>
     <Choice
+      folds
       label={words.harness}
       onchange={(next) => {
         draft.harness = next;

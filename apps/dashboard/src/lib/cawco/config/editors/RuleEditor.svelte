@@ -380,6 +380,8 @@
         problem={shown("timing")}
       >
         <Choice
+          folds
+          id="rule-timing"
           label="Send it"
           onchange={(next) => {
             draft.timing = next;
