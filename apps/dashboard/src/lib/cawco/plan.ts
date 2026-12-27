@@ -6,13 +6,7 @@
  * applied, and the hub is asked for the plan whole (`plan.resync`), once per
  * gap.
  */
-import {
-  type PlanDelta,
-  type PlanSnapshot,
-  type PlanStepStatus,
-  type SessionPlan,
-  treeOf,
-} from "@cawco/core/plan";
+import type { PlanDelta, PlanSnapshot, SessionPlan } from "@cawco/core/plan";
 import type { StreamServerMessage } from "@cawco/core/stream";
 import { applyPatch } from "rfc6902";
 import { SessionPlanSchema } from "#lib/cawco/stored-shapes.js";
@@ -85,42 +79,6 @@ export function handlePlanMessage(
   return true;
 }
 
-/** One row of a plan's tree: a step or a to-do, its children under it. */
-export interface PlanNode {
-  children: PlanNode[];
-  id: string;
-  status: PlanStepStatus;
-  text: string;
-}
-
-/** A plan's steps, as their tree. */
-export const stepsTree = (plan: SessionPlan | undefined): PlanNode[] =>
-  treeOf(
-    (plan?.steps ?? []).map((step) => ({
-      depth: step.depth,
-      node: {
-        id: step.id,
-        status: step.status,
-        text: step.content,
-        children: [],
-      },
-    }))
-  );
-
-/** A task attempt's to-dos, as their tree: ticked is completed. */
-export const todosTree = (plan: SessionPlan | undefined): PlanNode[] =>
-  treeOf(
-    (plan?.todos ?? []).map((todo) => ({
-      depth: todo.depth,
-      node: {
-        id: todo.id ?? todo.path,
-        status: todo.done ? ("completed" as const) : ("pending" as const),
-        text: todo.text,
-        children: [],
-      },
-    }))
-  );
-
 /** The plan has something to show: steps, or a task's to-dos. */
 export const planShows = (plan: SessionPlan | undefined): boolean =>
-  !!plan && (plan.steps.length > 0 || todosTree(plan).length > 0);
+  !!plan && (plan.steps.length > 0 || !!plan.todos?.length);

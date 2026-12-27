@@ -1,6 +1,7 @@
 /**
- * What one session waits on the person for, as its pane's tray row shows
- * it (WaitingChip, WaitingCard): what its delegation tree asked him, read
+ * What one session waits on the person for ({@link SessionQuestions}), and
+ * the list of it on its pane's tray row ({@link SessionWaiting}; WaitingChip,
+ * WaitingCard): what its delegation tree asked him, read
  * from the hub (`GET /api/instances/:id/questions`, core
  * session-questions.ts), after the asks its tree's turns are parked on,
  * which the pane already holds (SessionPane `parked`, its connect asks).
@@ -35,50 +36,42 @@ import {
   waitingRows,
 } from "./rows";
 
-export interface SessionWaitingInput {
+interface SessionQuestionsInput {
   /** The asks its tree's turns are parked on, as rows read them. */
   asks: () => WaitingAsk[];
   /** The questions its tree asked whose subject is being worked on (stores/changing.svelte.ts). */
-  changing: () => readonly ChangingQuestion[];
-  /** The session the pane shows. */
+  changing?: () => readonly ChangingQuestion[];
+  /** The session whose tree asks. */
   instanceId: () => string;
-  /** The pane is on screen and the hub holds the session's row: only then is the hub's list read. */
+  /** It is on screen and the hub holds the session's row: only then is the hub's list read. */
   onScreen: () => boolean;
   /** The ids of what the composer parks, in the order its cards are walked: the rows stand in it too. */
-  order: () => readonly string[];
-  /** The hub's list as the page's server load read it (waiting/served-waits.ts): the first read's, until the pane's own lands. */
+  order?: () => readonly string[];
+  /** The hub's list as the page's server load read it (waiting/served-waits.ts): the first read's, until the page's own lands. */
   served?: SessionQuestion[];
-  /** A parked ask's row pressed: the ask comes into view where it is answered. */
-  showAsk: (row: WaitingRow & { requestId: string }) => void;
-  /** A question's row pressed: whether the composer parks it and brought it up (core parked.ts), so it opens nowhere else. */
-  showParked?: (row: WaitingRow) => boolean;
-  /** The row of one being worked on pressed: it comes up on the composer, or where it is answered; the list stands until it has. */
-  showWorkedOn: (one: ChangingQuestion) => void;
 }
 
-export class SessionWaiting {
+export class SessionQuestions {
   /** The hub's last list; null before the first read lands. */
   questions = $state<SessionQuestion[] | null>(null);
   /** Why the last read failed, in a clause; null once one went. */
   failure = $state<string | null>(null);
-  /** The list stands open over the tray row. */
-  shown = $state(false);
   readonly rows = $derived.by((): WaitingRow[] =>
     inOrder(
       waitingRows(
         this.questions ?? [],
         this.#input.asks(),
-        this.#input.changing(),
+        this.#input.changing?.(),
         this.#input.instanceId()
       ),
-      this.#input.order()
+      this.#input.order?.() ?? []
     )
   );
-  readonly #input: SessionWaitingInput;
+  readonly #input: SessionQuestionsInput;
   #reading: AbortController | null = null;
 
   /** Reads the session's list while the component that made it stands. */
-  constructor(input: SessionWaitingInput) {
+  constructor(input: SessionQuestionsInput) {
     this.#input = input;
     this.questions = input.served ?? null;
     $effect(() => {
@@ -89,6 +82,51 @@ export class SessionWaiting {
       this.#read(input.instanceId());
       return () => this.#reading?.abort(LET_GO);
     });
+  }
+
+  /** Reads again now (a failure's Try again). */
+  again = (): void => {
+    this.#read(this.#input.instanceId());
+  };
+
+  #read(id: string): void {
+    this.#reading?.abort(LET_GO);
+    const reading = new AbortController();
+    this.#reading = reading;
+    hubData(
+      hub.api.instances({ id }).questions.get({
+        fetch: { signal: reading.signal },
+      })
+    )
+      .then((read) => {
+        this.questions = read.questions;
+        this.failure = null;
+      })
+      .catch((error: unknown) => {
+        if (!reading.signal.aborted) {
+          this.failure = failureClause(error);
+        }
+      });
+  }
+}
+
+export interface SessionWaitingInput extends SessionQuestionsInput {
+  /** A parked ask's row pressed: the ask comes into view where it is answered. */
+  showAsk: (row: WaitingRow & { requestId: string }) => void;
+  /** A question's row pressed: whether the composer parks it and brought it up (core parked.ts), so it opens nowhere else. */
+  showParked?: (row: WaitingRow) => boolean;
+  /** The row of one being worked on pressed: it comes up on the composer, or where it is answered; the list stands until it has. */
+  showWorkedOn: (one: ChangingQuestion) => void;
+}
+
+export class SessionWaiting extends SessionQuestions {
+  /** The list stands open over the tray row. */
+  shown = $state(false);
+  readonly #input: SessionWaitingInput;
+
+  constructor(input: SessionWaitingInput) {
+    super(input);
+    this.#input = input;
     // Nothing left to list takes the open list with it.
     $effect(() => {
       if (this.rows.length === 0) {
@@ -96,11 +134,6 @@ export class SessionWaiting {
       }
     });
   }
-
-  /** Reads again now (a failure's Try again). */
-  again = (): void => {
-    this.#read(this.#input.instanceId());
-  };
 
   /** Row `row` pressed: whether what asks it came up where the conversation answers it, so what the row stands on makes way. */
   open = (row: WaitingRow): boolean => {
@@ -131,24 +164,4 @@ export class SessionWaiting {
     }
     return refusals.reason(artifactOpenKey(row.artifact.id));
   };
-
-  #read(id: string): void {
-    this.#reading?.abort(LET_GO);
-    const reading = new AbortController();
-    this.#reading = reading;
-    hubData(
-      hub.api.instances({ id }).questions.get({
-        fetch: { signal: reading.signal },
-      })
-    )
-      .then((read) => {
-        this.questions = read.questions;
-        this.failure = null;
-      })
-      .catch((error: unknown) => {
-        if (!reading.signal.aborted) {
-          this.failure = failureClause(error);
-        }
-      });
-  }
 }

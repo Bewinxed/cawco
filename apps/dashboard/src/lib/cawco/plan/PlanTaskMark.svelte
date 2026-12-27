@@ -6,31 +6,19 @@
    * session has in hand, with nothing under it, says it here.
    */
   import { planWords } from "@cawco/core/words/plan";
-  import {
-    TaskMark,
-    type TaskMarkState,
-  } from "#lib/components/ui/agent-mark/index.js";
+  import { TaskMark } from "#lib/components/ui/agent-mark/index.js";
   import type { PlanTask } from "./plan-line";
-  import { doneIn } from "./standing";
+  import { doneIn, TASK_MARK } from "./standing";
 
   let { task }: { task: PlanTask } = $props();
 
-  /** The standings a mark says. */
-  const MARKS: Partial<Record<PlanTask["stands"], TaskMarkState>> = {
-    done: "done",
-    failed: "failed",
-    moving: "working",
-    needs: "needs",
-  };
-  const mark = $derived.by((): TaskMarkState | null => {
+  const mark = $derived.by(() => {
     const said =
       task.stands !== task.standing ||
       task.asks.length > 0 ||
       task.workers.length > 0;
-    if (said && task.stands !== "done") {
-      return null;
-    }
-    return MARKS[task.stands] ?? null;
+    const state = TASK_MARK[task.stands];
+    return state === "idle" || (said && state !== "done") ? null : state;
   });
 </script>
 

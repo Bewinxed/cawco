@@ -11,7 +11,6 @@
   import { untrack } from "svelte";
   import {
     TaskMark,
-    type TaskMarkState,
     TodoMark,
     type TodoMarkState,
   } from "#lib/components/ui/agent-mark/index.js";
@@ -24,7 +23,7 @@
   import type { PlanTask, PlanTodo } from "./plan-line";
   import { getPlanLinked } from "./plan-linked.svelte";
   import { getPlanPlace, planClock } from "./plan-place.svelte";
-  import { movesWithin } from "./standing";
+  import { movesWithin, TASK_MARK } from "./standing";
 
   let {
     brief = false,
@@ -103,15 +102,6 @@
     }
     return todo.begun || todo.standing === "moving" ? "working" : "open";
   };
-  const TASK: Record<PlanTodo["standing"], TaskMarkState> = {
-    ahead: "idle",
-    done: "done",
-    failed: "failed",
-    held: "idle",
-    moving: "working",
-    needs: "needs",
-    still: "idle",
-  };
 </script>
 
 {#snippet mark(todo: PlanTodo)}
@@ -122,7 +112,7 @@
   >
   <span class="grid h-lh w-icon-16 flex-none place-items-center">
     {#if todo.record === "task"}
-      <TaskMark holds state={TASK[todo.standing]} still={still(todo)} />
+      <TaskMark holds state={TASK_MARK[todo.standing]} still={still(todo)} />
     {:else}
       <TodoMark state={boxOf(todo)} still={still(todo)} />
     {/if}

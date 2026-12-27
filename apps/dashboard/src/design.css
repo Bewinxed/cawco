@@ -6149,14 +6149,6 @@
 @utility kit-tree-tall {
   --tree-y: calc(calc(var(--spacing) * 12) / 2);
 }
-/* A plan's steps (PlanTree): each row's mark an icon wide and a label line
-   tall, at the row's own start and top. */
-@utility kit-tree-plan {
-  --tree-glyph: var(--spacing-icon-16);
-  --tree-inset: 0px;
-  --tree-y: calc(var(--leading-base) / 2);
-  --tree-foot: var(--tree-y);
-}
 /* A row whose mark stands at the top of a first line as tall as the mark
    (an away row on a narrow stop tray, its status on a second line). */
 @utility kit-tree-on-mark {

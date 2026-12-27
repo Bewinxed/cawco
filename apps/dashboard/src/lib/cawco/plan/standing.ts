@@ -4,7 +4,12 @@
  * never stands otherwise than the sessions drawn under it; the rule itself
  * is core's (core plan-standing.ts).
  */
-import { type SessionStanding, STANDINGS } from "@cawco/core/plan-standing";
+import {
+  type SessionStanding,
+  STANDINGS,
+  type Standing,
+} from "@cawco/core/plan-standing";
+import type { TaskMarkState } from "#lib/components/ui/agent-mark/index.js";
 import { sessionAgentMark } from "../session-status";
 import type { PlanTask, PlanTodo } from "./plan-line";
 
@@ -24,6 +29,17 @@ export const sessionStanding = (id: string): SessionStanding => {
     default:
       return state satisfies never;
   }
+};
+
+/** The mark of a task that stands as each: one nobody is at work on stands still. */
+export const TASK_MARK: Record<Standing, TaskMarkState> = {
+  ahead: "idle",
+  done: "done",
+  failed: "failed",
+  held: "idle",
+  moving: "working",
+  needs: "needs",
+  still: "idle",
 };
 
 /** A task's place in the order the person reads them, the first 0: one that waits is ahead as one that can start is. */

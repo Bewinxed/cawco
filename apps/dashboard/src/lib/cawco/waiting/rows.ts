@@ -14,13 +14,16 @@ import {
   artifactQuestionOf,
   type ChangingQuestion,
 } from "@cawco/core/changing";
+import { questionsOf } from "@cawco/core/question";
 import { plainReferences } from "@cawco/core/reference-faces";
 import type {
   SessionQuestion,
   SessionQuestionKind,
 } from "@cawco/core/session-questions";
+import { askWords } from "@cawco/core/words/asks";
 import { changingWords } from "@cawco/core/words/changing";
 import { waitingWords } from "@cawco/core/words/waiting";
+import type { PendingPermission } from "../stores/sessions.svelte";
 
 /**
  * A parked ask's kind: a permission or the agent's own question, which the
@@ -61,6 +64,28 @@ export interface WaitingAsk {
   requestId: string;
   summary: string;
 }
+
+/** Ask `request` as a row reads it, asked by `from`: null for the conversation's own. */
+export const waitingAsk = (
+  { connectAsk, input, presentation, requestId, toolName }: PendingPermission,
+  from: WaitingAsk["from"]
+): WaitingAsk => {
+  if (connectAsk) {
+    return {
+      from,
+      kind: "connect",
+      requestId,
+      summary: askWords.connect(connectAsk.server),
+    };
+  }
+  const first = questionsOf(toolName, input)?.at(0);
+  return {
+    from,
+    kind: first ? "question" : "permission",
+    requestId,
+    summary: first ? first.question || first.header : presentation.summary,
+  };
+};
 
 /** Whether `row` is a parked ask, answered where it stands rather than in an artifact's panel. */
 export const isAsk = (

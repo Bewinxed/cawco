@@ -16,7 +16,6 @@
   import { planProgress } from "@cawco/core/plan";
   import { questionsOf } from "@cawco/core/question";
   import type { PermissionResult } from "@cawco/core/session-messages";
-  import { askWords } from "@cawco/core/words/asks";
   import { planWords } from "@cawco/core/words/plan";
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
   import { conversationGoneWords } from "@cawco/core/words/session-ends";
@@ -212,6 +211,7 @@
     composerIdOfRow,
     type WaitingAsk,
     type WaitingRow,
+    waitingAsk,
     waitingTitle,
   } from "./waiting/rows";
   import { servedWaitsOf } from "./waiting/served-waits";
@@ -1585,35 +1585,24 @@
   const waitingAsks = $derived<WaitingAsk[]>([
     ...parked
       .filter((row) => !changingStore.has(row.request.requestId))
-      .map((row): WaitingAsk => {
-        const [first] =
-          questionsOf(row.request.toolName, row.request.input) ?? [];
-        return {
-          kind: first ? "question" : "permission",
-          requestId: row.request.requestId,
-          summary: first
-            ? first.question || first.header
-            : row.request.presentation.summary,
-          from: row.under
-            ? { id: row.under.instanceId, title: row.under.asker }
-            : null,
-        };
-      }),
-    ...openAsks.flatMap((one): WaitingAsk[] =>
+      .map(({ request, under }) =>
+        waitingAsk(
+          request,
+          under ? { id: under.instanceId, title: under.asker } : null
+        )
+      ),
+    ...openAsks.flatMap((one) =>
       one.kind === "request" && one.request.request.connectAsk
         ? [
-            {
-              kind: "connect",
-              requestId: one.id,
-              summary: askWords.connect(one.request.request.connectAsk.server),
-              from:
-                one.request.instanceId === viewId
-                  ? null
-                  : {
-                      id: one.request.instanceId,
-                      title: askerOf(one.request),
-                    },
-            },
+            waitingAsk(
+              one.request.request,
+              one.request.instanceId === viewId
+                ? null
+                : {
+                    id: one.request.instanceId,
+                    title: askerOf(one.request),
+                  }
+            ),
           ]
         : []
     ),

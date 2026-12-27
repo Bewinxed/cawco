@@ -69,13 +69,13 @@
   import OsMark from "./OsMark.svelte";
   import PermissionSummary from "./PermissionSummary.svelte";
   import { plainMarkdown, plainStreaming } from "./plain-markdown";
-  import { stepsTree, todosTree } from "./plan";
-  import PlanTree from "./plan/PlanTree.svelte";
+  import PlanGlance from "./plan/PlanGlance.svelte";
+  import { PlanRead } from "./plan/plan-read.svelte";
   import RowFault from "./RowFault.svelte";
   import { refusals } from "./refusals.svelte";
   import SessionMark from "./SessionMark.svelte";
   import { sessionAct, stopOnRow } from "./session-acts.svelte";
-  import { sessionHarness } from "./session-names.svelte";
+  import { sessionHarness, sessionTitle } from "./session-names.svelte";
   import { cawOf, sessionStatus } from "./session-status";
   import { startFork } from "./spawn/new-session.svelte";
   import {
@@ -91,6 +91,7 @@
   } from "./stores/board.svelte";
   import { takeOverBrowser } from "./stores/browsers.svelte";
   import { answerFor, submitCommand } from "./stores/commands.svelte";
+  import { openAsksStore } from "./stores/open-asks.svelte";
   import { plansStore } from "./stores/plans.svelte";
   import { refreshContext, showContext } from "./stores/session-detail.svelte";
   import {
@@ -101,6 +102,8 @@
   import { readTranscript } from "./stores/transcript-reads.svelte";
   import MessageRow from "./transcript/MessageRow.svelte";
   import type { Message } from "./types";
+  import { waitingAsk } from "./waiting/rows";
+  import { SessionQuestions } from "./waiting/session-waiting.svelte";
 
   /** The first parked request's press: each request carries the same act, and the first is the pane's. */
   const claim = claimPrimary();
@@ -270,10 +273,25 @@
   // hub sends its streamers the plan whole on subscribe, then its deltas.
   const plan = $derived(plansStore.planOf(target.viewId));
   const progress = $derived(plan ? planProgress(plan) : null);
-  /** Its steps, else (a task attempt that wrote none) its task's to-dos. */
-  const planRows = $derived(
-    plan && plan.steps.length > 0 ? stepsTree(plan) : todosTree(plan)
-  );
+  const asked = new SessionQuestions({
+    asks: () =>
+      openAsksStore.of(target.viewId).flatMap((one) => {
+        if (one.kind !== "request") {
+          return [];
+        }
+        const { instanceId: id, request } = one.request;
+        const title = sessionTitle(id) ?? "";
+        return waitingAsk(request, id === target.viewId ? null : { id, title });
+      }),
+    instanceId: () => target.viewId,
+    onScreen: () => !!plan,
+  });
+  /** Its tasks as the plan's card has them, each as it stands. */
+  const planRead = new PlanRead({
+    instanceId: () => target.viewId,
+    shown: () => true,
+    waiting: () => asked.rows,
+  });
 
   /** The messages a peek draws: its newest, enough to see what it is up to, since a conversation runs to thousands and opening it reads them all. */
   const TAIL = 10;
@@ -605,7 +623,7 @@
         data-slot="peek-plan"
         class="max-h-48 overflow-y-auto fold-room-0 px-inset"
       >
-        <PlanTree nodes={planRows} />
+        <PlanGlance tasks={planRead.tasks} />
       </div>
     </div>
   {/if}
