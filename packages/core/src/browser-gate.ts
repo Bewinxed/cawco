@@ -9,7 +9,7 @@
  *   the CLI, a machine's agent) sends none and passes.
  * - An `Origin`, when present, must be the server's own, port included. A
  *   browser extension's is no exception, CawCo's own included, which speaks
- *   to the dashboard's page alone (apps/chrome-extension content.ts).
+ *   to the dashboard's page alone, from a frame in it (passkey-extension.ts).
  * - A navigation (`navigate`, GET or HEAD, never into an object or embed)
  *   passes from anywhere: a link from elsewhere, a sign-in coming back, a
  *   previewed copy of the dashboard loading in a pane. It cannot read what

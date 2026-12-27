@@ -111,6 +111,7 @@
   import CoverState from "./CoverState.svelte";
   import { SINK_PAD, sinkKeyRole, typedBetween } from "./keyboard-sink";
   import PasskeyQr from "./PasskeyQr.svelte";
+  import { PasskeyHere } from "./passkey-here.svelte";
 
   const primary = claimPrimary();
 
@@ -1542,8 +1543,18 @@
     }
   );
 
+  /** The last failure it said: what draws it is read as it fades out too, when the view already says none. */
+  let lastFail: Extract<typeof shown, { kind: "fail" }> | undefined;
+  const failed = $derived.by(() => {
+    lastFail = shown?.kind === "fail" ? shown : lastFail;
+    return lastFail;
+  });
+
   /** The active passkey QR for this browser, while the person holds it. */
   const passkeyQr = $derived(mine ? activePasskeyQr(browser?.key) : null);
+
+  /** This computer's passkeys, as another way to answer it. */
+  const passkeyHere = new PasskeyHere(() => passkeyQr);
 
   /** The card goes at the press; one its machine could not end is said, since the page still waits. */
   async function closePasskey(asked: PasskeyQrFrame) {
@@ -1864,6 +1875,7 @@
       <PasskeyQr
         frame={passkeyQr}
         browserKey={browser.key}
+        here={passkeyHere.offer}
         onclose={() => closePasskey(passkeyQr)}
       />
     {/if}
@@ -1871,8 +1883,7 @@
   <!-- A failure is the panel's own words, not the browser's page: it runs
        to the card's top under the head and takes its room on its scroller,
        as the panel's other failures do. -->
-  {#if shown?.kind === "fail"}
-    {const failed = $derived(shown)}
+  {#if shown?.kind === "fail" && failed}
     <!-- A failure as the house's region fault draws one (RegionFault): Caw
          on the axis, the largest thing, over one headline and one line;
          under them the one way out leads on the coral, the others quiet

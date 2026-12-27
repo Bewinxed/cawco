@@ -168,6 +168,12 @@ export const dashboardOrigins = (registry: RegistryShape): string[] => [
   ),
 ];
 
+/** Of {@link dashboardOrigins}, the https ones, each as a browser writes a page's origin: what the person's CawCo extension takes as this CawCo (core passkey-extension.ts). */
+export const secureDashboardOrigins = (registry: RegistryShape): string[] =>
+  dashboardOrigins(registry)
+    .map((one) => new URL(one).origin)
+    .filter((origin) => origin.startsWith("https://"));
+
 /**
  * Every host the dashboard is known by: the operator's override, the
  * tailnet name's while the hub serves it, each origin a dashboard reached

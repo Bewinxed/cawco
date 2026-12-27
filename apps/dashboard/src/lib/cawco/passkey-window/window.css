@@ -1,0 +1,29 @@
+/* The stylesheet of the CawCo extension's windows (apps/chrome-extension,
+   whose build compiles it): the house design layer, its utilities generated
+   for the parts they draw and no others, as the decision host's sheet is
+   (decisions/host/host.css says why). A page of the extension has no server
+   to pick a font set, so it wears the house's. */
+@layer properties, theme, base, vendor, components, utilities, overrides;
+@import "tailwindcss/theme.css" layer(theme);
+@import "../../tokens/preflight.css" layer(base);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "../../../house-faces/wordmark.css";
+@import "../../../house-faces/source.css";
+@import "../../../design.css";
+
+@source "./";
+@source "../../components/ui/button/";
+@source "../../components/ui/glyph-swap/";
+@source "../../components/ui/live-dot/";
+@source "../../components/ui/morph-text/";
+@source "../../components/ui/spinner/";
+
+@layer base {
+  :root {
+    color-scheme: light;
+    background: var(--ground);
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
+}

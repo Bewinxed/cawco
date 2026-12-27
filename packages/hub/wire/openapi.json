@@ -5274,6 +5274,154 @@
         }
       }
     },
+    "/api/browsers/{key}/passkey-answer": {
+      "post": {
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "answer": {
+                    "type": "object",
+                    "properties": {
+                      "authenticatorAttachment": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "response": {
+                        "type": "object",
+                        "properties": {
+                          "authenticatorData": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "clientDataJSON": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "userHandle": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "authenticatorData",
+                          "clientDataJSON",
+                          "signature"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "response"
+                    ]
+                  },
+                  "ceremony": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "answer",
+                  "ceremony"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiBrowsersByKeyPasskeyAnswer",
+        "responses": {
+          "200": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer200"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer400"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 409",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer409"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer422"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer502"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 503",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "postApiBrowsersByKeyPasskeyAnswer 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiBrowsersByKeyPasskeyAnswer504"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/browsers/{key}/passkey-refusal": {
       "post": {
         "parameters": [
@@ -63404,9 +63552,16 @@
         ]
       },
       "PasskeyQrFrame": {
-        "description": "The FIDO URI of a hybrid QR the daemon made for a WebAuthn ceremony in a\ntake-over's browser (agent passkey-bridge.ts), for the person to scan with\ntheir phone's camera. The daemon sends it to the hub,\nwhich broadcasts it as it arrives to every dashboard socket (the app's\nincluded): a dashboard renders the QR, a Chrome extension, when present,\nshows it as a popup, and the app starts the caBLE transport. Expires after\n{@link PASSKEY_QR_TTL_MS}.",
+        "description": "The FIDO URI of a hybrid QR the daemon made for a WebAuthn ceremony in a\ntake-over's browser (agent passkey-bridge.ts), for the person to scan with\ntheir phone's camera. The daemon sends it to the hub,\nwhich broadcasts it as it arrives to every dashboard socket (the app's\nincluded): a dashboard renders the QR, and the app starts the caBLE transport. Expires after\n{@link PASSKEY_QR_TTL_MS}.",
         "type": "object",
         "properties": {
+          "addresses": {
+            "description": "Where the hub's dashboard is reached over https, for the extension that answers {@link PasskeyQrFrame.request} (passkey-extension.ts). The hub adds it with a request.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "asked": {
             "description": "The browser ask the person took the browser over for: who asked, what the site is and why. The hub adds it; absent when nobody asked.",
             "type": "object",
@@ -63447,6 +63602,10 @@
           "raisedAt": {
             "description": "ms epoch when the QR was made; it expires at `raisedAt + PASSKEY_QR_TTL_MS`.",
             "type": "number"
+          },
+          "request": {
+            "$ref": "#/components/schemas/PasskeyRequest",
+            "description": "The page's own request, for a passkey on the computer in front of the person to answer; absent where only a phone can ({@link PasskeyRequest})."
           },
           "rpOrigin": {
             "description": "The origin of the page that asked (`https://github.com`).",
@@ -63489,6 +63648,59 @@
           "no_ble",
           "scanning",
           "timeout"
+        ]
+      },
+      "PasskeyRequest": {
+        "description": "A page's `navigator.credentials.get()`, as the person's own browser makes\nit again on the page's site (apps/chrome-extension): binary fields\nbase64url, as `PublicKeyCredential.parseRequestOptionsFromJSON` takes them.\nNone of the page's extensions is passed on: `prf` and `largeBlob` answer\nwith secrets. Only a page that is the whole of its window has one: a\npasskey used here would not tell the site that another site framed it. And\nonly one on https: any other address names another place on this computer.",
+        "type": "object",
+        "properties": {
+          "allowCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "ceremony": {
+            "description": "This one request's id: an answer names the request it is for.",
+            "type": "string"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "rpId": {
+            "type": "string"
+          },
+          "timeout": {
+            "description": "How long the page gave it, ms.",
+            "type": "number"
+          },
+          "userVerification": {
+            "$ref": "#/components/schemas/PasskeyRequestUserVerification"
+          }
+        },
+        "required": [
+          "ceremony",
+          "challenge"
+        ]
+      },
+      "PasskeyRequestUserVerification": {
+        "type": "string",
+        "enum": [
+          "discouraged",
+          "preferred",
+          "required"
         ]
       },
       "PasskeyStatusFrame": {
@@ -150671,6 +150883,303 @@
         ]
       },
       "postApiBrowsersByKeyPasskeyAdvert504": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "machine-silent"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              504
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "browser-key-unfit"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer409": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "passkey-request-over"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer502": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "browser-machine-refused"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              502
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer503": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "machine-away"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "machineId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              503
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "machineId",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiBrowsersByKeyPasskeyAnswer504": {
         "type": "object",
         "properties": {
           "code": {

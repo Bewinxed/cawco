@@ -51,6 +51,7 @@ import {
   type BrowserHandedBackFrame,
   type BrowserKey,
   type BrowserPageArgs,
+  type BrowserPasskeyAnswerArgs,
   type BrowserRow,
   type BrowserShieldArgs,
   type BrowserSignInsArgs,
@@ -60,7 +61,11 @@ import {
 import { backoffSchedule } from "@cawco/core/effect/backoff-schedule";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { readRecord, writeStateFile } from "@cawco/core/state-file";
-import { browserAskWords, browserFaultWords } from "@cawco/core/words/browser";
+import {
+  browserAskWords,
+  browserFaultWords,
+  passkeyHereWords,
+} from "@cawco/core/words/browser";
 import { Duration, Effect, Fiber, Schedule } from "effect";
 import { z } from "zod";
 import type { AgentPorts } from "../agent-ports";
@@ -1351,6 +1356,19 @@ export const heardPasskeyAdvert = async (
   serviceData: Buffer
 ): Promise<boolean> =>
   (await held.get(key)?.passkey)?.advert(serviceData) ?? false;
+
+/** A passkey on the person's own computer answered request `ceremony` of `key`'s take-over: its page is signed in, or why the answer was not taken. */
+export const answerPasskey = async ({
+  answer,
+  ceremony,
+  key,
+}: BrowserPasskeyAnswerArgs): Promise<void> => {
+  const bridge = await held.get(key)?.passkey;
+  if (!bridge) {
+    throw new Error(passkeyHereWords.failed.over);
+  }
+  await bridge.answer(ceremony, answer);
+};
 
 /** The person closed `key`'s passkey card: its page hears a refusal, and every screen and scan the end. */
 export const refusePasskey = async (key: BrowserKey): Promise<void> => {

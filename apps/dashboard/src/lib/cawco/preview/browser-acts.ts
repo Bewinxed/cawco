@@ -4,9 +4,20 @@
  * browser that is asleep or failed. Each answers null once the hub has it, else the hub's
  * sentence.
  */
-import type { BrowserKey } from "@cawco/core/browser";
+import {
+  type BrowserKey,
+  PASSKEY_REQUEST_OVER,
+  type PasskeyAnswer,
+} from "@cawco/core/browser";
+import { passkeyHereWords } from "@cawco/core/words/browser";
 import { hub } from "#lib/platform/hub.js";
-import { failureWords, hubDone } from "#lib/platform/hub-read.js";
+import {
+  failureWords,
+  hubAsk,
+  hubDone,
+  hubFailure,
+  hubRefusal,
+} from "#lib/platform/hub-read.js";
 
 const post = async (sent: Promise<void>): Promise<string | null> => {
   try {
@@ -44,6 +55,23 @@ export const refusePasskeyFromPanel = (
 ): Promise<string | null> =>
   post(
     hubDone(hub.api.browsers({ key })["passkey-refusal"].post({ machineId }))
+  );
+
+/** A passkey on the person's own computer answered request `ceremony`: its page is signed in, and every screen's card goes. */
+export const answerPasskeyFromPanel = (
+  key: BrowserKey,
+  sent: { answer: PasskeyAnswer; ceremony: string }
+): Promise<string | null> =>
+  post(
+    hubAsk(hub.api.browsers({ key })["passkey-answer"].post(sent)).then(
+      (asked) => {
+        if (!asked.ok) {
+          throw hubFailure(asked.refused).code === PASSKEY_REQUEST_OVER
+            ? new Error(passkeyHereWords.failed.over)
+            : hubRefusal(asked.refused);
+        }
+      }
+    )
   );
 
 export const startFromPanel = (

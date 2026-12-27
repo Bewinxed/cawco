@@ -54,6 +54,7 @@
 import {
   BROWSER_HANDBACK,
   BROWSER_INJECT_ADVERT,
+  BROWSER_PASSKEY_ANSWER,
   BROWSER_PASSKEY_REFUSE,
   BROWSER_REMOVE,
   BROWSER_ROWS,
@@ -74,6 +75,8 @@ import {
   type ListedBrowser,
   PASSKEY_ADVERT_MAX_AGE_MS,
   PASSKEY_QR_TTL_MS,
+  PASSKEY_REQUEST_OVER,
+  type PasskeyAnswer,
   type PasskeyQrFrame,
   type PasskeyRelayCapability,
   type SharedBrowserKey,
@@ -89,6 +92,7 @@ import {
 import { DAY_MS } from "@cawco/core/time";
 import { artifactWords } from "@cawco/core/words/artifacts";
 import { signInShareWords } from "@cawco/core/words/asks";
+import { passkeyHereWords } from "@cawco/core/words/browser";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { answered } from "./browser-answered";
 import type { BrowserAsks } from "./browser-tools";
@@ -1022,6 +1026,47 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       }
     },
 
+    /**
+     * A passkey on the person's own computer answered request `ceremony` of
+     * `key`'s page: handed to the machine that asks, which holds it to the
+     * request, only while that request stands and the person holds the
+     * browser. It is passed on and kept nowhere.
+     */
+    async answerPasskey(
+      key: BrowserKey,
+      ceremony: string,
+      answer: PasskeyAnswer
+    ) {
+      const over = () =>
+        problem(409, {
+          code: PASSKEY_REQUEST_OVER,
+          detail: passkeyHereWords.failed.over,
+        });
+      const standing = browsers
+        .passkeyQrs()
+        .find((qr) => qr.key === key && qr.request?.ceremony === ceremony);
+      if (!(standing && db.browsers.get(standing.machineId, key)?.takeover)) {
+        return over();
+      }
+      const { machineId } = standing;
+      const read = await deps.call(machineId, BROWSER_PASSKEY_ANSWER, [
+        { answer, ceremony, key },
+      ]);
+      // Its machine holds the answer to the request, and says in its log what it lacked.
+      if (read.kind === "answered" && !read.value.ok) {
+        return over();
+      }
+      const taken = answered(
+        read,
+        machineId,
+        deps.machineName(machineId),
+        "take your passkey"
+      );
+      if (taken instanceof ElysiaStatus) {
+        return taken;
+      }
+    },
+
     /** The person closed `key`'s passkey card: its machine refuses the page's request, and says it ended. */
     async refusePasskey(key: BrowserKey, named: string | undefined) {
       const machineId = machineOf(key, named);
@@ -1198,6 +1243,35 @@ export const browserRoutes = (browsers: Browsers, signIns: KeptSignIns) =>
         }
         const removed: { ok: true } = { ok: true };
         return (await browsers.remove(key, body.machineId)) ?? removed;
+      }
+    )
+    .post(
+      "/api/browsers/:key/passkey-answer",
+      {
+        body: t.Object({
+          answer: t.Object({
+            authenticatorAttachment: t.Optional(t.String()),
+            id: t.String({ minLength: 1 }),
+            response: t.Object({
+              authenticatorData: t.String({ minLength: 1 }),
+              clientDataJSON: t.String({ minLength: 1 }),
+              signature: t.String({ minLength: 1 }),
+              userHandle: t.Optional(t.String()),
+            }),
+          }),
+          ceremony: t.String({ minLength: 1 }),
+        }),
+      },
+      async ({ params, body }) => {
+        const key = keyOf(params.key);
+        if (key instanceof ElysiaStatus) {
+          return key;
+        }
+        const taken: { ok: true } = { ok: true };
+        return (
+          (await browsers.answerPasskey(key, body.ceremony, body.answer)) ??
+          taken
+        );
       }
     )
     .post(

@@ -5604,34 +5604,6 @@ export const ParkedAskShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type ParkedAskOutput = z.output<typeof ParkedAskShape>;
 
-const BrowserPasskeyAdvertArgsShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      capturedAt: z.number(),
-      rssi: z.number(),
-      serviceData: z.string(),
-    }),
-    "BrowserPasskeyAdvertArgs",
-    "packages/core/src/browser.ts"
-  )
-);
-export type BrowserPasskeyAdvertArgsOutput = z.output<
-  typeof BrowserPasskeyAdvertArgsShape
->;
-
-const PasskeyAdvertFrameShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    BrowserPasskeyAdvertArgsShape.unwrap().extend({
-      instanceId: z.undefined().optional(),
-      kind: z.literal("passkey_advert"),
-    }),
-    "PasskeyAdvertFrame",
-    "packages/core/src/browser.ts"
-  )
-);
-export const PasskeyAdvertFrameSchema = PasskeyAdvertFrameShape;
-export type PasskeyAdvertFrameOutput = z.output<typeof PasskeyAdvertFrameShape>;
-
 const PausedForMoveShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.union([

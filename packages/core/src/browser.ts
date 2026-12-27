@@ -602,11 +602,12 @@ export interface BrowserHandedBackFrame extends BrowserHandback {
  * take-over's browser (agent passkey-bridge.ts), for the person to scan with
  * their phone's camera. The daemon sends it to the hub,
  * which broadcasts it as it arrives to every dashboard socket (the app's
- * included): a dashboard renders the QR, a Chrome extension, when present,
- * shows it as a popup, and the app starts the caBLE transport. Expires after
+ * included): a dashboard renders the QR, and the app starts the caBLE transport. Expires after
  * {@link PASSKEY_QR_TTL_MS}.
  */
 export interface PasskeyQrFrame {
+  /** Where the hub's dashboard is reached over https, for the extension that answers {@link PasskeyQrFrame.request} (passkey-extension.ts). The hub adds it with a request. */
+  addresses?: string[];
   /** The browser ask the person took the browser over for: who asked, what the site is and why. The hub adds it; absent when nobody asked. */
   asked?: { instanceId: string; reason: string; site?: string };
   /** The FIDO CTAP URI the QR encodes (`FIDO:/`). */
@@ -619,8 +620,42 @@ export interface PasskeyQrFrame {
   machineId: string;
   /** ms epoch when the QR was made; it expires at `raisedAt + PASSKEY_QR_TTL_MS`. */
   raisedAt: number;
+  /** The page's own request, for a passkey on the computer in front of the person to answer; absent where only a phone can ({@link PasskeyRequest}). */
+  request?: PasskeyRequest;
   /** The origin of the page that asked (`https://github.com`). */
   rpOrigin?: string;
+}
+
+/**
+ * A page's `navigator.credentials.get()`, as the person's own browser makes
+ * it again on the page's site (apps/chrome-extension): binary fields
+ * base64url, as `PublicKeyCredential.parseRequestOptionsFromJSON` takes them.
+ * None of the page's extensions is passed on: `prf` and `largeBlob` answer
+ * with secrets. Only a page that is the whole of its window has one: a
+ * passkey used here would not tell the site that another site framed it. And
+ * only one on https: any other address names another place on this computer.
+ */
+export interface PasskeyRequest {
+  allowCredentials?: { id: string; type: string }[];
+  /** This one request's id: an answer names the request it is for. */
+  ceremony: string;
+  challenge: string;
+  rpId?: string;
+  /** How long the page gave it, ms. */
+  timeout?: number;
+  userVerification?: "required" | "preferred" | "discouraged";
+}
+
+/** A passkey's answer to a {@link PasskeyRequest}, as `PublicKeyCredential.toJSON()` gives it, less what no request asked for. */
+export interface PasskeyAnswer {
+  authenticatorAttachment?: string;
+  id: string;
+  response: {
+    authenticatorData: string;
+    clientDataJSON: string;
+    signature: string;
+    userHandle?: string;
+  };
 }
 
 /** How long a passkey QR is valid, ms: the CTAP spec's 5 minutes, as the authenticator times it. */
@@ -694,6 +729,20 @@ export const PASSKEY_SCAN_STOP = "passkey.scanStop";
 
 /** Hub → daemon: the person closed the passkey card of `key`'s take-over, so its page's request is refused. */
 export const BROWSER_PASSKEY_REFUSE = "browser.passkeyRefuse";
+
+/**
+ * Hub → daemon: a passkey on the person's own computer answered request
+ * `ceremony` of `key`'s take-over. Refused, in the person's words, unless
+ * that request still stands and the answer is one to it.
+ */
+export const BROWSER_PASSKEY_ANSWER = "browser.passkeyAnswer";
+/** The hub's code for an answer no request waits for, or that is none to the one that does. */
+export const PASSKEY_REQUEST_OVER = "passkey-request-over";
+export interface BrowserPasskeyAnswerArgs {
+  answer: PasskeyAnswer;
+  ceremony: string;
+  key: BrowserKey;
+}
 
 export interface PasskeyScanArgs {
   key: BrowserKey;
