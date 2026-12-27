@@ -1,5 +1,5 @@
 /**
- * WHAT AN AGENT OF 0.1.22 OR BEFORE LEAVES IN A CARRY. An update that is
+ * WHAT AN AGENT OF 0.1.23 OR BEFORE LEAVES IN A CARRY. An update that is
  * rolled back brings one back, and it makes a workspace again from what this
  * build put away. It knows neither the files git ignored of a clone, nor
  * permissions, nor what was staged, nor a name that is no UTF-8, and says
@@ -45,7 +45,7 @@ export interface PastOlder {
   tagged?: readonly string[];
 }
 
-/** What the session of the carry `carry` is told when an agent of 0.1.22 or before makes its workspace again; nothing for a carry that one reads whole. The carry keeps it too ({@link notesForOlder}). */
+/** What the session of the carry `carry` is told when an agent of 0.1.23 or before makes its workspace again; nothing for a carry that one reads whole. The carry keeps it too ({@link notesForOlder}). */
 export const leftToOlder = async (
   carry: string,
   { closed, deleted, folders, ignored, respelled = [], tagged }: PastOlder

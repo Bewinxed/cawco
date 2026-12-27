@@ -3820,7 +3820,7 @@ const noteAnswer = async (
   answered: WorkspaceArchived
 ): Promise<void> => {
   await writeStateFile(answerFile(id), JSON.stringify(answered));
-  // The cut of an agent of 0.1.22 or before notes no secrets, and offers nothing.
+  // The cut of an agent of 0.1.23 or before notes no secrets, and offers nothing.
   if (await placedSecrets(id)) {
     await markOffered(id, cutOfAnswer(answered)?.carry);
   }

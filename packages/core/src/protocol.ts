@@ -260,7 +260,7 @@ export interface SpawnPayload {
    * elsewhere) goes on in a folder that was there: one that is gone was
    * moved, renamed or deleted, or its disk is away, and an empty one in its
    * place would hide that. Set by the hub alone; absent from a hub up to
-   * 0.1.22, where a start that resumes nothing makes it.
+   * 0.1.23, where a start that resumes nothing makes it.
    */
   newFolder?: boolean;
   /** Harness-specific spawn options, passed through verbatim. */

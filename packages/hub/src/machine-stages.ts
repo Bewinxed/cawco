@@ -10,7 +10,7 @@
  * before it (db stage-trees.ts), and no other is read.
  *
  * A machine has stated its stages as it names them whole (core
- * `StagesFrame`), or, an agent from before that frame (0.1.22), which speaks
+ * `StagesFrame`), or, an agent from before that frame, which speaks
  * the same contract (core runtime.ts `protocolRange`) and so is served for
  * as long as its owner leaves it, {@link STATED_BY_MS} after its register:
  * it states each stage in a frame of its own as the hub acknowledges it.

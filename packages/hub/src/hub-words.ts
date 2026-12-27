@@ -101,7 +101,7 @@ export const CONTROL_ORIGIN = "control";
 export const FORK_ORIGIN = "fork";
 /** The hub's word of where a session's folder moved (server.ts, folder-moves.ts). */
 export const FOLDER_MOVE_ORIGIN = "folder-move";
-/** The hub's word on a browser's take-over, in transcripts of 0.1.22 and before: nothing sends it now. */
+/** The hub's word on a browser's take-over, in transcripts of 0.1.23 and before: nothing sends it now. */
 const BROWSER_ORIGIN = "browser";
 /** A keep-alive ping (keep-alive.ts `isKeepAlive`): no turn of the session's own. */
 const KEEPALIVE_ORIGIN = "keepalive";

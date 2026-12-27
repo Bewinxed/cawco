@@ -301,7 +301,7 @@ export interface WorkspaceCheckout {
   repoRoot: string;
   /** A cut again from a carry holding an uncommitted diff: whether it was laid on top ({@link CarryRestored}). */
   restored?: CarryRestored;
-  /** Made again: the notes for an older build ({@link WorkspaceArchived} `forOlder`) that no longer hold, word for word, as `left` names all that did not come back. Absent when there is none, and from an agent of 0.1.22 or before. */
+  /** Made again: the notes for an older build ({@link WorkspaceArchived} `forOlder`) that no longer hold, word for word, as `left` names all that did not come back. Absent when there is none, and from an agent of 0.1.23 or before. */
   settled?: CarryLeft[];
   /**
    * The workspace's scratch dir on its machine, its commands' `TMPDIR`
@@ -823,7 +823,7 @@ export interface WorkspaceArchived {
   /** Of a folder workspace's changed files now in `carry`, what else its starter is told, in words ({@link WorkspaceHolding} `also`): those the person has deleted there. Absent when there is nothing, and from an agent of before it was read. */
   also?: string[];
   carry: string | null;
-  /** What of its carry an agent of 0.1.22 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
+  /** What of its carry an agent of 0.1.23 or before does not put back, and says nothing of, as the session is told that goes on there after an update is rolled back; absent when there is none. */
   forOlder?: CarryLeft[];
   /** What stood at the path and isn't known to be CawCo's, where it was moved whole; absent when nothing did. */
   found?: FoundFolder;

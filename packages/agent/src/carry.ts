@@ -288,7 +288,7 @@ export const deletedLines = (carry: string): string =>
 /** Every path a folder workspace deleted, each whole, from its folder, one that is no UTF-8 as text-names.ts `textName` has it. */
 const DeletedSchema = z.object({
   deleted: z.array(z.string()),
-  /** Those of them that are no UTF-8, apart: an agent of 0.1.22 or before would read each in `deleted` as another file's name. None in a carry of a build that wrote them there. */
+  /** Those of them that are no UTF-8, apart: an agent of 0.1.23 or before would read each in `deleted` as another file's name. None in a carry of a build that wrote them there. */
   deletedBytes: z.array(z.string()).optional(),
   /** The folders it made and left empty, which `changes/` has too, or gave other permissions, which `marks.json` says; none in a carry of a build before those were kept. */
   folders: z.array(z.string()).optional(),
@@ -355,7 +355,7 @@ export const carriesOf = async (id: string): Promise<string[]> => {
 /**
  * The whole carries of folder workspace `id` that no build which knows all
  * of them made it again from ({@link DeletedSchema} `settled`), the latest
- * last: an agent of 0.1.22 or before went on from one, or without it. A
+ * last: an agent of 0.1.23 or before went on from one, or without it. A
  * carry of such an agent's own is none of these: nothing in it says whether
  * its work went on.
  */
@@ -387,7 +387,7 @@ export const settleCarries = async (id: string): Promise<void> => {
 /** What the README of a carry whose files lie loose in it says of the folder they are from ({@link carryReadme}), in every build. */
 const LOOSE = "which was no git clone any more";
 
-/** Whether the carry `carry` of a folder workspace has its files loose, as an agent of 0.1.22 or before saves a copy whose record is gone: nothing says what they were changed from. */
+/** Whether the carry `carry` of a folder workspace has its files loose, as an agent of 0.1.23 or before saves a copy whose record is gone: nothing says what they were changed from. */
 export const isLoose = async (carry: string): Promise<boolean> =>
   (await readFile(readmeOf(carry), "utf8").catch(unlessGone(""))).includes(
     LOOSE
@@ -401,7 +401,7 @@ export const linksOf = (folder: string): string => `${folder}.links`;
 
 /**
  * Where a carry's part `folder` has what of it has a name on its path that
- * is no UTF-8. An agent of 0.1.22 or before copies a part with a call that
+ * is no UTF-8. An agent of 0.1.23 or before copies a part with a call that
  * fails on one such name, and makes its workspace again without all of it.
  */
 export const bytesPart = (folder: string): string => `${folder}.bytes`;
@@ -608,7 +608,7 @@ export const READ_FIRST = "read-first.json";
 /** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
 
-/** What of a carry an agent of 0.1.22 or before leaves in it, as its machine answered it (carry-older.ts). */
+/** What of a carry an agent of 0.1.23 or before leaves in it, as its machine answered it (carry-older.ts). */
 export const forOlderFile = (carry: string): string =>
   join(carry, "for-older.json");
 
@@ -664,7 +664,7 @@ export const carryFolder = (id: string): string =>
 /** The time as a carry's name has it. */
 const timeNow = (): string => new Date().toISOString().replaceAll(":", "");
 
-/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.22 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
+/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.23 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
 export const keptFolder = (id: string): string =>
   join(workspaceCarriesDir(), `${id}-kept`);
 

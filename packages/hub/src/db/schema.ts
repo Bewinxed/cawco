@@ -5493,7 +5493,7 @@ export const awayNotes = sqliteTable("away_notes", {
   note: text("note").notNull(),
   /**
    * When the person went away: the stretch it was written in (db presence.ts
-   * `AwayStretch`). A hub before 0.1.23 shows a note only within its
+   * `AwayStretch`). A hub before 0.1.24 shows a note only within its
    * stretch, and a rollback brings one back.
    */
   since: timestamp("since").notNull(),

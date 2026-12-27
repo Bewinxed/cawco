@@ -1,6 +1,6 @@
 /**
  * WORK OF A FOLDER WORKSPACE THAT AN EARLIER CARRY STILL HAS, put in the
- * workspace as it is made again. An agent of 0.1.22 or before, back for a
+ * workspace as it is made again. An agent of 0.1.23 or before, back for a
  * while after an update was rolled back, makes a workspace again without
  * what it does not know of a carry (carry-older.ts), and what it writes then
  * lacks that; or it goes on without the whole carry. So each carry that no

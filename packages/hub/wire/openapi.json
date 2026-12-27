@@ -71330,7 +71330,7 @@
             "type": "string"
           },
           "newFolder": {
-            "description": "Whether the machine may make {@link cwd} when nothing stands there: only\na session's first launch, in the folder its start named, may. Any other\nstart (a wake, a relaunch, a fork, a continue, a conversation from\nelsewhere) goes on in a folder that was there: one that is gone was\nmoved, renamed or deleted, or its disk is away, and an empty one in its\nplace would hide that. Set by the hub alone; absent from a hub up to\n0.1.22, where a start that resumes nothing makes it.",
+            "description": "Whether the machine may make {@link cwd} when nothing stands there: only\na session's first launch, in the folder its start named, may. Any other\nstart (a wake, a relaunch, a fork, a continue, a conversation from\nelsewhere) goes on in a folder that was there: one that is gone was\nmoved, renamed or deleted, or its disk is away, and an empty one in its\nplace would hide that. Set by the hub alone; absent from a hub up to\n0.1.23, where a start that resumes nothing makes it.",
             "type": "boolean"
           },
           "options": {

@@ -12,7 +12,7 @@ const newer = (db: string): string =>
   `Install the newest CawCo: the database ${db} ${NEWER}.`;
 
 export const hubDatabaseWords = {
-  /** How a build says it: this one's words, and those of 0.1.22 and before. */
+  /** How a build says it: this one's words, and those of 0.1.23 and before. */
   refusals: [NEWER, "this build of CawCo doesn't have"],
   newer,
   /**

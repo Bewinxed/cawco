@@ -17,9 +17,9 @@
  *  - Outside one it is a private file of the agent's (private-files.ts),
  *    which its user reads and no workspace does.
  *
- * THE OLD WAY is for the releases that know no such file, 0.1.22 and earlier.
- * 0.1.23, the first that has it, keeps the old way; the next stable release
- * after 0.1.23 takes it out. A machine can skip 0.1.23, so that release keeps
+ * THE OLD WAY is for the releases that know no such file, 0.1.23 and earlier.
+ * 0.1.24, the first that knows it, keeps the old way; the next stable release
+ * after 0.1.24 takes it out. A machine can skip 0.1.24, so that release keeps
  * what finds a running session on the old way and moves it off: the CLI's and
  * {@link startedCredential}'s read of its variable, and session.ts
  * `#askCredentialRelaunch` with the hub's answer to it. Without them a Codex

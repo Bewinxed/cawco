@@ -22,7 +22,7 @@
  * and must hold none of them.
  *
  * What a cut does not get back stays in its carry, and so does all of it when
- * an agent of 0.1.22 or before made the cut, which knows none of these. So a
+ * an agent of 0.1.23 or before made the cut, which knows none of these. So a
  * cut looks in every carry of its workspace: the one it is made from, then
  * the earlier ones, whose files go only where the clone has nothing, as
  * what it has is newer ({@link putEarlierBack}). Once a clone that was

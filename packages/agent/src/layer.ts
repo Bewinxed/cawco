@@ -2120,7 +2120,7 @@ export const markMade = async (id: string): Promise<void> => {
  * takes for the workspace ({@link layerOf}) and {@link finishRemoval} takes
  * away.
  *
- * A copy (macOS) takes a step more before that, for an agent of 0.1.22 or
+ * A copy (macOS) takes a step more before that, for an agent of 0.1.23 or
  * before, which knows no such mark and takes a copy that stands with no
  * record for a folder of loose files: its record says it was never made,
  * which every build clears as it starts. With both gone, that agent answers
@@ -3591,7 +3591,7 @@ const STAGING = /^\.(?<leaf>.+)\.cawco-[0-9a-f]{8}$/su;
 /**
  * What a landing cut short left in F of files it had not yet renamed into
  * their places, by path; with `over`, only those in that folder. Such a file
- * is known by the name on record. An agent of 0.1.22 or before put none there:
+ * is known by the name on record. An agent of 0.1.23 or before put none there:
  * then one with a name of that form is the landing's only if what it holds
  * says so ({@link isBeginning}), and any other is someone's own and stays.
  */
@@ -3761,7 +3761,7 @@ const isCutShort = async (
 
 /**
  * Whether F's folder `rel`, `info` now, is one that a landing begun by an
- * agent of 0.1.22 or before had made and left when it was cut short, as it
+ * agent of 0.1.23 or before had made and left when it was cut short, as it
  * made it: that noted no permissions ({@link HISTORY.modes}). It made each
  * with those a new folder has, so one with others was given them since. Not
  * known of one made nobody knows when.
