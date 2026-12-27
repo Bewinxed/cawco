@@ -1,5 +1,5 @@
-// CawCo's passkey bridge in a project's browser (Dockerfile, chromium.conf
-// --load-extension). It makes itself Chromium's WebAuthn proxy, so no page's
+// CawCo's passkey bridge in an agent's browser, added by the daemon (agent
+// passkey-extension.ts). It makes itself Chromium's WebAuthn proxy, so no page's
 // navigator.credentials.get() or create() reaches Chromium's own dialog, and
 // hands each ceremony to the daemon through chrome.storage.session, which the
 // daemon reads and writes over CDP by evaluating in this service worker:
@@ -42,7 +42,7 @@ const stand = (type) => (request) =>
 proxy.onGetRequest.addListener(stand("get"));
 proxy.onCreateRequest.addListener(stand("create"));
 
-// The container has no platform authenticator.
+// The agent's browser has no platform authenticator the person can reach.
 proxy.onIsUvpaaRequest.addListener(({ requestId }) =>
   proxy.completeIsUvpaaRequest({ requestId, isUvpaa: false })
 );

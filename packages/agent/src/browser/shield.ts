@@ -76,6 +76,8 @@ import {
   bringNow,
   browserRows,
   browsersChanged,
+  notePasskeys,
+  readyPasskeys,
   startBrowser,
   stopBrowser,
 } from "./browsers";
@@ -177,7 +179,7 @@ interface Held extends Kept {
   cdp?: Promise<CdpTakeover | undefined>;
   /** Views the hub counts (its sockets for neko or the CDP bridge). */
   hubViewers: number;
-  /** The bridge to the browser's WebAuthn proxy extension, on a container's browser alone (passkey-bridge.ts). */
+  /** The bridge to the browser's WebAuthn proxy extension (passkey-bridge.ts). */
   passkey?: Promise<PasskeyBridge | undefined>;
   /** Since when no view was open; undefined while one is. */
   unwatchedSince?: number;
@@ -1299,11 +1301,10 @@ const giveUpHandBack = async (
 
 /**
  * The take-over's passkey bridge (passkey-bridge.ts), opened as the
- * take-over starts, since no WebAuthn ceremony is seen until the bridge has
- * its extension running, and opened again at a count once its browser's
- * DevTools connection closed. Each QR it makes for a WebAuthn ceremony goes
- * to the hub as a `passkey_qr` frame. Only a container's browser has the bridge extension (its image's
- * Dockerfile).
+ * take-over starts, and again at a count once it closed or where it did not
+ * open: what its browser's row then says of passkeys follows
+ * (browsers.ts `notePasskeys`). Each QR it makes for a WebAuthn ceremony goes
+ * to the hub as a `passkey_qr` frame.
  */
 const watchPasskey = async (
   ports: ShieldPorts,
@@ -1326,10 +1327,11 @@ const watchPasskey = async (
 const passkeyBusy = new Set<BrowserKey>();
 
 const openPasskeyBridge = async (
-  { machineId, passkeyQr, passkeyStatus }: ShieldPorts,
+  ports: ShieldPorts,
   key: BrowserKey,
   take: Held
 ): Promise<void> => {
+  const { machineId, passkeyQr, passkeyStatus } = ports;
   const said = (error: unknown): void => {
     if (!passkeyFailing.has(key)) {
       passkeyFailing.add(key);
@@ -1342,25 +1344,33 @@ const openPasskeyBridge = async (
     return;
   }
   const record = await readBrowser(key);
-  if (!(record && record.host === "container")) {
+  if (!record) {
     return;
   }
-  take.passkey = PasskeyBridge.open(
-    `http://127.0.0.1:${portsOf(record).devtools}`,
-    {
-      front: () => frontTarget(key),
-      onFail: said,
-      onQr: (qr) => {
-        passkeyFailing.delete(key);
-        passkeyQr({ kind: "passkey_qr", machineId, key, ...qr });
-        console.info(`[browser] ${key}: passkey QR for ${qr.rpOrigin}`);
+  take.passkey = readyPasskeys(key)
+    .then(() =>
+      PasskeyBridge.open(`http://127.0.0.1:${portsOf(record).devtools}`, {
+        front: () => frontTarget(key),
+        onFail: said,
+        onQr: (qr) => {
+          passkeyFailing.delete(key);
+          passkeyQr({ kind: "passkey_qr", machineId, key, ...qr });
+          console.info(`[browser] ${key}: passkey QR for ${qr.rpOrigin}`);
+        },
+        onStatus: (status) =>
+          passkeyStatus({ kind: "passkey_status", key, status }),
+      })
+    )
+    .then(
+      (bridge) => {
+        notePasskeys(ports, key);
+        return bridge;
       },
-      onStatus: (status) =>
-        passkeyStatus({ kind: "passkey_status", key, status }),
-    }
-  ).catch((error: unknown): undefined => {
-    said(error);
-  });
+      (error: unknown): undefined => {
+        said(error);
+        notePasskeys(ports, key, error);
+      }
+    );
   const opened = await take.passkey;
   // The take-over ended while the bridge opened: endView let it go already.
   if (opened && held.get(key) !== take) {

@@ -44190,6 +44190,10 @@
           "name": {
             "type": "string"
           },
+          "noPasskeys": {
+            "$ref": "#/components/schemas/BrowserRowNoPasskeys",
+            "description": "While it is live and no passkey can be used in it: why."
+          },
           "origin": {
             "description": "The origin of the page the person's view shows (neko's front window on\nthe container host, the screencast's page on the local host), as the\nmachine reads it through its own DevTools link; absent while that page\nis none (`about:blank`, no page). For the person's band alone: the gate\nnever sends it to an agent.",
             "type": "string"
@@ -44264,6 +44268,13 @@
           "name",
           "state",
           "viewers"
+        ]
+      },
+      "BrowserRowNoPasskeys": {
+        "type": "string",
+        "enum": [
+          "failed",
+          "old"
         ]
       },
       "BrowserRuntime": {
@@ -57535,7 +57546,7 @@
         ]
       },
       "ListedBrowser": {
-        "description": "One browser of the fleet as the hub lists it (`GET /api/browsers`, and\n{@link BrowserListFrame}): the row its machine last reported, kept by the\nhub, with the machine's name and what the machine says of it now (`why`,\n`progress`, `origin`, from its latest frame).",
+        "description": "One browser of the fleet as the hub lists it (`GET /api/browsers`, and\n{@link BrowserListFrame}): the row its machine last reported, kept by the\nhub, with the machine's name and what the machine says of it now (`why`,\n`progress`, `origin`, `noPasskeys`, from its latest frame).",
         "type": "object",
         "properties": {
           "handBackGaveUp": {
@@ -57561,6 +57572,10 @@
           },
           "name": {
             "type": "string"
+          },
+          "noPasskeys": {
+            "$ref": "#/components/schemas/BrowserRowNoPasskeys",
+            "description": "{@link BrowserRow.noPasskeys}"
           },
           "origin": {
             "description": "The origin of the page the person's view shows; absent while it shows none.",

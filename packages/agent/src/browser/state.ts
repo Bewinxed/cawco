@@ -236,6 +236,8 @@ export interface BrowserHost {
   /** The slots another agent's browsers hold on this host's runtime, running or stopped; none where the host shares nothing. */
   heldSlots?: () => Promise<ReadonlySet<number>>;
   readonly kind: BrowserHostKind;
+  /** Where the passkey extension's files are, as this host's Chromium reads them (passkey-extension.ts). */
+  passkeyExtension: (record: BrowserRecord) => Promise<string>;
   /** Stops it and deletes its profile. */
   remove: (record: BrowserRecord) => Promise<void>;
   /**

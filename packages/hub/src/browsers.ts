@@ -131,7 +131,7 @@ const keeperOf = (
 /** What a machine says of a browser now, kept from its latest frame (core `BrowserRow`). */
 export type LiveBrowserFacts = Pick<
   BrowserRow,
-  "why" | "progress" | "origin" | "handBackGaveUp"
+  "why" | "progress" | "origin" | "handBackGaveUp" | "noPasskeys"
 >;
 
 export interface BrowsersDeps {
@@ -241,6 +241,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       ...(row.why ? { why: row.why } : {}),
       ...(row.progress ? { progress: row.progress } : {}),
       ...(row.origin ? { origin: row.origin } : {}),
+      ...(row.noPasskeys ? { noPasskeys: row.noPasskeys } : {}),
       ...(row.handBackGaveUp ? { handBackGaveUp: true as const } : {}),
     };
     live.set(liveKey(machineId, row.key), facts);

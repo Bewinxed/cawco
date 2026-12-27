@@ -68,6 +68,8 @@ interface Watch {
   lost: (key: BrowserKey) => Promise<void>;
   origin?: string;
   pages: Map<string, Page>;
+  /** Told each time the link opened: a Chromium the daemon had not reached, or reaches again (browsers.ts `readyPasskeys`). */
+  reached: (key: BrowserKey) => void;
   /** The page shown, as last told. */
   shown?: string;
 }
@@ -203,6 +205,7 @@ const linked = (key: BrowserKey, watch: Watch) =>
     yield* link
       .request("Target.setDiscoverTargets", { discover: true })
       .pipe(Effect.tapError(() => Effect.sync(() => link.close())));
+    watch.reached(key);
     return closed;
   }).pipe(
     Effect.mapError((error: unknown) =>
@@ -268,12 +271,14 @@ const close = (key: BrowserKey, watch: Watch): void => {
  * watch; a browser no longer live, or now on another host or address (a
  * local browser moved into a container keeps its ports), loses the one it
  * had, its origin with it, and is watched afresh. `heard` is told an
- * origin's change; `lost` checks a browser whose link failed.
+ * origin's change; `lost` checks a browser whose link failed; `reached` is
+ * told of each Chromium the daemon's link opened to.
  */
 export const syncOrigins = (
   live: Map<BrowserKey, { devtools: string; host: BrowserHostKind }>,
   heard: (key: BrowserKey) => void,
-  lost: (key: BrowserKey) => Promise<void>
+  lost: (key: BrowserKey) => Promise<void>,
+  reached: (key: BrowserKey) => void
 ): void => {
   for (const [key, watch] of watches) {
     const now = live.get(key);
@@ -289,6 +294,7 @@ export const syncOrigins = (
         heard,
         host,
         lost,
+        reached,
         pages: new Map(),
         closed: false,
       };

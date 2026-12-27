@@ -30,6 +30,16 @@ export const browserWords = {
   /** The line under the stream for a machine with no container runtime. */
   localLine:
     "This machine shows one page at a time until a container runtime is installed.",
+  /** Beside the page while you have control of a browser no passkey can be used in: what would let one. */
+  noPasskeysTitle: "Passkeys don't work in this browser",
+  noPasskeys: {
+    old: (machine: string) =>
+      `Update Chrome or Chromium on ${machine}, then restart the machine.`,
+    failed: (machine: string) =>
+      `Install Docker or Podman on ${machine} to use them here.`,
+    /** One already in a container. */
+    contained: "Hand it back, then take over again.",
+  },
   /** The stream's floating control on a touch screen while you have control: the phone's keyboard, typing into the page. */
   showKeyboard: "Show keyboard",
   hideKeyboard: "Hide keyboard",

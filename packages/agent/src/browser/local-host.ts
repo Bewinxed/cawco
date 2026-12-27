@@ -18,7 +18,7 @@ import {
   openSync,
 } from "node:fs";
 import { readdir, readFile, rename, rm } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import {
   BROWSER_SCREEN,
   type BrowserKey,
@@ -45,6 +45,7 @@ import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { resolveBin, toolEnv } from "../tools";
 import { doorProxyUrl, doorSpki, openDoor } from "./dashboard-door";
+import { browserFile, PASSKEY_EXTENSION_FILES } from "./image";
 import { closeChromium } from "./sign-ins";
 import {
   type BrowserHost,
@@ -384,6 +385,20 @@ export class LocalHost implements BrowserHost {
 
   devtoolsUrl(record: BrowserRecord): string {
     return `http://127.0.0.1:${portsOf(record).devtools}`;
+  }
+
+  /** Written beside its profile as each Chromium is given it, and gone with it: a folder of the build's own is pruned while a Chromium from an earlier build runs on. */
+  async passkeyExtension(record: BrowserRecord): Promise<string> {
+    const dir = join(chromiumDir(record.key), "passkey-extension");
+    await makeFolder(dir, { mode: 0o700 });
+    await Promise.all(
+      PASSKEY_EXTENSION_FILES.map(async (name) =>
+        writeStateFile(join(dir, basename(name)), await browserFile(name), {
+          mode: 0o600,
+        })
+      )
+    );
+    return dir;
   }
 
   async running(record: BrowserRecord): Promise<boolean> {

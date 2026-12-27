@@ -37,6 +37,7 @@ import { watch } from "node:fs";
 import type {
   BrowserFrame,
   BrowserKey,
+  BrowserPasskeyFault,
   BrowserRelay,
   BrowserRow,
   BrowserRuntime,
@@ -47,7 +48,7 @@ import { isBrowserKey } from "@cawco/core/browser";
 import { makeJoin } from "@cawco/core/effect/join";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
-import { makeLock } from "@cawco/core/keyed-lock";
+import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { namedAndMore } from "@cawco/providers/names";
 import { Deferred, Effect } from "effect";
 import type { AgentPorts } from "../agent-ports";
@@ -73,6 +74,7 @@ import {
 } from "./gate";
 import { LocalHost } from "./local-host";
 import { detectPasskeyRelay } from "./passkey-detect";
+import { addPasskeyExtension, NoPasskeys } from "./passkey-extension";
 import { relayKeyOf } from "./relay-urls";
 import { findRuntime, type Runtime } from "./runtime";
 import {
@@ -199,6 +201,9 @@ const signInsTold = (record: BrowserRecord): Pick<BrowserRow, "signIns"> => {
 
 const rowOf = (record: BrowserRecord): BrowserRow => {
   const now = starting.get(record.key);
+  const live = record.state === "live";
+  const origin = live && frontOrigin(record.key);
+  const noPasskeys = live && passkeyFaults.get(record.key);
   return {
     key: record.key,
     name: record.name,
@@ -213,9 +218,8 @@ const rowOf = (record: BrowserRecord): BrowserRow => {
     ...(gateOf(record.key)?.closedWhy ? { closed: true as const } : {}),
     ...(record.why ? { why: record.why } : {}),
     ...(record.handBackGaveUp ? { handBackGaveUp: true as const } : {}),
-    ...(record.state === "live" && frontOrigin(record.key)
-      ? { origin: frontOrigin(record.key) }
-      : {}),
+    ...(origin ? { origin } : {}),
+    ...(noPasskeys ? { noPasskeys } : {}),
   };
 };
 
@@ -266,7 +270,17 @@ const tell = async (ports: BrowserPorts): Promise<void> => {
       // A page's origin that settled is told as any change is.
       () => told(ports),
       // A link that failed: the browser checked, and brought back.
-      (key) => reviveBrowser(ports, key)
+      (key) => reviveBrowser(ports, key),
+      (key) =>
+        readyPasskeys(key).then(
+          () => notePasskeys(ports, key),
+          (error: unknown) => {
+            console.warn(
+              `[browser] ${key} has no passkey extension: ${why(error)}`
+            );
+            notePasskeys(ports, key, error);
+          }
+        )
     );
   }
   const frame = await browserFrame(ports);
@@ -288,6 +302,43 @@ export const browsersChanged = (ports: BrowserPorts): void => told(ports);
 
 const why = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
+
+/** Why each browser's Chromium can't hand its pages' passkey requests on, as last tried ({@link notePasskeys}). */
+const passkeyFaults = new Map<BrowserKey, BrowserPasskeyFault>();
+const addingPasskeys = makeKeyedLock<BrowserKey>();
+
+/**
+ * `key`'s Chromium has the passkey extension, added when it does not
+ * (passkey-extension.ts): as the daemon first reaches it, so a request an
+ * agent's press makes waits for whoever takes over, however late, and as a
+ * take-over starts. Throws why it has none.
+ */
+export const readyPasskeys = (key: BrowserKey): Promise<void> =>
+  addingPasskeys.run(key, async () => {
+    const record = await readBrowser(key);
+    const host = record && (await hostOf(record));
+    if (record?.state === "live" && host) {
+      await runPromise(
+        addPasskeyExtension(host.devtoolsUrl(record), () =>
+          host.passkeyExtension(record)
+        )
+      );
+    }
+  });
+
+/** `key`'s Chromium hands its pages' passkey requests on, or why it can't (`error`), which its row says; one that only did not answer says nothing of that. */
+export const notePasskeys = (
+  ports: BrowserPorts,
+  key: BrowserKey,
+  error?: unknown
+): void => {
+  if (error instanceof NoPasskeys) {
+    passkeyFaults.set(key, error.fault);
+  } else if (error === undefined) {
+    passkeyFaults.delete(key);
+  }
+  told(ports);
+};
 
 /** Whether this process serves the gates: the daemon's, never a terminal's. */
 let servingGates = false;

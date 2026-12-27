@@ -14,19 +14,24 @@ import type Docker from "dockerode";
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 
+/** The passkey extension's files, by their name in `packages/agent/browser/` ({@link browserFile}): in the image, and beside a local Chromium's profile (local-host.ts). */
+export const PASSKEY_EXTENSION_FILES = [
+  "passkey-extension/background.js",
+  "passkey-extension/manifest.json",
+] as const;
+
 /** The image's inputs, by their name in the build context. */
 const BROWSER_IMAGE_FILES = [
   "Dockerfile",
   "chromium.conf",
-  "passkey-extension/background.js",
-  "passkey-extension/manifest.json",
+  ...PASSKEY_EXTENSION_FILES,
   "policies.json",
   "preferences.json",
   "xorg.conf",
 ] as const;
 
 /** One file of `packages/agent/browser/`: as the binary embedded it, or the checkout's. */
-const imageFile = (name: string): Promise<string> =>
+export const browserFile = (name: string): Promise<string> =>
   Bun.file(
     standalone
       ? embeddedFile(`browser/${name}`)
@@ -159,7 +164,7 @@ export const ensureImage = async (
   const files = Object.fromEntries(
     await Promise.all(
       BROWSER_IMAGE_FILES.map(
-        async (name) => [name, await imageFile(name)] as const
+        async (name) => [name, await browserFile(name)] as const
       )
     )
   );

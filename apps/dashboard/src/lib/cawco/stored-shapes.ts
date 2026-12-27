@@ -157,6 +157,13 @@ const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
 
+const BrowserPasskeyFaultShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["failed", "old"])
+);
+export type BrowserPasskeyFaultOutput = z.output<
+  typeof BrowserPasskeyFaultShape
+>;
+
 const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({ hasBle: z.boolean(), hasVhci: z.boolean() })
 );
@@ -186,6 +193,7 @@ const ListedBrowserShape = /* @__PURE__ */ builtOnUse(() =>
     machineId: z.string(),
     machineName: z.string(),
     name: z.string(),
+    noPasskeys: BrowserPasskeyFaultShape.unwrap().optional(),
     origin: z.string().optional(),
     passkeyRelay: PasskeyRelayCapabilityShape.unwrap().optional(),
     progress: z

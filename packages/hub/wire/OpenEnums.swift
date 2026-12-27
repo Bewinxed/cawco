@@ -1741,6 +1741,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/BrowserRowNoPasskeys`.
+    public enum BrowserRowNoPasskeys: OpenEnum {
+        case failed
+        case old
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "failed": self = .failed
+            case "old": self = .old
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .failed: "failed"
+            case .old: "old"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.failed, .old]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/BrowserRuntimeKind`.
     public enum BrowserRuntimeKind: OpenEnum {
         case docker

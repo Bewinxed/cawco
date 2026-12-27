@@ -34,6 +34,7 @@ import type { BinaryUpdatePolicy as BinaryUpdatePolicyType } from "@cawco/core/b
 import type {
   BrowserHostKind as BrowserHostKindType,
   BrowserKey as BrowserKeyType,
+  BrowserPasskeyFault as BrowserPasskeyFaultType,
   BrowserState as BrowserStateType,
   ListedBrowser as ListedBrowserType,
   PasskeyRelayCapability as PasskeyRelayCapabilityType,
@@ -284,6 +285,7 @@ import type {
   BrowserAskFrameOutput,
   BrowserHostKindOutput,
   BrowserKeyOutput,
+  BrowserPasskeyFaultOutput,
   BrowserStateOutput,
   BuiltForPageOutput,
   BuiltOnOutput,
@@ -523,6 +525,7 @@ prove<
     Same<BrowserAskFrameOutput, BrowserAskFrameType>,
     Same<BrowserHostKindOutput, BrowserHostKindType>,
     Same<BrowserKeyOutput, BrowserKeyType>,
+    Same<BrowserPasskeyFaultOutput, BrowserPasskeyFaultType>,
     Same<PasskeyRelayCapabilityOutput, PasskeyRelayCapabilityType>,
     Same<BrowserStateOutput, BrowserStateType>,
     Same<ListedBrowserOutput, ListedBrowserType>,

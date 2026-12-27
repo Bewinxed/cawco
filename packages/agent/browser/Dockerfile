@@ -32,16 +32,14 @@ ENV NEKO_DESKTOP_INPUT_ENABLED=false
 
 COPY chromium.conf /etc/neko/supervisord/chromium.conf
 COPY policies.json /etc/chromium/policies/managed/policies.json
-# CawCo's WebAuthn proxy (passkey-extension/background.js), loaded by
-# chromium.conf's --load-extension and again over DevTools by the daemon's
-# passkey bridge (agent passkey-bridge.ts, Extensions.loadUnpacked).
+# CawCo's WebAuthn proxy (passkey-extension/background.js), which the daemon
+# adds to each Chromium over DevTools (agent passkey-extension.ts).
 COPY passkey-extension/ /opt/cawco/passkey-extension/
 COPY --chown=neko preferences.json /home/neko/.config/chromium/Default/Preferences
 # Debian's /usr/bin/chromium, which chromium.conf runs, adds
 # --disable-extensions-except= with the --load-extension paths it finds in
-# CHROMIUM_FLAGS unless CHROMIUM_FLAGS holds --enable-remote-extensions.
-# chromium.conf's --load-extension is an argument, not in CHROMIUM_FLAGS, so
-# that list came out empty and every extension was off, the bridge's too.
+# CHROMIUM_FLAGS unless CHROMIUM_FLAGS holds --enable-remote-extensions. With
+# none there the list is empty and every extension is off, the passkey one too.
 # The base image's /etc/chromium.d/extensions set the flag along with a
 # --load-extension of /usr/share/chromium/extensions, which holds none; it
 # goes, and /etc/chromium.d/cawco sets the flag alone.

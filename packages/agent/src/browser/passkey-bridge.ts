@@ -24,14 +24,19 @@
  * front, a newer request of the page's, the person closing the card, the
  * take-over over.
  *
- * The bridge opens with its take-over, before any ceremony: no ceremony is
- * seen until the extension runs. It loads the extension over DevTools
- * (`Extensions.loadUnpacked`) unless its worker already runs, and finds the
+ * The bridge opens with its take-over, on a browser that has the extension
+ * already (browsers.ts `readyPasskeys`). A ceremony asked before then stands
+ * in the extension's storage: the worker, which Chromium stopped by then, is
+ * started again and the ceremony taken up as any is. The bridge finds the
  * worker by the browser's own target events for service workers
- * (`Target.setDiscoverTargets`), attaching to it as it starts.
+ * (`Target.setDiscoverTargets`).
  */
 import { createHash, randomUUID } from "node:crypto";
-import type { PasskeyAnswer, PasskeyRequest } from "@cawco/core/browser";
+import {
+  PASSKEY_QR_TTL_MS,
+  type PasskeyAnswer,
+  type PasskeyRequest,
+} from "@cawco/core/browser";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { passkeyHereWords } from "@cawco/core/words/browser";
 import { Deferred, Effect } from "effect";
@@ -48,21 +53,14 @@ import {
 import { CdpLink } from "./cdp-takeover";
 import { answerFault } from "./passkey-answer";
 import { type Asker, askerIn } from "./passkey-asker";
+import {
+  NoPasskeys,
+  PASSKEY_WORKER_URL,
+  startPasskeyWorker,
+} from "./passkey-extension";
 
-/** The extension's id, which its manifest's key gives it (chromium.conf). */
-const EXTENSION_ID = "ggmghgopcefkanlpdhbbjogokighkbgc";
-
-/** Where the image puts the extension (Dockerfile). */
-const EXTENSION_PATH = "/opt/cawco/passkey-extension";
-
-/** The extension's service worker. */
-const WORKER_URL = `chrome-extension://${EXTENSION_ID}/background.js`;
-
-/** How long the bridge waits for the worker to run once the extension is loaded. */
+/** How long the extension's worker has to run once started. */
 const WORKER_MS = 10_000;
-
-/** How long `Extensions.loadUnpacked` has to read the extension and install it. */
-const LOAD_MS = 10_000;
 
 const REQUEST = "passkey-request:";
 const RESPONSE = "passkey-response:";
@@ -122,9 +120,6 @@ const TargetEvent = z.object({
 /** `Target.targetDestroyed`'s target. */
 const TargetGone = z.object({ targetId: z.string() });
 
-/** `Extensions.loadUnpacked`'s answer. */
-const Loaded = z.object({ id: z.string() });
-
 /** A DOMException the extension hands the page in place of a credential. */
 interface CeremonyError {
   message: string;
@@ -141,25 +136,25 @@ const REFUSED: CeremonyError = {
 const GONE = "the page that asked is gone or no longer in front";
 
 /**
- * Why a request made `at` (this process's clock) is over with nothing said
- * of it: its page went, or the `timeout` its site gave it ran out, which
- * nobody else says. Chromium's own timer leaves a request whose time is up
- * to its passkey dialog, to end as the person puts that away
- * (content authenticator_common_impl.cc `OnTimeout`), and a request it hands
- * its proxy has no dialog: a page with 3 minutes still waited after 13
- * (Chromium 160).
+ * Why a request the person's card stands for is over with nothing said of
+ * it: its page went, or the `timeout` its site gave it ran out, which
+ * nobody else says. That time is for the person to answer in, so it runs from
+ * the card: a request an agent made waits for whoever takes over. Chromium's
+ * own timer leaves a request whose time is up to its passkey dialog, to end
+ * as the person puts that away (content authenticator_common_impl.cc
+ * `OnTimeout`), and a request it hands its proxy has no dialog: a page with 3
+ * minutes still waited after 13 (Chromium 160).
  */
 const overBy = (
   asker: Asker,
-  timeout: number | undefined,
-  at: number
+  timeout: number | undefined
 ): Effect.Effect<string> => {
   const gone = Deferred.await(asker.gone).pipe(Effect.as(GONE));
   return timeout === undefined
     ? gone
     : Effect.raceFirst(
         gone,
-        Effect.sleep(Math.max(0, at + timeout - performance.now())).pipe(
+        Effect.sleep(timeout).pipe(
           Effect.as("the time its site gave it ran out")
         )
       );
@@ -340,7 +335,7 @@ export class PasskeyBridge {
         method === "Target.targetInfoChanged"
       ) {
         const event = TargetEvent.safeParse(params);
-        if (event.success && event.data.targetInfo.url === WORKER_URL) {
+        if (event.success && event.data.targetInfo.url === PASSKEY_WORKER_URL) {
           this.#target = event.data.targetInfo.targetId;
           Deferred.doneUnsafe(this.#found, Effect.void);
         }
@@ -364,11 +359,8 @@ export class PasskeyBridge {
   }
 
   /**
-   * A bridge to the Chromium whose DevTools answer at `devtools`, with the
-   * extension loaded and its worker attached. A worker that does not run
-   * within {@link WORKER_MS} is said through `onFail`, and the bridge stays
-   * open: a loaded extension's worker stops when idle and starts again at
-   * its next WebAuthn ceremony, and is attached then.
+   * A bridge to the Chromium whose DevTools answer at `devtools`, its
+   * extension's worker attached; {@link NoPasskeys} when that does not run.
    */
   static async open(
     devtools: string,
@@ -525,6 +517,17 @@ export class PasskeyBridge {
     return true;
   }
 
+  /** A code goes stale while its request waits: a new one is shown in its place, unless a phone has read it. */
+  #renewed(ceremony: Ceremony): Effect.Effect<never> {
+    return Effect.sync(() => {
+      if (this.#ceremony === ceremony && !ceremony.meeting) {
+        ceremony.qr = generateQr();
+        ceremony.raisedAt = Date.now();
+        this.say();
+      }
+    }).pipe(Effect.delay(PASSKEY_QR_TTL_MS), Effect.forever);
+  }
+
   /** Ends a ceremony because `why`, its page told the person refused it; a page that is gone hears nothing, and Chromium lets its request go. */
   #refuse(ceremony: Ceremony, why = GONE): void {
     if (this.#end(ceremony)) {
@@ -540,30 +543,14 @@ export class PasskeyBridge {
   /**
    * The browser's service workers watched (`Target.setDiscoverTargets`
    * names each that runs now, and each that starts or stops after), the
-   * extension loaded unless its worker runs already, the worker waited for
-   * and attached, and the storage read from then on.
+   * extension's attached, and the storage read from then on.
    */
   async #start(): Promise<void> {
     await this.#link.call("Target.setDiscoverTargets", {
       discover: true,
       filter: [{ type: "service_worker" }],
     });
-    const load = this.#target ? undefined : await this.#load();
-    const found = await runPromise(
-      boundedRead(WORKER_MS, Deferred.await(this.#found)).pipe(
-        Effect.as(true),
-        Effect.catchTag("Unanswered", () => Effect.succeed(false))
-      )
-    );
-    if (found) {
-      await this.#worker();
-    } else {
-      this.#ends.onFail(
-        new Error(
-          `the extension's worker (${WORKER_URL}) did not run within ${WORKER_MS / 1000} s${load ? `, and ${load}` : ""}; it is attached when it starts`
-        )
-      );
-    }
+    await this.#worker();
     // The browser's DevTools connection closed meanwhile: nothing to read.
     if (!this.closed) {
       // Each read a poll's wait after the one before ended.
@@ -572,9 +559,13 @@ export class PasskeyBridge {
         POLL_MS,
         Effect.promise(() =>
           this.#read().catch((error: unknown) => {
-            // The worker stopped or went: attached again once it runs.
+            // The worker stopped or went: attached again at the next read.
             this.#session = undefined;
             this.#ends.onFail(error);
+            if (error instanceof NoPasskeys) {
+              // Opened again at the take-over's next count, which says why it can't be.
+              this.close();
+            }
           })
         )
       );
@@ -582,48 +573,35 @@ export class PasskeyBridge {
   }
 
   /**
-   * The extension loaded from the image (`Extensions.loadUnpacked`), which
-   * starts its worker. Undefined once loaded; else why not, for a build
-   * whose DevTools refuse the call (before Chromium 149 a client on
-   * --remote-debugging-port gets "Method not available.": the call wanted
-   * --remote-debugging-pipe and --enable-unsafe-extension-debugging,
-   * chrome/browser/devtools/chrome_devtools_session.cc), where
-   * chromium.conf's --load-extension is what loads it.
+   * The worker's session, attached when it is not yet: a worker that stopped
+   * is started for it. {@link NoPasskeys} when it does not run within
+   * {@link WORKER_MS}.
    */
-  async #load(): Promise<string | undefined> {
-    let id: string;
-    try {
-      ({ id } = Loaded.parse(
-        await this.#link.call(
-          "Extensions.loadUnpacked",
-          { path: EXTENSION_PATH },
-          undefined,
-          LOAD_MS
-        )
-      ));
-    } catch (error) {
-      return `Extensions.loadUnpacked did not load it (${error instanceof Error ? error.message : String(error)})`;
-    }
-    if (id !== EXTENSION_ID) {
-      return `Extensions.loadUnpacked loaded ${EXTENSION_PATH} as ${id}, not ${EXTENSION_ID}: its manifest's key changed`;
-    }
-    return undefined;
-  }
-
-  /** The worker's session, attached when it runs and is not yet; undefined while it does not run. */
-  async #worker(): Promise<string | undefined> {
-    if (this.#session || !this.#target) {
+  async #worker(): Promise<string> {
+    if (this.#session) {
       return this.#session;
     }
-    this.#session = await this.#link.attach(this.#target);
+    if (!this.#target) {
+      await runPromise(startPasskeyWorker(this.#link));
+      await runPromise(
+        boundedRead(WORKER_MS, Deferred.await(this.#found)).pipe(
+          Effect.catchTag("Unanswered", () =>
+            Effect.fail(
+              new NoPasskeys({
+                fault: "failed",
+                message: `the passkey extension's worker did not run within ${WORKER_MS / 1000} s of its start`,
+              })
+            )
+          )
+        )
+      );
+    }
+    this.#session = await this.#link.attach(String(this.#target));
     return this.#session;
   }
 
   async #read(): Promise<void> {
     const session = await this.#worker();
-    if (!session) {
-      return;
-    }
     const read = StorageRead.parse(
       await this.#link.call(
         "Runtime.evaluate",
@@ -733,10 +711,11 @@ export class PasskeyBridge {
     const ceremony = ceremonyOf(requestId, details.data, front, asker);
     this.#ceremony = ceremony;
     this.say();
-    runPromise(overBy(asker, details.data.timeout, at)).then(
-      (why) => this.#refuse(ceremony, why),
-      this.#ends.onFail
-    );
+    runPromise(
+      overBy(asker, details.data.timeout).pipe(
+        Effect.raceFirst(this.#renewed(ceremony))
+      )
+    ).then((why) => this.#refuse(ceremony, why), this.#ends.onFail);
     // The front may have moved while the page was read.
     this.frontMoved();
   }
@@ -761,9 +740,6 @@ export class PasskeyBridge {
     answer: { responseJson: string } | { error: CeremonyError }
   ): Promise<void> {
     const session = await this.#worker();
-    if (!session) {
-      throw new Error("The passkey bridge extension's worker is not running.");
-    }
     const entry = JSON.stringify({ [`${RESPONSE}${requestId}`]: answer });
     await this.#link.call(
       "Runtime.evaluate",

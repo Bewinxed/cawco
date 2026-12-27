@@ -919,6 +919,17 @@ export const BrowserKeyShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type BrowserKeyOutput = z.output<typeof BrowserKeyShape>;
 
+const BrowserPasskeyFaultShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum(["failed", "old"]),
+    "BrowserPasskeyFault",
+    "packages/core/src/browser.ts"
+  )
+);
+export type BrowserPasskeyFaultOutput = z.output<
+  typeof BrowserPasskeyFaultShape
+>;
+
 export const BrowserPortsShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -985,6 +996,7 @@ export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
       key: BrowserKeyShape.unwrap(),
       lastUsedAt: z.number(),
       name: z.string(),
+      noPasskeys: BrowserPasskeyFaultShape.unwrap().optional(),
       origin: z.string().optional(),
       ports: BrowserPortsShape.unwrap().optional(),
       progress: z

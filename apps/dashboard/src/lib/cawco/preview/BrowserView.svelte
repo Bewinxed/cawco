@@ -62,7 +62,11 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
-  import { Alert, AlertTitle } from "#lib/components/ui/alert/index.js";
+  import {
+    Alert,
+    AlertDescription,
+    AlertTitle,
+  } from "#lib/components/ui/alert/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -1557,6 +1561,17 @@
   /** The active passkey QR for this browser, while the person holds it. */
   const passkeyQr = $derived(mine ? activePasskeyQr(browser?.key) : null);
 
+  /** What would let a passkey be used here, while the person holds a browser that can't hand them one. */
+  const noPasskeys = $derived.by(() => {
+    const fault = mine ? browser?.noPasskeys : undefined;
+    if (!(fault && browser)) {
+      return null;
+    }
+    return browser.host === "container"
+      ? browserWords.noPasskeys.contained
+      : browserWords.noPasskeys[fault](machine.name);
+  });
+
   /** This computer's passkeys, as another way to answer it. */
   const passkeyHere = new PasskeyHere(() => passkeyQr);
 
@@ -1942,6 +1957,14 @@
           </div>
         {/if}
       </div>
+    </div>
+  {/if}
+  {#if noPasskeys}
+    <div class="flex-none px-inset pt-items" data-slot="browser-no-passkeys">
+      <Alert variant="warning">
+        <AlertTitle>{browserWords.noPasskeysTitle}</AlertTitle>
+        <AlertDescription>{noPasskeys}</AlertDescription>
+      </Alert>
     </div>
   {/if}
   {#if host === "local"}

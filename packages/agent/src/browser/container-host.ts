@@ -659,6 +659,11 @@ export class ContainerHost implements BrowserHost {
     return `http://127.0.0.1:${portsOf(record).devtools}`;
   }
 
+  /** Where the image holds it (Dockerfile). */
+  passkeyExtension(): Promise<string> {
+    return Promise.resolve("/opt/cawco/passkey-extension");
+  }
+
   /**
    * The slots another agent's browsers hold on this runtime (two users of a
    * rootful engine, a scratch fleet beside the machine's own agent), running

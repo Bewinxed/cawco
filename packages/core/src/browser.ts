@@ -129,6 +129,13 @@ export type BrowserState =
   | "asleep"
   | "failed";
 
+/**
+ * Why a running browser can't hand a site's passkey request to the person:
+ * its Chromium is too `old` to take the extension that hears one (agent
+ * passkey-extension.ts), or adding or starting that `failed`.
+ */
+export type BrowserPasskeyFault = "failed" | "old";
+
 /** The machine's container runtime as the agent found it, or the sentence that names the install. */
 export type BrowserRuntime =
   | { kind: "docker" | "podman"; endpoint: string; version: string }
@@ -149,6 +156,8 @@ export interface BrowserRow {
   /** ms epoch of the last agent connection or viewer. */
   lastUsedAt: number;
   name: string;
+  /** While it is live and no passkey can be used in it: why. */
+  noPasskeys?: BrowserPasskeyFault;
   /**
    * The origin of the page the person's view shows (neko's front window on
    * the container host, the screencast's page on the local host), as the
@@ -553,7 +562,7 @@ export interface KeptSignInsFrame {
  * One browser of the fleet as the hub lists it (`GET /api/browsers`, and
  * {@link BrowserListFrame}): the row its machine last reported, kept by the
  * hub, with the machine's name and what the machine says of it now (`why`,
- * `progress`, `origin`, from its latest frame).
+ * `progress`, `origin`, `noPasskeys`, from its latest frame).
  */
 export interface ListedBrowser {
   /** {@link BrowserRow.handBackGaveUp} */
@@ -565,6 +574,8 @@ export interface ListedBrowser {
   machineId: string;
   machineName: string;
   name: string;
+  /** {@link BrowserRow.noPasskeys} */
+  noPasskeys?: BrowserPasskeyFault;
   /** The origin of the page the person's view shows; absent while it shows none. */
   origin?: string;
   /** What this browser's machine can do for passkey relay; absent when neither is available. */
