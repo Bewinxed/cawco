@@ -9,10 +9,12 @@ import {
   mockChanges,
   readLook,
   UI_MOCKS_LOOK,
+  type UiMocksLook,
 } from "../../packages/core/src/ui-mocks-record";
 import { ROOT } from "./repo-files";
 
-export const mocksChanged = (): string[] => {
+/** This checkout's mock files and the record it was given them with; undefined outside a repository. */
+export const mocksLook = (): UiMocksLook | undefined => {
   const { exitCode, stderr, stdout } = Bun.spawnSync(
     ["sh", "-c", `${SAFE_GIT_SHELL}${UI_MOCKS_LOOK}`],
     { cwd: ROOT, env: process.env, stdout: "pipe", stderr: "pipe" }
@@ -20,6 +22,10 @@ export const mocksChanged = (): string[] => {
   if (exitCode !== 0) {
     throw new Error(`the mock files: ${stderr.toString().trim()}`);
   }
-  const look = readLook(stdout.toString());
+  return readLook(stdout.toString());
+};
+
+export const mocksChanged = (): string[] => {
+  const look = mocksLook();
   return look ? mockChanges(look).map(({ path }) => path) : [];
 };
