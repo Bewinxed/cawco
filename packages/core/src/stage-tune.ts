@@ -1324,6 +1324,8 @@ export interface TuneClear {
 }
 export interface TuneKeptMessage {
   ask: number;
+  /** The same keep's changes on its other elements, each by its id: they land in the same files, and may move what this one's elements compute (another side of the rule two of them were picked by). */
+  beside: { changes: TuneChange[]; id: string }[];
   /** Who writes the files: Tune's keep, which lands at once, or the agent handed the changes, which may take minutes. */
   by: "tune" | "agent";
   changes: TuneChange[];
@@ -1729,6 +1731,14 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
     : {
         ask,
         id: value.id,
+        beside: (Array.isArray(value.beside) ? value.beside : []).flatMap(
+          (one: unknown) => {
+            const others = isRecord(one) ? changesOf(one.changes) : null;
+            return isRecord(one) && typeof one.id === "string" && others
+              ? [{ changes: others, id: one.id }]
+              : [];
+          }
+        ),
         changes,
         by: value.by === "agent" ? "agent" : "tune",
         since: typeof value.since === "number" ? value.since : Date.now(),

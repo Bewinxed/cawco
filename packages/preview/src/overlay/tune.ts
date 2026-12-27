@@ -69,6 +69,7 @@ import {
   type TuneGripped,
   type TuneHeld,
   type TuneHolder,
+  type TuneKeptMessage,
   type TuneLink,
   type TuneMark,
   type TuneOffer,
@@ -1606,6 +1607,12 @@ interface Chosen {
   unanswered: TuneRefusal | null;
   /** Each write's proof (null: proven; else why it is the agent's), by its source's key. */
   verdicts: Map<string, string | null>;
+}
+
+/** A keep's changes on another of its elements ({@link TuneKeptMessage.beside}), that element as the page holds it. */
+interface KeptBeside {
+  changes: TuneChange[];
+  one: Chosen;
 }
 
 /** An element as kept for its check: itself, and where it stands (its tag, and its child index at each level up to its document, whose frame is found as a chosen one's is). */
@@ -10104,20 +10111,52 @@ export function startTune(deps: TuneDeps) {
     return values;
   };
 
+  /** The longhands a change sets, each by its logical names on `one` too. */
+  const setNames = (one: Chosen, change: TuneChange): string[] => {
+    const flow = one.read.flows.get(one.el) ?? "lt";
+    return setLonghands(change).flatMap((longhand) => [
+      longhand,
+      ...logicalNamesOf(longhand, flow),
+    ]);
+  };
+
+  /** What a keep's changes on its other elements (`beside`) declare on each element they move, into `declared`, and the longhands they set there: those of a rule two elements were picked by land on both. */
+  const besideSteps = function* (
+    beside: readonly KeptBeside[],
+    declared: Map<Element, [string, string][]>
+  ): Steps<Map<Element, Set<string>>> {
+    const set = new Map<Element, Set<string>>();
+    for (const { changes, one } of beside) {
+      for (const change of changes) {
+        const names = setNames(one, change);
+        for (const [el, theirs] of yield* declaredBySteps(one, change, {
+          why: null,
+        })) {
+          declared.set(el, [...theirs, ...(declared.get(el) ?? [])]);
+          set.set(el, new Set([...(set.get(el) ?? []), ...names]));
+        }
+      }
+    }
+    return set;
+  };
+
   /**
    * A keep's check: each change with the elements it moves, and what each
-   * computes with every change of the keep on it as it will be written; the
-   * longhands beside each step as its gate read them, else read now. As
-   * steps a slicer cuts apart; an element that leaves the page meanwhile
-   * shows nothing to check, and `whole` is false for it.
+   * computes with every change of the keep on it as it will be written,
+   * those of its other elements (`beside`) too; the longhands beside each
+   * step as its gate read them, else read now, but those another element's
+   * change sets there, which its own check reads. As steps a slicer cuts
+   * apart; an element that leaves the page meanwhile shows nothing to
+   * check, and `whole` is false for it.
    */
   const checkOfSteps = function* (
     one: Chosen,
-    changes: TuneChange[],
-    ask: number
+    { ask, changes }: Pick<TuneKeptMessage, "ask" | "changes">,
+    beside: readonly KeptBeside[]
   ): Steps<{ check: KeptCheck; named: Named; whole: boolean }> {
     const doubt = { why: null as string | null };
     const declared = yield* keptDeclaredSteps(one, changes, doubt);
+    const others = yield* besideSteps(beside, declared);
     yield;
     // What the keep's classes move by their names, every change's at once, past what it declares.
     // As the drawing that stands read it, where the keep is that drawing's.
@@ -10140,14 +10179,19 @@ export function startTune(deps: TuneDeps) {
       const atRest =
         one.gates.get(changeKeyOf(partAtOf(one, change), change))?.besides ??
         new Map<Element, [string, string][]>();
-      const besides = new Map([
-        ...atRest,
-        ...(yield* besidesSteps(
-          one,
-          change,
-          els.filter((el) => !atRest.has(el))
-        )),
-      ]);
+      const besides = new Map(
+        [
+          ...atRest,
+          ...(yield* besidesSteps(
+            one,
+            change,
+            els.filter((el) => !atRest.has(el))
+          )),
+        ].map(([el, stood]) => [
+          el,
+          stood.filter(([name]) => !others.get(el)?.has(name)),
+        ])
+      );
       const entry = yield* keptEntrySteps(
         one,
         change,
@@ -10286,29 +10330,46 @@ export function startTune(deps: TuneDeps) {
     return now !== null;
   };
 
+  /** A keep's changes on its other elements, whom each moves found; none of one this page doesn't hold now. */
+  const besideGated = async (
+    beside: TuneKeptMessage["beside"]
+  ): Promise<KeptBeside[]> => {
+    const out: KeptBeside[] = [];
+    for (const { changes, id } of beside) {
+      const one = chosen.get(id);
+      if (one && !isAway(one)) {
+        await gatesOf(one, changes);
+        out.push({ changes, one });
+      }
+    }
+    return out;
+  };
+
+  /** Each file `changes` are written in as one still to be written: when it was before says nothing of this keep ({@link writtenAt}). */
+  const writeDue = (one: Chosen, changes: readonly TuneChange[]): void => {
+    for (const change of changes) {
+      const p = partAtOf(one, change);
+      for (const file of writtenText(one, p, change, changes)?.files ?? []) {
+        writtenAt.delete(file);
+      }
+    }
+  };
+
   /** What a keep's check reads, made as Keep is pressed, before a file it writes can land, with what its classes move by their names; null where this page holds no element of the pick's, the keep answered so. */
-  const checkMade = async (
-    id: string,
-    changes: TuneChange[],
-    ask: number,
-    by: "tune" | "agent"
-  ): Promise<{ check: KeptCheck; named: Named } | null> => {
+  const checkMade = async ({
+    ask,
+    beside,
+    by,
+    changes,
+    id,
+  }: TuneKeptMessage): Promise<{ check: KeptCheck; named: Named } | null> => {
     const one = chosen.get(id);
     if (!one || isAway(one)) {
       // Chosen on a page a reload has since drawn anew (one served as written reloads for the keep's write before the agent's part reaches it).
       answerUnread(id, changes, ask, "anew");
       return null;
     }
-    for (const change of changes) {
-      for (const file of writtenText(
-        one,
-        partAtOf(one, change),
-        change,
-        changes
-      )?.files ?? []) {
-        writtenAt.delete(file);
-      }
-    }
+    writeDue(one, changes);
     // What the page puts in from here on: the update that carries the write may draw the element's line anew beside the old drawing, which is never read.
     checking.set(ask, { by, id, release: holdDrawn(documents()) });
     const always = () => true;
@@ -10318,9 +10379,10 @@ export function startTune(deps: TuneDeps) {
       const { gates } = one;
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
       await gatesOf(one, changes);
+      const others = await besideGated(beside);
       await frames.settled();
       const made = await sliced(
-        checkOfSteps(one, changes, ask),
+        checkOfSteps(one, { ask, changes }, others),
         always,
         frames.settled
       );
@@ -10329,12 +10391,13 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       if (made && isShown(one.el) && (made.whole || Date.now() > until)) {
+        Object.assign(checking.get(ask) ?? {}, { check: made.check });
         return made;
       }
       // One of them replaced while it was read (WebKit lands an update between two slices): who the changes move is found again.
       gatesGone(one);
     }
-    answerUnread(id, changes, ask, "left");
+    answerUnread(id, changes, ask, chosen.get(id) === one ? "left" : "anew");
     return null;
   };
 
@@ -10346,24 +10409,15 @@ export function startTune(deps: TuneDeps) {
    * check answers once every element carries them, or when the agent's
    * wait runs out.
    */
-  const kept = async (
-    id: string,
-    changes: TuneChange[],
-    ask: number,
-    by: "tune" | "agent",
-    since: number
-  ): Promise<void> => {
+  const kept = async (said: TuneKeptMessage): Promise<void> => {
+    const { ask, by, changes, id, since } = said;
     clearGlide();
-    const made = await checkMade(id, changes, ask, by);
+    const made = await checkMade(said);
     if (!made) {
       return;
     }
     const { check, named } = made;
     const agent = by === "agent";
-    const waits = checking.get(ask);
-    if (waits) {
-      waits.check = check;
-    }
     const one = chosen.get(id);
     if (one && agent) {
       await landNone(one, changes);
@@ -10920,14 +10974,9 @@ export function startTune(deps: TuneDeps) {
         undraw(one);
       }
     },
-    kept: (
-      id: string,
-      changes: TuneChange[],
-      ask: number,
-      by: "tune" | "agent",
-      since: number
-    ) => {
-      kept(id, changes, ask, by, since).catch(() => {
+    kept: (said: TuneKeptMessage) => {
+      const { ask, id } = said;
+      kept(said).catch(() => {
         checkOver(ask);
         landingOver([ask]);
         deps.post(TUNE_CHECKED, { ask, id, held: [], unseen: true });

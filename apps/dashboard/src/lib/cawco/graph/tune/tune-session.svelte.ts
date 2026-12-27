@@ -58,6 +58,7 @@ import {
   type TuneGripState,
   type TuneHeld,
   type TuneKeep,
+  type TuneKeptMessage,
   type TuneMark,
   type TuneOffer,
   type TunePart,
@@ -2115,11 +2116,13 @@ export class TuneSession {
       });
       this.#post(TUNE_KEPT, {
         ask,
+        // The agent's edits land each in its own time.
+        beside: [],
         by: "agent",
         since: Date.now(),
         id: element.selection.id,
         changes: group.map((one) => one.change),
-      });
+      } satisfies TuneKeptMessage);
     }
     this.held = held;
     // A keep that wrote files keeps its own status, which says the agent was told: the hand-off adds to it.
@@ -2456,6 +2459,12 @@ export class TuneSession {
       }
       const rebuild = Boolean(first.rebuild);
       const ask = this.#next();
+      const beside = [...byElement.values()].flatMap((other) => {
+        const id = other[0] && this.held[other[0].at]?.selection.id;
+        return other !== group && id
+          ? [{ id, changes: other.map((one) => one.change) }]
+          : [];
+      });
       asks.set(ask, group);
       this.#checks.set(ask, {
         at: first.at,
@@ -2465,11 +2474,12 @@ export class TuneSession {
       });
       this.#post(TUNE_KEPT, {
         ask,
+        beside,
         by: rebuild ? "agent" : "tune",
         since,
         id: element.selection.id,
         changes: group.map((one) => one.change),
-      });
+      } satisfies TuneKeptMessage);
     }
     return asks;
   }
