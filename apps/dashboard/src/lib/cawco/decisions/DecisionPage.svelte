@@ -142,12 +142,12 @@
   /** The live page's own line (PageFrame): a Send of it that didn't go, or the hub not reached. */
   let pageLine = $state.raw<PaneLineSaid | null>(null);
   let dock = $state<HTMLDivElement | null>(null);
-  let dockRoom = $state(0);
   /**
-   * What the live page keeps clear at its foot: the dock, and the foot
-   * fade's dissolve over it (FootFade, `sections` here), so the page's own
-   * foot (its Send picks bar) stands above the fade, never under its
-   * gradient. The fade's whole height too (`--composer-clearance`).
+   * What the page keeps clear at its foot, live or its record: the dock, and
+   * the foot fade's dissolve over it (FootFade, `sections` here), so the live
+   * page's own foot (its Send picks bar) and the record's last card stand
+   * above the fade, never under its gradient. The fade's whole height too
+   * (`--composer-clearance`).
    */
   let pageInset = $state(0);
 
@@ -160,9 +160,8 @@
     const measure = () => {
       const style = getComputedStyle(node);
       const below = Number.parseFloat(style.bottom) || 0;
-      dockRoom = Math.round(node.offsetHeight + below);
       pageInset =
-        dockRoom +
+        Math.round(node.offsetHeight + below) +
         (Number.parseFloat(style.getPropertyValue("--spacing-sections")) || 0);
     };
     // Read now, and a change in the next frame (frameObserver): the page
@@ -213,11 +212,9 @@
        live page scrolls itself and pads for the dock (its inset): it runs
        under the dock to the pane's foot. -->
   <div
-    class="flex min-h-0 flex-auto isolate flex-col gap-items overflow-y-auto fold-room-(--scroll-pad) data-live:overflow-hidden data-live:fold-room-0"
+    class="flex min-h-0 flex-auto isolate flex-col gap-items overflow-y-auto fold-room-composer-clearance data-live:overflow-hidden data-live:fold-room-0"
     data-live={!decided || undefined}
     data-slot="page-scroll"
-    style:--dock-room="{dockRoom}px"
-    style:--scroll-pad="calc(var(--dock-room) + var(--spacing) * 4)"
     bind:this={scroller}
   >
     <!-- The bar: one row, no ground; the back symbol and the title. -->
