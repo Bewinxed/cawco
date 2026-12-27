@@ -95,6 +95,10 @@ export const writeLaunchPost = (instanceId: string, text: string): string => {
   return held ?? writePrivate(name, text);
 };
 
+/** The files of `dir`; none for one never made. */
+const filesIn = (dir: string): string[] =>
+  namesIn(dir).map((name) => join(dir, name));
+
 const pluginsFile = (instanceId: string): string =>
   join(PLUGINS_DIR, `${instanceId}.plugins.json`);
 
@@ -106,6 +110,13 @@ export const writeLaunchPlugins = (instanceId: string, text: string): void => {
 /** What {@link writeLaunchPlugins} kept; none for one an earlier build launched. */
 export const readLaunchPlugins = (instanceId: string): string | undefined =>
   readPrivate(pluginsFile(instanceId));
+
+/** What {@link writeLaunchPlugins} kept for each launch whose files stand. */
+export const everyLaunchPlugins = (): string[] =>
+  privatePlaces(PLUGINS_DIR)
+    .flatMap(filesIn)
+    .filter((file) => file.endsWith(".plugins.json"))
+    .map((file) => readFileSync(file, "utf8"));
 
 /** Writes the `settings` instance `instanceId` is launched with now, and answers the file `--settings` names. */
 export const writeLaunchSettings = (
@@ -197,10 +208,6 @@ export const refuseCredentialOnArgv = (
 
 /** Removes one launch's file, or its plugin's folder; one already gone is the end asked for. */
 export const removeLaunchFile = (file: string): void => dropPrivate(file);
-
-/** The files of `dir`; none for one never made. */
-const filesIn = (dir: string): string[] =>
-  namesIn(dir).map((name) => join(dir, name));
 
 /** Removes every launch file written before `before` whose instance `stale` says so. */
 const removeWrittenBefore = (

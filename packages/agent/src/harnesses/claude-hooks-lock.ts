@@ -53,6 +53,7 @@ import {
   judgedHook,
   judgedPost,
   postText,
+  type Within,
 } from "../fleet-hook-guard";
 import { fromPromise } from "../rejected";
 import { heldSettings } from "./claude-rules";
@@ -439,21 +440,21 @@ const listOver = (
   return lists.length > 0 ? lists.flat() : undefined;
 };
 
-/** The {@link PostLimits} of a session on config dir `configDir` with the `fleet`'s settings: the person's own lists, theirs and an administrator's, merged as Claude Code merges them ("Arrays merge across settings sources", sdk.d.ts 0.3.358, `allowedHttpHookUrls`). A list in the workspace's files adds nothing. */
-export const postLimits = async (
+/** The settings that hold for a session on config dir `configDir` whatever its folder's files say: the person's own, the `fleet`'s and an administrator's. */
+export const settingsOver = async (
   configDir: string,
   fleet: Settings
-): Promise<PostLimits> => {
-  const settings = [
-    await personSettings(configDir),
-    fleet,
-    await managedOver(await servedSettings(configDir)),
-  ];
-  return {
-    urls: listOver(settings, "allowedHttpHookUrls"),
-    variables: listOver(settings, "httpHookAllowedEnvVars"),
-  };
-};
+): Promise<Settings[]> => [
+  await personSettings(configDir),
+  fleet,
+  await managedOver(await servedSettings(configDir)),
+];
+
+/** The {@link PostLimits} of a session under `settings` ({@link settingsOver}): their lists merged as Claude Code merges them ("Arrays merge across settings sources", sdk.d.ts 0.3.358, `allowedHttpHookUrls`). A list in the workspace's files adds nothing. */
+export const postLimits = (settings: readonly Settings[]): PostLimits => ({
+  urls: listOver(settings, "allowedHttpHookUrls"),
+  variables: listOver(settings, "httpHookAllowedEnvVars"),
+});
 
 const isReached = (url: string, { urls }: PostLimits): boolean =>
   urls === undefined ||
@@ -469,11 +470,12 @@ type OwnHook = PluginHooks[string][number]["hooks"][number];
 
 /** What {@link judgedOwn} guards a hook with. */
 interface Judging {
-  readonly instanceId: string;
   readonly limits: PostLimits;
   /** What the person knows the hook by, by what it runs. */
   readonly named: (runs: string) => string;
-  readonly walls: HookWalls;
+  /** Keeps what an HTTP hook posts with, and answers what the guard finds it by. */
+  readonly posts: (text: string) => string;
+  readonly within: Within;
 }
 
 /**
@@ -490,7 +492,7 @@ interface Judging {
 const judgedOwn = (
   event: string,
   hook: OwnHook,
-  { instanceId, limits, named, walls }: Judging
+  { limits, named, posts, within }: Judging
 ): OwnHook | undefined => {
   if (!CHANGES_CALLS.has(event)) {
     return hook;
@@ -504,9 +506,9 @@ const judgedOwn = (
     return isReached(url, limits)
       ? judgedPost(
           rest,
-          writeLaunchPost(instanceId, postText(url, headers, told)),
+          posts(postText(url, headers, told)),
           named(URL.parse(url)?.origin ?? "http"),
-          walls
+          within
         )
       : undefined;
   }
@@ -521,13 +523,15 @@ const judgedOwn = (
   const [line = ""] = [command, ...args].join(" ").trim().split("\n");
   const inShell =
     shell === "powershell"
-      ? ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command]
-      : [walls.prefix, command];
+      ? {
+          words: ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command],
+        }
+      : { line: command };
   return judgedHook(
     rest,
-    args.length > 0 ? [command, ...args] : inShell,
+    args.length > 0 ? { words: [command, ...args] } : inShell,
     named(line),
-    walls
+    within
   );
 };
 
@@ -555,10 +559,10 @@ export const personHooks = async (
   fleet: Settings
 ): Promise<PluginHooks> =>
   judgedHooks(hooksIn(await personSettings(configDir)), {
-    instanceId,
-    limits: await postLimits(configDir, fleet),
+    limits: postLimits(await settingsOver(configDir, fleet)),
     named: (runs) => runs,
-    walls: boundary,
+    posts: (text) => writeLaunchPost(instanceId, text),
+    within: boundary,
   });
 
 /** The person's own settings for their plugins, by the plugin's id. */

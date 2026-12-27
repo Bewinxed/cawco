@@ -52,6 +52,7 @@ import {
 } from "@cawco/core/hooks";
 import { fleetHooksDir } from "@cawco/core/paths/fleet";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
+import { workspaceReadOnlyDir } from "@cawco/core/paths/workspace";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { writeStateFile } from "@cawco/core/state-file";
 import { systemProgram } from "@cawco/core/workspace-needs";
@@ -121,6 +122,24 @@ export const keptCallsIn = (stderr: string): KeptCall[] =>
     }
   });
 
+/** The file in a session's plugins root that says what the copies it shares with others run in there, as {@link SessionWalls}. */
+export const SESSION_WALLS = "session.json";
+
+/** The plugins root of instance `instanceId` in workspace `workspace`: in the part of its state dir that a command inside reads and none writes. */
+export const sessionPluginsRoot = (
+  workspace: string,
+  instanceId: string
+): string => join(workspaceReadOnlyDir(workspace), "plugins", instanceId);
+
+/** What of a session the guard in a shared copy goes by ({@link SHARED}). */
+export interface SessionWalls {
+  readonly judge: string;
+  /** Each post of the copies ({@link postText}), by the name they have it by: the session's own file of it. */
+  readonly posts: Readonly<Record<string, string>>;
+  readonly prefix: string;
+  readonly rules: string;
+}
+
 /** The guard's source. Core perl modules only: every boundary has them, and so has each host's perl. */
 const HOOK_GUARD_SOURCE = `# CawCo's guard around a hook (agent fleet-hook-guard.ts). Do not edit: CawCo
 # writes it again.
@@ -132,6 +151,11 @@ const HOOK_GUARD_SOURCE = `# CawCo's guard around a hook (agent fleet-hook-guard
 #   perl -t guard [--judge DIR --rules SOCKET --name NAME] --http FILE
 #       an HTTP hook, posted with curl to the URL the file holds on its first
 #       line, with the headers its second names
+#   perl -t guard --session ROOTS DATA --name NAME (-- PROGRAM [WORD...] | --shell LINE | --http POST)
+#       the same of a plugin's copy, which sessions share: DIR, SOCKET, the
+#       shell prefix that runs LINE and the file of POST are the session's
+#       own, which its plugins root says (DATA is a folder in that root, one
+#       of ROOTS)
 #   perl guard LINE
 #       a command hook outside a workspace: it runs as itself
 #   perl guard --drop LINE, perl guard --drop --http FILE
@@ -142,15 +166,29 @@ no warnings "taint";
 
 my ($held, $judge, $rules, $url, $with, @run) = (0);
 my $name = "hook";
+my $session;
 while (@ARGV) {
   my $word = shift @ARGV;
   if ($word eq "--drop") { $held = 1 }
   elsif ($word eq "--judge") { $held = 1; $judge = shift(@ARGV) . "/hook" }
   elsif ($word eq "--rules") { $rules = shift @ARGV }
+  elsif ($word eq "--session") {
+    $held = 1;
+    my $roots = join "[^/.][^/]*", map { quotemeta } split /[*]/, shift(@ARGV) // "", -1;
+    # As it is written: the folder there is a link out of the root.
+    my ($root) = (shift(@ARGV) // "") =~ m{\\A($roots)/data/[^/]*/?\\z} or die "cawco: the hook runs in no session's plugins root\\n";
+    my $said = "$root/${SESSION_WALLS}";
+    open(my $file, "<", $said) or die "cawco: the session's own were not read from $said: $!\\n";
+    $session = answer_in(do { local $/; <$file> } // "") or die "cawco: $said says nothing of the session\\n";
+    $judge = "$session->{judge}/hook";
+    $rules = $session->{rules};
+  }
+  elsif ($word eq "--shell") { @run = ($session->{prefix}, shift @ARGV); last }
   elsif ($word eq "--name") { $name = shift @ARGV }
   elsif ($word eq "--") { @run = @ARGV; last }
   elsif ($word eq "--http") {
     $url = shift @ARGV // "";
+    $url = $session->{posts}{$url} // die "cawco: the session has nothing to post there\\n" if $session;
     # A session started by CawCo 0.1.18 or before names the URL itself.
     if ($url !~ m{^https?://}) {
       open(my $file, "<", $url) or die "cawco: the hook's URL could not be read: $!\\n";
@@ -387,40 +425,66 @@ export interface HookWalls extends Pick<Boundary, "hook" | "prefix"> {
   readonly rules: string;
 }
 
-/** The guard's arguments that have it ask `walls` of the calls the hook `name` changes. The hook's own path stays out of them: a failure whose words name it is the boundary's (boundary/launched-hook.ts `LaunchedHook.names`). */
-const judging = ({ hook, rules }: HookWalls, name: string): string[] => [
-  "--judge",
-  dirname(hook),
-  "--rules",
-  rules,
+/** Stands for the walls of whichever session runs a hook, in a plugin's copy that sessions share: each session's plugins root says its own ({@link SESSION_WALLS}). */
+export const SHARED = "shared";
+
+/** What a guarded hook runs in: one session's walls, or those of whichever runs it. */
+export type Within = HookWalls | typeof SHARED;
+
+/** Claude Code's name for a plugin's folder of data, which is in the plugins root of the session that runs its hook. */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own placeholder, not this string's.
+const PLUGIN_DATA = "${CLAUDE_PLUGIN_DATA}";
+
+/** The guard's arguments that have it ask about the calls the hook `name` changes. The path of the workspace's own hook stays out of them: a failure whose words name it is the boundary's (boundary/launched-hook.ts `LaunchedHook.names`). */
+const judging = (within: Within, name: string): string[] => [
+  ...(within === SHARED
+    ? ["--session", sessionPluginsRoot("*", "*"), PLUGIN_DATA]
+    : ["--judge", dirname(within.hook), "--rules", within.rules]),
   "--name",
   name,
 ];
 
-/** A command hook of {@link CHANGES_CALLS} as a workspace session runs it: the program and words `run`, called `name`, behind the guard, with the rest of its handler (its `if`, its timeout) kept in `rest`. */
+/** What a command hook runs: a line, by the session's shell prefix, or a program and its words, as itself. */
+export type HookRun = { readonly line: string } | { readonly words: string[] };
+
+const running = (run: HookRun, within: Within): string[] => {
+  if ("words" in run) {
+    return ["--", ...run.words];
+  }
+  return within === SHARED
+    ? ["--shell", run.line]
+    : ["--", within.prefix, run.line];
+};
+
+/** A command hook of {@link CHANGES_CALLS} as a workspace session runs it: `run`, called `name`, behind the guard, with the rest of its handler (its `if`, its timeout) kept in `rest`. */
 export const judgedHook = <Rest extends object>(
   rest: Rest,
-  run: readonly string[],
+  run: HookRun,
   name: string,
-  walls: HookWalls
+  within: Within
 ): Rest & { args: string[]; command: string; type: "command" } => ({
   ...rest,
   type: "command",
   command: perl(),
-  args: ["-t", hookGuardFile(), ...judging(walls, name), "--", ...run],
+  args: [
+    "-t",
+    hookGuardFile(),
+    ...judging(within, name),
+    ...running(run, within),
+  ],
 });
 
-/** {@link judgedHook} for an HTTP hook, which posts with what `file` holds ({@link postText}). */
+/** {@link judgedHook} for an HTTP hook, which posts with what `post` holds ({@link postText}): a file, or in a shared copy, its name there ({@link SessionWalls}). */
 export const judgedPost = <Rest extends object>(
   rest: Rest,
-  file: string,
+  post: string,
   name: string,
-  walls: HookWalls
+  within: Within
 ): Rest & { args: string[]; command: string; type: "command" } => ({
   ...rest,
   type: "command",
   command: perl(),
-  args: ["-t", hookGuardFile(), ...judging(walls, name), "--http", file],
+  args: ["-t", hookGuardFile(), ...judging(within, name), "--http", post],
 });
 
 /** Whether what a process says a hook runs (`commandText`) is the guard. */
@@ -443,7 +507,7 @@ export const guardedHandler = (
     const { args: _args, command: _command, ...rest } = handler;
     const line = commandLineOf(handler);
     if (isJudged) {
-      return judgedHook(rest, [walls.prefix, line], name, walls);
+      return judgedHook(rest, { line }, name, walls);
     }
     return {
       ...rest,
