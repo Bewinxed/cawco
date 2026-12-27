@@ -40,7 +40,7 @@ import {
   contentsOf,
   defaultTip,
   gitWith,
-  refreshDefaultBranch,
+  refreshBehind,
   treeOf,
 } from "../default-branch";
 import {
@@ -380,7 +380,12 @@ const declaresHooks = async (cwd: string): Promise<boolean> => {
   );
 };
 
-/** The {@link RepositoryHooks} of `session`. `isStart`: it is starting, so the branch is asked of origin first. */
+/**
+ * The {@link RepositoryHooks} of `session`, by the default branch as this
+ * machine has it: no session waits for the network. `isStart`: it is
+ * starting, so the branch is asked of origin behind it, and the session takes
+ * what that moved as its next turn starts (claude.ts `#handLimits`).
+ */
 export const repositoryHooks = async (
   { boundary, cwd, workspace }: LockedSession,
   isStart: boolean
@@ -392,14 +397,14 @@ export const repositoryHooks = async (
     workspace === undefined || at.startsWith("..")
       ? undefined
       : await recordedPool(workspace);
-  if (workspace && pool && isStart && (await defaultTip(pool))) {
-    await refreshDefaultBranch(workspace, pool);
-  }
   const tip = pool && (await defaultTip(pool));
   if (!(workspace && pool && tip)) {
     return (await declaresHooks(cwd))
       ? { ...NO_REPOSITORY_HOOKS, noBranch: true }
       : NO_REPOSITORY_HOOKS;
+  }
+  if (isStart) {
+    refreshBehind(workspace, pool);
   }
   const runner = runnerOf(workspace);
   await writeWhole(runner, runnerScript(allowWrite), 0o755);

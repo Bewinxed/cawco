@@ -140,6 +140,7 @@ import { isRecord } from "@cawco/core/is-record";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { stdoutFiles } from "@cawco/core/live-processes";
 import { NO_REPLY_TOOL } from "@cawco/core/no-reply";
+import { recordedPoolSync } from "@cawco/core/object-pool";
 import { lastOutput, OUTPUT_TAIL_KEPT } from "@cawco/core/output-tail";
 import {
   accountConfigDir,
@@ -291,6 +292,7 @@ import {
   versionRefusal,
 } from "../claude-version";
 import { letGo, runPromise, runSync } from "../daemon-runtime";
+import { onBranchMoved } from "../default-branch";
 import {
   delegationMcp,
   MCP_SERVER_NAME,
@@ -3160,6 +3162,8 @@ class ClaudeSession implements HarnessSession {
   readonly #ruledOut = new Map<string, string>();
   /** The words the person is asked in about a call as a hook changed it, by its `tool_use` id, until its result. */
   readonly #changedAsks = new Map<string, string>();
+  /** Whether its repository's default branch has moved since its hooks were read. */
+  #branchMoved = false;
   /** Whether its rulings are served, or can't be ({@link #serveRulings}). */
   readonly #rulings: Promise<void> | undefined;
   /** Where the CLI keeps its temp files ({@link tempRootOf}). */
@@ -3608,6 +3612,13 @@ class ClaudeSession implements HarnessSession {
         this.#handLimits()
       );
       detach(this.#pump.finally(unhear), "onPolicyWritten");
+      const { workspace } = ctx;
+      const unheard = onBranchMoved((pool) => {
+        if (workspace && recordedPoolSync(workspace) === pool) {
+          this.#branchMoved = true;
+        }
+      });
+      detach(this.#pump.finally(unheard), "onBranchMoved");
       this.#rulings = this.#serveRulings();
     }
     if (launched) {
@@ -5021,7 +5032,9 @@ class ClaudeSession implements HarnessSession {
    * What its workspace lets the CLI read by itself ({@link claudeReads}),
    * handed to it with its other rules ({@link #follow}) when it is not what
    * it has: as its process is taken back, as the policy is written again, and
-   * as each message goes, since the folders it names entries of change too.
+   * as each message goes, since the folders it names entries of change too. So
+   * are the hooks of its repository's default branch, once that has moved
+   * (default-branch.ts `onBranchMoved`).
    */
   #handLimits(): void {
     const { boundary } = this.#ctx;
@@ -5032,9 +5045,10 @@ class ClaudeSession implements HarnessSession {
     try {
       const policy = readPolicy(boundary.policy);
       const reads = readsSince(launched, claudeReads(policy), policy);
-      if (Bun.deepEquals(reads, this.#limits)) {
+      if (Bun.deepEquals(reads, this.#limits) && !this.#branchMoved) {
         return;
       }
+      this.#branchMoved = false;
       this.#limits = reads;
       detach(this.#follow(), "follow");
     } catch (error) {

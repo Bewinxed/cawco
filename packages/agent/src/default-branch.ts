@@ -7,6 +7,7 @@
  * word: neither its files, nor its branch, nor what its own repository says
  * origin holds.
  */
+import { detach } from "@cawco/core/detach";
 import { createRecordOf } from "@cawco/core/object-pool";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -147,4 +148,39 @@ export const refreshDefaultBranch = async (
     [`+refs/heads/${branch}:${at}`],
     isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
   );
+};
+
+/** The pools whose default branch is being fetched behind a session's start. */
+const refreshing = new Set<string>();
+
+const moved = new Set<(pool: string) => void>();
+
+/** `hear` told of each pool whose default branch {@link refreshBehind} found moved; the answer stops telling it. */
+export const onBranchMoved = (hear: (pool: string) => void): (() => void) => {
+  moved.add(hear);
+  return () => {
+    moved.delete(hear);
+  };
+};
+
+/** {@link refreshDefaultBranch} with nobody waiting for it: one at a time for each pool, whoever asks meanwhile. Whoever listens hears where it moved the branch ({@link onBranchMoved}). */
+export const refreshBehind = (id: string, pool: string): void => {
+  if (refreshing.has(pool)) {
+    return;
+  }
+  refreshing.add(pool);
+  const run = async (): Promise<void> => {
+    try {
+      const before = await defaultTip(pool);
+      await refreshDefaultBranch(id, pool);
+      if ((await defaultTip(pool)) !== before) {
+        for (const hear of moved) {
+          hear(pool);
+        }
+      }
+    } finally {
+      refreshing.delete(pool);
+    }
+  };
+  detach(run(), "refreshBehind");
 };
