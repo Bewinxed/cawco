@@ -36,6 +36,7 @@ import {
   FLOWS,
   inheritsLonghand,
   logicalNamesOf,
+  shownOf,
 } from "./tune-cascade-names";
 import {
   type Answer,
@@ -154,7 +155,7 @@ export function measuredAt(
     return new Map(
       asks.map(({ longhand }, at) => [
         longhand,
-        nodes[at] ? styleOf(nodes[at]).getPropertyValue(longhand) : "",
+        nodes[at] ? shownOf(styleOf(nodes[at]), longhand) : "",
       ])
     );
   } finally {
@@ -486,7 +487,7 @@ export function* readAtRestSteps(
   const reader = new RestReader(env, outside, { el, read: said });
   const now = styleOf(el);
   for (const longhand of said.values.keys()) {
-    said.values.set(longhand, now.getPropertyValue(longhand));
+    said.values.set(longhand, shownOf(now, longhand));
   }
   const { byHolder, undrawn } = restAsks(env, el, said, reader, outside);
   if (undrawn.length > 0) {
@@ -494,7 +495,7 @@ export function* readAtRestSteps(
       [el],
       () => {
         const style = styleOf(el);
-        return undrawn.map((name) => style.getPropertyValue(name));
+        return undrawn.map((name) => shownOf(style, name));
       },
       null
     );
@@ -563,7 +564,7 @@ export function* valuesAtRestSteps(
       reader.movedNow(el, [longhand]).length > 0
         ? yield* reader.value(el, longhand)
         : null;
-    values.set(longhand, value ?? styleOf(el).getPropertyValue(longhand));
+    values.set(longhand, value ?? shownOf(styleOf(el), longhand));
     yield;
   }
   met.push(...reader.wanted);

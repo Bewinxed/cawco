@@ -48,6 +48,12 @@ const LONGHAND_SET: ReadonlySet<string> = new Set(LONGHANDS);
 export const isLonghand = (name: string): name is Longhand =>
   LONGHAND_SET.has(name);
 
+/** What `style` shows for longhand `name`: as it computes, but the width of an outline whose style draws none is 0, as a border's computes there. The browsers give it its width all the same (`medium`, 3px, where nothing sets it), so one of 3px showed as set already. */
+export const shownOf = (style: CSSStyleDeclaration, name: string): string =>
+  name === "outline-width" && style.getPropertyValue("outline-style") === "none"
+    ? "0px"
+    : style.getPropertyValue(name);
+
 /** Of the 28, the ones that inherit. */
 const INHERITED: ReadonlySet<string> = new Set(["color", "font-size"]);
 export const inheritsLonghand = (name: string): boolean => INHERITED.has(name);

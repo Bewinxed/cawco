@@ -63,6 +63,7 @@ import {
   offOf,
   physicalOf,
   probeOf,
+  shownOf,
   TRIAL,
   varOf,
 } from "./tune-cascade-names";
@@ -1168,9 +1169,7 @@ export function* readSteps(env: ReadEnv, el: Element): Steps<Read> {
   const answers = new Map<string, Answer>();
   // 1. Clean reads: the element's values at rest; the read began once no transition or animation that ends ran on its chain (tune-settled.ts `untilAtRest`).
   const clean = getComputedStyle(el);
-  const values = new Map(
-    LONGHANDS.map((one) => [one, clean.getPropertyValue(one)])
-  );
+  const values = new Map(LONGHANDS.map((one) => [one, shownOf(clean, one)]));
   yield;
   // Each chain element's flow and conditions, read clean.
   const { marks } = chainMarks(env, el);

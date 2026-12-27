@@ -152,6 +152,7 @@ import {
   logicalNamesOf,
   physicalOf,
   shorthandsOf,
+  shownOf,
   varOf,
 } from "./tune-cascade-names";
 import {
@@ -663,7 +664,7 @@ const heldBy = (animated: ReadonlySet<string>, longhand: string): boolean =>
 const settledMany = (asks: readonly (readonly [Element, string])[]): string[] =>
   atTheirEnd(
     asks.flatMap(([el, longhand]) => transitionsOf(el, new Set([longhand]))),
-    () => asks.map(([el, longhand]) => styleOf(el).getPropertyValue(longhand))
+    () => asks.map(([el, longhand]) => shownOf(styleOf(el), longhand))
   );
 
 /** Where a running transition of `longhand` on `el` ends, as the element computes it ({@link settledMany}); null where none runs. */
@@ -691,7 +692,7 @@ function settledPart(
     holder && holder !== el ? (walkedOf(el, part).find(drawn) ?? holder) : el;
   return (
     transitionEnd(gives, part.longhand) ??
-    styleOf(gives).getPropertyValue(part.longhand)
+    shownOf(styleOf(gives), part.longhand)
   );
 }
 
@@ -1241,9 +1242,8 @@ const drawnFrom = (
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean =>
-  lineKeysAt(at, one.root).writtenAt(
-    placeKeyOf(reach.stamp, one.root).key
-  ) && drawnAtUse(at, one, reach.call);
+  lineKeysAt(at, one.root).writtenAt(placeKeyOf(reach.stamp, one.root).key) &&
+  drawnAtUse(at, one, reach.call);
 
 /** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link mayTakeLiteral}); none where the host gave no literal. */
 const literalCarried = (
@@ -1391,9 +1391,7 @@ function* drawnBySteps(
 /** `el`'s place among the elements its line draws in its document: where it is found again once the page draws it anew. */
 function* placeSteps(el: Element): Steps<NonNullable<Stood["place"]>> {
   const own = lineKeyOf(el, "");
-  const drawn = own
-    ? yield* lineIn(el.ownerDocument, own, el.localName)
-    : [];
+  const drawn = own ? yield* lineIn(el.ownerDocument, own, el.localName) : [];
   return { among: drawn.length, at: Math.max(0, drawn.indexOf(el)) };
 }
 
@@ -1671,9 +1669,7 @@ const stoodOf = (el: Element): Stood =>
 
 /** Whether `el` shows as the chosen one did where it stood: its id, its classes and its words. */
 const showsAsStood = (el: Element, { classes, id, text }: Stood): boolean =>
-  el.id === id &&
-  el.getAttribute("class") === classes &&
-  wordsOf(el) === text;
+  el.id === id && el.getAttribute("class") === classes && wordsOf(el) === text;
 
 /** Whether `el` is drawn through `uses`, as far as the page says what it is drawn through ({@link usesTold}). */
 const drawnThrough = (el: Element, uses: readonly string[]): boolean =>
@@ -2102,7 +2098,7 @@ const besideValue = (
   name: string,
   change: TuneChange
 ): string => {
-  const value = style.getPropertyValue(name);
+  const value = shownOf(style, name);
   if (!heightBesideSize(name, change)) {
     return value;
   }
@@ -4340,8 +4336,7 @@ export function startTune(deps: TuneDeps) {
   };
   /** Whether an element is being read, or a keep's write waits on its check. */
   const isReading = (): boolean =>
-    openRead !== null ||
-    [...checking.values()].some(({ by }) => by === "tune");
+    openRead !== null || [...checking.values()].some(({ by }) => by === "tune");
   /** The first of what the page set anew read again, unless a read or a keep's write is under way ({@link readRewritten}). */
   const nextAnew = async (): Promise<void> => {
     const [one] = rewritten;
@@ -4417,8 +4412,7 @@ export function startTune(deps: TuneDeps) {
     const has = () =>
       !viteHeard ||
       due.every(
-        ({ at, file }) =>
-          loaded > at + ahead || updates.brought(file, at, null)
+        ({ at, file }) => loaded > at + ahead || updates.brought(file, at, null)
       );
     const until = Date.now() + KEPT_SETTLE_MS;
     while (!has() && Date.now() < until) {
@@ -4437,9 +4431,7 @@ export function startTune(deps: TuneDeps) {
     for (;;) {
       // Each one's places read to their end: a render makes React's elements anew.
       const line = stood.key
-        ? await sliced(
-            lineIn(itsDocument(el, stood), stood.key, el.localName)
-          )
+        ? await sliced(lineIn(itsDocument(el, stood), stood.key, el.localName))
         : [];
       await placesRead(line);
       const now = await sliced(standsForSteps(el, stood));
@@ -8200,7 +8192,7 @@ export function startTune(deps: TuneDeps) {
             const style = styleOf(el);
             read.set(
               el,
-              [...longhands].map((name) => [name, style.getPropertyValue(name)])
+              [...longhands].map((name) => [name, shownOf(style, name)])
             );
           }
         });
@@ -8647,7 +8639,7 @@ export function startTune(deps: TuneDeps) {
           group,
           () => {
             for (const [el, name] of unread) {
-              const value = styleOf(el).getPropertyValue(name);
+              const value = shownOf(styleOf(el), name);
               late.set(el, (late.get(el) ?? new Map()).set(name, value));
             }
           },
@@ -8740,7 +8732,7 @@ export function startTune(deps: TuneDeps) {
       const batch = pairs.slice(at, at + GATE_ELEMENTS);
       const rest = asPage(
         batch.map(([el]) => el),
-        () => batch.map(([el, name]) => styleOf(el).getPropertyValue(name)),
+        () => batch.map(([el, name]) => shownOf(styleOf(el), name)),
         batch.map(([, name]) => name)
       );
       for (const [b, [el, name]] of batch.entries()) {
@@ -9360,7 +9352,7 @@ export function startTune(deps: TuneDeps) {
     }
     return {
       shows: one.values.every(([longhand, value]) =>
-        sameOn(el, longhand, style.getPropertyValue(longhand), value)
+        sameOn(el, longhand, shownOf(style, longhand), value)
       ),
       moved: (one.besides ?? [])
         .filter(
@@ -10102,7 +10094,7 @@ export function startTune(deps: TuneDeps) {
             el,
             (on.get(el) ?? []).map((longhand): [string, string] => [
               longhand,
-              style.getPropertyValue(longhand),
+              shownOf(style, longhand),
             ])
           );
         }

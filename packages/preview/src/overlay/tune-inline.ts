@@ -8,6 +8,7 @@
  */
 
 import { isA, styleOf } from "@cawco/core/realm";
+import { shownOf } from "./tune-cascade-names";
 import { inlineOf, laidOn, lay, letGo, writes } from "./tune-laid";
 
 type Declaration = readonly [string, string];
@@ -18,11 +19,15 @@ const A_COLOR = /(?:^|-)color$/u;
 const OF_COLOR =
   /color|shadow|fill|stroke|background|border|outline|decoration|emphasis|rule/u;
 
+/** A line's width, which shows by the line's style. */
+const LINE_WIDTH = /-width$/u;
+
 /**
  * Whether declarations of `names` set or taken off can move `prop`, a
  * longhand or a transition's property: itself, one it is a part of or that is a part of
- * it; what a type size or a colour is read for; every property where a
- * custom one is among them, or where `names` is null (a class).
+ * it; what a type size or a colour is read for, or a line's style; every
+ * property where a custom one is among them, or where `names` is null (a
+ * class).
  */
 export const movedBy = (
   names: ReadonlySet<string> | null,
@@ -31,11 +36,14 @@ export const movedBy = (
   if (names === null || prop === "all") {
     return true;
   }
+  const both = (name: string, other: string) =>
+    writes(name, other) || writes(other, name);
   return [...names].some(
     (name) =>
       name.startsWith("--") ||
-      writes(name, prop) ||
-      writes(prop, name) ||
+      both(name, prop) ||
+      (LINE_WIDTH.test(prop) &&
+        both(name, prop.replace(LINE_WIDTH, "-style"))) ||
       (name === "color" && OF_COLOR.test(prop)) ||
       ((writes(name, "font-size") || writes(name, "line-height")) &&
         !A_COLOR.test(prop))
@@ -190,7 +198,7 @@ export function computedTogether(round: readonly Tried[]): string[] {
     ]);
   }
   return withInline(wanted, () =>
-    round.map((one) => styleOf(one.el).getPropertyValue(one.longhand))
+    round.map((one) => shownOf(styleOf(one.el), one.longhand))
   );
 }
 
