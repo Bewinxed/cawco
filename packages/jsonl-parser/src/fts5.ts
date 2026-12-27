@@ -1778,16 +1778,16 @@ export class TranscriptIndex {
    * its row of `docs`.
    */
   #ranked(pass: Pass, filters: string, params: (string | number)[], scan: number): Ranked[] {
-    const weight = Object.entries(AUTHOR_WEIGHT)
-      .flatMap(([author, w]) => {
-        const id = this.#idOf(author);
-        return id === undefined ? [] : [`WHEN ${id} THEN ${w}`];
-      })
-      .join(" ");
+    const weighed = Object.entries(AUTHOR_WEIGHT).flatMap(([author, w]) => {
+      const id = this.#idOf(author);
+      return id === undefined ? [] : [`WHEN ${id} THEN ${w}`];
+    });
+    // An index that holds no document yet knows no author, and a CASE needs a WHEN.
+    const weight = weighed.length === 0 ? "1" : `CASE d.author ${weighed.join(" ")} ELSE 1 END`;
     const rows = this.db
       .prepare(
         `SELECT docs_fts.rowid AS id, d.harness AS harness, d.session AS session,
-                -bm25(docs_fts, ${COLUMN_WEIGHTS}) * (CASE d.author ${weight} ELSE 1 END) AS score
+                -bm25(docs_fts, ${COLUMN_WEIGHTS}) * (${weight}) AS score
          FROM docs_fts
          JOIN docs d INDEXED BY docs_facets ON d.id = docs_fts.rowid
          WHERE docs_fts MATCH ? ${filters} AND ${pass.within}
