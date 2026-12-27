@@ -181,16 +181,16 @@ export const asPref = (value: string): string | null =>
 
 /**
  * The cookie a pref is kept under: `__Host-`-prefixed where the scheme lets
- * it be Secure (https, and http on `localhost`), so nothing on another path
- * or a parent domain can set one in its place.
+ * it be Secure, https alone, so nothing on another path or a parent domain
+ * can set one in its place. Safari keeps no Secure cookie over plain http,
+ * `localhost` included (Mobile Safari, iOS 27.3): kept so there, no choice
+ * of the page's came through a reload.
  */
-export const prefCookie = (
-  pref: Pref,
-  url: { hostname: string; protocol: string }
-): string => (secureScheme(url) ? `__Host-${pref}` : pref);
+export const prefCookie = (pref: Pref, url: { protocol: string }): string =>
+  secureScheme(url) ? `__Host-${pref}` : pref;
 
-export const secureScheme = (url: { hostname: string; protocol: string }) =>
-  url.protocol === "https:" || url.hostname === "localhost";
+export const secureScheme = (url: { protocol: string }): boolean =>
+  url.protocol === "https:";
 
 /** Whether a server renders this page next time: a design graph's page has none ({@link noServerRender}). */
 let rendered = true;

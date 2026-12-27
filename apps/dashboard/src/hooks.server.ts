@@ -8,8 +8,11 @@ import { RESTING_TAB_ICON } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
 import { FACE_SHEETS, FIRST_FACES } from "#lib/platform/face-sheets.js";
 import {
   FONT_SET_PREF,
+  PREF_MAX_AGE,
+  PREFS,
   prefCookie,
   RETIRED_PREFS,
+  secureScheme,
 } from "#lib/platform/prefs.js";
 import { FIRST_GROUND } from "#lib/tokens/first-ground.js";
 
@@ -58,6 +61,10 @@ import { FIRST_GROUND } from "#lib/tokens/first-ground.js";
  *   them on its next request. One whose headers already pass the server's
  *   limit is refused before this runs (431), and sheds them only once its
  *   person clears this site's cookies.
+ * - **Prefs over plain http** (prefs.ts `prefCookie`): up to 0.1.23 those of
+ *   a page at `http://localhost` were `__Host-` cookies too, which every
+ *   browser but Safari kept. A request carrying one has it kept under its
+ *   plain name.
  * - **Compression** (core compress-answer.ts): every answer this server
  *   renders or relays (pages, their data, remote functions, `/api`) goes
  *   compressed to a browser that accepts it, once, here; the client's built
@@ -111,6 +118,20 @@ export const handle: Handle = async ({ event, resolve }) => {
           sameSite: "lax",
           secure: name !== pref,
         });
+      }
+    }
+  }
+  if (!secureScheme(event.url)) {
+    for (const pref of PREFS) {
+      const value = event.cookies.get(`__Host-${pref}`);
+      if (value !== undefined) {
+        const options = { path: "/", httpOnly: true, sameSite: "lax" } as const;
+        event.cookies.set(prefCookie(pref, event.url), value, {
+          ...options,
+          secure: false,
+          maxAge: PREF_MAX_AGE,
+        });
+        event.cookies.delete(`__Host-${pref}`, { ...options, secure: true });
       }
     }
   }
