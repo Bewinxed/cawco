@@ -26,6 +26,28 @@ export interface LeftOutHook {
   readonly why: LeftOutWhy;
 }
 
+/**
+ * A plugin that doesn't run in a workspace session, by its id, as its hooks
+ * may change a call and no copy of it does for it (agent
+ * claude-plugin-hooks.ts): it is synced from claude.ai with a setting in the
+ * person's credential store; it couldn't be copied; or it was found once the
+ * session had started. Or, `module`, only its hooks that are code Claude Code
+ * runs itself.
+ */
+export interface PluginLeftOut {
+  readonly id: string;
+  readonly why: "late" | "module" | "secret" | "uncopied";
+}
+
+const PLUGIN_LEFT_OUT: Readonly<Record<PluginLeftOut["why"], string>> = {
+  late: "CawCo found it once the session had started",
+  module:
+    "Only its hooks module is left out: Claude Code runs that itself. The rest of the plugin runs",
+  secret:
+    "It comes from claude.ai with a secret setting, which only Claude Code can read. Installed from a marketplace, it runs",
+  uncopied: "CawCo couldn't copy it",
+};
+
 const LEFT_OUT: Readonly<
   Record<LeftOutWhy, (by: string | undefined) => string>
 > = {
@@ -90,6 +112,11 @@ export const sessionRulesWords = {
           : []),
       ]
     )}. Then start the session again.`,
+  /** Plugins that don't run in the session ({@link PluginLeftOut}). */
+  pluginsLeftOut: (left: readonly PluginLeftOut[]) =>
+    `${left.length === 1 ? "A plugin doesn't" : `${left.length} plugins don't`} run whole in this session. In a workspace, a plugin whose hooks can change a call runs from a copy, so the workspace can check the call as changed.\n${left
+      .map(({ id, why }) => `- \`${id}\`: ${PLUGIN_LEFT_OUT[why]}.`)
+      .join("\n")}`,
   /** Hooks of the session's repository that don't run in it ({@link LeftOutHook}). */
   repositoryHooks: (left: readonly LeftOutHook[]) =>
     `${left.length === 1 ? "A hook of this repository doesn't" : `${left.length} hooks of this repository don't`} run in this session. In a workspace, a repository's hook runs from its default branch, never from the workspace's files.\n${left

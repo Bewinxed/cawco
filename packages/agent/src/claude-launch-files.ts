@@ -33,6 +33,7 @@
  * removeLaunchFile}, {@link removeLaunchFilesOf}) or at an agent's first look
  * at sessiond once it is gone ({@link sweepLaunchFiles}).
  */
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -45,6 +46,7 @@ import {
   dropPrivate,
   namesIn,
   privatePlaces,
+  readPrivate,
   writePrivate,
 } from "./private-files";
 
@@ -69,9 +71,41 @@ const LAUNCH_HOOKS = new RegExp(
 /** A plugin's one file, by its path in it: its manifest, which holds its hooks too. */
 const MANIFEST = join(".claude-plugin", "plugin.json");
 
-/** Where launches' files are kept: their settings, their hooks, and the MCP configs of earlier builds' launches. */
+/** The folder of what launches' HTTP hooks post with ({@link writeLaunchPost}). */
+const POSTS_DIR = "claude-posts";
+
+/** The folder of what became of the plugins launches found ({@link writeLaunchPlugins}). */
+const PLUGINS_DIR = "claude-plugins";
+
+/** Where launches' files are kept: their settings, their hooks and what those post with, what became of their plugins, and the MCP configs of earlier builds' launches. */
 const launchFileDirs = (): string[] =>
-  [SETTINGS_DIR, HOOKS_DIR, "claude-mcp"].flatMap(privatePlaces);
+  [SETTINGS_DIR, HOOKS_DIR, POSTS_DIR, PLUGINS_DIR, "claude-mcp"].flatMap(
+    privatePlaces
+  );
+
+/**
+ * Keeps `text`, what an HTTP hook of instance `instanceId` posts with (the
+ * guard's form, fleet-hook-guard.ts `postText`), and answers the file. It is
+ * named by what it holds, so a session's hooks read again name the same one.
+ */
+export const writeLaunchPost = (instanceId: string, text: string): string => {
+  const hash = createHash("sha256").update(text).digest("hex");
+  const name = join(POSTS_DIR, `${instanceId}.${hash}.json`);
+  const held = privatePlaces(name).find((file) => existsSync(file));
+  return held ?? writePrivate(name, text);
+};
+
+const pluginsFile = (instanceId: string): string =>
+  join(PLUGINS_DIR, `${instanceId}.plugins.json`);
+
+/** Keeps `text`, what became of the plugins instance `instanceId` was launched with (harnesses/claude-plugin-hooks.ts), for as long as its process runs. */
+export const writeLaunchPlugins = (instanceId: string, text: string): void => {
+  writePrivate(pluginsFile(instanceId), text);
+};
+
+/** What {@link writeLaunchPlugins} kept; none for one an earlier build launched. */
+export const readLaunchPlugins = (instanceId: string): string | undefined =>
+  readPrivate(pluginsFile(instanceId));
 
 /** Writes the `settings` instance `instanceId` is launched with now, and answers the file `--settings` names. */
 export const writeLaunchSettings = (

@@ -17,8 +17,9 @@
  * a change goes with it, as it was given for the call as changed. The rest
  * of the answer counts: its deny, its ask, its context.
  *
- * It holds for each command hook alike ({@link judgedHook}): the person's, the
- * fleet's and a repository's. Claude Code starts the guard on the host, as
+ * It holds for each command and HTTP hook alike ({@link judgedHook}, {@link
+ * judgedPost}): the person's, their plugins' (harnesses/claude-plugin-hooks.ts),
+ * the fleet's and a repository's. Claude Code starts the guard on the host, as
  * it does the workspace's hook, and the guard starts the hook where it ran
  * without one: through the session's shell prefix, inside the boundary, or
  * for the person's own exec form, as its own program. A hook of any other
@@ -33,7 +34,8 @@
  * An HTTP hook runs as an exec-form command on the host, `perl <guard> --http
  * <file>`, which posts the event with curl where Claude Code itself would
  * have. The file holds the URL ({@link placeHookGuard}): a webhook's URL is
- * often its only key, and a command line is every local user's to read.
+ * often its only key, and a command line is every local user's to read. A
+ * person's hook has its headers there too ({@link postText}).
  *
  * The script is written into the fleet's hooks dir, which every workspace
  * reads, by each fleet sync and before a session is handed its hooks. It
@@ -128,7 +130,8 @@ const HOOK_GUARD_SOURCE = `# CawCo's guard around a hook (agent fleet-hook-guard
 #       DIR/hook, the workspace's own, and of the session's agent on SOCKET,
 #       and runs as changed when both allow it
 #   perl -t guard [--judge DIR --rules SOCKET --name NAME] --http FILE
-#       an HTTP hook, posted with curl to the URL the file holds
+#       an HTTP hook, posted with curl to the URL the file holds on its first
+#       line, with the headers its second names
 #   perl guard LINE
 #       a command hook outside a workspace: it runs as itself
 #   perl guard --drop LINE, perl guard --drop --http FILE
@@ -137,7 +140,7 @@ use strict;
 use warnings;
 no warnings "taint";
 
-my ($held, $judge, $rules, $url, @run) = (0);
+my ($held, $judge, $rules, $url, $with, @run) = (0);
 my $name = "hook";
 while (@ARGV) {
   my $word = shift @ARGV;
@@ -151,7 +154,7 @@ while (@ARGV) {
     # A session started by CawCo 0.1.18 or before names the URL itself.
     if ($url !~ m{^https?://}) {
       open(my $file, "<", $url) or die "cawco: the hook's URL could not be read: $!\\n";
-      $url = do { local $/; <$file> } // "";
+      ($url, $with) = split /\\n/, do { local $/; <$file> } // "", 2;
       close($file);
     }
   }
@@ -193,6 +196,10 @@ if (defined $url) {
   }
   $out = $body;
   $code = 0;
+  if ($held && $out =~ /\\S/ && !answer_in($out)) {
+    print STDERR "cawco: the hook's POST was answered with something other than a JSON object\\n";
+    exit 1;
+  }
 }
 
 # With 2 the call doesn't run at all.
@@ -204,13 +211,30 @@ exit $code;
 sub posting {
   $^F = 255;
   pipe(my $config, my $line_to) or die "cawco: the hook could not be started: $!\\n";
-  (my $quoted = $url) =~ s/([\\\\"])/\\\\$1/g;
-  print $line_to "url = \\"$quoted\\"\\n";
+  print $line_to setting("url", $url);
+  my $sent = defined $with ? answer_in($with) : undef;
+  my %headers = $sent ? %{ $sent->{headers} } : ();
+  $headers{"Content-Type"} = "application/json" unless grep { lc eq "content-type" } keys %headers;
+  my %told = map { $_ => 1 } $sent ? @{ $sent->{allowedEnvVars} } : ();
+  for my $header (sort keys %headers) {
+    my $value = $headers{$header};
+    # A variable the hook isn't allowed is nothing, as is one that isn't set.
+    $value =~ s{\\$(?:\\{(\\w+)\\}|([A-Za-z_]\\w*))}{my $named = $1 // $2; $told{$named} ? $ENV{$named} // "" : ""}ge;
+    print $line_to setting("header", $value eq "" ? "$header;" : "$header: $value");
+  }
   close($line_to);
   our $kept_open = $config;
-  return ("curl", "-sS", "-X", "POST", "-H", "Content-Type: application/json",
+  return ("curl", "-sS", "-X", "POST",
     "--data-binary", "\\@-", "-w", "\\n%{http_code}",
     "--config", "/dev/fd/" . fileno($config));
+}
+
+# One line of curl's config: a line break in \`$value\` would begin another.
+sub setting {
+  my ($name, $value) = @_;
+  $value =~ s/[\\r\\n\\0]//g;
+  $value =~ s/([\\\\"])/\\\\$1/g;
+  return "$name = \\"$value\\"\\n";
 }
 
 # A program with \`$input\` on its stdin: what it prints, its stderr with it
@@ -348,6 +372,13 @@ sub ruling {
 }
 `;
 
+/** What an HTTP hook posts with, as the guard reads it: its URL, then its headers and the variables of the session's environment they may name (`$NAME`, `${NAME}`). */
+export const postText = (
+  url: string,
+  headers: Readonly<Record<string, string>>,
+  allowedEnvVars: readonly string[]
+): string => `${url}\n${JSON.stringify({ allowedEnvVars, headers })}\n`;
+
 /** The events whose hook may answer with the call it is asked of changed (core hooks.ts `HOOK_INPUT_EVENTS`). */
 export const CHANGES_CALLS: ReadonlySet<string> = new Set(HOOK_INPUT_EVENTS);
 
@@ -379,6 +410,23 @@ export const judgedHook = <Rest extends object>(
   args: ["-t", hookGuardFile(), ...judging(walls, name), "--", ...run],
 });
 
+/** {@link judgedHook} for an HTTP hook, which posts with what `file` holds ({@link postText}). */
+export const judgedPost = <Rest extends object>(
+  rest: Rest,
+  file: string,
+  name: string,
+  walls: HookWalls
+): Rest & { args: string[]; command: string; type: "command" } => ({
+  ...rest,
+  type: "command",
+  command: perl(),
+  args: ["-t", hookGuardFile(), ...judging(walls, name), "--http", file],
+});
+
+/** Whether what a process says a hook runs (`commandText`) is the guard. */
+export const isGuarded = (commandText: string): boolean =>
+  commandText.includes(hookGuardFile());
+
 /**
  * The handler Claude Code registers for a hook of `event` that CawCo gives
  * it, called `name` to the person: a command hook as itself, or behind the
@@ -408,15 +456,13 @@ export const guardedHandler = (
     const { url, type: _type, ...rest } = handler;
     return {
       ...rest,
-      type: "command",
-      command: perl(),
-      args: [
-        "-t",
-        hookGuardFile(),
-        ...(isJudged ? judging(walls, name) : []),
-        "--http",
-        hookUrlFile(url),
-      ],
+      ...(isJudged
+        ? judgedPost({}, hookUrlFile(url), name, walls)
+        : {
+            type: "command",
+            command: perl(),
+            args: ["-t", hookGuardFile(), "--http", hookUrlFile(url)],
+          }),
     };
   }
   return handler;

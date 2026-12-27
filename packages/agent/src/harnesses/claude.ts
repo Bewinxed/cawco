@@ -407,8 +407,16 @@ import {
   personHooks,
   pluginOn,
   startRefusal,
+  unguardedPlugins,
 } from "./claude-hooks-lock";
 import { claudeCapabilities } from "./claude-modes";
+import {
+  guardedPlugins,
+  leftOutOf,
+  NO_SWAP,
+  type PluginSwap,
+  swapOf,
+} from "./claude-plugin-hooks";
 import {
   type ClaudeReads,
   claudeReads,
@@ -2255,6 +2263,8 @@ interface SessionRules {
   readonly repository: RepositoryHooks;
   /** Their Claude Code settings, joined (claude-rows.ts `joinedRows`), with what the session's own start asks of the sandbox. */
   readonly settings: Record<string, unknown>;
+  /** What became of the plugins of a workspace session whose hooks may change a call (claude-plugin-hooks.ts). */
+  readonly swap: PluginSwap;
   /** The keys among them Claude Code doesn't document, by path. */
   readonly unknown: readonly string[];
 }
@@ -2334,20 +2344,23 @@ const sessionRules = async (
     cwd
   );
   await placeHookGuard(hooks);
+  const rows = await joinedRows(
+    fence ? { ...set, config: {} } : set,
+    place,
+    cwd,
+    sandbox
+  );
   return {
     denied: await fleetDeniedTools(),
     hooks,
-    person: locked && !clean ? await personHooks(locked) : {},
+    person: locked && !clean ? await personHooks(locked, rows.settings) : {},
     repository:
       locked && !clean && !fence
         ? await repositoryHooks(locked, isStart)
         : NO_REPOSITORY_HOOKS,
-    ...(await joinedRows(
-      fence ? { ...set, config: {} } : set,
-      place,
-      cwd,
-      sandbox
-    )),
+    // A start's own is made next ({@link launchFleet}).
+    swap: locked && !isStart ? swapOf(locked.instanceId) : NO_SWAP,
+    ...rows,
   };
 };
 
@@ -2424,7 +2437,7 @@ const sessionSettingsOptions = (
       ...SESSION_SETTINGS,
       ...switches,
       ...(permissions ? { permissions } : {}),
-      ...(locked ? pluginOn(rules.settings.enabledPlugins) : inSettings),
+      ...(locked ? pluginOn(rules.settings, rules.swap) : inSettings),
       ...startingSetSettings(set),
       ...(fence ? FENCE_SETTINGS : {}),
     },
@@ -2799,7 +2812,8 @@ const sessionSpecOf = (
  */
 const launchFleet = async (
   session: SessionSpec,
-  ctx: HarnessContext
+  ctx: HarnessContext,
+  executable: string
 ): Promise<{
   fleet: Record<string, McpServerConfig>;
   memory?: string;
@@ -2818,6 +2832,21 @@ const launchFleet = async (
     locked,
     true
   );
+  const lock = locked && (await hooksLock(locked, rules.settings));
+  const own = session.clean ? [] : await fleetPluginsAt(ctx.cwd);
+  const { dirs, swap } =
+    locked && lock && !session.clean
+      ? await guardedPlugins(
+          locked,
+          {
+            env: sessionEnv(session.options.env, ctx),
+            executable,
+            fleet: rules.settings,
+            lock,
+          },
+          own
+        )
+      : { dirs: own, swap: NO_SWAP };
   return {
     fleet: Object.fromEntries(
       Object.entries(fleet).filter(
@@ -2825,15 +2854,11 @@ const launchFleet = async (
       )
     ),
     ...(memory ? { memory } : {}),
-    plugins: session.clean ? [] : await fleetPluginsAt(ctx.cwd),
+    plugins: dirs,
     rules: {
       ...rules,
-      walls: locked
-        ? {
-            boundary: locked.boundary,
-            lock: await hooksLock(locked, rules.settings),
-          }
-        : {},
+      swap,
+      walls: locked && lock ? { boundary: locked.boundary, lock } : {},
     },
   };
 };
@@ -2869,6 +2894,7 @@ const lockedSession = (
     boundary: hookWalls(boundary, instanceId),
     configDir: configDir ?? claudeHome(),
     cwd,
+    instanceId,
     ...(workspace ? { workspace } : {}),
   };
 
@@ -3354,7 +3380,13 @@ class ClaudeSession implements HarnessSession {
     this.#sandbox = ownSandbox(session);
     this.#takenBack = sessiond.attach !== undefined;
     this.#workdir = workdir;
-    const env = sessionEnv(options.env, ctx);
+    const env: ReturnType<typeof sessionEnv> = {
+      ...sessionEnv(options.env, ctx),
+      // Where its CLI finds the copies of its plugins (claude-plugin-hooks.ts).
+      ...(launch.rules?.swap.root
+        ? { CLAUDE_CODE_PLUGIN_CACHE_DIR: launch.rules.swap.root }
+        : {}),
+    };
     this.#configDir = env.CLAUDE_CONFIG_DIR;
     this.#tempRoot = tempRootOf(env);
     this.#sessiond = sessiond;
@@ -5128,12 +5160,16 @@ class ClaudeSession implements HarnessSession {
       plugin && (await this.#settleHooks(plugin, hooks, sure)) ? ["hooks"] : [];
     this.#sayGained(before, want);
     this.#sayLeftOut(rules.repository);
+    this.#sayPluginsLeft(rules.swap);
     // Every rule taken away is stood against at once; those that went with
     // the handing over need nothing against them after it.
     const first = against(before, want);
     const patch = patchOf(before.flag, first.stands);
     if (Object.keys(patch).length === 0) {
       this.#keptRules = first.kept;
+      if (plugin) {
+        await this.#leaveOutUnguarded(rules);
+      }
       return rehooked;
     }
     await this.#hand(patch);
@@ -5146,6 +5182,9 @@ class ClaudeSession implements HarnessSession {
       holds(await this.#heldSettings(), stands);
     }
     this.#keptRules = kept;
+    if (plugin) {
+      await this.#leaveOutUnguarded(rules);
+    }
     detach(this.#readCompactsAt(), "readCompactsAt");
     return [...rehooked, ...Object.keys(patch)];
   }
@@ -5166,24 +5205,75 @@ class ClaudeSession implements HarnessSession {
     if (changed) {
       await this.#answered(() => this.#handle.reloadPlugins());
     }
-    // On the `Query` at runtime but missing from its type, as `getSettings` is (claude-rules.ts `heldSettings`).
-    const read = fieldOf(this.#handle, "getHooksListing");
-    if (typeof read !== "function") {
-      throw new Error("its Query has no getHooksListing");
-    }
-    const lacked = lackedHooks(
-      await this.#answered(async (): Promise<unknown> => {
-        const reply: unknown = await read.call(this.#handle);
-        return reply;
-      }),
-      sure
-    );
+    const lacked = lackedHooks(await this.#hooksListing(), sure);
     if (lacked.length > 0) {
       throw new RulesLacked({
         message: sessionRulesWords.lacked(lacked, false),
       });
     }
     return changed;
+  }
+
+  /** What hooks the CLI says it runs: `getHooksListing` is on the `Query` at runtime but missing from its type, as `getSettings` is (claude-rules.ts `heldSettings`). */
+  #hooksListing(): Promise<unknown> {
+    const read = fieldOf(this.#handle, "getHooksListing");
+    if (typeof read !== "function") {
+      throw new Error("its Query has no getHooksListing");
+    }
+    return this.#answered(async (): Promise<unknown> => {
+      const reply: unknown = await read.call(this.#handle);
+      return reply;
+    });
+  }
+
+  /**
+   * Each plugin with a hook that may change a call and that the CLI says it
+   * runs with no guard before it, turned off in it and named: one that came
+   * to it since its launch copied those it found (claude-plugin-hooks.ts).
+   * One that stays is an administrator's, whose word is over the session's.
+   */
+  async #leaveOutUnguarded({ settings, swap }: SessionRules): Promise<void> {
+    const found = unguardedPlugins(await this.#hooksListing());
+    if (found.length === 0) {
+      return;
+    }
+    const next = leftOutOf(
+      this.instanceId,
+      swap,
+      found.filter((id) => !swap.off.includes(id))
+    );
+    await this.#hand(pluginOn(settings, next));
+    await this.#answered(() => this.#handle.reloadPlugins());
+    const stay = unguardedPlugins(await this.#hooksListing());
+    if (stay.length > 0) {
+      console.warn(
+        `[claude] ${this.instanceId}: an administrator's settings keep ${stay.join(", ")} on`
+      );
+    }
+    this.#sayPluginsLeft({
+      ...next,
+      left: next.left.filter(({ id }) => !stay.includes(id)),
+    });
+  }
+
+  /** What was last said of its plugins ({@link #sayPluginsLeft}). */
+  #pluginsLeft: string | undefined;
+
+  /** The plugins left out of it, said in its transcript once for each set of them. */
+  #sayPluginsLeft({ left }: PluginSwap): void {
+    const content =
+      left.length > 0 ? sessionRulesWords.pluginsLeftOut(left) : undefined;
+    if (content === undefined || content === this.#pluginsLeft) {
+      return;
+    }
+    this.#pluginsLeft = content;
+    this.#ctx.frame({
+      type: "system",
+      subtype: CLI_OUTDATED,
+      uuid: `plugins-left-${this.instanceId}-${Bun.hash(content)}`,
+      session_id: this.sessionId ?? "",
+      content,
+    });
   }
 
   /** A process taken back, once: what `want` lets through that it didn't (claude-rules.ts `gainedOf`), said in its transcript. */
@@ -6850,8 +6940,11 @@ class ClaudeHarness implements Harness<"claude"> {
     });
     const ownDenials = await ownToolDenials();
     const session = sessionSpecOf(spec, account);
-    const launch = await launchFleet(session, ctx);
-    const pluginDirs = await sessionPluginDirs(session, ctx.cwd);
+    const launch = await launchFleet(session, ctx, executable);
+    const pluginDirs = [
+      ...launch.rules.swap.copies,
+      ...(await sessionPluginDirs(session, ctx.cwd)),
+    ];
     // Last, so a start refused before its process leaves the conversation as
     // it was.
     const rewound =
@@ -7152,7 +7245,12 @@ class ClaudeHarness implements Harness<"claude"> {
       ctx.cwd,
       attached,
       [],
-      { pluginDirs: await sessionPluginDirs(attached, ctx.cwd) },
+      {
+        pluginDirs: [
+          ...swapOf(instanceId).copies,
+          ...(await sessionPluginDirs(attached, ctx.cwd)),
+        ],
+      },
       {
         client,
         procId,

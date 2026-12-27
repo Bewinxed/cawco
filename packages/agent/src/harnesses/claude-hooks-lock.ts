@@ -40,12 +40,20 @@ import { z } from "zod";
 import { heldQuery, initialized } from "../accounts";
 import { idle } from "../auth";
 import type { Boundary } from "../boundary/state";
+import { writeLaunchPost } from "../claude-launch-files";
 import { readRow } from "../claude-rows";
 import { readSettingsFile } from "../claude-settings-file";
 import { claudeToStart } from "../claude-version";
 import { runPromise } from "../daemon-runtime";
 import { knownMarketplaceSources } from "../fleet";
-import { CHANGES_CALLS, type HookWalls, judgedHook } from "../fleet-hook-guard";
+import {
+  CHANGES_CALLS,
+  type HookWalls,
+  isGuarded,
+  judgedHook,
+  judgedPost,
+  postText,
+} from "../fleet-hook-guard";
 import { fromPromise } from "../rejected";
 import { heldSettings } from "./claude-rules";
 
@@ -61,6 +69,8 @@ export interface LockedSession {
   readonly configDir: string;
   /** The folder it runs in. */
   readonly cwd: string;
+  /** Its instance's id. */
+  readonly instanceId: string;
   /** Its workspace's id. */
   readonly workspace?: string;
 }
@@ -71,12 +81,32 @@ export const HOOKS_PLUGIN = "cawco-session-hooks";
 /** Its id: a plugin handed on the command line is of the marketplace `inline`. */
 const HOOKS_PLUGIN_ID = `${HOOKS_PLUGIN}@inline`;
 
-/** The settings that turn the plugin on, beside the plugins the fleet's rows turn on or off (`fleet`). */
-export const pluginOn = (fleet: unknown) => ({
+/** What a session's settings say of the plugins CawCo hands it a copy of or leaves out (claude-plugin-hooks.ts). */
+export interface PluginSwitches {
+  /** The person's own settings for each copy, by the copy's id. */
+  readonly configs: Readonly<Record<string, unknown>>;
+  /** The ids of those left out. */
+  readonly off: readonly string[];
+}
+
+/** The settings that turn the plugin on, beside what the fleet's rows (`fleet`) and `switches` say of others. */
+export const pluginOn = (
+  fleet: Settings,
+  { configs, off }: PluginSwitches
+) => ({
   enabledPlugins: {
-    ...(isRecord(fleet) ? fleet : {}),
+    ...(isRecord(fleet.enabledPlugins) ? fleet.enabledPlugins : {}),
+    ...Object.fromEntries(off.map((id) => [id, false])),
     [HOOKS_PLUGIN_ID]: true,
   },
+  ...(Object.keys(configs).length > 0
+    ? {
+        pluginConfigs: {
+          ...(isRecord(fleet.pluginConfigs) ? fleet.pluginConfigs : {}),
+          ...configs,
+        },
+      }
+    : {}),
 });
 
 const HookEntrySchema = z.object({
@@ -210,6 +240,16 @@ const LOCK_KEYS: HooksLock = {
   strictPluginOnlyCustomization: ["hooks"],
 };
 
+/** The settings a server gave the account of config dir `configDir`, as Claude Code last kept them; none where there are none to read. */
+const servedSettings = async (
+  configDir: string
+): Promise<Settings | undefined> => {
+  const served = await readSettingsFile(
+    join(configDir, "remote-settings.json")
+  );
+  return served.state === "read" ? served.settings : undefined;
+};
+
 /** The managed settings Claude Code's own engine makes of this machine's, those a server gave the account (`served`) and the lock. */
 const managedOver = async (served?: Settings): Promise<Settings> => {
   const { sources } = await resolveSettings({
@@ -269,13 +309,11 @@ export const startRefusal = async (
   settingSources: SdkOptions["settingSources"]
 ): Promise<string | undefined> => {
   const without = managedRefusal(await managedOver());
-  const served = await readSettingsFile(
-    join(env.CLAUDE_CONFIG_DIR ?? claudeHome(), "remote-settings.json")
-  );
-  if (served.state !== "read") {
+  const served = await servedSettings(env.CLAUDE_CONFIG_DIR ?? claudeHome());
+  if (!served) {
     return without;
   }
-  const withServed = managedRefusal(await managedOver(served.settings));
+  const withServed = managedRefusal(await managedOver(served));
   if (without === withServed) {
     return without;
   }
@@ -292,6 +330,7 @@ export const startRefusal = async (
 const HooksListingSchema = z.object({
   hooks: z.array(
     z.object({
+      commandText: z.string(),
       disabled: z.boolean().optional(),
       event: z.string(),
       matcher: z.string(),
@@ -321,6 +360,24 @@ export const lackedHooks = (listing: unknown, want: PluginHooks): string[] => {
   );
 };
 
+/** The plugins, by id, with a hook that may change a call and that `listing` says the process runs as it came, with no guard before it: none of Claude Code's own. */
+export const unguardedPlugins = (listing: unknown): string[] => [
+  ...new Set(
+    HooksListingSchema.parse(listing).hooks.flatMap(
+      ({ commandText, disabled, event, pluginName, type }) =>
+        pluginName !== undefined &&
+        pluginName !== HOOKS_PLUGIN_ID &&
+        !pluginName.endsWith("@builtin") &&
+        !disabled &&
+        CHANGES_CALLS.has(event) &&
+        GUARDED_TYPES.has(type) &&
+        !isGuarded(commandText)
+          ? [pluginName]
+          : []
+    )
+  ),
+];
+
 /** What Claude Code reads of settings file `path`, by its own engine; nothing of one that is not there or can't be read, which is said. */
 const settingsIn = async (path: string): Promise<Settings> => {
   const read = await readSettingsFile(path);
@@ -334,8 +391,11 @@ const settingsIn = async (path: string): Promise<Settings> => {
 const personSettings = (configDir: string): Promise<Settings> =>
   settingsIn(join(configDir, "settings.json"));
 
-const hooksIn = (settings: Settings): PluginHooks =>
-  HooksSchema.safeParse(settings.hooks).data ?? {};
+/** `value`, a file's `hooks`, by event; none of one in no shape Claude Code reads. */
+export const hooksOf = (value: unknown): PluginHooks =>
+  HooksSchema.safeParse(value).data ?? {};
+
+const hooksIn = (settings: Settings): PluginHooks => hooksOf(settings.hooks);
 
 /** The hooks a settings file's `settings` declare, as Claude Code's own engine reads them. */
 export const declaredHooks = async (settings: Settings): Promise<PluginHooks> =>
@@ -349,23 +409,116 @@ const CommandSchema = z.looseObject({
   type: z.literal("command"),
 });
 
+/** An HTTP hook, by what Claude Code posts with. */
+const PostSchema = z.looseObject({
+  allowedEnvVars: z.array(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
+  type: z.literal("http"),
+  url: z.string(),
+});
+
+/** The types of a hook the guard goes before. */
+const GUARDED_TYPES: ReadonlySet<string> = new Set(["command", "http"]);
+
+/** What a plugin's setting reads as in a hook's words. */
+const PLUGIN_SETTING = "${user_config.";
+
+/** What a session's settings let its HTTP hooks reach: the URLs, `*` for any text, and the variables their headers may name; none where no settings say. */
+export interface PostLimits {
+  readonly urls?: readonly string[];
+  readonly variables?: readonly string[];
+}
+
+const listOver = (
+  settings: readonly Settings[],
+  key: string
+): readonly string[] | undefined => {
+  const lists = settings.flatMap((one) =>
+    Array.isArray(one[key]) ? [one[key].map(String)] : []
+  );
+  return lists.length > 0 ? lists.flat() : undefined;
+};
+
+/** The {@link PostLimits} of a session on config dir `configDir` with the `fleet`'s settings: the person's own lists, theirs and an administrator's, merged as Claude Code merges them ("Arrays merge across settings sources", sdk.d.ts 0.3.358, `allowedHttpHookUrls`). A list in the workspace's files adds nothing. */
+export const postLimits = async (
+  configDir: string,
+  fleet: Settings
+): Promise<PostLimits> => {
+  const settings = [
+    await personSettings(configDir),
+    fleet,
+    await managedOver(await servedSettings(configDir)),
+  ];
+  return {
+    urls: listOver(settings, "allowedHttpHookUrls"),
+    variables: listOver(settings, "httpHookAllowedEnvVars"),
+  };
+};
+
+const isReached = (url: string, { urls }: PostLimits): boolean =>
+  urls === undefined ||
+  urls.some((pattern) =>
+    new RegExp(
+      `^${pattern.split("*").map(RegExp.escape).join(".*")}$`,
+      "su"
+    ).test(url)
+  );
+
+/** A hook as a settings or a plugin's file holds it. */
+type OwnHook = PluginHooks[string][number]["hooks"][number];
+
+/** What {@link judgedOwn} guards a hook with. */
+interface Judging {
+  readonly instanceId: string;
+  readonly limits: PostLimits;
+  /** What the person knows the hook by, by what it runs. */
+  readonly named: (runs: string) => string;
+  readonly walls: HookWalls;
+}
+
 /**
- * The person's own `handler` of `event` as a session in `walls` runs it: as
- * it is, or where it may change a call, behind the guard
+ * `hook` of `event`, one of the person's own or of a plugin's, as a session
+ * runs it: as it is, or where it may change a call, behind the guard
  * (../fleet-hook-guard.ts), which starts it as Claude Code does: a shell form
- * through the session's prefix, and an exec form or PowerShell as itself.
+ * through the session's prefix, an exec form or PowerShell as itself, and
+ * an HTTP hook by a POST with its own headers. None for an HTTP hook the
+ * session's settings don't let reach its URL, which Claude Code runs neither;
+ * and one whose shell form names a plugin's setting is left as it is, which
+ * Claude Code refuses to run ("Shell-form hook commands … reject
+ * ${user_config.*}", code.claude.com/docs/en/plugins/manifest-reference).
  */
-const personHook = (
+const judgedOwn = (
   event: string,
-  handler: PluginHooks[string][number]["hooks"][number],
-  walls: HookWalls
-): PluginHooks[string][number]["hooks"][number] => {
-  const { data } = CommandSchema.safeParse(handler);
-  if (!(data && CHANGES_CALLS.has(event))) {
-    return handler;
+  hook: OwnHook,
+  { instanceId, limits, named, walls }: Judging
+): OwnHook | undefined => {
+  if (!CHANGES_CALLS.has(event)) {
+    return hook;
+  }
+  const { data: post } = PostSchema.safeParse(hook);
+  if (post) {
+    const { allowedEnvVars = [], headers = {}, url, ...rest } = post;
+    const told = allowedEnvVars.filter(
+      (name) => limits.variables?.includes(name) !== false
+    );
+    return isReached(url, limits)
+      ? judgedPost(
+          rest,
+          writeLaunchPost(instanceId, postText(url, headers, told)),
+          named(URL.parse(url)?.origin ?? "http"),
+          walls
+        )
+      : undefined;
+  }
+  const { data } = CommandSchema.safeParse(hook);
+  if (!data) {
+    return hook;
   }
   const { args = [], command, shell, ...rest } = data;
-  const [name = ""] = [command, ...args].join(" ").trim().split("\n");
+  if (args.length === 0 && command.includes(PLUGIN_SETTING)) {
+    return hook;
+  }
+  const [line = ""] = [command, ...args].join(" ").trim().split("\n");
   const inShell =
     shell === "powershell"
       ? ["pwsh", "-NoProfile", "-NonInteractive", "-Command", command]
@@ -373,24 +526,43 @@ const personHook = (
   return judgedHook(
     rest,
     args.length > 0 ? [command, ...args] : inShell,
-    name,
+    named(line),
     walls
   );
 };
 
-/** The person's own hooks, which the plugin gives `session` with CawCo's. */
-export const personHooks = async ({
-  boundary,
-  configDir,
-}: LockedSession): Promise<PluginHooks> =>
+/** Each of `hooks` as {@link judgedOwn} has it. */
+export const judgedHooks = (
+  hooks: PluginHooks,
+  judging: Judging
+): PluginHooks =>
   Object.fromEntries(
-    Object.entries(hooksIn(await personSettings(configDir))).map(
-      ([event, entries]) => [
-        event,
-        entries.map((entry) => ({
-          ...entry,
-          hooks: entry.hooks.map((one) => personHook(event, one, boundary)),
-        })),
-      ]
-    )
+    Object.entries(hooks).map(([event, entries]) => [
+      event,
+      entries.map((entry) => ({
+        ...entry,
+        hooks: entry.hooks.flatMap((hook) => {
+          const judged = judgedOwn(event, hook, judging);
+          return judged ? [judged] : [];
+        }),
+      })),
+    ])
   );
+
+/** The person's own hooks, which the plugin gives `session` with CawCo's, under the `fleet`'s settings. */
+export const personHooks = async (
+  { boundary, configDir, instanceId }: LockedSession,
+  fleet: Settings
+): Promise<PluginHooks> =>
+  judgedHooks(hooksIn(await personSettings(configDir)), {
+    instanceId,
+    limits: await postLimits(configDir, fleet),
+    named: (runs) => runs,
+    walls: boundary,
+  });
+
+/** The person's own settings for their plugins, by the plugin's id. */
+export const pluginConfigs = async (configDir: string): Promise<Settings> => {
+  const { pluginConfigs: configs } = await personSettings(configDir);
+  return isRecord(configs) ? configs : {};
+};
