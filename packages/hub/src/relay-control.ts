@@ -684,13 +684,17 @@ export const createRelayControl = (ctx: RelayControlContext) => {
     return true;
   };
 
-  /** A control refused with `error`, its receipt on the socket that asked (a frame, or the Ledger command's settlement). */
+  /** A control refused with `error`: a line in the hub's log, and its receipt on the socket that asked (a frame, or the Ledger command's settlement). */
   const refuseControl = (
     message: HubEnvelope<"control">,
     dashboard: ClientSocket,
     replyAsFrame: boolean,
     error: string
   ): void => {
+    // Its name is the page's own word, so it is quoted.
+    console.warn(
+      `[hub] refused a dashboard's control ${JSON.stringify(message.payload.method)} for ${message.machineId}: ${error}`
+    );
     const requestId = message.requestId ?? message.payload.requestId;
     const frame: ControlResult = {
       kind: "control_result",
