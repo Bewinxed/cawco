@@ -214,6 +214,17 @@ export class Drawings {
     }
   }
 
+  /** All kept of `doc`'s elements let go, its window having left it: nothing of it is drawn. */
+  letGoOf(doc: Document): void {
+    for (const el of [...this.held.keys()]) {
+      if (el.ownerDocument === doc) {
+        this.held.delete(el);
+      }
+    }
+    this.following.get(doc)?.();
+    this.following.delete(doc);
+  }
+
   /** Takes Tune's drawing off `el`, every element's where none is named: what stood inline before put back. */
   undraw(els: Iterable<Element> = [...this.held.keys()]): void {
     this.undrawEach(els);

@@ -21,7 +21,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
-import { isA, MoveWatch, sameBox, styleOf } from "@cawco/core/realm";
+import { isA, isShown, MoveWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
   GRIP_FIELD,
@@ -2534,7 +2534,7 @@ export function tuneMarks(
       radPx: firstRadiusPx(style, scale),
       gaps: measureGaps(one.el),
       otherRects: one.reach
-        .filter((el) => el !== one.el && el.isConnected)
+        .filter((el) => el !== one.el && isShown(el))
         .map(rectOf),
     };
   };
@@ -2647,12 +2647,12 @@ export function tuneMarks(
   /** All a paint reads of the page and of the marks' own nodes, what it draws told apart: the chosen element, and the one under the pointer. */
   const readMarks = () => {
     const over =
-      hovered?.isConnected && hovered !== marking?.el
+      hovered && isShown(hovered) && hovered !== marking?.el
         ? readOutline(hovered)
         : null;
     const target = marking?.el ?? null;
     // Under a float of the page that covers the element (a popover opened after the pick), the marks hide, as pins do.
-    const stands = target?.isConnected === true && !coveredOver(target);
+    const stands = target !== null && isShown(target) && !coveredOver(target);
     return {
       of: { marking },
       over,
@@ -3131,6 +3131,19 @@ export function tuneMarks(
         unseenTillDraw = true;
       }
       markNow(next);
+    },
+    /** All kept of `doc`'s elements let go, its window having left it: nothing there is outlined. */
+    letGoOf(doc: Document) {
+      const stays = (el: Element) => el.ownerDocument !== doc;
+      if (hovered && !stays(hovered)) {
+        hovered = null;
+        repaint();
+      }
+      if (marking && !stays(marking.el)) {
+        markNow(null);
+      } else if (marking) {
+        markNow({ ...marking, reach: marking.reach.filter(stays) });
+      }
     },
     /**
      * The last paint {@link mark} began, settled (its labels written as a

@@ -23,10 +23,12 @@
 
 import {
   isA,
+  isShown,
   MutationWatch,
   observersOf,
   styleOf,
   viewOf,
+  whenGone,
 } from "@cawco/core/realm";
 import {
   drawnBeside,
@@ -255,6 +257,19 @@ import {
   sliced,
   stepSpent,
 } from "./tune-slices";
+import {
+  atPath,
+  framePaths,
+  itsDocument,
+  keepLeft,
+  type Left,
+  pathOf,
+  placesAlone,
+  type Stood,
+  stoodAt,
+  takeLeft,
+  wordsOf,
+} from "./tune-stood";
 import { type Bodies, type Body, bodiesOf } from "./tune-taken";
 
 /** What the tuner reaches of the overlay: its word to the panel, whether a node is the overlay's own, and the shadow root its marks are drawn in. */
@@ -304,6 +319,10 @@ const KEPT_ANSWER_MS = 2 * KEPT_WAIT_MS + KEPT_SETTLE_MS;
 const KEPT_RELOAD_MS = 500;
 /** Where a kept change's check waits out a full reload of the page. */
 const KEPT_KEY = "cawco-tune-kept";
+/** How long a document that has loaded is given to draw an element chosen in the one before it, ms. Ours: an app draws its route once its code and its data are in, seconds on a busy machine. */
+const RETURN_MS = 10_000;
+/** How often it is looked for meanwhile where the document puts nothing in, ms. Ours: a second. */
+const RETURN_LOOK_MS = 1000;
 /** Every longhand Tune draws, each property's sides': what a write's class is read for where its name moves more than its declarations ({@link startTune}'s `classTextOn`). */
 const DRAWN_LONGHANDS = [
   ...new Set(
@@ -1359,14 +1378,11 @@ function* drawnBySteps(
   return drawn;
 }
 
-/** `el`'s place among the elements its line draws: where it is found again once the page draws it anew. */
-function* placeSteps(
-  el: Element,
-  root: string
-): Steps<NonNullable<Stood["place"]>> {
-  const own = lineKeyOf(el, root);
+/** `el`'s place among the elements its line draws in its document: where it is found again once the page draws it anew. */
+function* placeSteps(el: Element): Steps<NonNullable<Stood["place"]>> {
+  const own = lineKeyOf(el, "");
   const drawn = own
-    ? yield* stampedSteps(own, root, CSS.escape(el.localName))
+    ? yield* lineIn(el.ownerDocument, own, el.localName)
     : [];
   return { among: drawn.length, at: Math.max(0, drawn.indexOf(el)) };
 }
@@ -1514,24 +1530,6 @@ interface BoxAsked {
   readonly told: Promise<void>;
 }
 
-/** Where an element stood as it was chosen, by which the one that stands there once the page draws it anew is found ({@link standsForSteps}). */
-interface Stood {
-  /** The class text it carried. */
-  classes: string | null;
-  id: string;
-  /** Its line ({@link lineKeyOf}), as the page's files stand: an edit that moves it moves this ({@link Chosen.read}). Null for one no line of the project's draws. */
-  key: string | null;
-  /** Its child index at each level, from its document down; null for one in a shadow root, or once an edit may have moved it. */
-  path: number[] | null;
-  /** Its place among the elements its line draws, and how many those are; null until it is read. */
-  place: { among: number; at: number } | null;
-  /** Whether its node is known to draw it still: not once an edit of its file or of one it is used in has landed, until it is found again. */
-  sure: boolean;
-  text: string | null;
-  /** The keys of the uses it is drawn through, innermost first, as the page's files stand. */
-  uses: string[];
-}
-
 /** What a pick answers: the ask it is of, the element held already it reads anew (`again`), where the one pressed stood, and by when it answers whatever the page does (epoch ms): as long again as its sheets are waited for ({@link READY_MS}), each read of it seconds long on a starved machine. */
 interface Picked {
   again: Chosen | null;
@@ -1601,8 +1599,8 @@ interface Chosen {
   verdicts: Map<string, string | null>;
 }
 
-/** An element as kept for its check: itself, and where it stands (its tag, and its child index at each level up to its document). */
-interface KeptEl {
+/** An element as kept for its check: itself, and where it stands (its tag, and its child index at each level up to its document, whose frame is found as a chosen one's is). */
+interface KeptEl extends Pick<Stood, "frames"> {
   el: Element;
   path: number[];
   tag: string;
@@ -1614,24 +1612,6 @@ interface KeptEl {
  * stored for a reload that leaves them gone.
  */
 const keptEls = new WeakMap<KeptCheck["changes"][number], KeptEl[]>();
-
-/** Where `el` stands: its child index at each level, from its document down. */
-const pathOf = (el: Element): number[] => {
-  const path: number[] = [];
-  for (let at: Element | null = el; at?.parentElement; at = at.parentElement) {
-    path.unshift([...at.parentElement.children].indexOf(at));
-  }
-  return path;
-};
-
-/** The element standing at `path` in `doc`, if its tag is `tag`; null where none does. */
-const atPath = (doc: Document, path: number[], tag: string): Element | null => {
-  let at: Element | null = doc.documentElement;
-  for (const index of path) {
-    at = at?.children[index] ?? null;
-  }
-  return at?.localName === tag ? at : null;
-};
 
 /** `place` where `at` stands, by the file its page names it by; as it is for none. */
 const placedAs = <T extends TuneStamp>(place: T, at: TuneStamp | undefined) =>
@@ -1670,64 +1650,43 @@ const usesOf = (el: Element): string[] =>
   callsOf(el).map((call) => callKey(call, ""));
 
 /** Where `el` stands, but for its place among its line's, which is read in steps ({@link placeSteps}). */
-const stoodOf = (el: Element): Stood => ({
-  classes: el.getAttribute("class"),
-  id: el.id,
-  key: lineKeyOf(el, ""),
-  path: isA(el.getRootNode(), "Document") ? pathOf(el) : null,
-  place: null,
-  sure: true,
-  text: el.textContent,
-  uses: usesOf(el),
-});
+const stoodOf = (el: Element): Stood =>
+  stoodAt(el, { key: lineKeyOf(el, ""), uses: usesOf(el) });
 
 /** Whether `el` shows as the chosen one did where it stood: its id, its classes and its words. */
 const showsAsStood = (el: Element, { classes, id, text }: Stood): boolean =>
   el.id === id &&
   el.getAttribute("class") === classes &&
-  el.textContent === text;
+  wordsOf(el) === text;
 
 /** Whether `el` is drawn through `uses`, as far as the page says what it is drawn through ({@link usesTold}). */
 const drawnThrough = (el: Element, uses: readonly string[]): boolean =>
   !usesTold(el) || usesOf(el).join() === uses.join();
 
-/**
- * The element that stands for `el`, at the line it stood on as the files
- * stand now: itself while that line draws it and no edit has landed since
- * ({@link Stood.sure}). A node that stays on the page may be another
- * element's since: Vue and React write a new line's text and attributes, or
- * another use's of the same component, into the node that stood at its
- * index. Else, of those the line draws through its uses, the only one, the
- * one that shows as it did, the one at its path, or the one at its place
- * where the line draws as many. One that no line drew is known by its path,
- * tag and classes alone. Null where none stands for it, or which does can't
- * be told.
- */
-function* standsForSteps(el: Element, stood: Stood): Steps<Element | null> {
-  const { classes, key, path, place } = stood;
-  const at = path && atPath(el.ownerDocument, path, el.localName);
-  if (key === null) {
-    if (el.isConnected) {
-      return el;
-    }
-    return at?.getAttribute("class") === classes ? at : null;
-  }
-  const now = el.isConnected ? lineKeyOf(el, "") : null;
-  // A React element's place goes with code hot-updated since: it is known by how it shows.
-  if (
-    stood.sure
-      ? now === key || (el.isConnected && !now && showsAsStood(el, stood))
-      : false
-  ) {
-    return el;
-  }
-  const drawn = (yield* stampedSteps(key, "", CSS.escape(el.localName))).filter(
-    (one) => drawnThrough(one, stood.uses)
-  );
+/** The elements of `tag` that line `key` draws in `doc`; in every document for null. */
+function* lineIn(
+  doc: Document | null,
+  key: string,
+  tag: string
+): Steps<Element[]> {
+  const drawn = yield* stampedSteps(key, "", CSS.escape(tag));
+  return doc ? drawn.filter((one) => one.ownerDocument === doc) : drawn;
+}
+
+/** Which of `drawn`, what a line draws, stands for the element that `stood` there ({@link standsForSteps}), `at` the one at its path now. */
+function whichOf(
+  drawn: readonly Element[],
+  at: Element | null,
+  stood: Stood
+): Element | null {
+  const { frames, place } = stood;
   const alike = drawn.filter((one) => showsAsStood(one, stood));
-  const [only] = alike.length === 1 ? alike : drawn;
-  if (only && (drawn.length === 1 || alike.length === 1)) {
-    return only;
+  if (alike.length === 1) {
+    return alike[0] ?? null;
+  }
+  // The first of several that a document still loading draws may be another than this one.
+  if (drawn.length === 1 && (frames === null || (place?.among ?? 1) <= 1)) {
+    return drawn[0] ?? null;
   }
   if (at && drawn.includes(at)) {
     return at;
@@ -1735,11 +1694,51 @@ function* standsForSteps(el: Element, stood: Stood): Steps<Element | null> {
   return place?.among === drawn.length ? (drawn[place.at] ?? null) : null;
 }
 
+/**
+ * The element that stands for `el`, at the line it stood on as the files
+ * stand now: itself while that line draws it and no edit has landed since
+ * ({@link Stood.sure}). A node that stays on the page may be another
+ * element's since: Vue and React write a new line's text and attributes, or
+ * another use's of the same component, into the node that stood at its
+ * index. Else, of those the line draws through its uses in its document, the
+ * only one, the one that shows as it did, the one at its path, or the one at
+ * its place where the line draws as many. Its document is the one its frame
+ * shows, whichever that is by now ({@link Stood.frames}): another frame of
+ * the same app draws the same line, and is another element. Where that frame
+ * is gone from the page, every document's is looked at. One that no line drew
+ * is known by its path, tag and classes alone. Null where none stands for it,
+ * or which does can't be told.
+ */
+function* standsForSteps(el: Element, stood: Stood): Steps<Element | null> {
+  const { classes, key, path } = stood;
+  const doc = itsDocument(el, stood);
+  const at = path && doc && atPath(doc, path, el.localName);
+  if (key === null) {
+    if (isShown(el)) {
+      return el;
+    }
+    return at?.getAttribute("class") === classes ? at : null;
+  }
+  const now = isShown(el) ? lineKeyOf(el, "") : null;
+  // A React element's place goes with code hot-updated since: it is known by how it shows.
+  if (
+    stood.sure
+      ? now === key || (isShown(el) && !now && showsAsStood(el, stood))
+      : false
+  ) {
+    return el;
+  }
+  const drawn = (yield* lineIn(doc, key, el.localName)).filter((one) =>
+    drawnThrough(one, stood.uses)
+  );
+  return whichOf(drawn, at ?? null, stood);
+}
+
 /** What tells an element that drew anew from every other of its file, the surest first: all it shows, its id, its words. */
 const SHOWN: ((el: Element, stood: Stood) => boolean)[] = [
   showsAsStood,
   (el, { id }) => id !== "" && el.id === id,
-  (el, { text }) => Boolean(text?.trim()) && el.textContent === text,
+  (el, { text }) => Boolean(text.trim()) && wordsOf(el) === text,
 ];
 
 /**
@@ -1749,7 +1748,7 @@ const SHOWN: ((el: Element, stood: Stood) => boolean)[] = [
  * that shows the same ({@link SHOWN}); null where that is none, or several.
  */
 function* showsForSteps(el: Element, stood: Stood): Steps<Element | null> {
-  if (el.isConnected && showsAsStood(el, stood)) {
+  if (isShown(el) && showsAsStood(el, stood)) {
     return el;
   }
   const file = stampOf(el)?.file;
@@ -1882,16 +1881,17 @@ function* keptNowSteps(
   for (const [at, { el }] of settled ? [] : els.entries()) {
     yield;
     if (
-      el.isConnected &&
+      isShown(el) &&
       (yield* replacedSteps(el, kept.each[at]?.key ?? "", root, lines))
     ) {
       return "settling";
     }
   }
   const now: Element[] = [];
-  for (const [at, { el, path, tag }] of els.entries()) {
+  for (const [at, { el, frames, path, tag }] of els.entries()) {
     yield;
-    const placed = el.isConnected ? el : atPath(el.ownerDocument, path, tag);
+    const doc = itsDocument(el, { frames });
+    const placed = isShown(el) ? el : doc && atPath(doc, path, tag);
     if (!(placed && mayBeOf(placed, kept.each[at]?.key ?? "", root))) {
       return null;
     }
@@ -2611,6 +2611,9 @@ function pageBrief(
     candidates: [],
   });
 }
+
+/** The ask of a drawing whose answer is none's: a panel's own count from 1. */
+const NO_ASK = 0;
 
 /** Each part's own source as the page last wrote it, with the steps it is of: what is read of a source (its still steps) is kept by it. */
 const pageSources = new WeakMap<
@@ -4173,16 +4176,16 @@ export function startTune(deps: TuneDeps) {
     };
     const newest = () => mine === reads;
     // One the page takes out is read no further: every style of it is empty, and nothing it says is true.
-    readAndOffer(ladder, rung, el, picked, () => newest() && el.isConnected)
+    readAndOffer(ladder, rung, el, picked, () => newest() && isShown(el))
       .catch((error: unknown) => {
-        if (el.isConnected && !again) {
+        if (isShown(el) && !again) {
           // A defect in a later task: said, the marks left standing. Of one read again by itself, what was said of it stands.
           deps.post(TUNE_SELECTED, {
             ask,
             refusal: refusalOf("unreadable", unreadable(el, error)),
           });
         }
-        return !el.isConnected;
+        return !isShown(el);
       })
       .then((anew) =>
         anew && newest() ? chooseAnew(ladder, rung, picked, newest) : undefined
@@ -4319,11 +4322,14 @@ export function startTune(deps: TuneDeps) {
         readRewritten();
       });
   };
+  /** Whether an element is being read, or a keep's write waits on its check. */
+  const isReading = (): boolean =>
+    openRead !== null ||
+    [...checking.values()].some(({ by }) => by === "tune");
   /** The first of what the page set anew read again, unless a read or a keep's write is under way ({@link readRewritten}). */
   const nextAnew = async (): Promise<void> => {
-    const written = [...checking.values()].some(({ by }) => by === "tune");
     const [one] = rewritten;
-    if (!one || openRead !== null || written) {
+    if (!one || isReading()) {
       return;
     }
     rewritten.delete(one);
@@ -4349,6 +4355,7 @@ export function startTune(deps: TuneDeps) {
     }
     if (
       now !== el ||
+      isAway(one) ||
       one.behind ||
       setAnew(one) ||
       generationOf(el) !== generation
@@ -4366,7 +4373,9 @@ export function startTune(deps: TuneDeps) {
    */
   const sinceOf = async (
     since: TuneSinceAsk,
-    shown: (file: string) => boolean
+    shown: (file: string) => boolean,
+    /** The document that draws them. */
+    doc: Document | null = document
   ): Promise<NonNullable<TuneTraced["since"]> | null> => {
     const answer = await traceOf({
       across: true,
@@ -4388,11 +4397,12 @@ export function startTune(deps: TuneDeps) {
     /** How far the page's clock is ahead of the one the files were written by. */
     const ahead = answer.written ? Date.now() - answer.written.now : 0;
     const due = now.files.filter(({ file }) => shown(file));
+    const loaded = (doc?.defaultView ?? window).performance.timeOrigin;
     const has = () =>
       !viteHeard ||
       due.every(
         ({ at, file }) =>
-          performance.timeOrigin > at + ahead || updates.brought(file, at, null)
+          loaded > at + ahead || updates.brought(file, at, null)
       );
     const until = Date.now() + KEPT_SETTLE_MS;
     while (!has() && Date.now() < until) {
@@ -4408,11 +4418,12 @@ export function startTune(deps: TuneDeps) {
     touched: boolean
   ): Promise<{ drawn: boolean; el: Element | null }> => {
     const until = Date.now() + REDRAWN_MS;
-    const tag = CSS.escape(el.localName);
     for (;;) {
       // Each one's places read to their end: a render makes React's elements anew.
       const line = stood.key
-        ? await sliced(stampedSteps(stood.key, "", tag))
+        ? await sliced(
+            lineIn(itsDocument(el, stood), stood.key, el.localName)
+          )
         : [];
       await placesRead(line);
       const now = await sliced(standsForSteps(el, stood));
@@ -4555,13 +4566,21 @@ export function startTune(deps: TuneDeps) {
       file,
       line,
     }));
-    const now = await sinceOf({ places, texts: read.texts }, isOwn);
+    const now = await sinceOf(
+      { places, texts: read.texts },
+      isOwn,
+      itsDocument(one.el, one.stood)
+    );
     return now && { ask, isOwn, now, read, uses, was };
   };
 
-  /** A chosen element whose place an edit took or left untold: let go, its steps with it, and the panel told why. */
-  const lose = (one: Chosen): void => {
-    const { ask, el, id, root } = one;
+  /** A chosen element whose place an edit took or left untold, or whose document went and drew it no more (`why`, of where it stood and whether steps waited on it): let go, its steps with it, and the panel told why. */
+  const lose = (
+    one: Chosen,
+    why: (at: string, waited: boolean) => string = words.changed
+  ): void => {
+    const { ask, el, id, root, stood } = one;
+    const waiting = held.has(id);
     undraw(id);
     chosen.delete(id);
     rewritten.delete(one);
@@ -4571,22 +4590,188 @@ export function startTune(deps: TuneDeps) {
     }
     const at = ask
       ? placeWords(ask.stamp, ask.calls)
-      : (lineKeyOf(el, root) ?? el.localName);
+      : (lineKeyOf(el, root) ?? stood.key ?? el.localName);
     deps.post(TUNE_SELECTED, {
       ask: 0,
       own: id,
-      refusal: refusalOf("changed", words.changed(at)),
+      refusal: refusalOf("changed", why(at, waiting)),
     });
+  };
+
+  /* A document that goes ------------------------------------------------ */
+
+  /** Whether `one`'s window has left the document it was chosen in, and it isn't read yet in the one that came: nothing of it but where it stood is known ({@link leftBehind}). */
+  const isAway = ({ stood }: Chosen): boolean => stood.frames !== null;
+
+  /** A chosen element whose document went, as it is found again by: chosen still, by its id, with nothing read of it. */
+  const leftBehind = ({ ask, id, stood, tag, traced }: Left): Chosen => ({
+    ...chosenOf({
+      anchor: null,
+      el: document.createElement(tag),
+      generation: null,
+      ladder: [],
+      parts: [],
+      rung: 0,
+      said: {
+        answers: new Map(),
+        classGone: new Map(),
+        flows: new Map(),
+        owns: new Map(),
+        runnersUp: new Map(),
+        trials: new Map(),
+        values: new Map(),
+        wanted: [],
+      },
+      scales: {},
+      setBy: { classes: new Set(), style: new Set() },
+      stood,
+      traced: traced ?? refusalOf("no-stamp", ""),
+      tuneAsk: ask,
+    }),
+    id,
+  });
+
+  /** `one` as it is kept past its document ({@link Left}), whose frames stand at `paths`. */
+  const leftOf = (one: Chosen, paths: number[][]): Left =>
+    placesAlone({
+      ...one,
+      stood: { ...one.stood, frames: paths },
+      tag: one.el.localName,
+    });
+
+  /** The chosen elements looked for in the document that came in place of theirs, by their ids. */
+  const sought = new Set<string>();
+  /**
+   * A chosen element whose window left its document, looked for in the one
+   * that comes as that draws it, and read there as one the page drew anew is
+   * ({@link readAnew}): the panel, told of the one found, has its changes
+   * drawn on it again. Let go with them, and the panel told why, where the
+   * document has loaded and drawn no such element for {@link RETURN_MS}.
+   */
+  const seek = async (id: string): Promise<void> => {
+    if (sought.has(id)) {
+      return;
+    }
+    sought.add(id);
+    let look = { at: 0, mounts: -1 };
+    /** How long the document has stood loaded without it, whatever else was read meanwhile. */
+    let without = 0;
+    for (
+      let one = chosen.get(id);
+      one && isAway(one) && inUse(one);
+      one = chosen.get(id)
+    ) {
+      const doc = itsDocument(one.el, one.stood);
+      const from = Date.now();
+      const idle = !(isReading() || (doc && doc.readyState !== "complete"));
+      if (idle && without > RETURN_MS) {
+        lose(one, words.left);
+      } else if (idle && (look.mounts !== mounts.count || from > look.at)) {
+        look = { at: from + RETURN_LOOK_MS, mounts: mounts.count };
+        rewritten.add(one);
+        readRewritten();
+      }
+      await waited(SETTLE_MS);
+      without += idle ? Date.now() - from : 0;
+    }
+    sought.delete(id);
+  };
+
+  /** Each chosen element of `doc` left behind ({@link leftBehind}), its frames standing at `paths`; whom another's changes move may stand there too, and is found again as they are next asked for. */
+  const chosenLeft = (doc: Document, paths: number[][]): void => {
+    for (const [id, one] of chosen) {
+      gatesGone(one);
+      if (one.el.ownerDocument === doc) {
+        chosen.set(id, leftBehind(leftOf(one, paths)));
+        rewritten.delete(one);
+        waiting.delete(id);
+        const asked = latest.get(id);
+        latest.delete(id);
+        if (asked) {
+          previewAway(id, asked.ask);
+        }
+      }
+    }
+  };
+
+  /** What is drawn on `doc`'s elements let go: every other's drawing stands, and is made again with those that come in their place ({@link hearReplaced}). */
+  const drawnLeft = (doc: Document): void => {
+    const rest = <T>(by: ReadonlyMap<Element, T>): Map<Element, T> =>
+      new Map([...by].filter(([{ ownerDocument }]) => ownerDocument !== doc));
+    for (const [id, one] of held) {
+      const { drawn, states } = one;
+      // An answer still being read of an element that went is none's.
+      const ask = latest.has(id) ? one.ask : NO_ASK;
+      held.set(id, { ...one, ask, drawn: rest(drawn), states: rest(states) });
+    }
+    for (const [ask, one] of landing) {
+      const { drawn, states } = one;
+      landing.set(ask, { ...one, drawn: rest(drawn), states: rest(states) });
+    }
+    for (const [id, { again, ask, changes }] of latest) {
+      latest.set(id, { again, ask, changes });
+    }
+    for (const [id, named] of drawnNamed) {
+      drawnNamed.set(id, rest(named));
+    }
+    for (const el of [...glideEnds.keys()]) {
+      if (el.ownerDocument === doc) {
+        glideEnds.delete(el);
+      }
+    }
+    drawHeld();
+    drawings.letGoOf(doc);
+  };
+
+  /** Each element of `doc` a check under way reads found from here on where it stood, its frames at `paths`. */
+  const checkedLeft = (doc: Document, paths: number[][]): void => {
+    const all = [...checking.values()]
+      .flatMap(({ check }) => check?.changes ?? [])
+      .flatMap((change) => keptEls.get(change) ?? []);
+    for (const one of all) {
+      if (one.el.ownerDocument === doc) {
+        one.el = document.createElement(one.tag);
+        one.frames = paths;
+      }
+    }
+    drawnHeard.delete(doc);
+  };
+
+  /**
+   * All Tune keeps of document `doc` let go as its window leaves it: one
+   * node kept keeps the whole document, with every module it ran. An element
+   * chosen there stays by where it stood, and is looked for in the document
+   * that comes ({@link seek}).
+   */
+  const letGoOf = (doc: Document): void => {
+    const paths = framePaths(doc);
+    const stays = (el: Element | undefined) => el?.ownerDocument !== doc;
+    chosenLeft(doc, paths);
+    drawnLeft(doc);
+    checkedLeft(doc, paths);
+    cascade.letGoOf(doc);
+    marks.letGoOf(doc);
+    last = stays(last?.el) ? last : null;
+    boxAsked = stays(boxAsked?.el) ? boxAsked : null;
+    pressed = stays(pressed?.target) ? pressed : null;
+    lastHoverTarget = stays(lastHoverTarget ?? undefined)
+      ? lastHoverTarget
+      : null;
+    for (const [id, one] of chosen) {
+      if (isAway(one) && inUse(one)) {
+        seek(id).catch(() => undefined);
+      }
+    }
   };
 
   /** The build that stands for the sheets `el` is styled by, by its generation; null where they have changed since the last. */
   const generationOf = (el: Element): number | null =>
     cascade.fresh(rootOf(el))?.built.generation ?? null;
 
-  /** The marked element read again once the page has taken it out and drawn one that stands for it: looked for each time what the page holds changes. One a step stands drawn on is found by its drawing ({@link watchReplaced}). */
+  /** The marked element read again once the page has taken it out and drawn one that stands for it: looked for each time what the page holds changes. One a step stands drawn on is found by its drawing ({@link hearReplaced}). */
   const hearTaken = () => {
     const one = markedId === null ? undefined : chosen.get(markedId);
-    if (one && !one.el.isConnected && !held.has(one.id)) {
+    if (one && !(isAway(one) || isShown(one.el) || held.has(one.id))) {
       rewritten.add(one);
       readRewritten();
     }
@@ -4594,7 +4779,7 @@ export function startTune(deps: TuneDeps) {
   /** The marked element read again once the page's sheets have changed under what was read of it, but one a step stands drawn on, which is drawn again by them ({@link redraw}). */
   const hearSheetsAnew = () => {
     const one = markedId === null ? undefined : chosen.get(markedId);
-    if (one && !held.has(one.id)) {
+    if (one && !(isAway(one) || held.has(one.id))) {
       rewritten.add(one);
       readRewritten();
     }
@@ -4605,7 +4790,7 @@ export function startTune(deps: TuneDeps) {
     while (Date.now() < until) {
       await waited(SETTLE_MS);
       await placesRead([one.el]);
-      if (!(inUse(one) && one.el.isConnected)) {
+      if (!(inUse(one) && isShown(one.el))) {
         return;
       }
       if (stampOf(one.el)) {
@@ -4774,6 +4959,11 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     chosen.set(one.id, one);
     last = one;
+    if (again && isAway(again)) {
+      // Found: nothing was read of the one its document took, and nothing is asked of it any more.
+      chosen.delete(again.id);
+      rewritten.delete(again);
+    }
     deps.post(TUNE_SELECTED, {
       ask,
       ...(again ? { own: again.id } : {}),
@@ -4887,7 +5077,7 @@ export function startTune(deps: TuneDeps) {
     const before = sheetless;
     const known = await readParts(el, live);
     if (!known) {
-      return !el.isConnected;
+      return !isShown(el);
     }
     if (readShort(before, by)) {
       return true;
@@ -4895,7 +5085,7 @@ export function startTune(deps: TuneDeps) {
     // Task 3: the ask, with the element's own place (a library's for an element a library draws); a React page's places read off its fibers first.
     const { anchor, parts, traced, tuneAsk } = await tracedParts(el, known);
     if (!live()) {
-      return !el.isConnected;
+      return !isShown(el);
     }
     if (
       !("code" in traced) &&
@@ -4929,9 +5119,9 @@ export function startTune(deps: TuneDeps) {
     // Its places read by now, a React page's too: its line is known.
     stood.key = lineKeyOf(el, "");
     stood.uses = usesOf(el);
-    stood.place = await sliced(placeSteps(el, ""), live);
+    stood.place = await sliced(placeSteps(el), live);
     if (!scales || stood.place === null || !(await between(live))) {
-      return !el.isConnected;
+      return !isShown(el);
     }
     const one = chosenOf({ ...read, scales, stood });
     const selection = await offer(one, live);
@@ -4942,7 +5132,7 @@ export function startTune(deps: TuneDeps) {
       chosenTold(one, selection, { again, ask });
       return false;
     }
-    return !el.isConnected;
+    return !isShown(el);
   };
 
   /** A task's end: the page's turn, a frame's where the next one computes styles (tune-frames.ts), and whether this pick is still the newest. */
@@ -6743,10 +6933,10 @@ export function startTune(deps: TuneDeps) {
     }
     // CawCo's own elements are never the page's: nothing is drawn on them. One that has left the page since the reach was found has no sheets to read it by.
     const asks = [...asked.reach, ...asked.may.els].filter(
-      (el) => el.isConnected && !deps.own(el)
+      (el) => isShown(el) && !deps.own(el)
     );
     const roots = rootsOfReach(asks);
-    const live = () => chosen.has(one.id);
+    const live = () => chosen.get(one.id) === one;
     const { gates } = one;
     /** Whether the page's sheets changed, or it replaced the element, while this was read: what it read stands for neither. */
     const passed = () => one.gates !== gates;
@@ -7749,7 +7939,7 @@ export function startTune(deps: TuneDeps) {
       ? writtenClasses(written.source, written.step)
       : goneClasses(one, p, change, changes);
     return classes
-      ? { ...classes, carries: gate.carries.filter((el) => el.isConnected) }
+      ? { ...classes, carries: gate.carries.filter((el) => isShown(el)) }
       : null;
   };
 
@@ -8079,7 +8269,6 @@ export function startTune(deps: TuneDeps) {
     for (const [el, declarations] of wanted) {
       drawings.draw(el, declarations, stated.get(el));
     }
-    watchReplaced();
   };
 
   /** A preview asked of a chosen element; `again` one drawn already, which Tune draws anew where it stands: its elements don't glide to it. */
@@ -8226,6 +8415,16 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  /** A preview of an element whose document went ({@link isAway}) answered: nothing of it can be told until it is found and read again, and a keep that waits on the answer needn't. */
+  const previewAway = (id: string, ask: number): void =>
+    deps.post(TUNE_PREVIEWED, {
+      ask,
+      id,
+      failed: [],
+      moves: null,
+      still: [],
+    } satisfies TunePreviewed);
+
   /** A preview answered with none of its changes drawn, `why` said of each: the panel waits on an answer before it keeps, so one is always given. */
   const previewFailed = (
     { id }: { id: string },
@@ -8243,12 +8442,24 @@ export function startTune(deps: TuneDeps) {
 
   /** A chosen element's changes drawn, replacing what was drawn of them: each on the elements it moves, inline. */
   const preview = (id: string, asked: Asked) => {
-    const { changes } = asked;
+    const { ask, changes } = asked;
     const one = chosen.get(id);
     if (!one) {
-      held.delete(id);
-      drawHeld();
-      previewFailed({ id }, asked, words.noElement(id));
+      // Chosen on a page this one stands in the place of, which kept nothing of it.
+      undraw(id);
+      deps.post(TUNE_SELECTED, {
+        ask: 0,
+        own: id,
+        refusal: refusalOf("changed", words.leftUnknown),
+      });
+      return;
+    }
+    if (isAway(one)) {
+      // Drawn by the panel's word once it is found.
+      const { drawn = new Map(), states = new Map() } = held.get(id) ?? {};
+      held.set(id, { ask: NO_ASK, changes, drawn, states });
+      previewAway(id, ask);
+      seek(id).catch(() => undefined);
       return;
     }
     const now = standingOf(one);
@@ -8277,6 +8488,10 @@ export function startTune(deps: TuneDeps) {
       waiting.set(id, asked);
       if (!had) {
         gateThenDraw(one).catch((error: unknown) => {
+          if (chosen.get(id) !== one) {
+            // Its document went as it was read: answered so ({@link letGoOf}).
+            return;
+          }
           // The newest one asked meanwhile: none after it is waited on.
           const newest = waiting.get(id) ?? asked;
           waiting.delete(id);
@@ -8682,7 +8897,7 @@ export function startTune(deps: TuneDeps) {
     change: TuneChange
   ): "moved" | "same" | { why: string } => {
     const { part } = proof;
-    if (!one.el.isConnected) {
+    if (!isShown(one.el)) {
       // Taken out as it was drawn on: what it computes says nothing of the source.
       return "same";
     }
@@ -8872,8 +9087,6 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** Each document's watch for a drawn element taken out of the page (a re-render that replaced it): its drawing found again on what stands now. */
-  const replacedWatch = new Map<Document, MutationWatch>();
   /** The native selector of each held change's reach ({@link candidatesOf}): every element it may draw on matches one. */
   const heldSelectors = (): string[] =>
     [...held].flatMap(([id, { changes }]) => {
@@ -8901,7 +9114,7 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Whether one of `nodes` the page just mounted (or one inside it) is a candidate of a held change's reach: the drawing is made again, so it stands on that one too. */
-  const mountsHeld = (nodes: NodeList): boolean => {
+  const mountsHeld = (nodes: Iterable<Node>): boolean => {
     const added = [...nodes].filter(
       (node): node is Element =>
         isA(node, "Element") && !node.localName.startsWith("cawco-")
@@ -8920,36 +9133,22 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  const watchReplaced = () => {
-    const docs = new Set(drawings.elements().map((el) => el.ownerDocument));
-    for (const [doc, observer] of replacedWatch) {
-      if (!docs.has(doc)) {
-        observer.disconnect();
-        replacedWatch.delete(doc);
-      }
+  /** Whether the held changes are to be drawn again, as the task ends. */
+  let redrawDue = false;
+  /** The page took a drawn element out (a re-render that replaced it), or put one in that a held change moves, in whichever document (`added`, the roots of what it put in): each drawing found again on what stands now. */
+  const hearReplaced = (added: Iterable<Node>) => {
+    if (
+      redrawDue ||
+      held.size === 0 ||
+      (drawings.elements().every(isShown) && !mountsHeld(added))
+    ) {
+      return;
     }
-    for (const doc of docs) {
-      if (replacedWatch.has(doc) || !doc.body) {
-        continue;
-      }
-      let due = false;
-      const observer = new MutationWatch((records) => {
-        if (
-          due ||
-          (drawings.elements().every((el) => el.isConnected) &&
-            !records.some((record) => mountsHeld(record.addedNodes)))
-        ) {
-          return;
-        }
-        due = true;
-        setTimeout(() => {
-          due = false;
-          redraw();
-        }, 0);
-      });
-      observer.observe(doc.body, { childList: true, subtree: true });
-      replacedWatch.set(doc, observer);
-    }
+    redrawDue = true;
+    setTimeout(() => {
+      redrawDue = false;
+      redraw();
+    }, 0);
   };
 
   // And on Vite's own word that an update landed (`vite:afterUpdate`), where the page is served by Vite.
@@ -9151,7 +9350,7 @@ export function startTune(deps: TuneDeps) {
       shows: boolean;
     }[] = [];
     yield* sizedSteps(reach, (batch) => {
-      left = batch.some(({ el }) => !el.isConnected);
+      left = batch.some(({ el }) => !isShown(el));
       if (left) {
         return "stop";
       }
@@ -9332,7 +9531,13 @@ export function startTune(deps: TuneDeps) {
   /** The checks with no answer yet, by their ask, whose edit each waits for: what the page puts in is heard from its start ({@link holdDrawn}), and let go as it is answered. */
   const checking = new Map<
     number,
-    { by: "tune" | "agent"; id: string; release: () => void }
+    {
+      by: "tune" | "agent";
+      /** What it reads, once that is made. */
+      check?: KeptCheck;
+      id: string;
+      release: () => void;
+    }
   >();
   const checkOver = (ask: number) => {
     checking.get(ask)?.release();
@@ -9391,7 +9596,7 @@ export function startTune(deps: TuneDeps) {
     }
     for (const { drawn } of landing.values()) {
       for (const el of [...drawn.keys()]) {
-        if (!el.isConnected) {
+        if (!isShown(el)) {
           drawn.delete(el);
         }
       }
@@ -9457,7 +9662,7 @@ export function startTune(deps: TuneDeps) {
       kind === "agent" ? [one.el] : new Set([one.el, ...(gate?.drawn ?? [])]);
     // One that has left the page since its gate was read shows nothing to check.
     return [...els].filter(
-      (el) => el.isConnected && reachedAt(el, covers, beaten)
+      (el) => isShown(el) && reachedAt(el, covers, beaten)
     );
   };
 
@@ -9958,7 +10163,7 @@ export function startTune(deps: TuneDeps) {
     const els: KeptEl[] = [];
     for (const [el, computed] of values) {
       yield;
-      if (!el.isConnected) {
+      if (!isShown(el)) {
         continue;
       }
       const key = lineKeyOf(el, one.root) ?? "";
@@ -9972,7 +10177,7 @@ export function startTune(deps: TuneDeps) {
         values: computed,
         ...(beside ? { besides: beside } : {}),
       });
-      els.push({ el, path: pathOf(el), tag });
+      els.push({ el, frames: null, path: pathOf(el), tag });
     }
     const write =
       kind === "agent"
@@ -10032,6 +10237,10 @@ export function startTune(deps: TuneDeps) {
       await waited(KEPT_READ_MS);
       now = standingOf(one);
     }
+    if (chosen.get(one.id) !== one) {
+      // Its document went meanwhile, and what was read of it.
+      return false;
+    }
     if (now && now !== one.el) {
       standsAs(one, now);
     }
@@ -10046,7 +10255,7 @@ export function startTune(deps: TuneDeps) {
     by: "tune" | "agent"
   ): Promise<{ check: KeptCheck; named: Named } | null> => {
     const one = chosen.get(id);
-    if (!one) {
+    if (!one || isAway(one)) {
       // Chosen on a page a reload has since drawn anew (one served as written reloads for the keep's write before the agent's part reaches it).
       answerUnread(id, changes, ask, "anew");
       return null;
@@ -10080,7 +10289,7 @@ export function startTune(deps: TuneDeps) {
         // Let go while it was read, by an update that landed: with no gate to say what the changes give, the check would hold each element to what it showed before them.
         continue;
       }
-      if (made && one.el.isConnected && (made.whole || Date.now() > until)) {
+      if (made && isShown(one.el) && (made.whole || Date.now() > until)) {
         return made;
       }
       // One of them replaced while it was read (WebKit lands an update between two slices): who the changes move is found again.
@@ -10112,6 +10321,10 @@ export function startTune(deps: TuneDeps) {
     }
     const { check, named } = made;
     const agent = by === "agent";
+    const waits = checking.get(ask);
+    if (waits) {
+      waits.check = check;
+    }
     const one = chosen.get(id);
     if (one && agent) {
       await landNone(one, changes);
@@ -10504,31 +10717,47 @@ export function startTune(deps: TuneDeps) {
     view.addEventListener("blur", onBlur);
     doc.documentElement.addEventListener("pointerleave", onLeave);
     new MutationWatch((records) => {
+      const added = records.flatMap((record) => [...record.addedNodes]);
       if (
-        records.some((record) =>
-          [...record.addedNodes].some(
-            (node) =>
-              isA(node, "Element") && !node.localName.startsWith("cawco-")
-          )
+        added.some(
+          (node) => isA(node, "Element") && !node.localName.startsWith("cawco-")
         )
       ) {
         mounts.count += 1;
       }
       hearTaken();
+      hearReplaced(added);
     }).observe(doc.documentElement, { childList: true, subtree: true });
     hearSheets(view);
     marks.hear(view);
     if (picking) {
       armIn(doc);
     }
+    if (view !== window) {
+      // What it drew before it was heard is put in now.
+      mounts.count += 1;
+      hearReplaced([doc.documentElement]);
+      whenGone(view, () => letGoOf(doc));
+    }
   };
   hear(window);
+  // The page itself goes: what stands for each element chosen on it is found on the one that loads in its place, by the id the panel holds it by. One it never asked for since it loaded itself is asked for by no one.
+  whenGone(window, () =>
+    keepLeft(
+      [...chosen.values()]
+        .filter((one) => !isAway(one) || inUse(one))
+        .map((one) => leftOf(one, one.stood.frames ?? framePaths(one.el)))
+    )
+  );
+  for (const one of takeLeft()) {
+    chosen.set(one.id, leftBehind(one));
+  }
 
   /** The chosen element `mark.id` marked, its reach the outline's; none for a null id or one the page no longer holds. */
   const markChosen = (said: TuneMark) => {
     const one = said.id ? chosen.get(said.id) : undefined;
     markedId = one ? one.id : null;
-    if (!one) {
+    if (!one || isAway(one)) {
       marks.mark(null);
       return;
     }

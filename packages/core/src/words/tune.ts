@@ -253,6 +253,11 @@ export const tuneWords = {
     `${what} also changed ${moved.join(", ")}, so it was put back.`,
   /** The element's tag isn't where its source line says (the file moved under it). */
   noElement: (at: string) => `No element starts at ${at}.`,
+  /** A chosen element whose page or frame loaded again and draws it no more: it is let go, with the steps that waited on it. */
+  left: (at: string, waited: boolean) =>
+    `${at} left the page.${waited ? " Its changes weren't kept." : ""}`,
+  /** The same where the page loaded again knows nothing of the element, its place either. */
+  leftUnknown: "The page reloaded, and changes not kept were lost.",
 
   /** Remove, where nothing on the element sets the value. */
   removeUnset: (property: string) =>

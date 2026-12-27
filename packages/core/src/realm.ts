@@ -174,6 +174,10 @@ export const drawnBy = (node: Node): Element | null =>
   (node.parentNode as Partial<ShadowRoot> | null)?.host ??
   null;
 
+/** Whether `node` is on the page: connected, in the document its window shows. One whose window has left its document for another (a frame loaded again) is still connected in it, and drawn nowhere. */
+export const isShown = (node: Node): boolean =>
+  node.isConnected && Boolean(documentOf(node)?.defaultView);
+
 /** `el`'s computed style, read by its own window. */
 export const styleOf = (el: Element, pseudo?: string): CSSStyleDeclaration =>
   viewOf(el).getComputedStyle(el, pseudo);
@@ -273,9 +277,7 @@ export class SizeWatch {
     if (had) {
       return had.observer;
     }
-    const observer = new (observersOf(view).ResizeObserver)(
-      this.#heard
-    );
+    const observer = new (observersOf(view).ResizeObserver)(this.#heard);
     const stop = whenGone(view, () => {
       observer.disconnect();
       this.#made.delete(view);

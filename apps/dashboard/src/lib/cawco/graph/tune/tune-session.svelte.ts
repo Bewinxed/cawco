@@ -756,6 +756,8 @@ export class TuneSession {
   status = $state<TuneStatus | null>(null);
   /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
   #press = 0;
+  /** The artifact whose page stands in the frame. */
+  #artifact: string | null = null;
 
   constructor(deps: TuneSessionDeps) {
     this.#deps = deps;
@@ -872,10 +874,20 @@ export class TuneSession {
     this.#mark();
   }
 
-  /** A new page stands in the frame: what the last one chose is gone with it. */
-  loaded() {
-    this.held = {};
-    this.current = null;
+  /** A new page stands in the frame, of artifact `artifact`. Where it is the last one's loaded again, what waits is drawn again there: the page finds each element where it stood, or says that it doesn't, and it is let go with why ({@link #loses}). All else the last page chose is gone with it, and what is asked of the agent waits no longer: the page that read its edit is gone. */
+  loaded(artifact: string | null) {
+    const again = artifact === this.#artifact;
+    this.#artifact = artifact;
+    this.held = Object.fromEntries(
+      Object.entries(this.held).flatMap(([at, one]) =>
+        again && Object.keys(one.fields).length > 0
+          ? [[at, { ...one, failed: {}, moved: null, pending: {} }]]
+          : []
+      )
+    );
+    if (this.current !== null && !this.held[this.current]) {
+      this.current = null;
+    }
     this.refusal = null;
     this.reading = null;
     this.pointing = null;
@@ -890,6 +902,10 @@ export class TuneSession {
     this.#told();
     if (this.on) {
       this.#post(TUNE_PICK, { on: true });
+      for (const at of Object.keys(this.held)) {
+        this.#preview(at);
+      }
+      this.#mark();
     }
   }
 
@@ -1039,6 +1055,8 @@ export class TuneSession {
       this.deselect();
     }
     this.refusal = why;
+    // A keep waits for no drawing of it.
+    this.#told();
   }
 
   /** What the page read of an element held: chosen by a press; or read again, on its own account (`own`, the id it had) or as asked of the one at line `reread`, and then held as that one was, on the face where it was. */

@@ -2686,6 +2686,20 @@ export class Cascade {
     return true;
   }
 
+  /** All kept of `doc` and its shadow roots let go, its window having left it. */
+  letGoOf(doc: Document): void {
+    for (const by of [this.installs, this.building, this.wanted]) {
+      for (const root of [...by.keys()]) {
+        if (docOf(root) === doc) {
+          by.delete(root);
+        }
+      }
+    }
+    this.initials.get(doc)?.remove();
+    this.initials.delete(doc);
+    this.glides.delete(doc);
+  }
+
   /** A read met custom property `name` that `root`'s closure missed: the next build tracks it, and one is due. */
   want(root: Root, name: string): void {
     const set = this.wanted.get(root) ?? new Set<string>();

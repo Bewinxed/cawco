@@ -316,8 +316,8 @@ export class PageWire {
           // A new page holds no drawing: the design graph reaches its state again.
           paneSheet.link?.loaded();
           this.#deps.paneGraph.loaded();
-          // Nor anything Tune chose on the last one.
-          this.#deps.tune.loaded();
+          // Nor anything Tune chose on the last one, but what waits to be kept.
+          this.#deps.tune.loaded(paneSubject.artifact?.id ?? null);
           previewFrame.letIn();
           if (paneNotice.failure?.again === "reload") {
             paneNotice.say(null);
