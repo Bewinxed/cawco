@@ -160,6 +160,7 @@ import type {
 } from "@cawco/core/session-messages";
 import {
   cacheHit,
+  callsSaid,
   MESSAGES_HELD,
   MESSAGES_READ,
   MESSAGES_STORED,
@@ -439,26 +440,23 @@ const shellCallsOf = (
   message: NeutralMessage,
   running: Map<string, string>
 ): boolean => {
-  if (
-    (message.type !== "assistant" && message.type !== "user") ||
-    message.parent_tool_use_id ||
-    !Array.isArray(message.message.content)
-  ) {
+  if ("parent_tool_use_id" in message && message.parent_tool_use_id) {
     return false;
   }
   let started = false;
-  for (const block of message.message.content) {
+  for (const { id, input, name } of callsSaid(message)) {
     const command =
-      block.type === "tool_use" &&
-      SHELL_TOOLS.has(block.name) &&
-      isRecord(block.input)
-        ? block.input.command
-        : undefined;
-    if (block.type === "tool_use" && typeof command === "string") {
-      running.set(block.id, command);
+      SHELL_TOOLS.has(name) && isRecord(input) ? input.command : undefined;
+    if (typeof command === "string") {
+      running.set(id, command);
       started = true;
-    } else if (block.type === "tool_result") {
-      running.delete(block.tool_use_id);
+    }
+  }
+  if (message.type === "user" && Array.isArray(message.message.content)) {
+    for (const block of message.message.content) {
+      if (block.type === "tool_result") {
+        running.delete(block.tool_use_id);
+      }
     }
   }
   return started;

@@ -1,5 +1,5 @@
 import type { SessionPulse } from "@cawco/core/protocol";
-import type { NeutralMessage } from "@cawco/core/session-messages";
+import { callsSaid, type NeutralMessage } from "@cawco/core/session-messages";
 import { getToolGlance } from "@cawco/core/transcript-rules";
 import { z } from "zod";
 import type { FrameSink } from "./frame-sink";
@@ -315,15 +315,19 @@ export class LiveSessions {
     const main = !(
       "parent_tool_use_id" in message && message.parent_tool_use_id
     );
-    if (message.type === "assistant" && main) {
-      for (const block of message.message.content) {
-        if (block.type !== "tool_use") {
-          continue;
-        }
-        this.callRunning(instanceId, block);
+    const [call] = main ? callsSaid(message) : [];
+    if (call) {
+      // One a hook changed is said again, while the pulse may name another.
+      if (
+        !call.changed ||
+        this.#pulseTool.get(instanceId)?.toolId === call.id
+      ) {
+        this.callRunning(instanceId, call);
         this.emitPulse(instanceId, false);
-        return;
       }
+      return;
+    }
+    if (message.type === "assistant" && main) {
       return;
     }
     if (message.type === "user" && main) {

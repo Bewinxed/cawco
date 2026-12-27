@@ -61,6 +61,7 @@
   } from "../stores/subscriptions.svelte";
   import { readTranscript } from "../stores/transcript-reads.svelte";
   import type { Message } from "../types";
+  import ChangedCall from "./ChangedCall.svelte";
   import Self from "./Delegate.svelte";
   import { disclosure, disclosureAt } from "./disclosure.svelte";
   import FoldedWords from "./FoldedWords.svelte";
@@ -615,6 +616,8 @@
         </div>
       </div>
     {/if}
+
+    <ChangedCall {message} />
 
     <!-- The lines under the head: their words at the text column, a live
          beat or an ask's dot in the glyph column under the mark. One cell: a

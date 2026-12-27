@@ -59,6 +59,12 @@ export interface BlockTooling {
   tools: string[];
 }
 
+/** A hook's change to a call, as its row says it (session-messages.ts `CallChange`). */
+export interface ToolChanged {
+  by?: string;
+  from: Record<string, unknown>;
+}
+
 /** Everything a renderer may need beyond `content`, keyed by the kind that uses it. */
 export interface BlockMetadata {
   /** A `system.account_move`: what the hub did at the session's account's limit. */
@@ -186,6 +192,8 @@ export interface BlockMetadata {
    */
   thinkingDurationMs?: number;
   thinkingSignature?: string;
+  /** A hook changed the call before it ran: `toolInput` is what it ran with, and this what the model wrote, and the hook. */
+  toolChanged?: ToolChanged;
   /**
    * What cut the call mid-run, when CawCo did (core turn-cuts.ts): "your
    * Stop", a machine's pause. `toolResult` then says so, in place of the

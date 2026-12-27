@@ -1186,6 +1186,17 @@ public enum Words {
         /// After a tool call's sentence, when it failed.
         public static let callFailed = "failed"
 
+        /// On a call a hook changed before it ran: the hook, null where its harness doesn't say which.
+        public static func changedBy(hook: String?) -> String {
+            "Changed by \(hook ?? "a hook")"
+        }
+
+        /// That hook's own field in the call's opened row, where its name stands whole.
+        public static let changedByField = "Changed by"
+
+        /// Over that call as it was before the change, in its opened row.
+        public static let asMade = "As the agent made it"
+
         /// A record opened at (a find's match, a link to a moment) that is taking a while to be read back to.
         public static let seeking = "Going back to that moment…"
 

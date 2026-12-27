@@ -879,6 +879,22 @@ const TurnImageShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type TurnImageOutput = z.output<typeof TurnImageShape>;
 
+const CallChangeShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ by: z.string().optional(), from: z.unknown().nonoptional() })
+);
+export type CallChangeOutput = z.output<typeof CallChangeShape>;
+
+const NeutralToolUseShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    changed: CallChangeShape.unwrap().optional(),
+    id: z.string(),
+    input: z.unknown().nonoptional(),
+    name: z.string(),
+    type: z.literal("tool_use"),
+  })
+);
+export type NeutralToolUseOutput = z.output<typeof NeutralToolUseShape>;
+
 const UserAnswersShape = /* @__PURE__ */ builtOnUse(() =>
   z.record(z.string(), z.union([z.string(), z.array(z.string())]))
 );
@@ -956,12 +972,7 @@ export type NeutralHarnessBlockOutput = z.output<
 
 const NeutralContentBlockShape = /* @__PURE__ */ builtOnUse(() =>
   z.union([
-    z.object({
-      type: z.literal("tool_use"),
-      id: z.string(),
-      name: z.string(),
-      input: z.unknown().nonoptional(),
-    }),
+    NeutralToolUseShape.unwrap(),
     z.object({ type: z.literal("text"), text: z.string() }),
     z.object({
       type: z.literal("thinking"),

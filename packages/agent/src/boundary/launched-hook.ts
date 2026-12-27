@@ -102,7 +102,6 @@ export const claudeBoundaryOptions = (boundary: Boundary | undefined) => {
     timeout: HOOK_TIMEOUT_S,
   };
   return {
-    includeHookEvents: true,
     settings: {
       disableAllHooks: false,
       hooks: {

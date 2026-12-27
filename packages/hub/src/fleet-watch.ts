@@ -109,9 +109,11 @@ import {
 } from "@cawco/core/protocol";
 import { sessionLink, taskLink } from "@cawco/core/references";
 import {
+  callsSaid,
   MESSAGES_HELD,
   MESSAGES_STORED,
   type NeutralMessage,
+  type NeutralToolUse,
   REPEATED_FAILURE,
 } from "@cawco/core/session-messages";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -133,6 +135,7 @@ import {
   signalLine,
   triageWords,
 } from "@cawco/core/words/fleet-watch";
+import { transcriptWords } from "@cawco/core/words/transcript";
 import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { z } from "zod";
@@ -1942,6 +1945,23 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
+  /** A call that waits, as a hook changed it: what its result answers. */
+  const observeChanged = (watch: Watch, call: NeutralToolUse): void => {
+    const held = watch.pending.get(call.id);
+    const changed = held && pendingOf(call.name, call.input, held.batch);
+    // Said again once it has run: noted once.
+    if (changed && changed.input !== held.input) {
+      note(
+        watch,
+        clip(
+          `→ ${transcriptWords.changedBy(call.changed?.by ?? null)}: ${call.name} ${stable(call.input)}`,
+          ENTRY_LIMIT
+        )
+      );
+      watch.pending.set(call.id, { ...changed, at: held.at });
+    }
+  };
+
   /** A call as it waits for its result. */
   const pendingOf = (name: string, raw: unknown, batch: number): Pending => {
     const input = isRecord(raw) ? raw : {};
@@ -2228,20 +2248,31 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     }
   };
 
-  /** A frame read for what it says: a call, a result, the agent's word of a repeated failure. */
+  /** The agent's own word: a call a hook changed, which a watch that heard it made holds; a repeated failure. */
+  const readNotice = (
+    id: string,
+    known: Watch | undefined,
+    message: NeutralMessage & { type: "system" }
+  ): void => {
+    const [changed] = callsSaid(message);
+    if (known && changed) {
+      observeChanged(known, changed);
+    }
+    const watch =
+      message.subtype === REPEATED_FAILURE ? (known ?? watchOf(id)) : undefined;
+    if (watch) {
+      observeFailure(id, watch, message.content ?? "");
+    }
+  };
+
+  /** A frame read for what it says: a call, a result, the agent's word of either. */
   const read = (
     id: string,
     known: Watch | undefined,
     message: NeutralMessage
   ): void => {
     if (message.type === "system") {
-      const watch =
-        message.subtype === REPEATED_FAILURE
-          ? (known ?? watchOf(id))
-          : undefined;
-      if (watch) {
-        observeFailure(id, watch, message.content ?? "");
-      }
+      readNotice(id, known, message);
       return;
     }
     // A subagent's frames are its parent's tool call, not the session's own steps.

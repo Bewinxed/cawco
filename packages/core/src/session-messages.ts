@@ -436,17 +436,30 @@ export const isHarnessBlock = (block: {
   type: string;
 }): block is NeutralHarnessBlock => isOneOf(HARNESS_BLOCK_TYPES, block.type);
 
+/** What a hook changed of a call before it ran. */
+export interface CallChange {
+  /** The hook, as the person knows it; absent where the harness doesn't say which. */
+  by?: string;
+  /** The call's arguments as the model wrote them. */
+  from: unknown;
+}
+
+/** A tool call. */
+export interface NeutralToolUse {
+  /** Set on a call a hook changed. */
+  changed?: CallChange;
+  id: string;
+  /** The arguments the call runs with, as the model wrote them or as a hook changed them ({@link CallChange}): an object, read with `isRecord`. */
+  input: unknown;
+  name: string;
+  type: "tool_use";
+}
+
 export type NeutralContentBlock =
   | { type: "text"; text: string }
   | { type: "thinking"; thinking: string; signature?: string }
   | { type: "redacted_thinking" }
-  | {
-      type: "tool_use";
-      id: string;
-      name: string;
-      /** The call's arguments as the model wrote them: an object, read with `isRecord`. */
-      input: unknown;
-    }
+  | NeutralToolUse
   | {
       type: "tool_result";
       tool_use_id: string;
@@ -1277,6 +1290,8 @@ export interface NeutralSystemMessage {
   // session_dir ({@link SESSION_DIR_READ}) — the account whose dir the
   // session's data is in now; null for the machine's own
   account_id?: string | null;
+  // call_changed ({@link CALL_CHANGED}) — the call as a hook changed it
+  call?: NeutralToolUse;
   // commands_changed
   commands?: SlashCommand[];
   /** A failed compaction's words; {@link compact_failure} is what a reader decides on. */
@@ -1325,6 +1340,8 @@ export interface NeutralSystemMessage {
   model?: string;
   // account_move ({@link ACCOUNT_MOVE}) — what the hub did at the account's limit
   move?: import("./accounts").AccountMove;
+  // call_changed ({@link CALL_CHANGED}) — the call that started the subagent whose call it is
+  parent_tool_use_id?: string | null;
   // stream_so_far ({@link STREAM_SO_FAR}) — every partial of the message being
   // written, since it began
   partials?: NeutralStreamMessage[];
@@ -1416,6 +1433,26 @@ export type NeutralMessage = (
   | NeutralSystemMessage
   | NeutralRawMessage
 ) & { keepAlive?: true };
+
+/**
+ * A call the session made, said again as a hook changed it (`call`), from
+ * before it runs where the harness says so by then. The assistant frame that
+ * made it holds it as the model wrote it; a stored read of that message holds
+ * it as said here.
+ */
+export const CALL_CHANGED = "call_changed";
+
+/** The calls `message` says: those the model makes in it, or the one it says a hook changed ({@link CALL_CHANGED}). */
+export const callsSaid = (message: NeutralMessage): NeutralToolUse[] => {
+  if (message.type === "assistant") {
+    return message.message.content.filter((block) => block.type === "tool_use");
+  }
+  return message.type === "system" &&
+    message.subtype === CALL_CHANGED &&
+    message.call
+    ? [message.call]
+    : [];
+};
 
 /** Every {@link NeutralMessage}'s `type`. */
 const NEUTRAL_TYPES: ReadonlySet<string> = new Set(

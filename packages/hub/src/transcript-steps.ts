@@ -20,6 +20,8 @@ import type {
 export interface Step {
   /** When the harness stored the call, ISO; absent when it gives no clock. */
   at?: string;
+  /** A hook changed the call before it ran: the hook, where its harness says which, and what the call was about as the agent made it, where that differs. */
+  changed?: { by?: string; from?: string };
   status: ToolCallStatus;
   /** The file's path, the command, the query, the URL: what the call was about. */
   target?: string;
@@ -42,16 +44,30 @@ export interface StepsRead {
 /** The input fields that name a file, which a call's row shortens to its leaf: read whole here. */
 const PATH_FIELDS = ["file_path", "filePath", "filename"] as const;
 
+/** A call of `toolName` with `input` in words, and what it is about: the file's path whole. */
+const readCall = (
+  toolName: string | undefined,
+  input: Record<string, unknown>,
+  status: ToolCallStatus
+) => {
+  const sentence = describeTool(toolName, input, undefined, status);
+  const path = PATH_FIELDS.map((field) => input[field]).find(
+    (value): value is string => typeof value === "string" && value.length > 0
+  );
+  return { sentence, target: path ?? sentence.object };
+};
+
 /** One call block as a step. */
 const stepOf = (block: TranscriptBlock): Step => {
   const meta = block.metadata ?? {};
   const status = meta.toolStatus ?? "pending";
-  const input = meta.toolInput ?? {};
-  const sentence = describeTool(meta.toolName, input, undefined, status);
-  const path = PATH_FIELDS.map((field) => input[field]).find(
-    (value): value is string => typeof value === "string" && value.length > 0
+  const { sentence, target } = readCall(
+    meta.toolName,
+    meta.toolInput ?? {},
+    status
   );
-  const target = path ?? sentence.object;
+  const { toolChanged: changed } = meta;
+  const from = changed && readCall(meta.toolName, changed.from, status).target;
   const tool = sentence.chip
     ? `${sentence.label} (${sentence.chip})`
     : sentence.label;
@@ -59,6 +75,14 @@ const stepOf = (block: TranscriptBlock): Step => {
     tool: tool || meta.toolName || "a tool",
     status,
     ...(target && target !== sentence.label ? { target } : {}),
+    ...(changed
+      ? {
+          changed: {
+            ...(changed.by ? { by: changed.by } : {}),
+            ...(from && from !== target ? { from } : {}),
+          },
+        }
+      : {}),
     ...(block.timestamp ? { at: block.timestamp } : {}),
   };
 };

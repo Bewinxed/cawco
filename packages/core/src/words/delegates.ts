@@ -24,6 +24,9 @@ export const delegatePeekWords = {
   stepsNone: "Steps: none yet.",
   stepsUnread: (why: string) =>
     `Steps: its transcript could not be read: ${why}`,
+  /** A step whose call a hook changed before it ran: the hook, and what the call was about before, each null where not known. */
+  changed: (hook: string | null, from: string | null) =>
+    `changed by ${hook ?? "a hook"}${from === null ? "" : ` from ${from}`}`,
   /** A step that ended in an error. */
   failed: "failed",
   /** A step whose result has not landed. */

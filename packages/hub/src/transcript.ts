@@ -16,9 +16,11 @@
 
 import { everyOf } from "@cawco/core/every-of";
 import { fnv1a } from "@cawco/core/fnv1a";
+import { isRecord } from "@cawco/core/is-record";
 import {
   isNeutralMessage,
   type NeutralMessage,
+  type NeutralToolUse,
   type SendRecord,
   type SessionMessage,
   STREAM_SO_FAR,
@@ -30,9 +32,11 @@ import {
   type BranchEvent,
   type BranchState,
   branchFor,
+  callSaidAgain,
   clockOf,
   compactSummaryRow,
   type FrameMapping,
+  getToolGlance,
   mapFrame,
   newer,
   placeSends,
@@ -1094,6 +1098,9 @@ export class TranscriptBuilder {
       this.causeOf(block, now);
       this.append(branch, block, hubLine);
     }
+    if (mapping.changedCall) {
+      this.foldChanged(branch, mapping.changedCall);
+    }
     for (const result of mapping.toolResults) {
       this.foldResult(branch, result);
     }
@@ -1607,9 +1614,54 @@ export class TranscriptBuilder {
   }
 
   /**
-   * A tool result into the call it answers, as a new block under the same id:
-   * a block once served is never changed in place.
+   * The row of call `toolId` in `branch`, or in the main transcript, as
+   * `draw` makes it from the one held: a new block under the same id, as a
+   * block once served is never changed in place.
    */
+  private redrawCall(
+    branch: BranchState | undefined,
+    toolId: string,
+    draw: (held: TranscriptBlock) => TranscriptBlock
+  ): void {
+    const sink = branch ? branch.blocks : this.rows;
+    const at = sink.findLastIndex(
+      (block) =>
+        (block.type === "tool.use" || block.type === "tool.handoff") &&
+        block.metadata?.toolId === toolId
+    );
+    if (at < 0) {
+      return;
+    }
+    const held = sink[at];
+    const next = draw(held);
+    sink[at] = next;
+    if (!branch) {
+      const shown = this.placed.lastIndexOf(held);
+      if (shown >= 0) {
+        this.placed[shown] = next;
+      }
+    }
+    this.events.push({ type: "block.update", block: next });
+  }
+
+  /** A call as a hook changed it, into its row, and into the tail while it runs. */
+  private foldChanged(
+    branch: BranchState | undefined,
+    call: NeutralToolUse
+  ): void {
+    this.redrawCall(branch, call.id, (held) => callSaidAgain(held, call));
+    const running = this.tail.currentTool;
+    if (running?.toolId === call.id) {
+      this.setTail({
+        currentTool: {
+          ...running,
+          glance: getToolGlance(isRecord(call.input) ? call.input : undefined),
+        },
+      });
+    }
+  }
+
+  /** A tool result into the call it answers. */
   private foldResult(
     branch: BranchState | undefined,
     result: ToolResult
@@ -1627,24 +1679,11 @@ export class TranscriptBuilder {
       }
       return;
     }
-    const at = sink.findLastIndex(
-      (block) =>
-        (block.type === "tool.use" || block.type === "tool.handoff") &&
-        block.metadata?.toolId === result.toolId
-    );
-    if (at >= 0) {
-      const held = sink[at];
+    this.redrawCall(branch, result.toolId, (held) => {
       const next = { ...held };
       applyToolResult([next], this.throughCut(result));
-      sink[at] = next;
-      if (!branch) {
-        const shown = this.placed.lastIndexOf(held);
-        if (shown >= 0) {
-          this.placed[shown] = next;
-        }
-      }
-      this.events.push({ type: "block.update", block: next });
-    }
+      return next;
+    });
     // The Task call's own result is the authoritative end of its branch, and
     // carries its full report.
     const spawned = this.branches.get(result.toolId);

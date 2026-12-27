@@ -43494,6 +43494,10 @@
           "thinkingSignature": {
             "type": "string"
           },
+          "toolChanged": {
+            "$ref": "#/components/schemas/ToolChanged",
+            "description": "A hook changed the call before it ran: `toolInput` is what it ran with, and this what the model wrote, and the hook."
+          },
           "toolCut": {
             "description": "What cut the call mid-run, when CawCo did (core turn-cuts.ts): \"your\nStop\", a machine's pause. `toolResult` then says so, in place of the\nharness's \"rejected\" or \"aborted\", which no answer of the person's was.\nOn a `ui.interrupted` line, the cut that line is.",
             "type": "string"
@@ -44521,6 +44525,22 @@
       "BuiltWidths": {
         "description": "The window each story is laid out in, px across, as its graph lays it out\n(stage.ts `storyWindow`), by states file then story; null only in a build\nmade before every story had one, for a story that named none.",
         "type": "object"
+      },
+      "CallChange": {
+        "description": "What a hook changed of a call before it ran.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "description": "The hook, as the person knows it; absent where the harness doesn't say which.",
+            "type": "string"
+          },
+          "from": {
+            "description": "The call's arguments as the model wrote them."
+          }
+        },
+        "required": [
+          "from"
+        ]
       },
       "CallerKind": {
         "description": "What a request is to the hub. `reader`: a paired browser's cookie with no\npage key beside it (page-key.ts), which reads what a browser asks for with\nno script (hub cookie-reads.ts) and does nothing: every port of the\nbrowser's host is sent that cookie. `browser`: a page in a project's browser an\nagent drives, which acts as an agent of its project and never does the\nperson's own acts (hub hub-auth.ts `browserReaches`, person-acts.ts).",
@@ -59601,6 +59621,9 @@
             "$ref": "#/components/schemas/NeutralHarnessBlock"
           },
           {
+            "$ref": "#/components/schemas/NeutralToolUse"
+          },
+          {
             "type": "object",
             "properties": {
               "type": {
@@ -59650,32 +59673,6 @@
             },
             "required": [
               "thinking",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "input": {
-                "description": "The call's arguments as the model wrote them: an object, read with `isRecord`."
-              },
-              "name": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "tool_use"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "input",
-              "name",
               "type"
             ]
           }
@@ -59788,6 +59785,9 @@
         "anyOf": [
           {
             "$ref": "#/components/schemas/NeutralHarnessBlock"
+          },
+          {
+            "$ref": "#/components/schemas/NeutralToolUse"
           },
           {
             "type": "object",
@@ -59960,32 +59960,6 @@
             },
             "required": [
               "tool_use_id",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "id": {
-                "type": "string"
-              },
-              "input": {
-                "description": "The call's arguments as the model wrote them: an object, read with `isRecord`."
-              },
-              "name": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string",
-                "enum": [
-                  "tool_use"
-                ]
-              }
-            },
-            "required": [
-              "id",
-              "input",
-              "name",
               "type"
             ]
           }
@@ -60799,6 +60773,10 @@
           "account_id": {
             "type": "string"
           },
+          "call": {
+            "$ref": "#/components/schemas/NeutralToolUse",
+            "description": "A tool call."
+          },
           "commands": {
             "type": "array",
             "items": {
@@ -61536,6 +61514,9 @@
               }
             ]
           },
+          "parent_tool_use_id": {
+            "type": "string"
+          },
           "partials": {
             "type": "array",
             "items": {
@@ -61701,6 +61682,37 @@
         },
         "required": [
           "subtype",
+          "type"
+        ]
+      },
+      "NeutralToolUse": {
+        "description": "A tool call.",
+        "type": "object",
+        "properties": {
+          "changed": {
+            "$ref": "#/components/schemas/CallChange",
+            "description": "Set on a call a hook changed."
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "description": "The arguments the call runs with, as the model wrote them or as a hook changed them ({@link CallChange}): an object, read with `isRecord`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "tool_use"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "input",
+          "name",
           "type"
         ]
       },
@@ -74745,6 +74757,21 @@
         "enum": [
           "cawco",
           "person"
+        ]
+      },
+      "ToolChanged": {
+        "description": "A hook's change to a call, as its row says it (session-messages.ts `CallChange`).",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "from": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "from"
         ]
       },
       "ToolGlance": {

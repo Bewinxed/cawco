@@ -75,9 +75,13 @@
   import RegionBoundary from "../RegionBoundary.svelte";
   import type { Message } from "../types";
   import { useLedger } from "./arrivals.svelte";
+  import CallField from "./CallField.svelte";
+  import ChangedBadge from "./ChangedBadge.svelte";
+  import ChangedCall from "./ChangedCall.svelte";
   import { disclosure, disclosureAt } from "./disclosure.svelte";
   import FoldedWords from "./FoldedWords.svelte";
   import Messaged from "./Messaged.svelte";
+  import OriginalCall from "./OriginalCall.svelte";
   import ReasonLine from "./ReasonLine.svelte";
   import Refusal from "./Refusal.svelte";
   import TranscriptRow from "./Row.svelte";
@@ -381,15 +385,17 @@
         (m.metadata?.handoffKind !== undefined ||
           cawcoToolOf(m.metadata?.toolName ?? "") !== undefined)
     )}
+    {const changed = $derived(m.metadata?.toolChanged)}
     {const hasBody = $derived(
-      bodyFor(
-        d.expanded,
-        failed,
-        toolInput,
-        m.metadata?.toolResult,
-        m.metadata?.toolName,
-        m.metadata?.toolDiff
-      )
+      changed !== undefined ||
+        bodyFor(
+          d.expanded,
+          failed,
+          toolInput,
+          m.metadata?.toolResult,
+          m.metadata?.toolName,
+          m.metadata?.toolDiff
+        )
     )}
     {const exchange = $derived(exchangeOf(m))}
     {#snippet line()}
@@ -471,6 +477,12 @@
           ><span>{d.chip}</span></Badge
         >
       {/if}
+      {#if changed}
+        <!-- On a phone it stands under the line, which is what ran. -->
+        <span class="flex min-w-0 max-w-1/2 flex-none max-phone:hidden"
+          ><ChangedBadge {changed} /></span
+        >
+      {/if}
       {#if d.failed}
         <span
           data-slot="failed"
@@ -525,27 +537,17 @@
     <!-- One field of a call's body, over its value; what it hands another
          session is the agent's markdown, folded as a delegate's card folds it. -->
     {#snippet field(name: string, text: string, more = 0)}
-      <div
-        data-slot="tool-group-field"
-        class="flex flex-col gap-inside min-w-0"
-      >
-        <span class="type-label text-tx-2">{name}</span>
-        {#if text === m.metadata?.handoffBrief}
+      {#if text === m.metadata?.handoffBrief}
+        <CallField {more} {name} {text}>
           <FoldedWords
             disclosed={disclosureAt(m.instanceId, `${m.id}:brief`)}
             lines={3}
             source={text}
           />
-        {:else}
-          <pre
-            class="max-h-75 overflow-auto type-code liga-none text-tx whitespace-pre-wrap break-word">{text}</pre>
-        {/if}
-        {#if more}
-          <span data-slot="more" class="type-meta text-tx-2"
-            >… {more.toLocaleString()} more chars</span
-          >
-        {/if}
-      </div>
+        </CallField>
+      {:else}
+        <CallField {more} {name} {text} />
+      {/if}
     {/snippet}
     <!-- The call opens its own line, so a run's rail grows one call at a time. -->
     <TranscriptRow id={callId(m)}>
@@ -651,8 +653,10 @@
                 said="Couldn't open {name}: {openFailed.get(callId(m))}"
               />
             {/if}
+            <ChangedCall message={m} />
           {:else if m.metadata?.handoffKind === "handoff"}
             <Messaged message={m} tool={d} />
+            <ChangedCall message={m} />
           {:else if hasBody || exchange?.length}
             {const disclosed = $derived(disclosure(m))}
             {const body = $derived(`${uid}-${m.id ?? m.toolCallId}`)}
@@ -682,6 +686,11 @@
                 data-box><IconChevronRight class="size-icon-16 block" /></span
               >
             </button>
+            {#if changed}
+              <div class="rail-hang flex mb-inside phone:hidden">
+                <ChangedBadge {changed} />
+              </div>
+            {/if}
             {#if exchange?.length}
               <!-- The comment it answered stands under its line, over what the chevron unfolds. -->
               {@render chips()}
@@ -818,6 +827,9 @@
                           {/if}
                         </div>
                       {/if}
+                    {/if}
+                    {#if changed}
+                      <OriginalCall {changed} />
                     {/if}
                   </CollapsibleLazy>
                 </Collapsible.Content>

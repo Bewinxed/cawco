@@ -3,11 +3,19 @@
  * comes, and out of its keeper's ring as an agent takes the process back
  * (claude.ts `adopt`). One reader for both, so a call begun before an agent's
  * restart is the same call after it: it moves aside for a message, a refusal
- * names it, and a command cut with its process is told.
+ * names it, and a command cut with its process is told. A call a hook changed
+ * is the call as changed (claude-changed-calls.ts).
  */
 import { CLAUDE } from "@cawco/core/harness/claude";
 import { isRecord } from "@cawco/core/is-record";
+import type { CallChange, NeutralToolUse } from "@cawco/core/session-messages";
 import { fieldOf } from "../json-field";
+import {
+  callAs,
+  changeIn,
+  type HookChange,
+  ranAs,
+} from "./claude-changed-calls";
 
 /** The CLI's shell tools: a command one runs is cut with its process. */
 const SHELL_TOOLS: ReadonlySet<string> = new Set([
@@ -26,10 +34,14 @@ const RUN_AS_TASKS: ReadonlySet<string> = new Set([
 export interface RunningCall {
   /** Its work began: false while a hook, a rule or an ask may still stop it. */
   readonly began: boolean;
+  /** What a hook changed of it: `input` is then what it runs with. */
+  readonly changed?: CallChange;
   readonly input: unknown;
   /** The main thread's own, never a subagent's. */
   readonly main: boolean;
   readonly name: string;
+  /** The call that started the subagent whose call it is. */
+  readonly parent?: string;
   /**
    * The task the CLI runs a shell command as (its `task_started`), whose
    * output it spools to `<temp root>/claude-<uid>/<project>/<session
@@ -74,6 +86,10 @@ export class RunningCalls {
   readonly #calls = new Map<string, RunningCall>();
   /** The command of each shell task seen to start, by task id, while it runs. */
   readonly #tasks = new Map<string, string>();
+  /** The changes the turn's hooks have made so far, as each ended. */
+  #changes: HookChange[] = [];
+  /** The calls that ran with an input neither the model wrote nor a hook was seen to make, as they ran, until their results. */
+  readonly #unsaid = new Map<string, NeutralToolUse>();
 
   /** Reads `line`, the next one the process wrote; answers the calls it ended, by `tool_use` id: undefined for one never seen to begin. */
   read(line: unknown): EndedCalls {
@@ -81,14 +97,17 @@ export class RunningCalls {
     switch (fieldOf(line, "type")) {
       case "result":
         this.#calls.clear();
+        this.#changes = [];
+        this.#unsaid.clear();
         break;
       case "system":
         this.#readTask(line);
+        this.readHook(line);
         break;
       case "assistant":
         this.#begin(
           blocksOf(fieldOf(line, "message"), "tool_use"),
-          fieldOf(line, "parent_tool_use_id") === null
+          fieldOf(line, "parent_tool_use_id")
         );
         break;
       case "user":
@@ -128,15 +147,109 @@ export class RunningCalls {
       }
       this.#begin(
         calls.filter(({ id }) => !answered.has(id)),
-        true,
+        null,
         true
       );
     }
   }
 
+  /** The hook a line says has ended: answers the call it changed, by its `tool_use` id, where that is known by then. */
+  readHook(line: unknown): string | undefined {
+    if (fieldOf(line, "subtype") !== "hook_response") {
+      return;
+    }
+    const change = changeIn(
+      fieldOf(line, "hook_event"),
+      fieldOf(line, "stdout"),
+      fieldOf(line, "stderr")
+    );
+    if (!change) {
+      return;
+    }
+    this.#changes.push(change);
+    const call = change.call === undefined ? undefined : this.said(change.call);
+    if (!call) {
+      return;
+    }
+    this.#hold(callAs(call, change.input, change.by));
+    return call.id;
+  }
+
+  /**
+   * Call `id` has run, with `input`: the call as it ran, where a hook changed
+   * it or was said to; whether one is known to have (`isKnown`: the others
+   * wait for {@link resultsChanged}); and whether Claude Code stores that
+   * itself.
+   */
+  ran(
+    id: string,
+    input: unknown
+  ): { call: NeutralToolUse; isKnown: boolean; isStored: boolean } | undefined {
+    const held = this.said(id);
+    if (!(held && isRecord(input))) {
+      return;
+    }
+    const asMade = callAs(held, input, undefined);
+    if (!asMade.changed) {
+      this.#hold(asMade);
+      return held.changed && { call: asMade, isKnown: true, isStored: true };
+    }
+    const at = this.#changes.findLastIndex((one) => ranAs(one, input));
+    const [change] = at < 0 ? [] : this.#changes.splice(at, 1);
+    const call = callAs(held, input, change?.by ?? held.changed?.by);
+    const isKnown = change !== undefined || held.changed !== undefined;
+    if (isKnown) {
+      this.#hold(call);
+    } else {
+      this.#unsaid.set(id, call);
+    }
+    return { call, isKnown, isStored: change?.isStored === true };
+  }
+
+  /** The calls whose results `line` holds that Claude Code says a hook changed (`input_changed`, said from a version between 2.1.329 and 2.1.345 on) and no hook was seen to, as they ran; before {@link read} lets them go. */
+  resultsChanged(line: unknown): NeutralToolUse[] {
+    const meta = fieldOf(line, "tool_result_meta");
+    return (Array.isArray(meta) ? meta : []).flatMap((entry: unknown) => {
+      const id = fieldOf(entry, "id");
+      const call = typeof id === "string" ? this.#unsaid.get(id) : undefined;
+      if (!call) {
+        return [];
+      }
+      this.#unsaid.delete(call.id);
+      return fieldOf(entry, "input_changed") === true ? [call] : [];
+    });
+  }
+
+  /** Call `id` as it stands, while it runs. */
+  said(id: string): NeutralToolUse | undefined {
+    const call = this.#calls.get(id);
+    return (
+      call && {
+        type: "tool_use",
+        id,
+        name: call.name,
+        input: call.input,
+        ...(call.changed ? { changed: call.changed } : {}),
+      }
+    );
+  }
+
+  /** The call that started the subagent whose call `id` is; undefined for one of the main thread's. */
+  parentOf(id: string): string | undefined {
+    return this.#calls.get(id)?.parent;
+  }
+
+  /** A running call, as `said` now has it. */
+  #hold({ changed, id, input }: NeutralToolUse): void {
+    const held = this.#calls.get(id);
+    if (held) {
+      this.#calls.set(id, { ...held, changed, input });
+    }
+  }
+
   #begin(
     calls: readonly Record<string, unknown>[],
-    main: boolean,
+    parent: unknown,
     began = false
   ): void {
     for (const { id, input, name } of calls) {
@@ -144,8 +257,9 @@ export class RunningCalls {
         this.#calls.set(id, {
           began: began || !RUN_AS_TASKS.has(name),
           input,
-          main,
+          main: parent === null,
           name,
+          ...(typeof parent === "string" ? { parent } : {}),
         });
       }
     }

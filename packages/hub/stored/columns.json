@@ -15678,23 +15678,35 @@
                     {
                       "type": "object",
                       "properties": {
-                        "type": {
-                          "type": "string",
-                          "const": "tool_use"
+                        "changed": {
+                          "type": "object",
+                          "properties": {
+                            "by": {
+                              "type": "string"
+                            },
+                            "from": {}
+                          },
+                          "required": [
+                            "from"
+                          ]
                         },
                         "id": {
                           "type": "string"
                         },
+                        "input": {},
                         "name": {
                           "type": "string"
                         },
-                        "input": {}
+                        "type": {
+                          "type": "string",
+                          "const": "tool_use"
+                        }
                       },
                       "required": [
-                        "type",
                         "id",
+                        "input",
                         "name",
-                        "input"
+                        "type"
                       ]
                     },
                     {
@@ -16487,23 +16499,35 @@
                             {
                               "type": "object",
                               "properties": {
-                                "type": {
-                                  "type": "string",
-                                  "const": "tool_use"
+                                "changed": {
+                                  "type": "object",
+                                  "properties": {
+                                    "by": {
+                                      "type": "string"
+                                    },
+                                    "from": {}
+                                  },
+                                  "required": [
+                                    "from"
+                                  ]
                                 },
                                 "id": {
                                   "type": "string"
                                 },
+                                "input": {},
                                 "name": {
                                   "type": "string"
                                 },
-                                "input": {}
+                                "type": {
+                                  "type": "string",
+                                  "const": "tool_use"
+                                }
                               },
                               "required": [
-                                "type",
                                 "id",
+                                "input",
                                 "name",
-                                "input"
+                                "type"
                               ]
                             },
                             {

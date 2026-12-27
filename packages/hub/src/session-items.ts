@@ -37,9 +37,10 @@ import {
   shellOpens,
   toolOpens,
 } from "@cawco/core/session-items";
-import type {
-  NeutralAssistantMessage,
-  NeutralMessage,
+import {
+  callsSaid,
+  type NeutralMessage,
+  type NeutralToolUse,
 } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { itemOfUrl } from "@cawco/providers/registry";
@@ -211,18 +212,19 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
       }
     }
   };
-  /** An assistant frame's calls: each that writes, or reads a kept background run's output, kept by its id. */
-  const keepCalls = (message: NeutralAssistantMessage): void => {
-    const at = frameAt(message.timestamp);
-    for (const block of message.message.content) {
-      if (block.type !== "tool_use") {
-        continue;
-      }
-      const writes = writingOf(block.name, block.input, at);
+  /** Each call a frame says that writes, or reads a kept background run's output, kept by its id; one a hook changed is read as changed. */
+  const keepCalls = (
+    calls: readonly NeutralToolUse[],
+    at: number | null
+  ): void => {
+    for (const { id, input, name } of calls) {
+      const writes = writingOf(name, input, at);
       const call =
-        writes && ways.has(writes.via) ? writes : readsBackground(block.input);
+        writes && ways.has(writes.via) ? writes : readsBackground(input);
       if (call) {
-        writing.set(block.id, call);
+        writing.set(id, call);
+      } else {
+        writing.delete(id);
       }
     }
   };
@@ -269,8 +271,12 @@ export const itemReader = (ways: ReadonlySet<OpenedVia>) => {
     ];
   };
   const read = (message: NeutralMessage): SessionWrote[] => {
-    if (message.type === "assistant") {
-      keepCalls(message);
+    const calls = callsSaid(message);
+    if (calls.length > 0) {
+      keepCalls(
+        calls,
+        frameAt("timestamp" in message ? message.timestamp : undefined)
+      );
       return [];
     }
     return message.type === "user" &&

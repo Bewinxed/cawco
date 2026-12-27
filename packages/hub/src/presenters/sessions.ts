@@ -227,14 +227,28 @@ const heldLine = (work: HeldWork, now: number): string => {
   return `- workspace ${shortId(work.workspaceId)} on ${work.machine}${left} · held ${ago(work.heldAt, now)} · ${work.holds} · ${work.size}${excluded ? ` · kept out of git: ${excluded}` : ""}`;
 };
 
-/** One step as a line: the tool in words, its target, and how it ended. */
+/** A step's call: the tool in words, its target, and the hook that changed it, with what it was about before. */
+const stepCall = ({ changed, target, tool }: Step): string =>
+  [
+    `${tool}${target ? ` ${quote(target)}` : ""}`,
+    ...(changed
+      ? [
+          peek.changed(
+            changed.by ?? null,
+            changed.from === undefined ? null : quote(changed.from)
+          ),
+        ]
+      : []),
+  ].join(" · ");
+
+/** One step as a line: its call, and how it ended. */
 const stepLine = (step: Step, now: number): string => {
   const ended = {
     error: ` · ${peek.failed}`,
     pending: ` · ${peek.running}`,
     success: "",
   }[step.status];
-  return `- ${step.tool}${step.target ? ` ${quote(step.target)}` : ""}${ended}${step.at ? ` · ${ago(step.at, now)}` : ""}`;
+  return `- ${stepCall(step)}${ended}${step.at ? ` · ${ago(step.at, now)}` : ""}`;
 };
 
 /** What it does now: the call open and for how long, thinking between calls, or idle since its last activity. */
@@ -248,9 +262,8 @@ const nowLine = (look: DelegatePeek, now: number): string => {
   }
   const [newest] = "list" in look.steps ? look.steps.list : [];
   if (newest?.status === "pending") {
-    const line = `${newest.tool}${newest.target ? ` ${quote(newest.target)}` : ""}`;
     return peek.nowStep(
-      line,
+      stepCall(newest),
       newest.at
         ? lasted(now - Date.parse(newest.at))
         : "a time its harness did not keep"

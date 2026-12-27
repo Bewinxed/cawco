@@ -44,6 +44,11 @@ import type { LocatedRecord, TranscriptRecord } from "@cawco/jsonl-parser";
 import { ReverseReader, readSpans, typeFilter } from "@cawco/jsonl-parser";
 import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
+import {
+  type CallReader,
+  callReader,
+  changedCallOf,
+} from "./claude-changed-calls.ts";
 import { timeOf } from "./last-prompt.ts";
 import {
   idSpans,
@@ -107,6 +112,8 @@ interface ChainNode {
   /** What a forked subagent was told, which no conversation goes on from. */
   briefing?: true;
   byteLength: number;
+  /** The call it says something of a hook's change to, by its `tool_use` id (claude-changed-calls.ts `changedCallOf`). */
+  changes?: string;
   compactMetadata?: CompactMetadata;
   /**
    * The ids its message names that another message may name too: the tool
@@ -1383,6 +1390,10 @@ function chainFields(r: ClaudeLine): Partial<ChainNode> {
   if (isRecord(r.attachment) && r.attachment.type === "fork_briefing") {
     fields.briefing = true;
   }
+  const changes = changedCallOf(r);
+  if (changes !== undefined) {
+    fields.changes = changes;
+  }
   const message = isRecord(r.message) ? r.message : undefined;
   if (r.type === "assistant" && typeof message?.id === "string") {
     fields.messageId = message.id;
@@ -1466,11 +1477,17 @@ export const transcriptIndexes = indexes;
  */
 interface SaidPlan {
   at: Map<string, number>;
+  /** Every line that says something of a hook's change to a call ({@link ChainNode.changes}), in the file's order: no chain need hold it. */
+  changes: ChainNode[];
   /** The positions a window may start at, rising; 0 is always one. */
   cuts: number[];
   joined: Map<string, number>;
   nodes: LinkedNode[];
 }
+
+/** The lines among `nodes` that say something of a hook's change to a call. */
+const changingLines = (nodes: readonly ChainNode[]): ChainNode[] =>
+  nodes.filter(({ changes }) => changes !== undefined);
 
 async function saidPlan(all: readonly ChainNode[]): Promise<SaidPlan> {
   // The promise edge of the walk, the loop given one more turn after it.
@@ -1482,6 +1499,7 @@ async function saidPlan(all: readonly ChainNode[]): Promise<SaidPlan> {
   );
   return {
     at: new Map(nodes.map((node, i) => [node.uuid, i])),
+    changes: changingLines(all),
     cuts: windowCuts(
       nodes,
       (i) => !!nodes[i]?.opens && nodes[i - 1]?.shows !== "hook"
@@ -1588,20 +1606,53 @@ const derivedOf = (index: LineIndex<ChainNode>): Derived => {
   return made;
 };
 
+/** `msg` with each call it makes as `asRun` reads it. */
+const callsAsRun = (
+  msg: SDKSessionMessage | null,
+  asRun: CallReader
+): SDKSessionMessage | null => {
+  const message = msg?.type === "assistant" ? msg.message : undefined;
+  if (!(msg && isRecord(message) && Array.isArray(message.content))) {
+    return msg;
+  }
+  const content = message.content.map((block: unknown) => {
+    const { id, name, type } = isRecord(block) ? block : {};
+    return isRecord(block) &&
+      type === "tool_use" &&
+      typeof id === "string" &&
+      typeof name === "string"
+      ? asRun({ ...block, id, input: block.input, name, type })
+      : block;
+  });
+  return { ...msg, message: { ...message, content } };
+};
+
+/** The lines among `nodes` that say something of a hook's change to a call `shown` makes, in the order they were written. */
+const changesTo = (
+  nodes: readonly ChainNode[],
+  shown: readonly ChainNode[]
+): ChainNode[] => {
+  const calls = new Set(shown.flatMap((node) => node.ids ?? []));
+  return nodes.filter(
+    ({ changes }) => changes !== undefined && calls.has(changes)
+  );
+};
+
 /**
- * The messages of `records` in order, joined counts put on and hook failures
- * named, and the first `count` records' alone: a hook failure is named by
- * the user message after it, so a caller reads on past the records it wants
- * until that message.
+ * The messages of `records` in order, each call as `asRun` reads it, joined
+ * counts put on and hook failures named, and the first `count` records'
+ * alone: a hook failure is named by the user message after it, so a caller
+ * reads on past the records it wants until that message.
  */
 function messagesOf(
   records: readonly (ClaudeRecord | undefined)[],
   joined: Map<string, number>,
+  asRun: CallReader,
   count = records.length
 ): SDKSessionMessage[] {
   const made: { at: number; msg: SDKSessionMessage }[] = [];
   records.forEach((r, at) => {
-    const msg = r ? toSDKMessage(r) : null;
+    const msg = r ? callsAsRun(toSDKMessage(r), asRun) : null;
     if (r && msg) {
       const times = joined.get(r.uuid);
       made.push({ at, msg: times ? { ...msg, joined: times } : msg });
@@ -1618,8 +1669,7 @@ function messagesOf(
  */
 async function messagesAt(
   path: string,
-  nodes: readonly LinkedNode[],
-  joined: Map<string, number>,
+  { changes, joined, nodes }: Pick<SaidPlan, "changes" | "joined" | "nodes">,
   from: number,
   to: number
 ): Promise<SDKSessionMessage[]> {
@@ -1636,11 +1686,22 @@ async function messagesAt(
       break;
     }
   }
-  const records = (await readSpans(path, nodes.slice(from, end))).map(
-    (record) => claudeRecordOf(record)
-  );
-  return messagesOf(records, joined, to - from);
+  const shown = nodes.slice(from, end);
+  const records = await recordsAt(path, shown);
+  const asRun = await callReader(path, [
+    ...(await recordsAt(path, changesTo(changes, shown))),
+    ...records,
+  ]);
+  return messagesOf(records, joined, asRun, to - from);
 }
+
+/** The records of `nodes` of the transcript at `path`, read back by their byte ranges. */
+const recordsAt = async (
+  path: string,
+  nodes: readonly ChainNode[]
+): Promise<(ClaudeRecord | undefined)[]> =>
+  (await readSpans(path, nodes)).map((record) => claudeRecordOf(record));
+
 // ---------------------------------------------------------------------------
 // Public API
 //
@@ -1670,7 +1731,8 @@ export function readSessionChain(path: string): Promise<SDKSessionMessage[]> {
     const joined = await derivedOf(index).joined.of(() =>
       Promise.resolve(joinedCounts(index.nodes))
     );
-    return messagesAt(path, nodes, joined, 0, nodes.length);
+    const changes = changingLines(index.nodes);
+    return messagesAt(path, { changes, joined, nodes }, 0, nodes.length);
   }, []);
 }
 
@@ -1682,12 +1744,15 @@ export function readSessionChain(path: string): Promise<SDKSessionMessage[]> {
 export function readSessionWhole(path: string): Promise<SDKSessionMessage[]> {
   return transcriptOrGone(async () => {
     const index = await indexes.get(path);
-    const shown = index.nodes.filter((node) => node.shows !== undefined);
-    const records = (await readSpans(path, shown)).map((record) =>
-      claudeRecordOf(record)
+    const records = await recordsAt(
+      path,
+      index.nodes.filter(
+        ({ changes, shows }) => shows !== undefined || changes !== undefined
+      )
     );
+    const asRun = await callReader(path, records);
     return records.flatMap((r) => {
-      const msg = r ? toSDKMessage(r) : null;
+      const msg = r ? callsAsRun(toSDKMessage(r), asRun) : null;
       return msg ? [msg] : [];
     });
   }, []);
@@ -1703,6 +1768,25 @@ const recordsByUuid = (
       return r ? [[r.uuid, r] as const] : [];
     })
   );
+
+/** The messages of `nodes`, out of what `reader` has read of the end of the transcript at `path` (`raw`, its lines in order): a call's own lines come after it, so they are read with it. */
+const suffixMessages = async (
+  path: string,
+  { records }: ReverseReader,
+  raw: readonly ChainNode[],
+  nodes: readonly LinkedNode[]
+): Promise<SDKSessionMessage[]> => {
+  const byUuid = recordsByUuid(records);
+  const shown = nodes.map((node) => byUuid.get(node.uuid));
+  const changing = changesTo(raw, nodes).map((node) =>
+    byUuid.get(node.uuid ?? "")
+  );
+  return messagesOf(
+    shown,
+    joinedCounts(raw),
+    await callReader(path, [...changing, ...shown])
+  );
+};
 
 /** How far back the newest window reads before it takes the line index instead. Ours: 32 MiB. */
 // @limit measured: 95% of the fleet's 11,399 transcripts are under 16.5 MB and 99% under 42.3 MB (build-box, 2026-11-26)
@@ -1739,7 +1823,7 @@ export function readSaidWindow(
       }
       const index = await indexes.get(path);
       const plan = await derivedOf(index).said.of(() => saidPlan(index.nodes));
-      const { at, cuts, joined, nodes } = plan;
+      const { at, cuts, nodes } = plan;
       const { from, to } = windowRange(
         cuts,
         nodes.length,
@@ -1747,7 +1831,7 @@ export function readSaidWindow(
         ask
       );
       return {
-        messages: await messagesAt(path, nodes, joined, from, to),
+        messages: await messagesAt(path, plan, from, to),
         older: from > 0 ? nodes[from].uuid : null,
         newer: "start" in ask && to < nodes.length ? nodes[to].uuid : null,
       };
@@ -1786,12 +1870,8 @@ async function newestWindow(
     const from = localCut(nodes, limit);
     if (from !== undefined || reader.complete) {
       const start = from ?? 0;
-      const byUuid = recordsByUuid(reader.records);
       return {
-        messages: messagesOf(
-          nodes.slice(start).map((node) => byUuid.get(node.uuid)),
-          joinedCounts(raw)
-        ),
+        messages: await suffixMessages(path, reader, raw, nodes.slice(start)),
         older:
           start > 0 || !reader.complete ? (nodes[start]?.uuid ?? null) : null,
         newer: null,
@@ -1890,11 +1970,7 @@ async function sessionEnd(
     await reader.more(target - reader.records.length);
     const raw = reader.records.map(nodeOf);
     const nodes = walkChainWindowed(raw, !reader.complete);
-    const byUuid = recordsByUuid(reader.records);
-    const messages = messagesOf(
-      nodes.map((node) => byUuid.get(node.uuid)),
-      joinedCounts(raw)
-    );
+    const messages = await suffixMessages(path, reader, raw, nodes);
     if (messages.length >= count || reader.complete || reader.spent) {
       return { complete: reader.complete, messages: messages.slice(-count) };
     }

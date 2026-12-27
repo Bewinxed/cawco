@@ -69,12 +69,14 @@ import type {
   NeutralOrigin,
   NeutralStatus,
   NeutralSystemMessage,
+  NeutralToolUse,
   SendRecord,
   SessionMessage,
   SlashCommand,
   UserQuestionResult,
 } from "./session-messages";
 import {
+  CALL_CHANGED,
   CONVERSATION_RESET,
   isHarnessBlock,
   MCP_NOT_CONNECTED,
@@ -169,6 +171,8 @@ export interface FrameMapping {
   blocks: TranscriptBlock[];
   /** A subagent branch's lifecycle, moved by this frame. */
   branch?: BranchEvent;
+  /** A call already drawn, as a hook changed it ({@link callSaidAgain}). */
+  changedCall?: NeutralToolUse;
   /** The streaming buffer has been superseded by a final message. */
   clearsStream: boolean;
   /**
@@ -484,6 +488,36 @@ function resultParts(content: unknown): {
   return { text: resultText(content), ...(images.length ? { images } : {}) };
 }
 
+/** What a call runs with, and what a hook changed of it. */
+const calledWith = ({
+  changed,
+  input,
+}: NeutralToolUse): Pick<BlockMetadata, "toolChanged" | "toolInput"> => ({
+  toolInput: isRecord(input) ? input : undefined,
+  toolChanged:
+    changed && isRecord(changed.from)
+      ? { ...(changed.by ? { by: changed.by } : {}), from: changed.from }
+      : undefined,
+});
+
+/** `held`, a call's row, drawn from the call as it is said again ({@link CALL_CHANGED}), with what has come of it since it was made. */
+export const callSaidAgain = (
+  held: TranscriptBlock,
+  call: NeutralToolUse
+): TranscriptBlock => {
+  const drawn = blockOf(call, held);
+  return drawn
+    ? {
+        ...drawn,
+        metadata: {
+          ...held.metadata,
+          ...drawn.metadata,
+          toolStatus: held.metadata?.toolStatus,
+        },
+      }
+    : held;
+};
+
 function blockOf(
   block: AssistantBlock,
   base: BlockBase
@@ -532,7 +566,7 @@ function blockOf(
           metadata: {
             toolId: block.id,
             toolName: block.name,
-            toolInput: isRecord(block.input) ? block.input : undefined,
+            ...calledWith(block),
             toolStatus: "pending",
             handoffKind: handoff,
             handoffBrief: String(input.prompt ?? input.message ?? ""),
@@ -548,7 +582,7 @@ function blockOf(
         metadata: {
           toolId: block.id,
           toolName: block.name,
-          toolInput: isRecord(block.input) ? block.input : undefined,
+          ...calledWith(block),
           toolStatus: "pending",
           subagentType: spawn?.subagentType,
           subagentDescription: spawn?.description,
@@ -952,6 +986,14 @@ export function mapFrame(
         case "commands_changed":
           mapping.commands = sdk.commands;
           break;
+        case CALL_CHANGED: {
+          mapping.changedCall = sdk.call;
+          const spawn = subagentSpawn(sdk.call?.input);
+          if (sdk.call && spawn) {
+            mapping.spawns.push({ toolUseId: sdk.call.id, ...spawn });
+          }
+          break;
+        }
         // The conversation discarded and a new one begun (`/clear`): no row,
         // as a re-read of the session has none (core `CONVERSATION_RESET`).
         case CONVERSATION_RESET:

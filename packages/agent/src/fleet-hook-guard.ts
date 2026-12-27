@@ -10,8 +10,10 @@
  * (boundary/hook-judge.ts `hookScript`), and then to the session's agent,
  * which holds a command to the person's rules as it does one the agent wrote
  * (harnesses/claude-rules-hook.ts `serveRulings`). A call both allow runs as
- * changed. One a rule of the person's asks about is asked of them as changed.
- * Any other stays as the agent made it, one no agent answers for among them,
+ * changed, and the guard names the hook on its stderr ({@link CHANGED_CALL}),
+ * for the call's row to say (harnesses/claude-changed-calls.ts). One a rule
+ * of the person's asks about is asked of them as changed. Any other stays as
+ * the agent made it, one no agent answers for among them,
  * and the guard says so on its stderr ({@link KEPT_CALL}), which the session
  * names in its transcript (harnesses/claude.ts). An `allow` given with such
  * a change goes with it, as it was given for the call as changed. The rest
@@ -109,18 +111,43 @@ const KeptCallSchema = z.object({
 /** A call that stayed as the agent made it, though a hook changed it. */
 export type KeptCall = z.infer<typeof KeptCallSchema>;
 
-/** Each {@link KeptCall} the guard says in a hook's `stderr`, where the hook's own words stand too. */
-export const keptCallsIn = (stderr: string): KeptCall[] =>
+/** What begins the guard's line about a change that stands; its {@link ChangedCall} follows, as JSON. */
+const CHANGED_CALL = "cawco-changed-call ";
+
+const ChangedCallSchema = z.object({
+  /** The call's `tool_use` id: none for a hook of `PermissionRequest`, whose event names no call. */
+  call: z.string().optional(),
+  /** The hook, as the person knows it. */
+  hook: z.string(),
+});
+
+/** Whose change to which call stands, the change itself being the hook's answer. */
+type ChangedCall = z.infer<typeof ChangedCallSchema>;
+
+/** What each line of a hook's `stderr` that begins with `mark` says, where the hook's own words stand too. */
+const saidIn = <Said>(
+  stderr: string,
+  mark: string,
+  schema: z.ZodType<Said>
+): Said[] =>
   stderr.split("\n").flatMap((line) => {
-    if (!line.startsWith(KEPT_CALL)) {
+    if (!line.startsWith(mark)) {
       return [];
     }
     try {
-      return [KeptCallSchema.parse(JSON.parse(line.slice(KEPT_CALL.length)))];
+      return [schema.parse(JSON.parse(line.slice(mark.length)))];
     } catch {
       return [];
     }
   });
+
+/** Each {@link KeptCall} the guard says in a hook's `stderr`. */
+export const keptCallsIn = (stderr: string): KeptCall[] =>
+  saidIn(stderr, KEPT_CALL, KeptCallSchema);
+
+/** The {@link ChangedCall} the guard says in a hook's `stderr`: its last word, as the hook's own comes before it. */
+export const changedCallIn = (stderr: string): ChangedCall | undefined =>
+  saidIn(stderr, CHANGED_CALL, ChangedCallSchema).at(-1);
 
 /** The file in a session's plugins root that says what the copies it shares with others run in there, as {@link SessionWalls}. */
 export const SESSION_WALLS = "session.json";
@@ -359,16 +386,20 @@ sub guarded {
   return written($answer);
 }
 
-# Whether the change \`$holder\` makes to the call was taken out of it, and
-# said; and what the person is asked of one that stays. Only an answer ahead
-# of the call can have them asked (\`$asks\`): one to an ask of theirs leaves
-# them the call they are asked about.
+# Whether the change \`$holder\` makes to the call was taken out of it; and
+# what the person is asked of one that stays. Either is said. Only an answer
+# ahead of the call can have them asked (\`$asks\`): one to an ask of theirs
+# leaves them the call they are asked about.
 sub judged {
   my ($holder, $asks) = @_;
   return (0) unless exists $holder->{updatedInput};
   my $call = answer_in($event) // {};
   my ($why, $ask) = refusal($call, $holder->{updatedInput});
-  return (0, $ask) if !defined $why && ($asks || !defined $ask);
+  if (!defined $why && ($asks || !defined $ask)) {
+    my $id = $call->{tool_use_id};
+    print STDERR "${CHANGED_CALL}" . written({ hook => $name, defined $id ? (call => $id) : () }) . "\n";
+    return (0, $ask);
+  }
   delete $holder->{updatedInput};
   print STDERR "${KEPT_CALL}" . written({ hook => $name, tool => $call->{tool_name} // "", why => $why // $ask }) . "\\n";
   return (1);

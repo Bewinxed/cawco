@@ -196,6 +196,7 @@ import type {
   NeutralMessage,
   NeutralOrigin,
   NeutralSessionInfo,
+  NeutralToolUse,
   SentMessage,
   SessionMessage,
   StoredRun,
@@ -203,6 +204,7 @@ import type {
   UserQuestionResult,
 } from "@cawco/core/session-messages";
 import {
+  CALL_CHANGED,
   CONVERSATION_RESET,
   INTERRUPTED_TURN,
   MESSAGES_HELD,
@@ -394,6 +396,7 @@ import { storeWork } from "../stores/client";
 import { linesLost, type RingEnd } from "../take-back";
 import { sawTool } from "../tools";
 import { FULL_CAPABILITIES } from "./capabilities";
+import { ranNote, showsNote } from "./claude-changed-calls";
 import type { ListedRule } from "./claude-command-rules";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeOffer } from "./claude-grants";
@@ -1827,17 +1830,18 @@ const isCliPermissionUpdate = (value: unknown): value is PermissionUpdate =>
   typeof value.type === "string" &&
   typeof value.destination === "string";
 
-/** A permission answer in the SDK's words: a Full Send `setMode` it carries names the CLI's bypass. */
+/** A permission answer in the SDK's words, to a call with `updatedInput`: the call's own, as its card's may say why it is asked about. A Full Send `setMode` it carries names the CLI's bypass. */
 const sdkPermissionResult = (
-  result: import("@cawco/core/session-messages").PermissionResult
+  result: import("@cawco/core/session-messages").PermissionResult,
+  updatedInput: Record<string, unknown>
 ): PermissionResult => {
   if (result.behavior === "deny") {
     return result;
   }
-  const { updatedInput, updatedPermissions, toolUseID } = result;
+  const { updatedPermissions, toolUseID } = result;
   return {
     behavior: "allow",
-    ...(isObject(updatedInput) && { updatedInput }),
+    updatedInput,
     ...(updatedPermissions && {
       updatedPermissions: updatedPermissions
         .map((update) =>
@@ -2288,6 +2292,15 @@ type Walls =
 interface LaunchRules extends SessionRules {
   readonly walls: Walls;
 }
+
+/**
+ * How long Claude Code waits, in seconds, to be heard on what a call ran
+ * with: the call's result waits with it, and goes on without an answer (read
+ * on 2.1.329 and 2.1.345: at the timeout, and at once as a host connects
+ * again).
+ */
+// @limit measured: the hook answers in milliseconds, and only an agent that is away lets it run out
+const RAN_HOOK_TIMEOUT_S = 5;
 
 /** The events whose hook decides whether what raised them goes ahead. */
 const DECIDING: ReadonlySet<string> = new Set<HookEvent>([
@@ -3420,6 +3433,12 @@ class ClaudeSession implements HarnessSession {
     );
     this.#boundaryHook = workspaceHook(ctx.boundary, plugin, reads);
     const plugins = [...(plugin ? [plugin] : []), ...(launch.plugins ?? [])];
+    const ranHooks = [
+      {
+        timeout: RAN_HOOK_TIMEOUT_S,
+        hooks: [async (call: HookInput) => await this.#callRan(call)],
+      },
+    ];
     const handle = query({
       prompt: input,
       options: {
@@ -3453,6 +3472,8 @@ class ClaudeSession implements HarnessSession {
               hooks: [async (call) => await this.#heldToRules(call)],
             },
           ],
+          PostToolUse: ranHooks,
+          PostToolUseFailure: ranHooks,
         },
         // What this session is denied for its process's life: the harness's
         // own list, plan mode, subagents and question tool (denied-tools.ts
@@ -3498,6 +3519,8 @@ class ClaudeSession implements HarnessSession {
         allowDangerouslySkipPermissions: true,
         cwd: workdir,
         includePartialMessages: true,
+        // What a hook changes of a call is read off its answer.
+        includeHookEvents: true,
         // A work item's session runs every shell command inside its
         // workspace's boundary, through its shell prefix (`sessionEnv`); the
         // hook the CLI itself runs judges every other call's paths.
@@ -4006,6 +4029,12 @@ class ClaudeSession implements HarnessSession {
             ])
           );
         }
+        if (showsNote(message)) {
+          continue;
+        }
+        for (const call of this.#running.resultsChanged(message)) {
+          this.#sayChanged(call);
+        }
         const ended = this.#running.read(message);
         this.#handAgain();
         const seq =
@@ -4165,6 +4194,11 @@ class ClaudeSession implements HarnessSession {
     }
     this.#watchBoundary(hook);
     this.#sayKeptCalls(hook);
+    const changed = this.#running.readHook(hook);
+    const call = changed && this.#running.said(changed);
+    if (call) {
+      this.#sayChanged(call);
+    }
     if (
       hook.subtype === "hook_response" &&
       hook.outcome === "error" &&
@@ -4181,6 +4215,36 @@ class ClaudeSession implements HarnessSession {
       });
     }
     return true;
+  }
+
+  /** A running call, said again as a hook changed it (core `CALL_CHANGED`). */
+  #sayChanged(call: NeutralToolUse): void {
+    this.#ctx.frame({
+      type: "system",
+      subtype: CALL_CHANGED,
+      call,
+      parent_tool_use_id: this.#running.parentOf(call.id) ?? null,
+      session_id: this.sessionId ?? "",
+    });
+  }
+
+  /**
+   * What a call ran with, as Claude Code says it once the call has: said on
+   * its row where a hook changed it, and handed back for Claude Code to store
+   * where it stores that nowhere itself (claude-changed-calls.ts).
+   */
+  async #callRan(input: HookInput): Promise<SyncHookJSONOutput> {
+    const ran =
+      input.hook_event_name === "PostToolUse" ||
+      input.hook_event_name === "PostToolUseFailure"
+        ? this.#running.ran(input.tool_use_id, input.tool_input)
+        : undefined;
+    if (ran?.isKnown) {
+      this.#sayChanged(ran.call);
+    }
+    return ran && !ran.isStored
+      ? { systemMessage: await ranNote(ran.call) }
+      : {};
   }
 
   /**
@@ -4432,7 +4496,7 @@ class ClaudeSession implements HarnessSession {
 
   /**
    * The workspace's boundary hook erroring, as the CLI reports it with the
-   * hook events {@link claudeBoundaryOptions} turns on, split by exit status.
+   * hook events its launch turns on, split by exit status.
    * Exit 2 is a refusal: the command did not run, the model is told why, and
    * the turn goes on — a slow hook on a loaded machine, or a live CLI whose
    * hook names a verb the swap to the hook script removed, refuses that call
@@ -6376,7 +6440,7 @@ class ClaudeSession implements HarnessSession {
       throw new Error(`no permission request ${requestId}`);
     }
     this.#permissions.delete(requestId);
-    held.resolve(sdkPermissionResult(result));
+    held.resolve(sdkPermissionResult(result, held.input));
     // An answer that moves the session into Full Send (an approved plan, say)
     // puts the CLI in bypass; the session is Full Send from here, and so are
     // the asks it still holds open.

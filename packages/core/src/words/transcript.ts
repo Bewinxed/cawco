@@ -5,6 +5,12 @@
 export const transcriptWords = {
   /** After a tool call's sentence, when it failed. */
   callFailed: "failed",
+  /** On a call a hook changed before it ran: the hook, null where its harness doesn't say which. */
+  changedBy: (hook: string | null) => `Changed by ${hook ?? "a hook"}`,
+  /** That hook's own field in the call's opened row, where its name stands whole. */
+  changedByField: "Changed by",
+  /** Over that call as it was before the change, in its opened row. */
+  asMade: "As the agent made it",
   /** A record opened at (a find's match, a link to a moment) that is taking a while to be read back to. */
   seeking: "Going back to that moment…",
   /** The same, once the hub has read the conversation to its start and it is not there. */

@@ -21,6 +21,7 @@
    * grammar as the main one (`branchRows`).
    */
   import type { Message } from "../types";
+  import ChangedCall from "./ChangedCall.svelte";
   import CompactionDivider from "./CompactionDivider.svelte";
   import ConnectRow from "./ConnectRow.svelte";
   import { disclosure } from "./disclosure.svelte";
@@ -198,6 +199,8 @@
         <LineWords source={headline(view.report)} />
       </p>
     {/if}
+
+    <ChangedCall message={spawn} />
 
     <Collapsible.Content>
       <!-- The branch's transcript exists only while it is open (and folding

@@ -30,6 +30,7 @@ import {
 import { NeutralContentBlockSchema } from "./stored-shapes";
 import { FILE_CHANGE_TOOLS, toolNamesOf } from "./tool-names";
 import { askedWords } from "./transcript-rules";
+import { transcriptWords } from "./words/transcript";
 
 /**
  * Machine-scoped catalog control: a session's continuation inputs
@@ -363,6 +364,11 @@ const COMPACTED_LABEL =
 function callLines(call: ToolUse, result: ToolResult | undefined): string[] {
   return [
     `→ ${call.name} ${clipEnds(JSON.stringify(call.input), TOOL_CHARS)}`,
+    ...(call.changed
+      ? [
+          `${transcriptWords.changedBy(call.changed.by ?? null)}. ${transcriptWords.asMade}: ${clipEnds(JSON.stringify(call.changed.from), TOOL_CHARS)}`,
+        ]
+      : []),
     ...(result
       ? [
           `${result.is_error ? "✗" : "←"} ${clipEnds(resultText(result.content).trim(), TOOL_CHARS)}`,
