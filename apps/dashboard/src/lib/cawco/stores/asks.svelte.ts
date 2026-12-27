@@ -529,6 +529,8 @@ export const asksStore = {
     }
     return pulseOf(instanceId)?.currentTool ?? null;
   },
+  /** The last line a session said in the turn it is in, as written; undefined until it says one. */
+  saidBy: (instanceId: string): string | undefined => pulseOf(instanceId)?.said,
   get blocked(): BlockedRequest[] {
     return blocked;
   },

@@ -123,14 +123,14 @@ export class Keyed<T> implements ReadonlyMap<string, T> {
 /** What a session's pulse says, field by field: the store's {@link Pulse}, or the served page's. */
 export type PulseReading = Pick<
   SessionPulse,
-  "activity" | "at" | "busy" | "currentTool" | "runningSubagents"
+  "activity" | "at" | "busy" | "currentTool" | "runningSubagents" | "said"
 >;
 
 /**
  * One session's pulse, split by who reads what (7433e2b3): its `activity`
  * files the session in the lists (working, waiting on you, idle) and moves
  * only at a turn's edges; the rest (when it last moved, the tool it is in,
- * its subagents) is read by its own row. A pulse writes each field only
+ * what it said last, its subagents) is read by its own row. A pulse writes each field only
  * when it moved, so a pulse inside a turn wakes no list.
  */
 export class Pulse implements PulseReading {
@@ -140,6 +140,7 @@ export class Pulse implements PulseReading {
   busy = $state(false);
   currentTool = $state.raw<SessionPulse["currentTool"]>(null);
   runningSubagents = $state(0);
+  said = $state<string>();
   /**
    * When the session's current turn began, ms epoch: the `at` of the first
    * pulse after an idle one that was not idle. Unset while it is idle. The
@@ -158,6 +159,7 @@ export class Pulse implements PulseReading {
     this.at = pulse.at;
     this.busy = pulse.busy;
     this.runningSubagents = pulse.runningSubagents;
+    this.said = pulse.said;
     if (!sameTool(this.currentTool, pulse.currentTool)) {
       this.currentTool = pulse.currentTool;
     }

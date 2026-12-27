@@ -1879,6 +1879,8 @@ export interface SessionPulse {
   currentTool: { name: string; glance: string; toolId: string } | null;
   instanceId: string;
   runningSubagents: number;
+  /** The last line its main loop said in the turn it is in, as written (markdown); absent until it says one, and from a machine whose build does not send it. */
+  said?: string;
 }
 
 /** One artifact as the panel's list shows it, newest first. */

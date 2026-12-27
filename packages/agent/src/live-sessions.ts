@@ -50,6 +50,13 @@ export type Drop =
 /** At most one pulse per instance per this long, unless busy/blocked moves. */
 const PULSE_THROTTLE_MS = 1000;
 
+/** The last line of `text` with words on it, a code fence's own line none; undefined when it has none. */
+const lastLine = (text: string): string | undefined =>
+  text
+    .split("\n")
+    .map((line) => line.trim())
+    .findLast((line) => line !== "" && !line.startsWith("```"));
+
 /** A tool call's input, when it is an object. */
 const ToolInput = z.record(z.string(), z.unknown());
 
@@ -147,6 +154,9 @@ export class LiveSessions {
 
   /** `instanceId`'s turn is in flight: a `send` started one, or a reattach found one running. */
   turnStarted(instanceId: string): void {
+    if (!this.#busy.has(instanceId)) {
+      this.#pulseSaid.delete(instanceId);
+    }
     this.#busy.add(instanceId);
   }
 
@@ -157,13 +167,14 @@ export class LiveSessions {
   /**
    * Per-instance pulse, folded from the frames already passing through (Part 2
    * of per-instance subscription). Only the parts a rail needs without frames:
-   * the tool in flight, the parked-permission count, and the running-subagent
-   * task ids. `busy` reuses {@link #busy}; the pulse is rebuilt on emit.
+   * the tool in flight, the last line said in the turn, the parked-permission
+   * count, and the running-subagent task ids. `busy` reuses {@link #busy}; the pulse is rebuilt on emit.
    */
   readonly #pulseTool = new Map<
     string,
     { name: string; glance: string; toolId: string }
   >();
+  readonly #pulseSaid = new Map<string, string>();
   readonly #pulseBlocked = new Map<string, number>();
   readonly #pulseSubagents = new Map<string, Set<string>>();
   /** Last emit per instance — the 1/sec throttle — and its trailing-edge timer. */
@@ -219,12 +230,14 @@ export class LiveSessions {
       }
       return busy || running > 0 ? "working" : "idle";
     })();
+    const said = this.#pulseSaid.get(instanceId);
     return {
       instanceId,
       busy,
       activity,
       currentTool: this.#pulseTool.get(instanceId) ?? null,
       runningSubagents: running,
+      ...(said === undefined ? {} : { said }),
       at: Date.now(),
     };
   }
@@ -303,8 +316,8 @@ export class LiveSessions {
   }
   /**
    * Folds one neutral frame into the pulse, then emits. Only the main loop's
-   * frames move the tool; a subagent's carry `parent_tool_use_id` and belong to
-   * the subagent count, not the rail's tool line.
+   * frames move the tool and what it said; a subagent's carry
+   * `parent_tool_use_id` and belong to the subagent count.
    */
   // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: folds every neutral frame shape (assistant tool_use, user tool_result, …) into the pulse in one pass
   foldPulse(
@@ -315,6 +328,14 @@ export class LiveSessions {
     const main = !(
       "parent_tool_use_id" in message && message.parent_tool_use_id
     );
+    const said =
+      message.type === "assistant" && main && !message.compactSummary
+        ? message.message.content.findLast((block) => block.type === "text")
+        : undefined;
+    const line = said && lastLine(said.text);
+    if (line) {
+      this.#pulseSaid.set(instanceId, line);
+    }
     const [call] = main ? callsSaid(message) : [];
     if (call) {
       // One a hook changed is said again, while the pulse may name another.
@@ -328,6 +349,9 @@ export class LiveSessions {
       return;
     }
     if (message.type === "assistant" && main) {
+      if (line) {
+        this.emitPulse(instanceId, false);
+      }
       return;
     }
     if (message.type === "user" && main) {
@@ -403,6 +427,7 @@ export class LiveSessions {
     this.#keepAlive.delete(instanceId);
     this.#activeAt.delete(instanceId);
     this.#pulseTool.delete(instanceId);
+    this.#pulseSaid.delete(instanceId);
     this.#pulseBlocked.delete(instanceId);
     this.#pulseSubagents.delete(instanceId);
     this.#pulseAt.delete(instanceId);
