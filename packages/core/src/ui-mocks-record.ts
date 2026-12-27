@@ -59,6 +59,8 @@ const RecordSchema = z.object({
   commit: z.string(),
   /** Each file it was given, from its top, by git's name for its content (`git hash-object`). */
   files: z.record(z.string(), z.string()),
+  /** What a report has to say of a file since two changes of it met (core words/ui-mocks.ts `overOther`, `overDeletion`), kept while another file's overlap waits for its session. */
+  notes: z.record(z.string(), z.string()).optional(),
 });
 export type UiMocksRecord = z.infer<typeof RecordSchema>;
 

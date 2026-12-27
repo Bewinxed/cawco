@@ -1379,14 +1379,16 @@ export const createWorkspaces = ({
   /**
    * Workspace `workspace` as its story files are read (ui-mocks.ts), for the
    * project its work is for, its latest item's; undefined for one with no
-   * clone of its own that work lands from, or whose project keeps none.
+   * clone of its own that work lands from, or whose project keeps none and
+   * gave it none.
    */
   const mocksTree = (
     workspace: WorkspaceRow,
     projectId: string | null = db.workItemsIn(workspace.id)[0]?.projectId ??
       null
   ): MocksTree | undefined =>
-    workspaceOf(workspace).kind === "clone" && uiMocks.kept(projectId)
+    workspaceOf(workspace).kind === "clone" &&
+    (uiMocks.kept(projectId) || workspace.mocksCommit !== null)
       ? {
           machineId: workspace.machineId,
           path: workspace.path,
@@ -1404,24 +1406,17 @@ export const createWorkspaces = ({
   };
   /**
    * Workspace `workspace` given its project's story files: the newest, or
-   * those of `commit`. One that could not be is said in the log and goes on
-   * without; a design opened in it asks again (server.ts `stage`).
+   * those of `commit`. One that could not be goes on without, and answers
+   * the words its session is to hear; it is asked again as its session starts
+   * and as a design is opened in it (checkout-mocks.ts).
    */
   const giveMocks = async (
     workspace: WorkspaceRow,
     projectId?: string | null,
     commit?: string | null
-  ): Promise<void> => {
+  ): Promise<string | undefined> => {
     const tree = mocksTree(workspace, projectId);
-    if (tree) {
-      await uiMocks
-        .give(tree, commit ?? undefined)
-        .catch((error: unknown) =>
-          console.warn(
-            `[workspaces] ${workspace.id}: it has no story files of its project: ${error instanceof Error ? error.message : String(error)}`
-          )
-        );
-    }
+    return tree && (await uiMocks.offer(tree, commit || undefined));
   };
   /** Workspace `to` given the story files `source`, open in its turn, holds as they stand there; the newest when that has none. */
   const copyMocks = async (
@@ -4607,12 +4602,17 @@ export const createWorkspaces = ({
       await requireRemade(workspace, checkout, head);
       // Those its record named, before the row says it is back: what it
       // serves may be one of them. One its carry brought back has them.
-      await giveMocks(workspace, projectId, workspace.mocksCommit);
+      const without = await giveMocks(
+        workspace,
+        projectId,
+        workspace.mocksCommit
+      );
       const again =
-        db.updateWorkspace(
-          workspace.id,
-          recutRecord(workspace, checkout, head)
-        ) ?? workspace;
+        db.updateWorkspace(workspace.id, {
+          ...recutRecord(workspace, checkout, head),
+          // Given none this time: its session's start asks again, and says so.
+          ...(without ? { mocksCommit: null } : {}),
+        }) ?? workspace;
       onCut?.();
       workspaceChanged?.(again);
       console.log(recutLine(workspace, head));

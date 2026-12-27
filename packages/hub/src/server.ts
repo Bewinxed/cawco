@@ -115,6 +115,7 @@ import {
   harnessNamed,
   type ModelInfo,
   PLAN_ORIGIN,
+  WORK_ITEM_ORIGIN,
 } from "@cawco/core/harness/kinds";
 import {
   permissionModeNamed,
@@ -10334,6 +10335,8 @@ export const createServer = (
     command: (machineId, cwd, cmd) => runOnMachine(machineId, cwd, cmd),
     db,
     lifetime,
+    tell: (instanceId, text, quiet) =>
+      tellSession(instanceId, text, { name: WORK_ITEM_ORIGIN, quiet }),
     workItems,
   });
   // A stop walks a session's tree (tree-stops.ts): each session's end asked

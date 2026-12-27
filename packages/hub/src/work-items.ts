@@ -6243,12 +6243,12 @@ export const createWorkItems = ({
     uiMocks,
     /** A pull request merged: what waited for it in its work's workspace goes (workspaces.ts `pullMerged`). */
     pullMerged: workspaces.pullMerged,
-    /** Workspace `id` given its project's story files when it has none or changed none (workspaces.ts `giveMocks`). */
-    giveMocks: async (id: string): Promise<void> => {
+    /** Workspace `id` given its project's story files when it has none or changed none (workspaces.ts `giveMocks`); the words for its session when it could not be. */
+    giveMocks: async (id: string): Promise<string | undefined> => {
       const [workspace] = db.workspacesNamed(id);
-      if (workspace?.state === "active") {
-        await workspaces.giveMocks(workspace);
-      }
+      return workspace?.state === "active"
+        ? await workspaces.giveMocks(workspace)
+        : undefined;
     },
     /** What whoever judges workspace `id`'s work reads of the story files it changed; empty for none. */
     judgedMocks: async (id: string): Promise<string> => {

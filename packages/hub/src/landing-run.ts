@@ -843,13 +843,17 @@ export const createLandingRun = ({
         });
       case "mocks":
         return { kind: "retry", text: outcome.text };
-      case "nothing":
+      case "nothing": {
+        const held = `${base} already holds every commit in this workspace.`;
         // Every commit is there: its story files alone changed, or a try
         // before this one ended between the push and them.
-        return withMocks(item, await takeMocks(workspace, item), {
-          kind: "done",
-          line: `Nothing to land: ${base} already holds every commit in this workspace.`,
-        });
+        return withMocks(
+          item,
+          await takeMocks(workspace, item),
+          { kind: "done", line: `Nothing to land: ${held}` },
+          held
+        );
+      }
       case "no-remote":
         return {
           kind: "done",
@@ -890,14 +894,25 @@ export const createLandingRun = ({
       ))
     );
   };
-  /** `done`, its commits on the base, with the story files taken after them; back to the session where they were not. */
+  /** `done`, its commits on the base, with the story files taken after them; back to the session where they were not. `commits`: what is said of its commits where none went now, so its story files, when it took any, are what landed. */
   const withMocks = (
     item: WorkItemRow,
     taken: MocksTaken | undefined,
-    done: Extract<Landed, { kind: "done" }>
+    done: Extract<Landed, { kind: "done" }>,
+    commits?: string
   ): Landed => {
-    if (taken === undefined || "changed" in taken) {
-      return taken ? { ...done, mocks: taken.changed } : done;
+    if (taken === undefined) {
+      return done;
+    }
+    if ("changed" in taken) {
+      const { changed } = taken;
+      return {
+        ...done,
+        mocks: changed,
+        ...(commits === undefined
+          ? {}
+          : { line: uiMocksWords.landedAlone(changed.length, commits) }),
+      };
     }
     if (done.landed) {
       // Its commits stay landed, whatever its session goes on to do.
@@ -999,10 +1014,13 @@ export const createLandingRun = ({
       (await headOf(workspace, item))?.commit === item.landedSha
     ) {
       // Nothing to push: its story files alone were left to go.
-      return withMocks(item, await takeMocks(workspace, item), {
-        kind: "done",
-        line: `${item.prUrl ?? branch} is merged already.`,
-      });
+      const line = `${item.prUrl ?? branch} is merged already.`;
+      return withMocks(
+        item,
+        await takeMocks(workspace, item),
+        { kind: "done", line },
+        line
+      );
     }
     const pushed = await pushBranch(base, branch, {
       last: lastBranchPush(item),
@@ -1025,7 +1043,12 @@ export const createLandingRun = ({
       );
       // No commit of its own, so its story files have none to wait for.
       return pushed.kind === "nothing" && landing.kind === "done"
-        ? withMocks(item, await takeMocks(workspace, item), landing)
+        ? withMocks(
+            item,
+            await takeMocks(workspace, item),
+            landing,
+            landing.line
+          )
         : landing;
     }
     const mocks = mockChangeLines(

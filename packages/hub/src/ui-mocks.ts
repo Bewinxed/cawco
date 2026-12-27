@@ -20,6 +20,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { CommandResult } from "@cawco/core/commands/controls";
+import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
@@ -60,9 +61,9 @@ import {
   storedProjectRoot,
 } from "./project-folder";
 import { normaliseRemote } from "./projects";
-import { mergeMarked } from "./proposal-base";
 import { type AnyProblem, isProblem } from "./refusal";
 import { sendHeld } from "./send-held";
+import { isMarked, meeting, same } from "./ui-mocks-merge";
 
 /** A tree story files stand in: a workspace's clone, by its id, or a checkout a session works in. */
 export interface MocksTree {
@@ -78,11 +79,13 @@ export interface MocksTree {
 /** Files by their path in their repository's folder of them. */
 type Files = Map<string, Uint8Array>;
 
-/** A tree as it was read, its project's folder having some for its repository. */
+/** A tree as it was read: its project's folder keeps some for its repository, or did as the tree was given them. */
 interface Read {
   changes: MockChange[];
   /** Its repository's folder of them, from the project's. */
   dir: string;
+  /** Whether that folder is no more: nothing can be given from it, and nothing taken. */
+  gone: boolean;
   look: UiMocksLook;
   printed: string;
   projectId: string;
@@ -109,14 +112,12 @@ interface Own {
   was: string | null;
 }
 
+/** Whose changes a commit of the folder's holds: a work item's, or a session's in a checkout. */
+type Whose = Pick<WorkItemRow, "id" | "taskId" | "title"> | { title: string };
+
 /** A tree's changes as the folder took them, a line each; or the files that hold two versions of a change, marked in them just now (`fresh`) or left so. */
 export type MocksTaken =
   { changed: string[] } | { both: string[]; fresh: boolean };
-
-const LANDED = "landed";
-const YOURS = "yours";
-/** A file as {@link mergeMarked} left it, not yet gone through. */
-const MARKED = new RegExp(`^<{7} ${LANDED}$[^]*^>{7} ${YOURS}$`, "mu");
 
 /** The placing command's exit where the tree's files moved since it was read: nothing of it was done. */
 const MOVED = 3;
@@ -190,27 +191,6 @@ const besides = (
     Object.entries(record.files).filter(([path]) => !tracked.has(path))
   ),
 });
-
-/** Whether two files are one: null and undefined, no file, are each other. */
-const same = (
-  one: Uint8Array | null | undefined,
-  other: Uint8Array | null | undefined
-): boolean =>
-  one && other ? Buffer.compare(one, other) === 0 : !(one || other);
-
-/** `bytes` as text; undefined for what git calls binary, or no UTF-8. */
-const textOf = (bytes: Uint8Array): string | undefined => {
-  if (bytes.includes(0)) {
-    return;
-  }
-  try {
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
-      bytes
-    );
-  } catch {
-    // Not UTF-8: nothing to merge by line.
-  }
-};
 
 /** The folder's refusal, thrown where a landing or a cut would go on without the files it is about; a route it reaches answers it as it is. */
 class FolderProblem extends HTTPError {
@@ -344,29 +324,44 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     return ran.stdout;
   };
 
-  /** `tree` as it stands; undefined where the project's folder has none for its repository. */
+  /** `tree` as it stands; undefined where the project's folder has none for its repository, and the tree was given none. */
   const read = async (tree: MocksTree): Promise<Read | undefined> => {
     const { projectId } = tree;
-    if (!kept(projectId)) {
+    if (projectId === null) {
       return;
     }
     const said = await printed(tree, UI_MOCKS_LOOK);
     const look = readLook(said);
     const repository = look && normaliseRemote(look.origin);
+    if (!repository) {
+      return;
+    }
     const dir = `${UI_MOCKS}/${repository}`;
-    if (!(
-      repository && existsSync(join(storedProjectRoot({ id: projectId }), dir))
-    )) {
+    const gone = !existsSync(join(storedProjectRoot({ id: projectId }), dir));
+    if (gone && !look.record) {
       return;
     }
     return {
       changes: mockChanges(look),
       dir,
+      gone,
       look,
       printed: said,
       projectId,
       tree,
     };
+  };
+
+  /** `tree` as it stands with changes for the folder; undefined for none, and thrown where that folder is no more. */
+  const changedOf = async (tree: MocksTree): Promise<Read | undefined> => {
+    const from = await read(tree);
+    if (!from || from.changes.length === 0) {
+      return;
+    }
+    if (from.gone) {
+      throw new Error(uiMocksWords.nowhere(from.dir, from.changes.length));
+    }
+    return from;
   };
 
   /** Folder `dir`'s files at commit `commit`, or at its newest. */
@@ -438,37 +433,6 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     return own;
   };
 
-  /**
-   * One file the tree changed against what the folder holds of it now, `is`:
-   * what the tree is to have of it, null for none. Text both changed is
-   * merged from the version the tree was given, an overlap `marked` for its
-   * session; nothing else waits for anyone, a `note` saying which side
-   * stands: a change over a deletion, whichever side made it, and of a file
-   * that is no text this work's, the folder's history keeping the other.
-   */
-  const meeting = async (
-    projectId: string,
-    { bytes, was }: Own,
-    is: Uint8Array | null
-  ): Promise<{ marked?: true; note?: string; to: Uint8Array | null }> => {
-    if (same(bytes, is) || was === (is && blobOf(is))) {
-      return { to: bytes };
-    }
-    if (!(bytes && is)) {
-      return { note: uiMocksWords.overDeletion, to: bytes ?? is };
-    }
-    const [mine, theirs] = [textOf(bytes), textOf(is)];
-    if (mine === undefined || theirs === undefined) {
-      return { note: uiMocksWords.overOther, to: bytes };
-    }
-    const base = was && answered(await folderBlob(projectId, was));
-    const { clean, text } = await mergeMarked(theirs, base || "", mine, {
-      now: LANDED,
-      proposed: YOURS,
-    });
-    return { to: Buffer.from(text), ...(clean ? {} : { marked: true }) };
-  };
-
   /** What the tree changed merged with what the folder holds now ({@link meeting}). */
   const merged = async (
     from: Read,
@@ -484,7 +448,14 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     };
     for (const [rel, one] of own) {
       const is = now.files.get(rel) ?? null;
-      const { marked, note, to } = await meeting(from.projectId, one, is);
+      const { was } = one;
+      const { marked, note, to } = await meeting(one.bytes, is, {
+        base: async () =>
+          was === null
+            ? undefined
+            : answered(await folderBlob(from.projectId, was)),
+        still: was === (is && blobOf(is)),
+      });
       if (note) {
         merge.notes.set(one.path, note);
       }
@@ -504,10 +475,11 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     return merge;
   };
 
-  /** The record of a tree given `files` as the folder has them at `commit`. */
+  /** The record of a tree given `files` as the folder has them at `commit`, with what its next report has to say of some. */
   const recordFor = (
     { look }: Read,
-    { commit, files }: { commit: string; files: Files }
+    { commit, files }: { commit: string; files: Files },
+    notes: ReadonlyMap<string, string> = new Map()
   ): UiMocksRecord => ({
     commit,
     files: Object.fromEntries(
@@ -515,7 +487,15 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
         .map(([rel, bytes]) => [inTree(rel, look.roots), blobOf(bytes)])
         .sort(([one = ""], [other = ""]) => (one < other ? -1 : 1))
     ),
+    ...(notes.size > 0 ? { notes: Object.fromEntries(notes) } : {}),
   });
+
+  /** Each file's note: what this look came to, else what an overlap gone through since left to say. */
+  const notesOf = (
+    { look }: Read,
+    { notes }: Pick<Merged, "notes">
+  ): Map<string, string> =>
+    new Map([...Object.entries(look.record?.notes ?? {}), ...notes]);
 
   /**
    * The tree made to hold `files`, with `next` as its record; `given`, the
@@ -601,7 +581,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     );
     // As its shell names it: `$TMPDIR/inputs/`.
     await printed(tree, placing(`"${sent}${id}"`, look.top));
-    if (next?.commit) {
+    if (next) {
       db.updateWorkspace(tree.place.id, { mocksCommit: next.commit });
     }
   };
@@ -609,42 +589,25 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
   /** The tree `from` given both versions of each overlap in `to`, marked, for its session to go through. Undefined where its machine can't put them there yet: its files hold what they held. */
   const marked = async (
     from: Read,
-    { both, files, now }: Merged
+    { both, files, notes, now }: Merged
   ): Promise<MocksTaken | undefined> => {
     try {
-      await place(from, files, recordFor(from, now), now.files);
+      const record = recordFor(from, now, notesOf(from, { notes }));
+      await place(from, files, record, now.files);
     } catch (error) {
       return unlessOlder(error);
     }
     return { both, fresh: true };
   };
 
-  /**
-   * `tree`'s changes on their way to the folder, merged with what others
-   * wrote there since ({@link merged}). Where two changes overlap the tree
-   * holds both and nothing is written. `by`, whose they are, writes them in
-   * one commit that names it, and the tree then holds the folder's newest;
-   * without it they are only looked at, as that would go. `held`: only where
-   * the folder has every one of them already (a take a stopped hub cut
-   * short), else nothing is done. Undefined for nothing in the way, or
-   * nothing taken.
-   */
-  const bring = (
-    tree: MocksTree,
-    by?: Pick<WorkItemRow, "id" | "taskId" | "title"> | { title: string },
-    held = false
-  ): Promise<MocksTaken | undefined> =>
-    inTurn(tree, async () => {
-      const from = await read(tree);
-      if (!from || from.changes.length === 0) {
-        return;
-      }
-      const own = await ownOf(from);
-      const left = markedIn(own);
-      if (left.length > 0) {
-        return { both: left, fresh: false };
-      }
-      const { commits, value: to } = answered(
+  /** `own`, what `from` changed, merged with what the folder holds now; with `write`, in one commit there that names `by`, unless an overlap waits for its session. */
+  const intoFolder = async (
+    from: Read,
+    own: ReadonlyMap<string, Own>,
+    { by, write }: { by?: Whose; write: boolean }
+  ): Promise<{ commits?: { sha: string }; value: Merged }> => {
+    try {
+      return answered(
         await changeFolderInTurn(from.projectId, async () => {
           const value = await merged(from, own);
           const writes = [...value.own].flatMap(([rel, content]) =>
@@ -664,7 +627,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
               uiMocksWords.unkept(`${refused.path}: ${refused.why}`)
             );
           }
-          return !by || held || value.both.length > 0 || value.own.size === 0
+          return !(by && write) || value.both.length > 0 || value.own.size === 0
             ? { value }
             : {
                 change: {
@@ -679,6 +642,62 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
               };
         })
       );
+    } finally {
+      // That it is there is what says the hub keeps them, and the folder's own
+      // changes take out one left empty: the last file deleted, or a first
+      // commit that failed and was undone.
+      await makeFolder(
+        join(storedProjectRoot({ id: from.projectId }), from.dir)
+      );
+    }
+  };
+
+  /** The tree `from`, whose changes the folder has, given its `files` as they are at `commit`. One that can't be reached now is read again as it next lands or closes. */
+  const brought = async (
+    from: Read,
+    files: Files,
+    commit: string
+  ): Promise<void> => {
+    try {
+      await place(from, files, recordFor(from, { commit, files }), files);
+    } catch (error) {
+      if (!(error instanceof OlderAgent)) {
+        console.warn(
+          `[ui-mocks] ${from.tree.path}: its story files are in the project's folder, and it was not told so: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+  };
+
+  /**
+   * `tree`'s changes on their way to the folder, merged with what others
+   * wrote there since ({@link merged}). Where two changes overlap the tree
+   * holds both and nothing is written. `by`, whose they are, writes them in
+   * one commit that names it, and the tree then holds the folder's newest;
+   * without it they are only looked at, as that would go. `held`: only where
+   * the folder has every one of them already (a take a stopped hub cut
+   * short), else nothing is done. Undefined for nothing in the way, or
+   * nothing taken.
+   */
+  const bring = (
+    tree: MocksTree,
+    by?: Whose,
+    held = false
+  ): Promise<MocksTaken | undefined> =>
+    inTurn(tree, async () => {
+      const from = await changedOf(tree);
+      if (!from) {
+        return;
+      }
+      const own = await ownOf(from);
+      const left = markedIn(own);
+      if (left.length > 0) {
+        return { both: left, fresh: false };
+      }
+      const { commits, value: to } = await intoFolder(from, own, {
+        by,
+        write: by !== undefined && !held,
+      });
       if (held && to.own.size + to.notes.size > 0) {
         return;
       }
@@ -688,26 +707,28 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
       if (!by) {
         return;
       }
-      const newest = {
-        commit: commits?.sha ?? to.now.commit,
-        files: to.files,
-      };
-      // The folder has them: a tree that can't be reached now is read again
-      // as it next lands or closes.
-      await place(from, to.files, recordFor(from, newest), to.files).catch(
-        (error: unknown) =>
-          error instanceof OlderAgent ||
-          console.warn(
-            `[ui-mocks] ${tree.path}: its story files are in the project's folder, and it was not told so: ${error instanceof Error ? error.message : String(error)}`
-          )
-      );
-      const lines = mockChangeLines(from.changes);
-      return {
-        changed: from.changes.map(({ path }, at) => {
-          const note = to.notes.get(path);
-          return `${lines[at]}${note ? ` (${note})` : ""}`;
-        }),
-      };
+      await brought(from, to.files, commits?.sha ?? to.now.commit);
+      return { changed: reported(from, notesOf(from, to)) };
+    });
+
+  /** Why `tree` could not be given it, and whether it has some from before; undefined once it stands as it should. */
+  const giving = (
+    tree: MocksTree,
+    commit?: string
+  ): Promise<{ error: unknown; had: boolean } | undefined> =>
+    inTurn(tree, async () => {
+      let had = false;
+      try {
+        const from = await read(tree);
+        if (from && !from.gone && from.changes.length === 0) {
+          had = from.look.record !== null;
+          // Its record too where there are none yet: what says the hub keeps them.
+          const now = await filesAt(from, commit);
+          await place(from, now.files, recordFor(from, now), now.files);
+        }
+      } catch (error) {
+        return { error, had };
+      }
     });
 
   return {
@@ -721,18 +742,31 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     changed: async (tree: MocksTree): Promise<MockChange[]> =>
       (await read(tree))?.changes ?? [],
 
-    /** `tree` given the folder's newest files, or those of `commit`, when it has none or changed none. */
-    give: (tree: MocksTree, commit?: string): Promise<void> =>
-      inTurn(tree, async () => {
-        const from = await read(tree);
-        if (from && from.changes.length === 0) {
-          // Its record too where there are none yet: what says the hub keeps them.
-          const now = await filesAt(from, commit);
-          await place(from, now.files, recordFor(from, now), now.files).catch(
-            unlessOlder
-          );
-        }
-      }),
+    /** `tree` given the folder's newest files when it has none or changed none; thrown where it could not be. */
+    give: async (tree: MocksTree): Promise<void> => {
+      const failed = await giving(tree);
+      if (failed) {
+        throw failed.error;
+      }
+    },
+
+    /** The same for a tree that goes on without: a failure is in the log, and answered in words for its session where the tree has none from before either. */
+    offer: async (
+      tree: MocksTree,
+      commit?: string
+    ): Promise<string | undefined> => {
+      const failed = await giving(tree, commit);
+      if (!failed) {
+        return;
+      }
+      const { error, had } = failed;
+      if (error instanceof OlderAgent) {
+        return had ? undefined : uiMocksWords.without(uiMocksWords.olderHere);
+      }
+      const why = error instanceof Error ? error.message : String(error);
+      console.warn(`[ui-mocks] ${tree.path}: not given the newest: ${why}`);
+      return had ? undefined : uiMocksWords.without(why);
+    },
 
     /** `tree` given the files `source` holds as they stand there, its own changes among them, and what they were made from; whether that has any. */
     copy: (tree: MocksTree, source: MocksTree): Promise<boolean> =>
@@ -770,9 +804,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
 };
 
 /** Whose story files a commit of the folder's says it holds. */
-const whose = (
-  by: Pick<WorkItemRow, "id" | "taskId" | "title"> | { title: string }
-): string => {
+const whose = (by: Whose): string => {
   if (!("id" in by)) {
     return `session “${by.title}”`;
   }
@@ -781,10 +813,28 @@ const whose = (
     : `work item ${shortId(by.id)}`;
 };
 
+/** `from`'s changes as a report lists them, each with its note; and a deletion of the tree's that another's change stood over, no change of its own any more. */
+const reported = (
+  { changes, look }: Read,
+  notes: ReadonlyMap<string, string>
+): string[] => {
+  const lines = mockChangeLines(changes);
+  const changed = new Set(changes.map(({ path }) => path));
+  return [
+    ...changes.map(({ path }, at) => {
+      const note = notes.get(path);
+      return `${lines[at]}${note ? ` (${note})` : ""}`;
+    }),
+    ...[...notes].flatMap(([path, note]) =>
+      changed.has(path) || !look.files.has(path) ? [] : `D ${path} (${note})`
+    ),
+  ];
+};
+
 /** The files among `own` that still hold both versions of a change. */
 const markedIn = (own: ReadonlyMap<string, Own>): string[] =>
   [...own.values()].flatMap(({ bytes, path }) =>
-    bytes && MARKED.test(textOf(bytes) ?? "") ? path : []
+    bytes && isMarked(bytes) ? path : []
   );
 
 export type UiMocks = ReturnType<typeof createUiMocks>;

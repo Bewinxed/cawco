@@ -2201,7 +2201,8 @@ export const workspaces = sqliteTable(
     /**
      * The commit of its project's folder its clone's story files are from
      * (ui-mocks.ts), as its record there names it: one that retires with
-     * none changed is cut again with those. Null for one given none.
+     * none changed is cut again with those; empty from a folder that had none
+     * yet. Null for one given none.
      */
     mocksCommit: text("mocks_commit"),
     /**
