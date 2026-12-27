@@ -136,6 +136,8 @@ interface AskedHow {
 /** How what a machine said of a build is kept: `edited`, as it was asked ({@link AskedHow}); its session `told` where its code is at fault, not where nobody is at work on it. */
 interface CameHow {
   edited?: boolean;
+  /** It was made where nobody waits on it, and so is what is read in it. */
+  quiet?: boolean;
   told?: boolean;
 }
 
@@ -351,13 +353,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     at: BuiltAt,
     built: StageBuilt,
     shown: ReadonlySet<string>,
-    edited = false
+    { edited, quiet }: Pick<CameHow, "edited" | "quiet">
   ): Promise<StageBuilt> => {
     const left = [
       ...storiesUnread(built, []),
       ...(edited ? [] : Object.keys(built.threw ?? {})),
     ].filter((ref) => shown.has(ref));
-    return left.length > 0 ? await readIn(id, at, built, left) : built;
+    return left.length > 0 ? await readIn(id, at, built, left, quiet) : built;
   };
 
   /** The files of `built` the hub doesn't keep yet, read off its machine in reads of {@link PULL_BYTES} at most, each checked against its hash. */
@@ -521,17 +523,19 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     }
   };
 
-  /** Build `built` of artifact `id`, made at `at`, with `stories` (`file:Story`) of it read at rest (agent stage.ts `readNow`): as its machine answers it, or as it is where that couldn't. */
+  /** Build `built` of artifact `id`, made at `at`, with `stories` (`file:Story`) of it read at rest (agent stage.ts `readNow`): as its machine answers it, or as it is where that couldn't. `quiet`: nobody waits on it. */
   const readIn = async (
     id: string,
     at: BuiltAt,
     built: StageBuilt,
-    stories: string[]
+    stories: string[],
+    quiet = false
   ): Promise<StageBuilt> => {
     const said = await deps.build(at.workspace, {
       artifact: id,
       files: at.files,
       have: built.key,
+      ...(quiet ? { quiet: true } : {}),
       read: stories,
     });
     const now =
@@ -567,11 +571,12 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
    * read, or a read couldn't be made, its own or the one it waited for, so
    * views opened together where no browser starts try one launch between
    * them: whoever waits goes on either way, and a story with no size is
-   * shown in a frame.
+   * shown in a frame. `quiet`: nobody waits on it.
    */
   const read = async (
     id: string,
-    stories: readonly string[]
+    stories: readonly string[],
+    quiet = false
   ): Promise<void> => {
     askedFor.set(
       id,
@@ -587,7 +592,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
         if (!(held && at)) {
           return;
         }
-        const now = await readIn(id, at, held.built, unread(id, stories));
+        const now = await readIn(
+          id,
+          at,
+          held.built,
+          unread(id, stories),
+          quiet
+        );
         if (
           now !== held.built &&
           heldBuild(id)?.built.key === now.key &&
@@ -626,8 +637,8 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     };
   };
 
-  /** The stories artifact `id`'s graph names, those a view asked for ({@link askedFor}), and those an older build left with no size (core `StageBuilt.unsized`), read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}, or the next view opened ({@link opened}). */
-  const readAsked = (id: string): void => {
+  /** The stories artifact `id`'s graph names, those a view asked for ({@link askedFor}), and those an older build left with no size (core `StageBuilt.unsized`), read behind whoever asked, where any never was ({@link read}); one its machine couldn't read just now waits out {@link READ_AGAIN_MS}, or the next view opened ({@link opened}). `quiet`: nobody waits on it. */
+  const readAsked = (id: string, quiet = false): void => {
     const asked = [
       ...graphNames(id),
       ...(askedFor.get(id) ?? []),
@@ -637,7 +648,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     if (waited && asked.length > 0 && unread(id, asked).length > 0) {
       deps.lifetime.fork(
         "stage build's stories read",
-        Effect.promise(() => read(id, asked))
+        Effect.promise(() => read(id, asked, quiet))
       );
     }
   };
@@ -779,11 +790,13 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     why: string,
     at: BuiltAt,
     built: StageBuilt,
-    { edited, told }: CameHow
+    { edited, quiet, told }: CameHow
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
     const shown = shownOf(id, built, held?.built);
-    const drawn = held ? await drawnFirst(id, at, built, shown, edited) : built;
+    const drawn = held
+      ? await drawnFirst(id, at, built, shown, { edited, quiet })
+      : built;
     const broken = held && drawsGraph(id) && brokenIn(held.built, drawn, shown);
     if (broken) {
       console.warn(
@@ -814,7 +827,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       deps.moved(id);
     }
     notRead.delete(id);
-    readAsked(id);
+    readAsked(id, quiet);
     if (told) {
       steadyAsked(id, deps.shown().includes(id));
       if (!held) {
@@ -891,7 +904,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
     why: string,
     sheet: BuiltAt,
     said: Awaited<ReturnType<typeof asked>>,
-    { edited = false, told = true }: CameHow = {}
+    { edited = false, quiet = false, told = true }: CameHow = {}
   ): Promise<BuildRan> => {
     const held = heldBuild(id);
     if ("busy" in said) {
@@ -925,7 +938,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       why,
       { workspace: sheet.workspace, files: sheet.files },
       said.built,
-      { edited, told }
+      { edited, quiet, told }
     );
   };
 
@@ -969,7 +982,7 @@ export const createStageBuilds = (deps: StageBuildsDeps) => {
       })
     );
     return await joined(id, why, edit, () =>
-      came(id, why, sheet, said, { edited, told })
+      came(id, why, sheet, said, { edited, quiet: true, told })
     );
   };
 

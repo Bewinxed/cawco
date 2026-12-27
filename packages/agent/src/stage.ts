@@ -2982,12 +2982,12 @@ export async function buildStage(
     return await steadyNow(ports, workspace, ask).catch(failed);
   }
   if (ask.read) {
-    return await waitedOn(() =>
+    const read = () =>
       buildsRunning.runPromise(
         `${workspace.id} ${ask.artifact} ${ask.have} read ${ask.read?.join(" ")}`,
         () => readNow(ports, workspace, ask).catch(failed)
-      )
-    );
+      );
+    return await (ask.quiet ? read() : waitedOn(read));
   }
   if (ask.quiet) {
     return await inTurn(workspace, ask, () => built(ask)).catch(failed);
