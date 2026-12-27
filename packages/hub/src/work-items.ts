@@ -1330,9 +1330,6 @@ const firstLine = (text: string | null): string =>
 /** Quiet turns in a row an item survives: the next one fails it. */
 const QUIET_TURNS = 3;
 
-const QUIET_ERROR =
-  "did nothing for three turns in a row, with nothing running, and never called finish_item";
-
 /** A CawCo read by its name, the harness's prefix off: `list_*`, `*_list`, `*_read`. */
 const CAWCO_READ = /^list_|_list$|_read$/u;
 /**
@@ -1639,8 +1636,40 @@ export const createWorkItems = ({
   const keepHandedIn = (item: WorkItemRow, asked: WorkItemSubmission): void => {
     const before = db.workItemTexts(item.id).handedIn ?? [];
     db.updateWorkItem(item.id, {
+      cameTo: null,
       handedIn: [...before.filter((one) => !Bun.deepEquals(one, asked)), asked],
     });
+  };
+  /** Item `itemId`'s `finish_item` did not end it: `said`, what its session reads of that, `about` the paths or criteria named, is kept for the line that fails it if it goes quiet ({@link quietTurn}). */
+  const keepCameTo = (
+    itemId: string,
+    said: string,
+    about?: readonly string[]
+  ): void => {
+    db.updateWorkItem(itemId, { cameTo: workWords.cameTo(said, about) });
+  };
+  /** `run`, a step of item `itemId`'s `finish_item`: what it throws is what its session reads, and is kept ({@link keepCameTo}). */
+  const keepingThrown = async <T>(
+    itemId: string,
+    run: () => Promise<T>
+  ): Promise<T> => {
+    try {
+      return await run();
+    } catch (error) {
+      keepCameTo(
+        itemId,
+        error instanceof Error ? error.message : String(error)
+      );
+      throw error;
+    }
+  };
+  /** `said`, the answer that turns item `itemId`'s `finish_item` back before it lands, kept ({@link keepCameTo}). */
+  const turnedBack = <T extends string | { response: { detail: string } }>(
+    itemId: string,
+    said: T
+  ): T => {
+    keepCameTo(itemId, typeof said === "string" ? said : said.response.detail);
+    return said;
   };
   /** Turns in a row each live item's session ended having done nothing, with nothing coming, by item. */
   const quiet = new Map<string, number>();
@@ -5727,8 +5756,19 @@ export const createWorkItems = ({
       return completingText(group);
     }
     update(item.id, { submission: request, landingSince: new Date() });
-    const settled = await landingRun.settleLanding(item.id);
+    const settled = await landItem(item);
     return settled.text;
+  };
+
+  /** `item`'s stored landing run to what it comes to, kept where the item did not end with it ({@link keepCameTo}). */
+  const landItem = async (item: WorkItemRow) => {
+    const settled = await keepingThrown(item.id, () =>
+      landingRun.settleLanding(item.id)
+    );
+    if (!settled.done) {
+      keepCameTo(item.id, settled.text, settled.about);
+    }
+    return settled;
   };
 
   /**
@@ -5753,10 +5793,10 @@ export const createWorkItems = ({
     lifetime.fork(
       "landing settle",
       Effect.tryPromise(() =>
-        landingRun
-          .settleLanding(item.id)
+        landItem(item)
           .then((settled) => {
-            if (!settled.done && row) {
+            // One that stands goes on by itself: nothing is asked of it.
+            if (!(settled.done || settled.stands) && row) {
               tell(row, settled.text);
             }
           })
@@ -5884,10 +5924,12 @@ export const createWorkItems = ({
     const turns = worked ? 0 : (quiet.get(item.id) ?? 0) + 1;
     if (turns >= QUIET_TURNS) {
       quiet.delete(item.id);
-      const ended = finish(item, { state: "failed", error: QUIET_ERROR });
-      console.log(`[work-items] ${item.id}: ${QUIET_ERROR}`);
+      const { cameTo, handedIn } = db.workItemTexts(item.id);
+      const error = workWords.quiet(cameTo, handedIn !== null);
+      const ended = finish(item, { state: "failed", error });
+      console.log(`[work-items] ${item.id}: ${error}`);
       return {
-        body: `${QUIET_ERROR}${reportLine(ended)}`,
+        body: `${error}${reportLine(ended)}`,
         failed: ended.state === "failed",
       };
     }
@@ -6296,6 +6338,24 @@ export const createWorkItems = ({
 
     /** What an item's session has spent since the item began (its budget's dollars). */
     spentBy: (item: WorkItemRow): number => usedBy(item).usd,
+
+    /**
+     * A check of `item`'s change sent it back: `words` to its session, and
+     * `why`, `about` what each is named, kept as what its `finish_item` came
+     * to ({@link keepCameTo}).
+     */
+    sentBack: (
+      item: WorkItemRow,
+      words: string,
+      why = words,
+      about?: readonly string[]
+    ): void => {
+      keepCameTo(item.id, why, about);
+      const [row] = db.getInstancesByIds([item.instanceId]);
+      if (row) {
+        tell(row, words);
+      }
+    },
 
     /** A word from the hub to a session, as its own item's notices go (`tell`); `personSaid`: what the person wrote of it. */
     tellSession: (
@@ -7096,14 +7156,14 @@ export const createWorkItems = ({
       const { row, item: opened } = open;
       const unread = reportUnread(opened, asked);
       if (unread) {
-        return unread;
+        return turnedBack(opened.id, unread);
       }
       // Read again: what it made is on the row now, for the design check.
       const item = db.workItem(opened.id) ?? opened;
       keepHandedIn(item, asked);
-      const held = await finishHeld(item, asked);
+      const held = await keepingThrown(item.id, () => finishHeld(item, asked));
       if (held !== undefined) {
-        return held;
+        return turnedBack(item.id, held);
       }
       // Nothing wakes a session that finished: its plan's waits end here,
       // past every hold that sends it back to work, each named in its

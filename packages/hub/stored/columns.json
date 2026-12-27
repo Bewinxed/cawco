@@ -18449,6 +18449,25 @@
       "turn"
     ]
   },
+  "work_items.landing_push": {
+    "type": "object",
+    "properties": {
+      "onto": {
+        "type": "string"
+      },
+      "rebased": {
+        "type": "boolean"
+      },
+      "sha": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "onto",
+      "rebased",
+      "sha"
+    ]
+  },
   "work_items.lands": {
     "type": "string",
     "enum": [

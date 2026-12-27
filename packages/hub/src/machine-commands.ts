@@ -15,6 +15,7 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Effect } from "effect";
 import type { ClosureContext } from "./closure-context";
 import { folderStandsOn } from "./folder-stands";
+import { failedProblem, MachineProblem, unansweredIn } from "./machine-answers";
 import type { CommandOptions } from "./machine-pause";
 import { throwIfStopped, WouldWait, whenStopped } from "./machine-pause";
 import { readCheckout } from "./projects";
@@ -262,13 +263,21 @@ export const createMachineCommands = (ctx: MachineCommandsContext) => {
       // `result`); only a reply that never came is unanswered.
       switch (response.kind) {
         case "unanswered":
-          throw new Error(
-            `Command got no answer: ${ctx.unansweredFault(machineId, response)}`
+          throw new MachineProblem(
+            unansweredIn(
+              machineId,
+              response,
+              `Command got no answer: ${ctx.unansweredFault(machineId, response)}`
+            )
           );
         case "answered":
           if (!response.value.ok) {
-            throw new Error(
-              response.value.error ?? "the command's machine gave no reason"
+            throw new MachineProblem(
+              failedProblem(
+                response.value,
+                "machine-command-failed",
+                "the command's machine gave no reason"
+              )
             );
           }
           break;

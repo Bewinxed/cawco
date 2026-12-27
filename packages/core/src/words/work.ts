@@ -45,6 +45,11 @@ const SENTENCE_END = /[.\s]+$/u;
 /** What ended a session's commands in the background for it ({@link workWords} `commandsEnded`). */
 export type CommandsEnd = "finished" | "interrupted" | "moved" | "stopped";
 
+/** A text's first sentence, without its full stop, or the colon a list follows. */
+const FIRST_SENTENCE = /^.*?(?=:?\s*(?:\n|```|$)|\.(?:\s|$))/su;
+/** How many of what a line is about it names: the rest are counted. */
+const NAMED = 3;
+
 export const workWords = {
   /**
    * The `type` parameter of delegate, start_session and task_create, read at
@@ -286,6 +291,42 @@ export const workWords = {
   /** One of its folders that could not be brought. */
   inputsLeft: (was: string, machine: string, why: string) =>
     `What stands in ${was} could not be brought from ${machine}: ${why} Ask whoever handed it over to send it again if you need it.`,
+  /** What a `finish_item` answers whose landing its machine's absence cut off: it stands, and nobody has to call for it again. */
+  landingWaits: (machine: string) =>
+    `Your landing isn't over: ${machine} went away in the middle of it. It goes on by itself once ${machine} is back. End your turn.`,
+  /**
+   * A landing let go of: its machine's agent ended by itself twice in the
+   * middle of it. `where` it lands: a folder's path, or "main in cawco".
+   */
+  landingEndedAgent: (machine: string, where: string) =>
+    `CawCo's agent on ${machine} ended twice while landing this work in ${where}, so the landing was cut off and isn't tried again by itself. Some of the work may stand there: look, then call finish_item to land the rest.`,
+  /**
+   * What a `finish_item` that did not end its item came to, as {@link quiet}
+   * quotes it to the delegate's parent: the first sentence its delegate read
+   * (`said`), and what that is `about` (files, criteria), the first few named
+   * and the rest counted.
+   */
+  cameTo: (said: string, about: readonly string[] = []) => {
+    const first = FIRST_SENTENCE.exec(said)?.[0] ?? said;
+    const more = about.length - NAMED;
+    return about.length === 0
+      ? first
+      : `${first}: ${about.slice(0, NAMED).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+  },
+  /** Why an item failed that did nothing more for three turns: with what its last `finish_item` {@link cameTo}; `handedIn` with none kept, by a hub before that was; or it called none. */
+  quiet: (cameTo: string | null, handedIn: boolean) => {
+    if (cameTo !== null) {
+      return `did nothing for three turns in a row, with nothing running. Its last finish_item came to this: “${cameTo}.”`;
+    }
+    return handedIn
+      ? "handed in its work, which has not landed, then did nothing for three turns in a row, with nothing running"
+      : "did nothing for three turns in a row, with nothing running, and never called finish_item";
+  },
+  /** What a `finish_item` {@link cameTo} once its change was checked: the criteria named after it are unmet. */
+  criteriaUnmet: (decider: string) =>
+    `${decider} checked it, and acceptance criteria are unmet`,
+  /** What a `finish_item` {@link cameTo} once its design was checked: the places named after it must be fixed. */
+  designUnmet: "The design system check found what must be fixed",
   /**
    * A delegate's start was held (hub start-holds.ts `startHold`) with its
    * inputs waiting at the hub for its launch, and the hub restarted before

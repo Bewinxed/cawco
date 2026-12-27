@@ -88,6 +88,7 @@ import {
 } from "@cawco/core/words/delegate-waits";
 import { gitDoorWords } from "@cawco/core/words/git-door";
 import { Cause, Duration, Effect, Schedule, Schema } from "effect";
+import type { LandingPush } from "./db/stored-types";
 import type { HubLifetimeShape } from "./lifetime";
 import { CommandStopped, WouldWait } from "./machine-pause";
 
@@ -163,6 +164,8 @@ export interface LandingDeps {
     check: () => Promise<string | undefined>;
     take: () => Promise<void>;
   };
+  /** What is about to be pushed to the branch, before each push of it: a landing cut off in the middle of one is known by it when it runs again. */
+  onPush: (push: LandingPush) => void;
   /**
    * The landing stepped out of its turn to rebase again: the words of what
    * a command there would have waited for.
@@ -1018,6 +1021,7 @@ async function attempt(
     return { kind: "stopped" };
   }
   const { head: after, onto, rebased } = onTop;
+  deps.onPush({ onto, rebased, sha: after });
   let landed = false;
   const pushed = await triedOnFault(
     deps.lifetime,

@@ -1,7 +1,4 @@
-import {
-  AGENT_RESTARTED_MID_REQUEST,
-  AGENT_RESTARTING,
-} from "@cawco/core/binary-updates";
+import { AGENT_RESTARTED_MID_REQUEST } from "@cawco/core/binary-updates";
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type { ControlArgs, ControlName } from "@cawco/core/control-table";
@@ -101,6 +98,7 @@ import type { MachineCall } from "./machine-answers";
 import {
   COMMIT_UNCARRIED,
   CUT_COMMIT_GONE,
+  cutOffBy,
   MACHINE_DISCONNECTED,
   MALFORMED_REPLY,
   MachineProblem,
@@ -268,19 +266,12 @@ const holdsWorkWords = (held: HeldWork, clears = false): string => {
     : `Workspace ${shortId(held.workspaceId)} on ${held.machine} holds ${held.holds} (${heldPlace(held)}), so it was not archived and nothing was deleted: it is held.${named ? ` Kept out of git by an ignore rule: ${named}.` : ""} Continue its work, or pass discard: true, which saves what it holds to a carry in ~/.cawco/carries on ${held.machine} and ${workWords.removes(held.copy)}.`;
 };
 
-/** The failures of a call that leave what its machine did unknown: it was away until the call lapsed, or its agent ended as it ran. */
-const OUTCOME_UNKNOWN: ReadonlySet<string> = new Set([
-  AGENT_RESTARTED_MID_REQUEST,
-  AGENT_RESTARTING,
-  MACHINE_DISCONNECTED,
-]);
-
-/** Whether a machine answered a call by refusing it, so it did nothing: not away or silent, nor {@link OUTCOME_UNKNOWN}, nor a reply that does not read. */
+/** Whether a machine answered a call by refusing it, so it did nothing: not away or silent, nor cut off (machine-answers.ts `cutOffBy`), nor a reply that does not read. */
 const machineRefused = (error: unknown): boolean =>
   error instanceof MachineProblem &&
   error.problem.status === 502 &&
   error.problem.response.code !== MALFORMED_REPLY &&
-  !OUTCOME_UNKNOWN.has(error.message);
+  cutOffBy(error) === undefined;
 
 /** A landing of a workspace that stopped part way (core `WorkspaceHolding`). */
 type LandingCut = NonNullable<WorkspaceHolding["landingCut"]>;

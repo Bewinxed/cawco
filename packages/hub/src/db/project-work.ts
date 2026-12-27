@@ -184,6 +184,7 @@ const NO_TEXTS: WorkItemTexts = {
   summary: null,
   digest: null,
   handedIn: null,
+  cameTo: null,
 };
 
 /**
@@ -257,7 +258,7 @@ export const landedWork = (
  * it replaces cleared.
  */
 export type WorkItemChange = Partial<
-  Pick<WorkItemTexts, "result" | "summary" | "digest" | "handedIn">
+  Pick<WorkItemTexts, "cameTo" | "digest" | "handedIn" | "result" | "summary">
 > &
   Partial<
     Pick<
@@ -271,6 +272,7 @@ export type WorkItemChange = Partial<
       | "endedAt"
       | "landingSince"
       | "landingPhase"
+      | "landingPush"
       | "blockedKind"
       | "blockedName"
       | "blockedSince"
@@ -869,6 +871,7 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
           summary: workItemTexts.summary,
           digest: workItemTexts.digest,
           handedIn: workItemTexts.handedIn,
+          cameTo: workItemTexts.cameTo,
         })
         .from(workItemTexts)
         .where(eq(workItemTexts.workItemId, id))
@@ -1242,10 +1245,10 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
         .all(),
     updateWorkItem: (
       id,
-      { landed, result, summary, digest, handedIn, ...change }
+      { landed, result, summary, digest, handedIn, cameTo, ...change }
     ) =>
       db.transaction((tx) => {
-        const words = { digest, handedIn, result, summary };
+        const words = { cameTo, digest, handedIn, result, summary };
         if (Object.values(words).some((word) => word !== undefined)) {
           tx.update(workItemTexts)
             .set(words)

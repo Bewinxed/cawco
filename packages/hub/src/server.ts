@@ -10059,6 +10059,7 @@ export const createServer = (
     // What a landing reads of the hub (landing-run.ts `LandingsHub`).
     forLandings: {
       commitMakers,
+      connection: (machineId) => registry.agent(machineId)?.id,
       madeLines: madeLinesOf,
       // A landing's pull request goes through the write door (writes.ts).
       writes: writeDoor,

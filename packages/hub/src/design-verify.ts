@@ -64,6 +64,7 @@ import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId, shortSha } from "@cawco/core/short-id";
 import { CHECKED_ARTIFACT } from "@cawco/core/triggers";
 import { triggerWords } from "@cawco/core/words/triggers";
+import { workWords } from "@cawco/core/words/work";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { stageCloneId } from "@cawco/core/workspace-policy";
 import { ElysiaStatus } from "elysia";
@@ -160,6 +161,7 @@ export interface DesignVerifyDeps {
     ) => ReturnType<WorkItems["finishItem"]>;
     holdWords: (itemId: string, words: string | null) => void;
     judgedMocks: WorkItems["judgedMocks"];
+    sentBack: WorkItems["sentBack"];
     startForHub: (
       request: Omit<HubStart, "reuse">,
       parent: Parent
@@ -493,8 +495,8 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
     failRound(check);
     const builder = db.workItem(check.itemId);
     if (builder && isLive(builder.state)) {
-      workItems.tellSession(
-        builder.instanceId,
+      workItems.sentBack(
+        builder,
         `The design system check of your work ${why}. Call finish_item again to check it again.`
       );
     }
@@ -634,9 +636,11 @@ export const createDesignVerify = (deps: DesignVerifyDeps) => {
       "the design check found must-fixes"
     );
     if (live) {
-      workItems.tellSession(
-        live.instanceId,
-        `A verifier session checked your work on ${shortSha(check.head)} against the project's design system. Each of these must be fixed before your result reaches review:\n\n${list}\n\n${verdict.summary}${pickLine(verdict.pick)}\n\nFix each, then call finish_item again: the next hand-in is checked again.`
+      workItems.sentBack(
+        live,
+        `A verifier session checked your work on ${shortSha(check.head)} against the project's design system. Each of these must be fixed before your result reaches review:\n\n${list}\n\n${verdict.summary}${pickLine(verdict.pick)}\n\nFix each, then call finish_item again: the next hand-in is checked again.`,
+        workWords.designUnmet,
+        verdict.findings.map(({ file, line }) => `${file}:${line}`)
       );
     }
   };

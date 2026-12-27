@@ -57391,6 +57391,26 @@
           "path"
         ]
       },
+      "LandingPush": {
+        "description": "What a landing is about to push to its base, written down before the push\ngoes (schema `work_items.landing_push`): `onto..sha`, and whether its turn\nrebased it again. A landing cut off before the push was heard of finds\nnothing left to land when it runs again, and by this knows its own work.",
+        "type": "object",
+        "properties": {
+          "onto": {
+            "type": "string"
+          },
+          "rebased": {
+            "type": "boolean"
+          },
+          "sha": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "onto",
+          "rebased",
+          "sha"
+        ]
+      },
       "LandsMode": {
         "description": "Where a work item's work goes once it finishes (hub/src/landing.ts):\n`main` onto the repository's default branch, `branch` to a branch of its\nown on origin, `pr` to that branch with a pull request, `none` nowhere (the\nwork is not commits; its outputs are the deliverable).",
         "type": "string",
@@ -130654,6 +130674,9 @@
           "landingPhase": {
             "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
           },
+          "landingPush": {
+            "$ref": "#/components/schemas/LandingPush"
+          },
           "landingSince": {
             "type": "string"
           },
@@ -131804,6 +131827,9 @@
                   },
                   "landingPhase": {
                     "$ref": "#/components/schemas/GetApiWorkItemsById200LandingPhase"
+                  },
+                  "landingPush": {
+                    "$ref": "#/components/schemas/LandingPush"
                   },
                   "landingSince": {
                     "type": "string"

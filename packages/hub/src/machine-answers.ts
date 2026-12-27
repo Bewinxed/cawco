@@ -1,3 +1,7 @@
+import {
+  AGENT_RESTARTED_MID_REQUEST,
+  AGENT_RESTARTING,
+} from "@cawco/core/binary-updates";
 import type { Bounded } from "@cawco/core/bounded";
 import {
   CONTROL_REPLIES,
@@ -143,6 +147,46 @@ export const COMMIT_UNCARRIED = "workspace-commit-uncarried";
 
 /** The code of a new workspace whose source was archived before its commit was read (workspaces.ts `cutFrom`, `detachNew`). */
 export const SOURCE_UNREAD = "workspace-from-unread";
+
+/** The code of a call that failed with what its machine did unknown ({@link CutOff} `lost`). */
+const OUTCOME_LOST = "machine-outcome-lost";
+
+/** The code of a call its machine's agent ended by itself in the middle of ({@link CutOff} `itself`). */
+const AGENT_ENDED_ITSELF = "agent-ended-itself";
+
+/** The code of a call its machine's agent took no more, as it is about to end ({@link CutOff} `ending`). */
+const AGENT_ENDING = "agent-ending";
+
+/** The code of each failure that cut a call off, by its words: its machine was away until the call lapsed, or its agent ended as it ran, or is about to. */
+const CUTS: ReadonlyMap<string | undefined, string> = new Map([
+  [AGENT_RESTARTED_MID_REQUEST, OUTCOME_LOST],
+  [AGENT_RESTARTING, AGENT_ENDING],
+  [MACHINE_DISCONNECTED, OUTCOME_LOST],
+]);
+
+/**
+ * A call cut off, never refused: what its machine did of it is not known,
+ * and a step safe to run twice runs again. `itself`: its agent ended in the
+ * middle of it with nobody asking it to, which the call may have caused.
+ * `ending`: its agent is about to restart, or to give up doing so. `lost`:
+ * no answer came, whether its machine went away or is there and silent.
+ */
+export type CutOff = "ending" | "itself" | "lost";
+
+/** How a machine's call was cut off, as `error` says it, whoever said it again ({@link thrownAgain}); none for any other failure. */
+export const cutOffBy = (error: unknown): CutOff | undefined => {
+  if (!(error instanceof MachineProblem)) {
+    return;
+  }
+  const { response, status } = error.problem;
+  if (response.code === AGENT_ENDED_ITSELF) {
+    return "itself";
+  }
+  if (response.code === AGENT_ENDING) {
+    return "ending";
+  }
+  return status === 503 || response.code === OUTCOME_LOST ? "lost" : undefined;
+};
 
 /** The code a machine's answer that does not parse against its reply's schema fails at ({@link answerOf}). */
 export const MALFORMED_REPLY = "machine-reply-malformed";
@@ -302,18 +346,31 @@ export const answerAs = <T, U>(
 
 /**
  * A machine's failed answer as the house's 502 a caller throws
- * ({@link MachineProblem}): a reply that did not parse at its own code,
- * any other failure at `code`, in the machine's words or `otherwise`.
+ * ({@link MachineProblem}): a reply that did not parse and a call cut off
+ * ({@link cutOffBy}) each at its own code, any other failure at `code`, in
+ * the machine's words or `otherwise`.
  */
 export const failedProblem = (
-  answer: { error: string | undefined; code?: typeof MALFORMED_REPLY },
+  {
+    code: malformed,
+    error,
+    refusal,
+  }: Pick<
+    Extract<CallAnswer<unknown>, { ok: false }>,
+    "code" | "error" | "refusal"
+  >,
   code: string,
   otherwise: string
-): MachineFailed =>
-  problem(502, {
-    code: answer.code ?? code,
-    detail: answer.error ?? otherwise,
+): MachineFailed => {
+  const endedItself =
+    refusal?.kind === "unknown" && refusal.agentEnded === "itself";
+  return problem(502, {
+    code:
+      malformed ??
+      (endedItself ? AGENT_ENDED_ITSELF : (CUTS.get(error) ?? code)),
+    detail: error ?? otherwise,
   });
+};
 
 /** A route's `set`: the headers it answers with. */
 export interface RouteSet {

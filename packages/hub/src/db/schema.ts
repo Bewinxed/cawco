@@ -227,6 +227,7 @@ import {
   ItemStateSchema,
   KeepAliveStoppedSchema,
   LandingPhaseSchema,
+  LandingPushSchema,
   LimitCompactionStageSchema,
   McpAuthModeSchema,
   MoveAskerSchema,
@@ -2438,6 +2439,12 @@ export const workItems = sqliteTable(
      */
     landingPhase: storedEnum(LandingPhaseSchema)("landing_phase"),
     /**
+     * What the running landing pushes to its base, from right before the push
+     * (stored-types.ts `LandingPush`); null before it, and once the landing
+     * has ended.
+     */
+    landingPush: storedJson(LandingPushSchema)("landing_push"),
+    /**
      * When its session called `finish_item` (to land, or blocked) in the
      * turn still under way: that call is the turn's last step. While set, a
      * send from one who may reopen the item waits at the hub (work-items.ts
@@ -2657,6 +2664,12 @@ export const workItemTexts = sqliteTable("work_item_texts", {
    * them.
    */
   handedIn: storedJson(WorkItemSubmissionsSchema)("handed_in"),
+  /**
+   * What the last `finish_item` came to when it did not end the item, in one
+   * line (core `workWords.cameTo`): what its landing, or a check of it, sent
+   * it back for. Null before one was, and from the next call on.
+   */
+  cameTo: text("came_to"),
 });
 
 /**

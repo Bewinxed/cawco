@@ -27,6 +27,7 @@ import type { WorkItemRow, WorkspaceRow } from "./db/project-work";
 import type {
   AcceptanceStatement,
   LandingPhase,
+  LandingPush,
   WorkItemSubmission,
   WorkLanding,
 } from "./db/stored-types";
@@ -48,6 +49,7 @@ import {
   reportedDiffstat,
   reportedRange,
 } from "./landing";
+import { type CutOff, cutOffBy } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { CommandStopped, WouldWait } from "./machine-pause";
 import { madeRefusal } from "./made-refusal";
@@ -293,8 +295,8 @@ type Landed =
       wrote?: true;
     }
   | { kind: "refused"; line: string; prUrl?: string }
-  /** `answer`: its machine's answer that says why, for a folder's (core `WorkspaceLanded`). */
-  | { kind: "retry"; text: string; answer?: string }
+  /** `about`: the paths it is sent back for. `answer`: its machine's answer that says why, for a folder's (core `WorkspaceLanded`). */
+  | { kind: "retry"; text: string; about?: string[]; answer?: string }
   | { kind: "stopped"; text: string };
 /**
  * What a landing that went writes on its item: what it put where and the
@@ -336,6 +338,11 @@ const stoppedLanding = (item: WorkItemRow): Landed => ({
   kind: "stopped",
   text: `${item.title} was stopped while it landed; nothing was landed or reported.`,
 });
+/** The letters `git status --porcelain` opens a line with. */
+const STATUS_LETTERS = /^\S+\s+/u;
+/** The paths `git status --porcelain` lists, each after its two letters and a space. */
+const changedPaths = (files: string): string[] =>
+  files.split("\n").map((line) => line.trim().replace(STATUS_LETTERS, ""));
 /** The text that hands uncommitted work back to the session, for a landing that takes only commits. */
 const dirtyText = (files: string, where: string): string =>
   `Not landed: the workspace has changes that are not committed, new files included. The hub lands only commits, so landing now could leave ${where} without them. Commit them, delete them, or move scratch to $TMPDIR, then call finish_item again.${fenced(files)}`;
@@ -443,7 +450,11 @@ const unpushed = (
 ): Landed => {
   switch (pushed.kind) {
     case "dirty":
-      return { kind: "retry", text: dirtyText(pushed.files, branch) };
+      return {
+        kind: "retry",
+        about: changedPaths(pushed.files),
+        text: dirtyText(pushed.files, branch),
+      };
     case "nothing":
       return {
         kind: "done",
@@ -468,11 +479,35 @@ const unpushed = (
   }
 };
 
+/** How many ends of its machine's agent by itself, each in the middle of one landing, end that landing: once may be anything (as a start's, agent request-record.ts). */
+const LANDING_ENDS = 2;
+/** How long a landing leaves an agent that takes no call before it ends, or gives up ending, before it asks again. */
+const AGENT_ENDS_MS = 5000;
+
+/** A landing's run cut off: how, the failure that said so, and whether its machine is on the connection it began on. */
+interface LandingCut {
+  cutOff: CutOff;
+  error: unknown;
+  onNow: boolean;
+}
+
+/** What a landing came to, as the delegate reads it; `about`, the paths it is sent back for; `stands`: nothing yet, and it goes on by itself. */
+interface LandingSettled {
+  about?: string[];
+  done: boolean;
+  stands?: true;
+  text: string;
+}
+
 /**
  * The fields that say an item's landing is over: no landing under way and no
  * submission waiting. `update` clears the landing's phase with them.
  */
-export const LANDING_ENDED = { landingSince: null, submission: null } as const;
+export const LANDING_ENDED = {
+  landingPush: null,
+  landingSince: null,
+  submission: null,
+} as const;
 
 /**
  * What a landing run reads of the hub that work items read nothing of: the
@@ -481,6 +516,8 @@ export const LANDING_ENDED = { landingSince: null, submission: null } as const;
 export interface LandingsHub {
   /** Who made the commits a workspace hands in, and what else landed since (commit-makers.ts). */
   readonly commitMakers: Pick<CommitMakers, "handedIn" | "lookOver">;
+  /** The connection a machine's agent has now, by its socket's id; none while it is away. */
+  readonly connection: (machineId: string) => string | undefined;
   /**
    * A landing on the base kept both copies of binary files both sides
    * changed (core kept-both.ts): each commit that kept pairs, read off the
@@ -548,6 +585,7 @@ export const createLandingRun = ({
   update,
   workspaces,
   writes,
+  connection,
 }: LandingRunDeps) => {
   /**
    * Each landing this hub process runs, by item: aborted as its item ends
@@ -819,6 +857,9 @@ export const createLandingRun = ({
       onStepOut: (words) => {
         stepped.push(words);
       },
+      onPush: (push) => {
+        update(item.id, { landingPush: push });
+      },
       lifetime,
       queue: landings,
       skip: db.workItemOutputs(item.id),
@@ -828,19 +869,22 @@ export const createLandingRun = ({
     if (before && after && before.commit !== after.commit) {
       movedByLanding(workspace.id, base, before, after);
     }
+    // Its own push, cut off before it was heard of, is why the base holds it all.
+    const went = db.workItem(item.id)?.landingPush;
+    if (outcome.kind === "nothing" && went && went.sha === after?.commit) {
+      return await landedOnBase(
+        workspace,
+        item,
+        went,
+        stepped,
+        await takeMocks(workspace, item)
+      );
+    }
     switch (outcome.kind) {
       case "stopped":
         return stoppedLanding(item);
       case "landed":
-        await tellKeptBoth(workspace, item, outcome);
-        if (item.projectId) {
-          commitMakers.lookOver(item.projectId);
-        }
-        return withMocks(item, taken, {
-          kind: "done",
-          landed: { sha: outcome.sha, onto: outcome.onto },
-          line: landedLine(base, outcome, stepped),
-        });
+        return await landedOnBase(workspace, item, outcome, stepped, taken);
       case "mocks":
         return { kind: "retry", text: outcome.text };
       case "nothing": {
@@ -861,10 +905,15 @@ export const createLandingRun = ({
           wrote: true,
         };
       case "dirty":
-        return { kind: "retry", text: dirtyText(outcome.files, base) };
+        return {
+          kind: "retry",
+          about: changedPaths(outcome.files),
+          text: dirtyText(outcome.files, base),
+        };
       case "conflict":
         return {
           kind: "retry",
+          about: outcome.files.split("\n"),
           text: `Not landed: your commits conflict with origin/${base} in:${fenced(outcome.files)}\nThe hub undid its rebase. Rebase onto origin/${base} yourself, resolve the conflicts, commit, and call finish_item again.`,
         };
       case "refused":
@@ -878,6 +927,24 @@ export const createLandingRun = ({
           ),
         };
     }
+  };
+  /** What a landing that put `push` on its base comes to: its kept copies told, its story files `taken` after it. */
+  const landedOnBase = async (
+    workspace: WorkspaceRow,
+    item: WorkItemRow,
+    push: LandingPush,
+    stepped: string[],
+    taken: MocksTaken | undefined
+  ): Promise<Landed> => {
+    await tellKeptBoth(workspace, item, push);
+    if (item.projectId) {
+      commitMakers.lookOver(item.projectId);
+    }
+    return withMocks(item, taken, {
+      kind: "done",
+      landed: { sha: push.sha, onto: push.onto },
+      line: landedLine(workspace.base, push, stepped),
+    });
   };
   /** The story files of `workspace`, whose commits are on its base, taken into its project's folder (ui-mocks.ts `take`), whatever stops the item from here. */
   const takeMocks = async (
@@ -918,7 +985,11 @@ export const createLandingRun = ({
       // Its commits stay landed, whatever its session goes on to do.
       update(item.id, landedFields(done));
     }
-    return { kind: "retry", text: uiMocksWords.overlap(taken.both, true) };
+    return {
+      kind: "retry",
+      about: taken.both,
+      text: uiMocksWords.overlap(taken.both, true),
+    };
   };
   /**
    * The report of an item that just ended through `finish_item`, to its parent;
@@ -1236,6 +1307,10 @@ export const createLandingRun = ({
     if (conflicts.length > 0) {
       return {
         kind: "retry",
+        // Its first sentence is how much landed, when some did: no file named after that is one that didn't.
+        ...(changed.length > 0
+          ? {}
+          : { about: conflicts.map(({ path }) => path) }),
         answer,
         text: `${folderConflictWords.heldOff(conflicts, folder, changed, part)}${folderConflictWords.kept(kept, folder, machine)}`,
       };
@@ -1488,7 +1563,8 @@ export const createLandingRun = ({
       }
       return copiedLine(projectId, written);
     } catch (error) {
-      if (error instanceof OutputsWait) {
+      // Cut off, the landing they are part of runs again ({@link settleLanding}).
+      if (error instanceof OutputsWait || cutOffBy(error)) {
         throw error;
       }
       return uncollected(
@@ -1594,7 +1670,11 @@ export const createLandingRun = ({
     if (landing.kind === "retry") {
       endLanding(item.id);
       landingHeard(workspace, landing.answer);
-      return { done: false, text: landing.text };
+      return {
+        done: false,
+        text: landing.text,
+        ...(landing.about ? { about: landing.about } : {}),
+      };
     }
     return await reportLanding(item, row, workspace, submission, landing);
   };
@@ -1702,26 +1782,66 @@ export const createLandingRun = ({
    * landing. Answers the text the delegate reads, and whether the item is
    * done.
    *
+   * One whose machine was cut off in the middle of it (its agent restarted, or
+   * it went away) was refused by nobody: it stays on its row and runs again
+   * from its first step once that machine is back, which is safe to run
+   * twice, as after the hub's own restart ({@link cutLandingOver}). Until 2026-12-26 it ended there, handed
+   * back to a session that may have been asleep, with some of a folder
+   * written and nobody told.
+   *
    * The row is read here, never handed in: its `landingSince` is what names
    * this landing ({@link landingStopped}), and a copy read before the
    * landing was marked names none, so it reads as stopped at its first
    * check. On 2026-11-17 every landing ended so (the gate's removal took the
    * re-read the gate made after it ran), and nothing landed for an hour.
    */
-  const settleLanding = async (itemId: string) => {
-    const item = db.workItem(itemId);
-    const submission = item?.submission;
-    if (!(item && submission && item.landingSince && LIVE.has(item.state))) {
-      return {
-        done: false,
-        text: `${item ? `${item.title} is ${item.state} and not landing` : "The item is gone"}; nothing was landed or reported.`,
-      };
+  const settleLanding = async (itemId: string): Promise<LandingSettled> => {
+    /** How often its machine's agent ended by itself in the middle of it. */
+    let ends = 0;
+    for (;;) {
+      const item = db.workItem(itemId);
+      const submission = item?.submission;
+      if (!(item && submission && item.landingSince && LIVE.has(item.state))) {
+        return {
+          done: false,
+          text: `${item ? `${item.title} is ${item.state} and not landing` : "The item is gone"}; nothing was landed or reported.`,
+        };
+      }
+      const ran = await runLanding(item, submission);
+      if (!("cutOff" in ran)) {
+        return ran;
+      }
+      ends += Number(ran.cutOff === "itself");
+      const over = cutLandingOver(item, ends, ran);
+      if (over) {
+        return over;
+      }
+      console.log(
+        `[work-items] ${item.id}: its machine's agent ended in the middle of its landing; it runs again from its first step`
+      );
     }
+  };
+  /** One run of a landing to its outcome, or how it was cut off ({@link LandingCut}): its row says it lands still then, for the run that takes it up. */
+  const runLanding = async (
+    item: WorkItemRow,
+    submission: WorkItemSubmission
+  ): Promise<LandingSettled | LandingCut> => {
+    const [{ machineId }] = db.workspacesNamed(item.workspaceId);
+    const began = connection(machineId);
     const stop = new AbortController();
     landingStops.set(item.id, stop);
+    let cutOff: CutOff | undefined;
     try {
       return await landSubmitted(item, submission);
     } catch (error) {
+      cutOff = stop.signal.aborted ? undefined : cutOffBy(error);
+      if (cutOff === "ending") {
+        // Its row's landing still while it waits: a register leaves it to this run.
+        await lifetime.run(Effect.sleep(AGENT_ENDS_MS));
+      }
+      if (cutOff) {
+        return { cutOff, error, onNow: connection(machineId) === began };
+      }
       endLanding(item.id);
       if (error instanceof CommandStopped) {
         return stoppedWith(item, error);
@@ -1737,9 +1857,55 @@ export const createLandingRun = ({
       }
       // What waited out the landing goes: into the turn a refused landing
       // hands back, or, landed, once the turn that called finish_item is over.
-      closeTurn(item, false);
+      if (!cutOff) {
+        closeTurn(item, false);
+      }
     }
   };
+  /**
+   * What a landing that was cut off comes to, when it does not run again
+   * now. It runs again where its machine registered anew since the run began,
+   * or its agent may yet end ({@link AGENT_ENDS_MS}). Its machine away: it
+   * stands on its row, and that machine's register takes it up (work-items.ts
+   * `resumeLandings`). Its machine's agent ended by itself
+   * {@link LANDING_ENDS} times in the middle of it: it may be what ends it,
+   * and would at every return, so it is over, said to its session. No answer
+   * on a connection that stands: running it again would wait on the same
+   * silence, so it fails with that.
+   */
+  const cutLandingOver = (
+    item: WorkItemRow,
+    ends: number,
+    { cutOff, error, onNow }: LandingCut
+  ): LandingSettled | undefined => {
+    const [workspace] = db.workspacesNamed(item.workspaceId);
+    const machine = machineName(db, workspace.machineId);
+    if (ends >= LANDING_ENDS) {
+      endLanding(item.id);
+      closeTurn(item, false);
+      const text = workWords.landingEndedAgent(machine, landsIn(workspace));
+      console.warn(`[work-items] ${item.id}: ${text}`);
+      return { done: false, text };
+    }
+    if (connection(workspace.machineId) === undefined) {
+      return {
+        done: false,
+        stands: true,
+        text: workWords.landingWaits(machine),
+      };
+    }
+    if (onNow && cutOff === "lost") {
+      endLanding(item.id);
+      closeTurn(item, false);
+      throw error;
+    }
+    return undefined;
+  };
+  /** Where `workspace`'s work lands, as a sentence names it: its folder, or its branch in its repository. */
+  const landsIn = (workspace: WorkspaceRow): string =>
+    isFolderOverlay(workspace)
+      ? workspace.repoRoot
+      : `${workspace.base} of ${workspace.repoRoot}`;
   /**
    * A landing its item's end cancelled ({@link landingStops}): a stop, not a
    * failure. The item's end settled its row; the text is what the delegate

@@ -55,6 +55,7 @@ import { isHubParent } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
 import { judgedWords } from "@cawco/core/words/judged";
 import { triggerWords } from "@cawco/core/words/triggers";
+import { workWords } from "@cawco/core/words/work";
 import { ElysiaStatus } from "elysia";
 import type { DbShape } from "./db";
 import type { AcceptanceCheckRow } from "./db/acceptance-checks";
@@ -139,6 +140,7 @@ export interface AcceptanceCheckDeps {
     handMocks: WorkItems["handMocks"];
     holdWords: (itemId: string, words: string | null) => void;
     judgedMocks: WorkItems["judgedMocks"];
+    sentBack: WorkItems["sentBack"];
     startForHub: (
       request: Omit<HubStart, "reuse">,
       parent: Parent
@@ -800,9 +802,11 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     const worker = liveSession(round.itemId);
     if (worker) {
       workItems.holdWords(worker.id, judgedWords.fixing(unmet.length));
-      workItems.tellSession(
-        worker.instanceId,
-        `${round.deciderName} checked your change on ${shortSha(round.head)} against the task's acceptance criteria. Each of these is unmet; fix it before the work lands:\n\n${judgedWords.unmetComment(unmet)}\n\n${verdict.summary}\n\nFix each, then call finish_item again: the same check takes your next hand-in.`
+      workItems.sentBack(
+        worker,
+        `${round.deciderName} checked your change on ${shortSha(round.head)} against the task's acceptance criteria. Each of these is unmet; fix it before the work lands:\n\n${judgedWords.unmetComment(unmet)}\n\n${verdict.summary}\n\nFix each, then call finish_item again: the same check takes your next hand-in.`,
+        workWords.criteriaUnmet(round.deciderName),
+        unmet.map(({ line }) => line)
       );
     }
     return `Recorded: ${unmet.length} unmet. The worker fixes them, and its next hand-in comes to you as a message. End your turn.`;
@@ -844,8 +848,8 @@ export const createAcceptanceCheck = (deps: AcceptanceCheckDeps) => {
     }
     workItems.holdWords(taken.itemId, null);
     if (worker && isLive(worker.state)) {
-      workItems.tellSession(
-        worker.instanceId,
+      workItems.sentBack(
+        worker,
         `The acceptance check of your change ${how} with no verdict. Call finish_item again to check it again.`
       );
     }

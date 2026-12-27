@@ -790,6 +790,18 @@ export type WorkOrigin = Origin | "kept";
 export type LandingPhase = "completing" | "turn";
 
 /**
+ * What a landing is about to push to its base, written down before the push
+ * goes (schema `work_items.landing_push`): `onto..sha`, and whether its turn
+ * rebased it again. A landing cut off before the push was heard of finds
+ * nothing left to land when it runs again, and by this knows its own work.
+ */
+export interface LandingPush {
+  onto: string;
+  rebased: boolean;
+  sha: string;
+}
+
+/**
  * A workspace's life, which is its work items' (workspaces.ts `settle`):
  * `active` while an item there is live, or ended a moment ago and the hub
  * has not settled it, or while something holds it (a session attached, an

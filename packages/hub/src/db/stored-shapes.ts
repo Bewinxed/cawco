@@ -91,6 +91,7 @@ import type {
   ItemState as ItemStateType,
   KeepAliveStopped as KeepAliveStoppedType,
   LandingPhase as LandingPhaseType,
+  LandingPush as LandingPushType,
   LimitCompactionStage as LimitCompactionStageType,
   McpAuthMode as McpAuthModeType,
   MoveAsker as MoveAskerType,
@@ -728,6 +729,17 @@ const LandingPhaseShape = /* @__PURE__ */ builtOnUse(() =>
 export const LandingPhaseSchema: z.ZodLazy<z.ZodType<LandingPhaseType>> =
   LandingPhaseShape;
 export type LandingPhaseOutput = z.output<typeof LandingPhaseShape>;
+
+const LandingPushShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ onto: z.string(), rebased: z.boolean(), sha: z.string() }),
+    "LandingPush",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const LandingPushSchema: z.ZodLazy<z.ZodType<LandingPushType>> =
+  LandingPushShape;
+export type LandingPushOutput = z.output<typeof LandingPushShape>;
 
 const LimitCompactionStageShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
