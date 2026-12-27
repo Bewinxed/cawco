@@ -9,6 +9,10 @@
  * stays. A picture or a page a story shows goes by the same rule. What a
  * script or a route names is reached from there, so it stays.
  *
+ * What SvelteKit loads by its name alone (a route's `+page.svelte`, a hook) no
+ * file has to name, so it is the product's, and all it reaches, though a
+ * story mounts it too.
+ *
  * One kind stays though only stories draw it yet: the component a states
  * file is named for (`bento.stories.ts`'s `bento.svelte`) is the project's,
  * its story being about it, and so are its folder's index and all it is
@@ -69,6 +73,12 @@ export interface Plan {
 }
 
 export const isStatesFile = (file: string): boolean => STORY_FILE.test(file);
+
+/** Whether SvelteKit loads `file` by its name alone (svelte.dev/docs/kit/project-structure): a route's `+` files, a param matcher, a hook, a service worker, an instrumentation. */
+const isLoadedByName = (file: string): boolean =>
+  file.startsWith(`${MEMBER}src/`) && LOADED_BY_NAME.test(file);
+const LOADED_BY_NAME =
+  /\/src\/(?:routes\/(?:.*\/)?\+[^/]+|params\/[^/]+|(?:hooks(?:\.client|\.server)?|service-worker|instrumentation\.server)(?:\/index)?\.[jt]s)$/u;
 
 /** Where a file that goes stands then: core's name for it, from the toolchain root. */
 export const movedTo = (file: string): string =>
@@ -296,7 +306,9 @@ export const planOf = (
       file && fromStories.has(file) ? file : []
     );
   });
-  const roots = tree.files.filter((file) => !fromStories.has(file));
+  const roots = tree.files.filter(
+    (file) => !fromStories.has(file) || isLoadedByName(file)
+  );
   const used = reached([...roots, ...product], namings);
   const stays = reached([...used, ...components], namings);
   const moving = new Set(
