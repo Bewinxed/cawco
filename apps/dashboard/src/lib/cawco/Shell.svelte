@@ -1788,10 +1788,12 @@
              session ending the rows' own inset short of it. With the rail
              away it stands in the row before the tabs. Its items centre on
              the tabs' line, as the toggle's do (`top-bar-drop`; owner: "this
-             icon is misaligned with the rest of the tab bar"). The phone's
-             sheet carries its own (Sidebar). -->
+             icon is misaligned with the rest of the tab bar"). Where the bar
+             floats over the page and lets presses through (`under`), its
+             items take theirs back. The phone's sheet carries its own
+             (Sidebar). -->
         <div
-          class="flex flex-none items-center justify-between gap-inside self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-brand-in data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside"
+          class="flex flex-none items-center justify-between gap-inside self-stretch pt-top-bar-drop max-desk:hidden data-railed:absolute data-railed:inset-y-0 data-railed:start-brand-in data-railed:z-1 data-railed:w-brand-w data-railed:pe-inside group-data-under/top:[&>*]:pointer-events-auto"
           data-railed={!railHidden || undefined}
           data-slot="brand"
           style:--brand-start={"var(--spacing-shell-brand-start)"}
