@@ -500,9 +500,8 @@ function saidPlainly(
   if (check.by !== "rebuild" || !kept.wrote) {
     return null;
   }
-  const file = kept.wrote.file.split("/").at(-1) ?? kept.wrote.file;
   return held
-    ? { kind: "kept", words: tuneFaceWords.kept([file]) }
+    ? { kind: "kept", words: tuneFaceWords.kept([kept.wrote.file]) }
     : {
         kind: "missed",
         words: rebuildSaid(kept.rebuild) ?? tuneFaceWords.notReached(what),
@@ -2389,7 +2388,7 @@ export class TuneSession {
     this.status = {
       kind: "kept",
       words: tuneFaceWords.keptRebuild(
-        files.map((file) => file.split("/").at(-1) ?? file),
+        files,
         [...rebuilds.values()]
           .map((one) => tuneWords.rebuild(one.by, one.built))
           .join(" ")
