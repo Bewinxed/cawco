@@ -320,6 +320,7 @@
         readAt: NOW - HOUR_MS,
       })),
       pending: [],
+      notices: [],
       readings: [],
       rebalances: [],
       routing: [],

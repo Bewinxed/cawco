@@ -29,7 +29,7 @@ import type {
 } from "@cawco/core/accounts";
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import type { AgyAccountRecord } from "@cawco/core/harness/agy-account";
-import type { UsageLimitsResponse } from "@cawco/core/usage/types";
+import type { LimitNotice, UsageLimitsResponse } from "@cawco/core/usage/types";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
@@ -75,6 +75,8 @@ export interface AccountsView {
   codexSignins: { accountId: string; machineId: string }[];
   /** Accounts a provider refused for want of credit, by the model provider (hub account-marks.ts). */
   credit: AccountCredit[];
+  /** What the accounts' providers say of their limits, like an offer. */
+  notices: ({ accountId: string } & LimitNotice)[];
   /** Sign-ins started on a machine and not finished: the link or code each showed. */
   pending: PendingAccountSignin[];
   /** Each account's freshest reading: its windows, plan and extra usage. */

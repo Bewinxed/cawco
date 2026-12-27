@@ -18,6 +18,7 @@ import {
   freshWindows,
   openedAt,
   resetMinute,
+  runOutAt,
   windowKey,
   windowResetAt,
   windowSpan,
@@ -157,7 +158,12 @@ const paceOf = (
   );
 };
 
-/** One window now: use, pace and when it runs out. */
+/**
+ * One window now: use, pace and when it runs out. The pace is what the
+ * sessions there spend, for placement and the one decision; when it runs out
+ * is what a person is told, by the rule of Claude's own page (core
+ * `runOutAt`), so the two pages name one moment whatever runs there.
+ */
 const windowForecast = (
   window: LimitWindow,
   summary: UsageSummary,
@@ -177,16 +183,12 @@ const windowForecast = (
   }
   // Nothing runs there: it is heading nowhere, a pace of zero, never unknown.
   const pace = running ? paceOf(window, summary, accountId, now) : 0;
-  const left = 100 - window.percent;
-  const runsOutAt =
-    pace && pace > 0 ? now + (Math.max(left, 0) / pace) * HOUR_MS : undefined;
+  const runsOutAt = runOutAt(window, now);
   return {
     ...base,
     utilization: window.percent,
     pace,
-    ...(runsOutAt !== undefined && (reset === null || runsOutAt < reset)
-      ? { runsOutAt }
-      : {}),
+    ...(runsOutAt === null ? {} : { runsOutAt }),
   };
 };
 

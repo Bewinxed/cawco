@@ -195,6 +195,7 @@ export function seedCawSettings(): void {
     codexSignins: [],
     credit: [],
     pending: [],
+    notices: [],
     readings: [],
     rebalances: [],
     routing: [],

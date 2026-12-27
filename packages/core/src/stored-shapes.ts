@@ -6135,11 +6135,21 @@ export const ProjectOfferReasonSchema: z.ZodLazy<
 > = ProjectOfferReasonShape;
 export type ProjectOfferReasonOutput = z.output<typeof ProjectOfferReasonShape>;
 
+const LimitNoticeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ group: z.enum(["session", "weekly"]), text: z.string() }),
+    "LimitNotice",
+    "packages/core/src/usage/types.ts"
+  )
+);
+export type LimitNoticeOutput = z.output<typeof LimitNoticeShape>;
+
 const ProviderAccountReadingShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
       accountId: z.string(),
       error: z.string().nullable(),
+      notices: z.array(LimitNoticeShape.unwrap()).optional(),
       plan: z.string().nullable(),
       readAt: z.number(),
       windows: z.array(LimitWindowShape.unwrap()),

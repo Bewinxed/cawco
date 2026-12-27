@@ -1,6 +1,13 @@
 import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { HARNESS_INK } from "../mark";
-import { fmt, GUESS, type RingAccount, type StopFigure } from "./rings";
+import { dayTime } from "../usage";
+import {
+  fmt,
+  GUESS,
+  type RingAccount,
+  type StopFigure,
+  weekOut,
+} from "./rings";
 
 /** An account on the runway. */
 export interface RunwayAccount {
@@ -16,14 +23,16 @@ const WHOLE_DAYS = / 0h$/u;
 const timeTo = (at: number, now: number): string =>
   fmt(Math.max(0, at - now)).replace(WHOLE_DAYS, "");
 
-/** One of an account's limits: what is left of it, percent, and how long until it starts again. */
+/** One of an account's limits: what is used of it, percent, and how long until it starts again. */
 interface ChargeLimit {
-  left: number;
   name: string;
   resets: string | null;
+  /** The day and time it runs out before that; null when it lasts. */
+  runsOut: string | null;
+  used: number;
 }
 
-/** An account as what it has left (the meter's bars, and their list). */
+/** An account as what it has used (the meter's bars, and their list). */
 export interface Charge {
   /** Why no new session starts on it, naming the limit; null while one can. */
   blocked: string | null;
@@ -33,12 +42,14 @@ export interface Charge {
   /** Its reading is out of date: how old it is, said; null while it is current. */
   estimate: string | null;
   id: string;
-  /** Percent left on whichever of its limits is nearer. */
-  left: number;
   limits: ChargeLimit[];
   name: string;
   /** Sessions run on it now, spending it. */
   running: boolean;
+  /** Percent used of whichever of its limits is fuller. */
+  used: number;
+  /** The day and time its week runs out, before its reset; null when it lasts. */
+  weekOut: string | null;
 }
 
 /**
@@ -59,7 +70,7 @@ function blockedBy(
     const window = takesUntil.limit === "5-hour" ? ring.w5 : ring.week;
     return usageMeterWords.reached(
       takesUntil.limit,
-      ring.state !== "limit" && (window?.left ?? 0) > 0
+      ring.state !== "limit" && (window?.used ?? 100) < 100
     );
   }
   return ring.state === "limit"
@@ -67,14 +78,15 @@ function blockedBy(
     : null;
 }
 
-/** What an account has left, at `now`; `from`, the forecast's own moment. */
+/** What an account has used, at `now`; `from`, the forecast's own moment. */
 export function chargeOf(
   one: RunwayAccount,
   from: number,
   now: number,
   carrier: string | null
 ): Charge {
-  const { name, ring, signedIn } = one;
+  const { name, ring } = one;
+  const out = weekOut(ring);
   return {
     blocked: blockedBy(one, from),
     carrying: carrier === ring.id,
@@ -82,13 +94,14 @@ export function chargeOf(
     running: ring.sessions.length > 0,
     color: HARNESS_INK.claude,
     id: ring.id,
-    left: !signedIn || ring.state === "limit" ? 0 : (ring.binds?.left ?? 100),
-    limits: limitsOf(ring, now),
+    limits: limitsOf(ring, now, out),
     name,
+    used: ring.state === "limit" ? 100 : (ring.binds?.used ?? 0),
+    weekOut: out === null ? null : dayTime(out, now),
   };
 }
 
-/** A plan beside Claude's accounts (opencode Go's, an Antigravity group's) as what it has left, in its harness's ink. */
+/** A plan beside Claude's accounts (opencode Go's, an Antigravity group's) as what it has used, in its harness's ink. */
 export function planCharge(
   { name, ring }: { name: string; ring: RingAccount },
   ink: string,
@@ -107,9 +120,10 @@ export function planCharge(
       : null,
     color: ink,
     id: ring.id,
-    left: out ? 0 : (ring.binds?.left ?? 100),
     limits: limitsOf(ring, now),
     name,
+    used: out ? 100 : (ring.binds?.used ?? 0),
+    weekOut: null,
   };
 }
 
@@ -121,19 +135,24 @@ const estimateOf = (ring: RingAccount, now: number): string | null =>
       )
     : null;
 
-/** A ring's limits, each what is left and when it starts again. */
-function limitsOf(ring: RingAccount, now: number): ChargeLimit[] {
+/** A ring's limits, each what is used, when it runs out where that is a Claude week's to say, and when it starts again. */
+function limitsOf(
+  ring: RingAccount,
+  now: number,
+  out: number | null = null
+): ChargeLimit[] {
   return [
-    { name: usageMeterWords.fiveHours, of: ring.w5 },
-    { name: usageMeterWords.week, of: ring.week },
-    { name: usageMeterWords.month, of: ring.month },
-  ].flatMap(({ name, of }) =>
+    { name: usageMeterWords.fiveHours, of: ring.w5, out: null },
+    { name: usageMeterWords.week, of: ring.week, out },
+    { name: usageMeterWords.month, of: ring.month, out: null },
+  ].flatMap(({ name, of, out: at }) =>
     of
       ? [
           {
-            left: of.left,
-            name,
+            name: of.times ? `${name} ${of.times}` : name,
             resets: of.resetsAt === null ? null : timeTo(of.resetsAt, now),
+            runsOut: at === null ? null : dayTime(at, now),
+            used: of.used,
           },
         ]
       : []
@@ -149,8 +168,8 @@ export const chargeSaid = (
     ...(blocked ? [blocked] : []),
     ...(carrying ? [usageMeterWords.startsHere] : []),
     ...(running ? [usageMeterWords.runningNow] : []),
-    ...limits.map(({ left, name, resets }) =>
-      usageMeterWords.limit(name, `${Math.round(left)}%`, resets)
+    ...limits.map(({ name, resets, runsOut, used }) =>
+      usageMeterWords.limit(name, `${Math.round(used)}%`, runsOut, resets)
     ),
     ...(estimate ? [estimate] : []),
     ...(more ? [more] : []),
@@ -162,7 +181,7 @@ export const WHOLE_HOURS = / 00m$/u;
 /**
  * What the meter's bars say on pointing, after each one's own limits: when
  * new sessions stop (`stop`, `lastsMs`), or come back, or with one account
- * what it has left.
+ * what it has used.
  */
 export function chargePhrase(
   all: Charge[],
@@ -186,7 +205,7 @@ export function chargePhrase(
     return usageMeterWords.runsOut(time, all.length > 7 && !guessed);
   }
   if (!second) {
-    return usageMeterWords.left(`${Math.round(only?.left ?? 0)}%`);
+    return usageMeterWords.used(`${Math.round(only?.used ?? 0)}%`);
   }
   return usageMeterWords.lasts5h;
 }

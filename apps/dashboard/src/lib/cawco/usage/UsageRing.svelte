@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * A share as a small ring, set as a glyph of the words it stands beside
-   * (the account chip's "38% left"): the arc is the share the words name,
+   * (the account chip's "62% used"): the arc is the share the words name,
    * in the state colour of what is used, on a track that is no state's.
    * It never stands alone: the words beside it say the figure (DESIGN.md:
    * status reads by glyph, then word, then hue), so it is hidden from

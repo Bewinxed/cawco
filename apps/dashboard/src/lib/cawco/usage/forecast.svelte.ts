@@ -125,6 +125,7 @@ const claude = $derived.by((): ClaudeRings | null => {
     // The live rows, which are all an account's rings count: the board's
     // two thousand, filtered once per account, ran on every row's change.
     instances: boardStore.runningInstances,
+    notices: view.notices,
     now: nowRead(),
     routing: view.routing.find((one) => one.provider === forecast.provider),
   });

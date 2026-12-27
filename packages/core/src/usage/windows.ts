@@ -84,6 +84,45 @@ export const openedAt = (window: Clocked): number | null => {
   return reset === null || span === null ? null : reset - span;
 };
 
+/** Fewer than this share of a window gone, and its use so far says nothing yet of when it runs out. */
+const EARLY_SHARE = 0.03;
+
+/** Whether `window` opened too lately at `now` to say when it runs out; false for one whose opening is unknown. */
+export const windowEarly = (window: Clocked, now: number): boolean => {
+  const opened = openedAt(window);
+  const span = windowSpan(window);
+  return opened !== null && span !== null && now - opened < EARLY_SHARE * span;
+};
+
+/**
+ * When `window` runs out, as Claude's own usage page reckons it: the percent
+ * used so far over the time since it opened, carried on; now, for one with
+ * nothing left. Null when that lands at its reset or past it, when it is
+ * {@link windowEarly}, and for one whose reset has passed or whose opening
+ * is not known.
+ */
+export const runOutAt = (
+  window: Clocked & Used,
+  now: number
+): number | null => {
+  const opened = openedAt(window);
+  const reset = windowResetAt(window);
+  if (
+    opened === null ||
+    reset === null ||
+    reset <= now ||
+    window.percent <= 0
+  ) {
+    return null;
+  }
+  const left = Math.max(0, 100 - window.percent);
+  if (left > 0 && windowEarly(window, now)) {
+    return null;
+  }
+  const at = now + (left / window.percent) * (now - opened);
+  return at < reset ? at : null;
+};
+
 /** Whether `window` is open at `now`: it has a reset still ahead. */
 export const windowOpen = (
   window: Pick<LimitWindow, "resetsAt">,

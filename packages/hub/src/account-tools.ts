@@ -18,7 +18,7 @@ import { ACCOUNT_TOOL_NAMES } from "@cawco/core/delegate-types";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { OVER_STATUSES } from "@cawco/core/protocol";
 import { MINUTE_MS } from "@cawco/core/time";
-import { windowWords } from "@cawco/core/usage/windows";
+import { runOutAt, windowWords } from "@cawco/core/usage/windows";
 import {
   dollarWords,
   heldAccountWords,
@@ -90,8 +90,8 @@ export interface AccountRead {
   organization: string | null;
   /** The floor it is at or past, as the percent of a window allowed; null when it keeps every floor. */
   pastFloorPct: number | null;
-  /** When a window runs out before its reset, epoch ms; null when it lasts the look-ahead. */
-  runsOutAt: number | null;
+  /** When the router expects a window to run out, epoch ms, and which (decide.ts `runsShort`); null when every one lasts the look-ahead. */
+  runsShort: { at: number; window: string } | null;
   sessions: number;
   /** Why it takes no session whatever the price, in words; null when it may. */
   takesNone: string | null;
@@ -181,11 +181,23 @@ const windowLine = (
   now: number,
   detailed: boolean
 ): string[] => {
+  const out =
+    window.window.group === "weekly" && window.resetAt !== null
+      ? runOutAt(
+          {
+            group: window.window.group,
+            percent: window.usedPct,
+            resetsAt: new Date(window.resetAt).toISOString(),
+          },
+          now
+        )
+      : null;
   const line = accountReadWords.window(
     windowWords(window.window),
     window.usedPct,
     100 - window.floorPct,
-    window.resetAt === null ? null : atWords(window.resetAt, now)
+    window.resetAt === null ? null : atWords(window.resetAt, now),
+    out === null ? null : atWords(out, now)
   );
   if (!detailed) {
     return [line];
@@ -208,17 +220,37 @@ const windowLine = (
 };
 
 /**
- * How an account stands, in words: past a floor, then when it runs out, or
- * that it lasts. One past a floor takes no new session and no move, so it
+ * When the router expects one of `windows` to run out, and which: the one
+ * test of running short, as a turn's end reads its account (rebalance.ts
+ * `shortOf`). Null when they last.
+ */
+const shortOf = (
+  windows: readonly WindowRead[],
+  waitMs: number,
+  now: number
+): AccountRead["runsShort"] => {
+  const at = runsShort(windows, 0, LOOK_AHEAD_MS, waitMs, now);
+  const window = windows.find(
+    (one) => runsShort([one], 0, LOOK_AHEAD_MS, waitMs, now) === at
+  );
+  return at === null || !window
+    ? null
+    : { at, window: windowWords(window.window) };
+};
+
+/**
+ * How an account stands, in words: past a floor, then when the router
+ * expects it to run out, or that it lasts. One past a floor takes no new session and no move, so it
  * never reads as lasting.
  */
 const standingWords = (account: AccountRead, now: number): string[] => {
   const words = accountReadWords;
   const past = account.pastFloorPct;
-  if (account.runsOutAt !== null) {
+  if (account.runsShort) {
+    const { at, window } = account.runsShort;
     return [
       ...(past === null ? [] : [words.pastFloor(past)]),
-      words.runsOut(atWords(account.runsOutAt, now)),
+      words.runsShort(window, atWords(at, now)),
     ];
   }
   return [
@@ -555,7 +587,7 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
       return {
         ...base,
         windows: [],
-        runsOutAt: null,
+        runsShort: null,
         takesNone: null,
         unread: accountReadWords.providerIdle(account.provider),
       };
@@ -567,7 +599,7 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
       return {
         ...base,
         windows,
-        runsOutAt: null,
+        runsShort: null,
         takesNone: null,
         unread: accountReadWords.unread(
           takesNone && out?.kind !== "unread"
@@ -580,8 +612,7 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
       ...base,
       windows,
       pastFloorPct: pastFloorOf(fact.account),
-      // The one test of running short, as a turn's end reads its account (rebalance.ts `shortOf`).
-      runsOutAt: runsShort(windows, 0, LOOK_AHEAD_MS, fact.waitMs, now),
+      runsShort: shortOf(windows, fact.waitMs, now),
       takesNone,
       unread: null,
     };

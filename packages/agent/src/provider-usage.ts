@@ -19,7 +19,7 @@ import { failureOf } from "@cawco/core/detach";
 import { makeJoin } from "@cawco/core/effect/join";
 import { accountIds, credentialAccountIds } from "@cawco/core/paths/claude";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import type { LimitWindow } from "@cawco/core/usage/types";
+import type { LimitNotice, LimitWindow } from "@cawco/core/usage/types";
 import { Cause, Clock, Duration, Effect, Fiber } from "effect";
 import type { AgentPorts } from "./agent-ports";
 import { runFork, runPromise, thrownOf } from "./daemon-runtime";
@@ -75,7 +75,12 @@ const goWindows = (windows: LimitWindow[]): LimitWindow[] =>
   });
 
 type Read =
-  | { ok: true; plan: string | null; windows: LimitWindow[] }
+  | {
+      ok: true;
+      notices?: LimitNotice[];
+      plan: string | null;
+      windows: LimitWindow[];
+    }
   | { ok: false; error: string };
 
 const readWindows = Effect.fn("readWindows")(function* (
@@ -165,6 +170,7 @@ const readOne = Effect.fn("readOne")(function* (
   }
   const reading: ProviderAccountReading = {
     accountId,
+    ...(read.notices ? { notices: read.notices } : {}),
     windows: read.windows,
     plan: read.plan,
     readAt: yield* Clock.currentTimeMillis,

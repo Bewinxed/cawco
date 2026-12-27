@@ -9,7 +9,7 @@
    * the time until nothing can carry your new sessions and that in one
    * sentence; then one tile per Claude account in carrying order, each its
    * double dial (the disc its 5-hour window, the rim its week, filled with
-   * what is left), its figure, a sentence, its key and the sessions running
+   * what is used), its figure, a sentence, its key and the sessions running
    * on it; then opencode's plan the same way, then each Antigravity model
    * group.
    *
