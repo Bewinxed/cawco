@@ -1,7 +1,7 @@
 /**
  * A browser artifact's row and machine, and its Take over and Hand back.
  */
-import type { TakeoverLayout } from "@cawco/core/browser";
+import type { TakeoverLayout, TakeoverPage } from "@cawco/core/browser";
 import { browserWords } from "@cawco/core/words/browser";
 import type BrowserView from "./BrowserView.svelte";
 import { handBackFromPanel, takeOverFromPanel } from "./browser-acts";
@@ -43,7 +43,10 @@ export class PaneBrowser {
   /** The layout the taken-over page is in (BrowserView `form`): the head's switch. */
   browserForm = $state<TakeoverLayout["form"]>("desk");
 
-  /** The browser's view, for the head's Reload page. */
+  /** The held page's address as its machine says it, for the head's address (BrowserView `page`). */
+  browserPage = $state<TakeoverPage | null>(null);
+
+  /** The browser's view, for the head's Reload page and its address. */
   browserView = $state<BrowserView>();
 
   browserActing = $state(false);

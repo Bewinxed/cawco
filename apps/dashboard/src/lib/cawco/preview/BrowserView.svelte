@@ -6,6 +6,7 @@
     TAKEOVER_SCALE_MOST,
     type TakeoverFocus,
     type TakeoverLayout,
+    type TakeoverPage,
     type TakeoverTouchPoint,
   } from "@cawco/core/browser";
   /**
@@ -58,6 +59,7 @@
    * relay's settings), a codec this browser can't play.
    */
   import { FORMS, screenHeight } from "@cawco/core/stage";
+  import { typedAddress } from "@cawco/core/web-address";
   import { browserWords } from "@cawco/core/words/browser";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
@@ -102,6 +104,7 @@
     activePasskeyQr,
     dismissPasskeyQr,
   } from "../stores/passkey-qr.svelte";
+  import { placeOf } from "./address";
   import BrowserAddress from "./BrowserAddress.svelte";
   import { refusePasskeyFromPanel, startFromPanel } from "./browser-acts";
   import {
@@ -130,6 +133,7 @@
     addressAtFoot = false,
     viewing = $bindable(false),
     form = $bindable<Form>("desk"),
+    page: held = $bindable<TakeoverPage | null>(null),
   }: {
     instanceId: string;
     artifactId: string;
@@ -139,6 +143,8 @@
     viewing?: boolean;
     /** The layout the page is in while the person holds it (the head's switch); each take-over starts on the device's own. */
     form?: Form;
+    /** The held page as its machine says it, for the address in the head; null while nobody holds it, or it is not known yet. */
+    page?: TakeoverPage | null;
     /** The browser as the hub lists it; null until its machine reported it. */
     browser: ListedBrowser | null;
     /** The session's machine: its name, and whether the hub reaches it. */
@@ -694,7 +700,12 @@
         screenCanvas,
         events,
         counted,
-        focused
+        {
+          focus: focused,
+          page: (next) => {
+            held = next;
+          },
+        }
       );
       made.layout(laid);
       frames = made;
@@ -712,6 +723,7 @@
       }
       if (frames === opened) {
         frames = null;
+        held = null;
       }
       streamState = { kind: "connecting" };
     };
@@ -774,6 +786,53 @@
       frames?.reload();
     }
   }
+
+  /** The page before this one (the address's Back). */
+  export function goBack() {
+    if (driving && held?.back) {
+      frames?.back();
+    }
+  }
+
+  /** Why the address typed last opened nothing, said beside its field until the person leaves it. */
+  let misread = $state<string | null>(null);
+
+  /** The address's field left: what it said goes. */
+  export function leaveAddress() {
+    misread = null;
+  }
+
+  /** A typed address opened in the held page; false, and why beside its field, when it is none a browser here opens. */
+  export function goTo(typed: string): boolean {
+    if (!driving) {
+      return false;
+    }
+    const to = typedAddress(typed);
+    if ("refused" in to) {
+      misread = browserWords.addressRefused[to.refused];
+      return false;
+    }
+    misread = null;
+    frames?.go(to.url);
+    return true;
+  }
+
+  /** What the agent asked the person to hold it for, and who can use what they sign in to: said the whole while they hold it, so the page's room never moves as they go elsewhere. */
+  const asked = $derived.by(() => {
+    if (!(mine && browser?.asked)) {
+      return null;
+    }
+    const { origin, share, site } = browser.asked;
+    return {
+      what: browserWords.askedFor(site ?? placeOf(origin).domain, !!share),
+      who: share
+        ? browserWords.usedBy(
+            share,
+            browser.key.startsWith("project:") ? "project" : "projectless"
+          )
+        : null,
+    };
+  });
 
   /** A point on the page in the stream's own pixels, the picture letterboxed in its box. */
   function at(event: { clientX: number; clientY: number }) {
@@ -1575,9 +1634,9 @@
   const passkeyHere = new PasskeyHere(() => passkeyQr);
 
   /** The card goes at the press; one its machine could not end is said, since the page still waits. */
-  async function closePasskey(asked: PasskeyQrFrame) {
-    dismissPasskeyQr(asked.key);
-    refusal = await refusePasskeyFromPanel(asked.key, asked.machineId);
+  async function closePasskey(qr: PasskeyQrFrame) {
+    dismissPasskeyQr(qr.key);
+    refusal = await refusePasskeyFromPanel(qr.key, qr.machineId);
   }
 </script>
 
@@ -1596,6 +1655,15 @@
       onmousedown: (event: MouseEvent) => event.preventDefault(),
     }}
   />
+{/snippet}
+
+<!-- Why a typed address opened nothing, beside its field: over the page
+     under the head on a desk, right above the address on a phone. -->
+{#snippet misreadHere(why: string)}
+  <Alert data-slot="browser-misread" variant="destructive">
+    <AlertTitle><span class="text-pretty wrap-anywhere">{why}</span></AlertTitle
+    >
+  </Alert>
 {/snippet}
 
 <section
@@ -1802,7 +1870,7 @@
            while the person drives its controls: Fit the page on the
            desktop layout, Reload page, and Show keyboard. -->
       <div
-        class="flex w-(--screen-w) min-w-0 items-center gap-items px-inset"
+        class="relative flex w-(--screen-w) min-w-0 items-center gap-items px-inset"
         data-slot="browser-foot"
         style:--screen-w="{screen.w}px"
         {@attach frameSize(
@@ -1812,11 +1880,20 @@
           }
         )}
       >
-        <div class="flex min-w-0 flex-1">
+        {#if misread}
+          <div class="absolute inset-x-0 bottom-full z-1 p-inset">
+            {@render misreadHere(misread)}
+          </div>
+        {/if}
+        <div class={["flex min-w-0 flex-1", mine && "*:flex-1"]}>
           <BrowserAddress
             connecting={streamState.kind !== "live"}
             {mine}
+            onback={goBack}
+            ongo={goTo}
+            onleave={leaveAddress}
             origin={browser?.origin ?? null}
+            page={held}
           />
         </div>
         {#if driving}
@@ -1872,6 +1949,11 @@
           // Gone with the person's control: a focused field removed sends no blur.
           sinkFocused = false;
         }}></textarea>
+    {/if}
+    {#if misread && !addressAtFoot}
+      <div class="absolute inset-x-0 top-0 z-1 p-inset">
+        {@render misreadHere(misread)}
+      </div>
     {/if}
     {#if refusal}
       <div
@@ -1965,6 +2047,17 @@
         <AlertDescription>{noPasskeys}</AlertDescription>
       </Alert>
     </div>
+  {/if}
+  {#if asked}
+    <!-- Under the page, never over it: the site the person took it over for
+         stays said wherever they have gone since. -->
+    <p
+      class="m-0 flex flex-none flex-wrap gap-x-items px-inset py-items type-meta"
+      data-slot="browser-asked"
+    >
+      <span class="font-medium text-tx wrap-anywhere">{asked.what}</span>
+      {#if asked.who}<span class="text-tx-2 text-pretty">{asked.who}</span>{/if}
+    </p>
   {/if}
   {#if host === "local"}
     <!-- Content under the stream, never a band over it: why this machine

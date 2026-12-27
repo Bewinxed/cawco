@@ -1,6 +1,7 @@
 <script lang="ts">
-  import type { ListedBrowser } from "@cawco/core/browser";
+  import type { ListedBrowser, TakeoverPage } from "@cawco/core/browser";
   import { detach } from "@cawco/core/detach";
+  import { artifactWords } from "@cawco/core/words/artifacts";
   import { browserWords } from "@cawco/core/words/browser";
   import { ws } from "msw";
   import { MediaQuery } from "svelte/reactivity";
@@ -29,7 +30,10 @@
    * default), `scrolled` (the page scrolled down its invoices), `starting`
    * (the browser waking), `building` (its image, step 3 of 7), `connecting`
    * (live, the stream not yet in), `mine` (the person holds it: the
-   * pointer in the address, Hand back, and under a finger Show keyboard), `unreachable` (the agent
+   * pointer in the address, Back and the address as a field, Hand back,
+   * under the page what it was taken over for, and under a finger Show
+   * keyboard), `elsewhere` (held, gone to another site since),
+   * `far` (the same, its address longer than the field), `unreachable` (the agent
    * opened an address that fails: the browser's own error page),
    * `lost` (the view's link closed), `failed` (the browser didn't start),
    * `away` (its machine isn't connected), `local` (a machine with no
@@ -90,6 +94,8 @@
   const phone = new MediaQuery(PHONE_QUERY);
   /** The stream is drawn: there is a page to take over. */
   let viewing = $state(false);
+  /** The held page's address, for the head's address. */
+  let where = $state<TakeoverPage | null>(null);
   /** The layout the held page is in: the head's switch. */
   let form = $state<"phone" | "desk">("desk");
   const LAYOUTS = [
@@ -110,6 +116,7 @@
   /** What the view sends on the take-over's socket, as far as the bench reads it. */
   const Said = z.object({
     t: z.string(),
+    url: z.string().optional(),
     layout: z
       .object({ width: z.number().optional(), height: z.number().optional() })
       .optional(),
@@ -125,12 +132,16 @@
   const ORIGIN: Record<string, string> = {
     long: "https://pr-2417-billing-settings-preview.staging.northwind-internal.dev",
     unreachable: "https://staging.northwind.dev",
+    elsewhere: "https://mail.google.com",
+    far: "http://host.containers.internal:19271",
   };
   const origin = $derived(
     real ? realOrigin : (ORIGIN[asked] ?? "https://app.northwind.dev")
   );
 
-  const mine = $derived(real ? since !== null : asked === "mine");
+  const mine = $derived(
+    real ? since !== null : ["mine", "elsewhere", "far"].includes(asked)
+  );
   /** The browser's own state where the bench's isn't live. */
   const STATE_OF: Record<string, ListedBrowser["state"]> = {
     starting: "starting",
@@ -158,6 +169,15 @@
     takeover: mine
       ? { by: "", requestId: null, since: since ?? Date.now() }
       : null,
+    ...(mine
+      ? {
+          asked: {
+            origin: "https://app.northwind.dev",
+            share: "project" as const,
+            site: "Northwind",
+          },
+        }
+      : {}),
   });
   const machine = {
     machineId: "build-box",
@@ -391,6 +411,19 @@
 
     /** The page's screencast: each frame its size, then its JPEG, at the layout the view asked for. */
     function sendFrames(client: ViewClient) {
+      // The page's address as the daemon says it, and the pages behind it.
+      const been = [
+        "https://app.northwind.dev/settings/billing",
+        ...(asked === "elsewhere"
+          ? ["https://mail.google.com/mail/u/0/#inbox"]
+          : []),
+        ...(asked === "far" ? ["http://host.containers.internal:19271/"] : []),
+      ];
+      const sayPage = () =>
+        client.send(
+          JSON.stringify({ t: "page", url: been.at(-1), back: been.length > 1 })
+        );
+      sayPage();
       const frame = () =>
         canvas.toBlob(async (jpeg) => {
           if (!jpeg) {
@@ -408,7 +441,13 @@
       client.addEventListener("close", () => clearInterval(sending));
       client.addEventListener("message", ({ data }) => {
         const said = Said.safeParse(JSON.parse(String(data)));
-        if (said.success && said.data.t === "layout") {
+        if (said.success && said.data.t === "back") {
+          been.pop();
+          sayPage();
+        } else if (said.success && said.data.t === "go") {
+          been.push(said.data.url ?? "");
+          sayPage();
+        } else if (said.success && said.data.t === "layout") {
           // The page laid out again at the layout's size.
           const laid = said.data.layout;
           canvas.width = laid?.width ?? W;
@@ -515,11 +554,30 @@
     ></DropdownMenu.Item
   >
 {/snippet}
-{#snippet addressBar()}
-  <BrowserAddress connecting={!viewing} {mine} {origin} />
+{#snippet addressBar(narrow = false)}
+  <BrowserAddress
+    {narrow}
+    connecting={!viewing}
+    {mine}
+    onback={() => view?.goBack()}
+    ongo={(typed) => view?.goTo(typed) ?? false}
+    onleave={() => view?.leaveAddress()}
+    {origin}
+    page={where}
+  />
+{/snippet}
+{#snippet addressCompact()}
+  {@render addressBar(true)}
 {/snippet}
 {#snippet addressMenu()}
-  <BrowserAddress as="menu" connecting={!viewing} {mine} {origin} />
+  <BrowserAddress
+    as="menu"
+    connecting={!viewing}
+    {mine}
+    onback={() => view?.goBack()}
+    {origin}
+    page={where}
+  />
 {/snippet}
 {#snippet layoutBar()}
   <BarSegments
@@ -592,6 +650,7 @@
               key: "address",
               priority: HEAD_PRIORITY.address,
               bar: addressBar,
+              ...(mine ? { compact: addressCompact } : {}),
               menu: addressMenu,
               place: "lead" as const,
             },
@@ -613,7 +672,7 @@
     label="Preview"
     onclose={() => undefined}
     placement={phone.current ? "sheet" : "beside"}
-    title="Check the billing page after the plan change"
+    title={artifactWords.kindWord.browser}
   >
     {#if stood}
       <BrowserView
@@ -622,6 +681,7 @@
         artifactId="northwind-billing"
         {browser}
         bind:form
+        bind:page={where}
         instanceId="bench"
         {machine}
         bind:viewing

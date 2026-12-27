@@ -463,6 +463,8 @@ export interface TakeoverTouchPoint {
  * activates nothing, that finger dragged on (`select`), which carries the
  * selection to the word under it, the page loaded again (`reload`: a
  * site that chose its markup by touch as it loaded takes the layout's),
+ * the page before it in its own history (`back`), another address opened
+ * in it (`go`, core web-address.ts `typedAddress`),
  * and where the page's focus stands asked (`askFocus`: the daemon answers
  * a {@link TakeoverFocus} when the page has one), for the desktop layout's
  * zoom to open on it.
@@ -478,6 +480,8 @@ type TakeoverMessage =
   | { t: "hold"; x: number; y: number }
   | { t: "select"; x: number; y: number }
   | { t: "reload" }
+  | { t: "back" }
+  | { t: "go"; url: string }
   | { t: "askFocus" };
 
 /**
@@ -505,6 +509,18 @@ export interface TakeoverFocus {
   width: number;
   x: number;
   y: number;
+}
+
+/**
+ * What a take-over's daemon tells its view beside the frames as the page
+ * moves: its whole address, null while it shows no web page, and whether
+ * there is a page to go back to. Said on the view's own socket alone: the
+ * browser's row carries no more of it than its origin.
+ */
+export interface TakeoverPage {
+  back: boolean;
+  t: "page";
+  url: string | null;
 }
 
 /** The most device px a phone layout draws each CSS px at: a phone's 3x. */
@@ -565,6 +581,8 @@ export interface KeptSignInsFrame {
  * `progress`, `origin`, `noPasskeys`, from its latest frame).
  */
 export interface ListedBrowser {
+  /** What the person holds it for, while they do: the site the agent asked about, and, for a sign-in, who can use it once it is handed back. */
+  asked?: { origin: string; share?: SignInShare; site?: string };
   /** {@link BrowserRow.handBackGaveUp} */
   handBackGaveUp?: true;
   host: BrowserHostKind;

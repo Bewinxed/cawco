@@ -174,6 +174,8 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
     get(requestId: string):
       | (BrowserAskFrame & {
           instanceId: string;
+          /** Who the person picked to keep a sign-in, once they took it. */
+          keeper?: SignInShare;
           pinned?: BrowserKey;
           targetId: string;
         })
@@ -185,6 +187,9 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         found && {
           ...found.asked.browser,
           instanceId: found.ask.instanceId,
+          ...(found.asked.taken?.share
+            ? { keeper: found.asked.taken.share }
+            : {}),
           ...(found.asked.pinned ? { pinned: found.asked.pinned } : {}),
           targetId: found.asked.targetId,
         }

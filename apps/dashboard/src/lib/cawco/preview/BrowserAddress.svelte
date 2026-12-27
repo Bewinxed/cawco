@@ -14,21 +14,39 @@
    * it means (nothing done here reaches the agent). No chip: a "Private"
    * mark louder than the address said nothing of what was private; no
    * padlock: it read as a secure connection.
+   *
+   * Held, it is a browser's own address (the owner, 2026-12-27: "back and
+   * an address bar"): Back leads its glass, and the place is a field, which
+   * shows the whole address, all of it selected, while it has the caret.
+   * Enter opens what was typed; Escape, or leaving it, puts the page's own
+   * back. The field stands in the place's own box, so nothing beside it
+   * moves as it opens.
+   *
    * It stands only while the browser is live; the stream's own face says
    * every other state. `as="menu"` is the same as More's first line, where
    * a desk's head lacks the room; the origin wraps there.
    */
+  import type { TakeoverPage } from "@cawco/core/browser";
   import { browserWords } from "@cawco/core/words/browser";
-  import { BarGlass } from "#lib/components/ui/bar-glass/index.js";
+  import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
-  import { IconAgentLinear, IconInteractLinear } from "#lib/icons.js";
+  import {
+    IconAgentLinear,
+    IconChevronLeft,
+    IconInteractLinear,
+  } from "#lib/icons.js";
   import { placeOf } from "./address";
 
   let {
     origin,
     mine,
+    page = null,
     connecting = false,
+    narrow = false,
     as = "bar",
+    onback,
+    ongo,
+    onleave,
   }: {
     /** The page in front's origin; null while it shows none. */
     origin: string | null;
@@ -36,8 +54,18 @@
     connecting?: boolean;
     /** The person holds the browser. */
     mine: boolean;
+    /** The field at its least width, where the head has no room for the whole of it. */
+    narrow?: boolean;
+    /** The held page's whole address, and whether it has one to go back to; null until its machine says. */
+    page?: TakeoverPage | null;
     /** In the head (or over the stream's foot), or as More's line. */
     as?: "bar" | "menu";
+    /** Back, pressed. */
+    onback?: () => void;
+    /** An address typed and entered; false when it opens nothing, and the field keeps it. */
+    ongo?: (typed: string) => boolean;
+    /** The field left, whatever it held. */
+    onleave?: () => void;
   } = $props();
 
   /** Who drives, in words: the glyph's tooltip and the address's name. While the person holds it, what that means for the agent too. */
@@ -46,12 +74,28 @@
       ? `${browserWords.youHaveControl}. ${browserWords.privateLine}`
       : browserWords.agentDriving
   );
-  const place = $derived(origin ? placeOf(origin) : null);
+  /** The page's address: held, as its machine says it; watched, its origin. */
+  const address = $derived((mine && page ? page.url : null) ?? origin);
+  const place = $derived(address ? placeOf(address) : null);
   /** What stands for the origin when there is none: no page is open, once that is known. */
   const none = $derived(
     connecting ? browserWords.connecting : browserWords.noPage
   );
   const name = $derived(`${origin ?? none}, ${control}`);
+
+  let field = $state<HTMLInputElement>();
+  /** What the person is typing; null while the field shows the page's own address. */
+  let typed = $state<string | null>(null);
+  /** What was entered last opened nothing, until it is changed or left. */
+  let refused = $state(false);
+
+  function enter(event: SubmitEvent) {
+    event.preventDefault();
+    refused = !ongo?.(typed ?? "");
+    if (!refused) {
+      field?.blur();
+    }
+  }
 </script>
 
 {#snippet glyph()}
@@ -66,7 +110,27 @@
   <span class="sr-only" data-slot="browser-control">{control}</span>
 {/snippet}
 
+<!-- The place on one line: what leads the domain gives way first, from its
+     end; the domain never, but in a field, whose width is its own. -->
+{#snippet placed(ends = "")}
+  {#if place}
+    {#if place.scheme}<span class="flex-none text-tx-2">{place.scheme}</span
+      >{/if}
+    <span
+      class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2"
+      >{place.lead}</span
+    ><span class={["flex-none whitespace-nowrap", ends]}>{place.domain}</span>
+  {:else}
+    <span class="whitespace-nowrap">{none}</span>
+  {/if}
+{/snippet}
+
 {#if as === "menu"}
+  {#if mine}
+    <DropdownMenu.Item disabled={!page?.back} onSelect={() => onback?.()}>
+      <IconChevronLeft /><span>{browserWords.back}</span>
+    </DropdownMenu.Item>
+  {/if}
   <DropdownMenu.Label data-slot="browser-address">
     <span class="mark-line flex items-center gap-items" title={control}>
       {@render glyph()}
@@ -76,12 +140,86 @@
       {@render held()}
     </span>
   </DropdownMenu.Label>
+{:else if mine}
+  <BarGlass form="group">
+    <BarItem
+      aria-disabled={!page?.back || undefined}
+      data-slot="browser-back"
+      icon={IconChevronLeft}
+      label={browserWords.back}
+      onclick={() => onback?.()}
+    />
+    <form
+      class="group/address mark-line flex h-row-compact min-w-0 max-w-80 flex-1 items-center gap-inside ps-inside pe-inset type-meta text-tx"
+      data-mine
+      data-slot="browser-address"
+      onsubmit={enter}
+      title={typed === null && address ? `${control}: ${address}` : undefined}
+    >
+      <span aria-hidden="true" class="mark-cell flex-none text-tx-2"
+        >{@render glyph()}</span
+      >
+      <!-- The field's width is its own, never the address's, so nothing in
+           the head moves as the page does. A place longer than it shows its
+           end, where the site's own name is. -->
+      <span
+        class={[
+          "grid flex-1 items-center *:col-start-1 *:row-start-1",
+          narrow ? "w-28" : "w-40 @desk:w-72",
+        ]}
+      >
+        <span
+          aria-hidden="true"
+          class="pointer-events-none flex min-w-0 justify-end overflow-clip fold-flat group-focus-within/address:invisible"
+          data-box
+          data-slot="browser-origin">{@render placed("me-auto")}</span
+        >
+        <input
+          bind:this={field}
+          aria-invalid={refused || undefined}
+          aria-label={browserWords.address}
+          autocapitalize="off"
+          autocomplete="off"
+          autocorrect="off"
+          class="w-full min-w-0 border-0 bg-transparent p-0 text-inherit outline-none not-focus:text-transparent selection:bg-highlight"
+          data-slot="browser-field"
+          enterkeyhint="go"
+          inputmode="url"
+          onblur={() => {
+            typed = null;
+            refused = false;
+            onleave?.();
+          }}
+          onfocus={(event) => {
+            typed = address ?? "";
+            const { currentTarget } = event;
+            // After the press that gave it the caret has placed it.
+            requestAnimationFrame(() => currentTarget.select());
+          }}
+          oninput={(event) => {
+            typed = event.currentTarget.value;
+            refused = false;
+          }}
+          onkeydown={(event) => {
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              event.currentTarget.blur();
+            }
+          }}
+          readonly={!page}
+          spellcheck="false"
+          type="text"
+          value={typed ?? address ?? ""}
+        />
+      </span>
+      {@render held()}
+    </form>
+  </BarGlass>
 {:else}
   <BarGlass form="group">
     <div
       aria-label={name}
       class="mark-line flex h-row-compact min-w-0 max-w-80 items-center gap-inside ps-items pe-inset type-meta text-tx"
-      data-mine={mine || undefined}
       data-slot="browser-address"
       role="status"
       title={origin ? `${control}: ${origin}` : control}
@@ -89,26 +227,12 @@
       <span aria-hidden="true" class="mark-cell flex-none text-tx-2"
         >{@render glyph()}</span
       >
-      <!-- The place on one line: what leads the domain gives way first,
-           from its end; the domain never. -->
       <span
         aria-hidden="true"
         class="flex min-w-0"
         data-box
-        data-slot="browser-origin"
+        data-slot="browser-origin">{@render placed()}</span
       >
-        {#if place}
-          {#if place.scheme}<span class="flex-none text-tx-2"
-              >{place.scheme}</span
-            >{/if}
-          <span
-            class="min-w-0 overflow-clip text-ellipsis whitespace-nowrap text-tx-2"
-            >{place.lead}</span
-          ><span class="flex-none whitespace-nowrap">{place.domain}</span>
-        {:else}
-          <span class="whitespace-nowrap">{none}</span>
-        {/if}
-      </span>
       {@render held()}
     </div>
   </BarGlass>
