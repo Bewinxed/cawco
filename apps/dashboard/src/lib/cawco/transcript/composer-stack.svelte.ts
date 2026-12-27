@@ -1,8 +1,10 @@
 import type { AwayNote } from "@cawco/core/away-note";
+import { detach } from "@cawco/core/detach";
 import type {
   ProjectOfferAccepted,
   ProjectOfferSummary,
 } from "@cawco/core/frames";
+import { LET_GO } from "@cawco/core/let-go";
 import { questionsOf } from "@cawco/core/question";
 import {
   flushSync,
@@ -466,40 +468,92 @@ export function keepFloor(
   return () => sizes.disconnect();
 }
 
+/** Each row of `scroller` that slides now (motion/rows, a list on its own clock). */
+const slidesIn = (scroller: HTMLElement | null): Animation[] =>
+  [...(scroller?.querySelectorAll<HTMLElement>("[data-flip-over]") ?? [])]
+    .flatMap((row) => row.getAnimations())
+    .filter((run) => run.playState === "running");
+
 /**
  * Card `card` of `kind`, which scrolls in one part, kept in its `hold`: its
  * least and where it folds at rest, as the card, its scroller, any block it
  * holds or its room resizes (a new text, a face loading, the pane's
  * height). For an effect: hands back its cleanup.
+ *
+ * From the person's first press, key or scroll in it, it folds where it did
+ * until its room changes: a press that unfolds a row would else move the
+ * card's top, and the row away from their finger. Its fold is the most it
+ * stands at, so with less in it, it is still as short as that. It is read
+ * with its rows at rest: one that slides is drawn where it was.
  */
 export const keepScroller = (
   hold: StackHold,
   card: HTMLElement,
   kind: Exclude<FloorKind, "ask" | "offer">
 ): (() => void) => {
+  const scroller = scrollerIn(card);
+  const room = foldRoomIn(card);
   let fold: number | null = null;
-  return keepFloor(
+  let least = 0;
+  /** The room it stood in at the person's first act in it. */
+  let actedIn: number | null = null;
+  const acts = new AbortController();
+  for (const act of ["pointerdown", "keydown", "wheel"] as const) {
+    card.addEventListener(
+      act,
+      () => {
+        actedIn ??= room?.offsetHeight ?? 0;
+      },
+      { capture: true, passive: true, signal: acts.signal }
+    );
+  }
+  let sizes: FrameObserver | undefined;
+  let waits = false;
+  const stop = keepFloor(
     hold,
-    (sizes) => {
-      const scroller = scrollerIn(card);
-      const room = foldRoomIn(card);
-      sizes.observe(card);
+    (observer) => {
+      sizes = observer;
+      observer.observe(card);
       if (scroller) {
-        sizes.observe(scroller);
-        sizes.observeChildren(scroller);
+        observer.observe(scroller);
+        observer.observeChildren(scroller);
       }
       if (room) {
-        sizes.observe(room);
+        observer.observe(room);
       }
     },
     () => {
-      fold = foldOf(card, kind);
-      return FLOORS[kind](card) ?? 0;
+      const slides = slidesIn(scroller);
+      if (slides.length > 0) {
+        if (!waits) {
+          waits = true;
+          detach(
+            Promise.allSettled(slides.map((run) => run.finished)).then(() => {
+              waits = false;
+              sizes?.readNext();
+            }),
+            "read a card's fold with its rows at rest"
+          );
+        }
+        return least;
+      }
+      if (actedIn !== null && actedIn !== (room?.offsetHeight ?? 0)) {
+        actedIn = null;
+      }
+      if (actedIn === null) {
+        fold = foldOf(card, kind);
+      }
+      least = FLOORS[kind](card) ?? 0;
+      return least;
     },
     () => {
       hold.fold = fold;
     }
   );
+  return () => {
+    acts.abort(LET_GO);
+    stop();
+  };
 };
 
 /** The away note standing on a conversation's pile (AwayNoteCard). */

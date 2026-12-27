@@ -22,6 +22,7 @@
    */
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { IconClose } from "#lib/icons.js";
+  import { track } from "#lib/platform/track.js";
   import RowFault from "../RowFault.svelte";
   import { keepScroller, stackHold } from "../transcript/composer-stack.svelte";
   import { type WaitingRow, waitingTitle } from "./rows";
@@ -34,6 +35,7 @@
     faultOf,
     onopen,
     onclose,
+    shown = true,
   }: {
     rows: WaitingRow[];
     /** Why the last read of the list failed; it keeps the rows it had. */
@@ -44,6 +46,8 @@
     faultOf?: (row: WaitingRow) => string | null;
     onopen: (row: WaitingRow) => void;
     onclose: () => void;
+    /** Its parts are up: the card stands whole in front. */
+    shown?: boolean;
   } = $props();
 
   const titleId = $props.id();
@@ -60,10 +64,11 @@
 
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
-  // Its least, its title and its first row, and where it folds.
-  $effect(() =>
-    hold && section ? keepScroller(hold, section, "waiting") : undefined
-  );
+  // Its least, its title and its first row, and where it folds: anew each time it opens.
+  $effect(() => {
+    track(shown);
+    return hold && section ? keepScroller(hold, section, "waiting") : undefined;
+  });
 </script>
 
 <section

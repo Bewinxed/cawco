@@ -101,10 +101,18 @@
   {@attach shown === undefined && headScrub}
 >
   {#if solid}
-    <!-- The ground whole under the head, coming in as the ramp does. -->
+    <!-- The ground whole under the head, coming in as the ramp does. A layer
+         of its own, as the blur beside it is: painted with the page, WebKit
+         left it out while the box round it moved over rows that had just slid
+         (the plan's card, its top moving as it folds), and they showed whole
+         under the title. -->
     <div
       data-slot="layer"
-      class={["absolute inset-x-0 top-0 h-solid", come, tint]}
+      class={[
+        "absolute inset-x-0 top-0 h-solid will-change-transform",
+        come,
+        tint,
+      ]}
     ></div>
   {/if}
   <!-- Each layer clear while nothing is under it: at rest at the top, and

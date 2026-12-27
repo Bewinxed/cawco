@@ -2599,7 +2599,7 @@
 
 <!-- The list of what waits and the plan, as their cards on the composer's
      stack draw them (`stackLayers`). -->
-{#snippet waitingBody()}
+{#snippet waitingBody(shown: boolean)}
   <WaitingCard
     again={waitList.again}
     failure={waitList.failure}
@@ -2607,6 +2607,7 @@
     onclose={() => openWaiting(false)}
     onopen={waitList.open}
     rows={waitList.rows}
+    {shown}
   />
 {/snippet}
 
