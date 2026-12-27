@@ -109,6 +109,7 @@ import {
   type CONTROL_WORKSPACE_AT,
   type CONTROL_WORKSPACE_BUNDLE,
   type CONTROL_WORKSPACE_CREATE,
+  type CONTROL_WORKSPACE_LAND,
   CutCommitGone,
   holdsNothing,
 } from "@cawco/core/workspace/controls";
@@ -208,7 +209,12 @@ import {
   foldersAbove,
   isRemade,
 } from "./folder-inventory";
-import { keepNamed, landChanges, readChanges } from "./folder-landing";
+import {
+  keepNamed,
+  landChanges,
+  readChanges,
+  startedAsTold,
+} from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { whatStandsAt } from "./found-folder";
@@ -648,7 +654,7 @@ const placeFirst = async (
     account,
     first,
     projectId,
-  }: Omit<CreateAsked, "gettingStores" | "placeRows">
+  }: Pick<CreateAsked, "account" | "first" | "projectId">
 ): Promise<void> => {
   const named = account || null;
   if (named) {
@@ -1046,6 +1052,8 @@ const clearStaleLayer = async (
 /** What a create is handed besides the folder: the hub's names for the workspace's first session and its project. */
 interface CreateAsked {
   account: string | null;
+  /** When the hub has it that a folder workspace made again was first made, by this machine's clock ({@link FolderRemake} `agoMs`). */
+  began: number | undefined;
   first: WorkspaceFirstSession | null;
   /** Told once the workspace waits for its clones of the host's package stores alone. */
   gettingStores: () => void;
@@ -1119,10 +1127,16 @@ const createNow = async (
     typeof CONTROL_WORKSPACE_CREATE
   >
 ): Promise<WorkspaceCheckout> => {
+  // Before anything is waited for: the age was counted as the hub asked.
+  const began =
+    at && !("commit" in at) && at.agoMs !== undefined
+      ? Date.now() - at.agoMs
+      : undefined;
   // What this machine lacks first, before the folder is read at all.
   await refuseShortOfWorkspace("delegate");
   const asked: CreateAsked = {
     account: account ?? null,
+    began,
     first: first ?? null,
     gettingStores: () => gettingStores(id),
     placeRows,
@@ -1600,7 +1614,7 @@ const makeFolderLayer = async (
   id: string,
   folder: string,
   cut: WorkspaceCut | FolderRemake | undefined,
-  { account, first, gettingStores, placeRows, projectId }: CreateAsked
+  { account, began, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const path =
     process.platform === "linux"
@@ -1628,7 +1642,7 @@ const makeFolderLayer = async (
     }
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
-    const back = carry ? await filesBack(workspace, carry) : undefined;
+    const back = carry ? await filesBack(workspace, carry, began) : undefined;
     const left = await putEarlierWork(workspace, carry, back?.left ?? []);
     await markMade(id);
     await settleCarries(id);
@@ -1667,15 +1681,16 @@ const settledOf = async (
   return settled.length > 0 ? { settled } : {};
 };
 
-/** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`), or that someone deleted it. */
+/** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`, `began` as it has it), or that someone deleted it. */
 const filesBack = async (
   workspace: WorkspaceRef,
-  carry: string
+  carry: string,
+  began: number | undefined
 ): ReturnType<typeof putChangesBack> => {
   if (!(await lstat(carry).catch(unlessGone(undefined)))) {
     return { conflicts: [], left: [carryGone(carry)] };
   }
-  const back = await putChangesBack(workspace, carry);
+  const back = await putChangesBack(workspace, carry, began);
   await tellPutBack(workspace.id, carry);
   await tellUnread(workspace.id, carry);
   return back;
@@ -4475,22 +4490,37 @@ const landing = makeKeyedLock<string>();
  * while the hub pushes its commits: the item has finished, and its delegate
  * waits on this landing's answer. `heard` is the last such answer the hub
  * has; a hub from before it was asked says none, and is taken to have it.
+ * `agoMs`, how long ago the workspace was first made, says when its work
+ * began where nothing here does (folder-landing.ts `startedAsTold`).
  */
 export const workspaceLand = (
-  workspace: WorkspaceRef,
-  replace: readonly string[],
-  heard?: string | null,
-  sends = false
-): Promise<WorkspaceLanded> =>
-  landing.run(workspace.id, () => landNow(workspace, replace, heard, sends));
+  ...[workspace, replace, heard, sends, agoMs]: ControlArgs<
+    typeof CONTROL_WORKSPACE_LAND
+  >
+): Promise<WorkspaceLanded> => {
+  const began = typeof agoMs === "number" ? Date.now() - agoMs : undefined;
+  return landing.run(workspace.id, () =>
+    landNow(workspace, replace, { began, heard, sends: sends ?? false })
+  );
+};
+
+/** What the hub says with a landing it asks for ({@link workspaceLand}): `began`, when the workspace was first made, by this machine's clock. */
+interface LandAsked {
+  began: number | undefined;
+  heard: string | null | undefined;
+  sends: boolean;
+}
 
 const landNow = async (
   workspace: WorkspaceRef,
   replace: readonly string[],
-  heard: string | null | undefined,
-  sends: boolean
+  { began, heard, sends }: LandAsked
 ): Promise<WorkspaceLanded> => {
-  const layer = await folderLayer(workspace);
+  const layer = await startedAsTold(
+    workspace.id,
+    await folderLayer(workspace),
+    began
+  );
   const read = await readBefore(
     workspace.id,
     heard === undefined ? (layer.said?.id ?? null) : heard,

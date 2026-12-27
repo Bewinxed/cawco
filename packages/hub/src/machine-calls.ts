@@ -9,7 +9,10 @@ import { READ_SKILL_FOLDER } from "@cawco/core/fleet";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { machineLabel } from "@cawco/core/machine-names";
 import type { ControlPayload, InstanceRow } from "@cawco/core/protocol";
-import { CONTROL_ABANDON } from "@cawco/core/session/controls";
+import {
+  CONTROL_ABANDON,
+  unknownControlWords,
+} from "@cawco/core/session/controls";
 import { machineReadWords } from "@cawco/core/words/machine-reads";
 import { Context, Deferred, Effect, Layer, Schema } from "effect";
 import { Db, type DbShape } from "./db";
@@ -338,6 +341,52 @@ const make = ({
   };
 
   /**
+   * THE ONE MEMORY OF WHAT A MACHINE'S AGENT DOESN'T KNOW: the controls it
+   * answered it has no function for (core `unknownControlWords`), by the
+   * connection it said so on. An agent knows the same ones for as long as it
+   * runs, so on that connection each is asked once ({@link knownUnknown}),
+   * whoever asks and however often; an update connects anew. Of the agent's
+   * own controls alone: what a session answers is its harness's to say. On
+   * 2026-12-27 two older machines refused `commitMakers` some 200 times in
+   * half an hour.
+   */
+  const unknownTo = new WeakMap<MachineSocket, Set<ControlName>>();
+  /** What machine `machineId`'s agent answers control `method`, when it is known not to know it: its own refusal, nothing sent. */
+  const knownUnknown = (
+    machineId: string,
+    method: ControlName
+  ): Extract<CallAnswer<never>, { ok: false }> | undefined => {
+    const agent = registry.agent(machineId);
+    return agent && unknownTo.get(agent)?.has(method)
+      ? { ok: false, error: unknownControlWords(method) }
+      : undefined;
+  };
+  /** Keeps that the agent on `asked`, the connection control `method` went out on, answered `reply` that it doesn't know it; the first such says in the log that its machine needs the update. */
+  const noteUnknown = (
+    machineId: string,
+    asked: MachineSocket | undefined,
+    method: ControlName,
+    reply: Bounded<CallAnswer<unknown>>
+  ): void => {
+    if (
+      reply.kind !== "answered" ||
+      reply.value.ok ||
+      !reply.value.error?.includes(unknownControlWords(method)) ||
+      !asked ||
+      registry.agent(machineId) !== asked
+    ) {
+      return;
+    }
+    const known = unknownTo.get(asked);
+    if (known) {
+      known.add(method);
+      return;
+    }
+    unknownTo.set(asked, new Set([method]));
+    console.warn(machineReadWords.olderLine(machineName(machineId), method));
+  };
+
+  /**
    * Asks a machine something and waits for the frame that answers it. A
    * machine is asked as a send to it is delivered (core handover.ts
    * `presenceOf`): connected, the request goes now; reconnecting, inside the
@@ -362,6 +411,11 @@ const make = ({
     const agent = registry.agent(machineId);
     if (!agent && machinePresence(machineId).kind !== "reconnecting") {
       return Effect.succeed({ kind: "unanswered", reason: "dead", after: 0 });
+    }
+    const isAgents = !(harness || instanceId);
+    const unknown = isAgents ? knownUnknown(machineId, method) : undefined;
+    if (unknown) {
+      return Effect.succeed({ kind: "answered", value: unknown });
     }
 
     const requestId = crypto.randomUUID();
@@ -389,7 +443,15 @@ const make = ({
         held.unsent = true;
       }
       return frame;
-    });
+    }).pipe(
+      Effect.tap((reply) =>
+        Effect.sync(() => {
+          if (isAgents) {
+            noteUnknown(machineId, agent, method, reply);
+          }
+        })
+      )
+    );
   };
 
   /** The promise edge of {@link askMachine}. */
@@ -560,8 +622,15 @@ const make = ({
     args: ControlArgs<K>,
     ask: ReadAsk & { harness?: HarnessKind; instanceId?: string }
   ): Promise<Bounded<ControlAnswer<K>>> => {
+    const isAgents = !(ask.harness || ask.instanceId);
+    const unknown = isAgents ? knownUnknown(machineId, method) : undefined;
+    if (unknown) {
+      ask.signal.throwIfAborted();
+      return { kind: "answered", value: unknown };
+    }
+    const asked = registry.agent(machineId);
     const requestId = crypto.randomUUID();
-    return await readLetGo(machineId, method, requestId, ask, () => {
+    const answer = await readLetGo(machineId, method, requestId, ask, () => {
       const agent = registry.agent(machineId);
       const frame = {
         verb: "control",
@@ -580,6 +649,10 @@ const make = ({
       }
       return frame;
     });
+    if (isAgents) {
+      noteUnknown(machineId, asked, method, answer);
+    }
+    return answer;
   };
 
   /**

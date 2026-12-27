@@ -7662,7 +7662,7 @@ export const createWorkItems = ({
      * that is not held: what a workspace holds is read as it is settled,
      * never while its boundary may run.
      */
-    held(needle: string) {
+    async held(needle: string) {
       const workspace = workspaces.namedWorkspace(needle);
       if (workspace instanceof ElysiaStatus) {
         return workspace;
@@ -7673,7 +7673,10 @@ export const createWorkItems = ({
           detail: `Workspace ${shortId(workspace.id)} is ${workspace.state}, not held: what a workspace holds is read on its machine once its work has ended and its boundary is closed, and kept with it while it is held.`,
         });
       }
-      return workspaces.heldWork(workspace);
+      return workspaces.heldWork(
+        workspace,
+        await workspaces.folderCopyNow(workspace)
+      );
     },
 
     /**

@@ -52369,6 +52369,10 @@
           "path": {
             "description": "Where it worked: the folder itself (overlay), or its copy (copy).",
             "type": "string"
+          },
+          "updateFirst": {
+            "description": "The machine whose CawCo has to be updated before the workspace can be made again with the files it changed. Absent when it can be as it is.",
+            "type": "string"
           }
         },
         "required": [
@@ -78145,6 +78149,11 @@
           },
           "path": {
             "type": "string"
+          },
+          "unsure": {
+            "description": "Whether the folder changed there at all since the delegate's start isn't known: its workspace was made again of a carry that kept nothing of how the folder was. Absent when it is known, and from an agent of before it was told apart.",
+            "const": true,
+            "type": "boolean"
           },
           "yours": {
             "$ref": "#/components/schemas/ChangeVersion"
@@ -246092,42 +246101,6 @@
                 "type": "string",
                 "enum": [
                   "workspace-archive-holds-places"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "workspace-archive-host-folder"
                 ]
               },
               "detail": {

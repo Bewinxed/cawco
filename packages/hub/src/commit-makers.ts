@@ -37,6 +37,10 @@ import { traitsOf } from "@cawco/core/harness/traits";
 import { clashingCopies } from "@cawco/core/kept-both";
 import { referenceHref, sessionLinkIn } from "@cawco/core/references";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import {
+  CONTROL_COMMIT_MAKERS,
+  knowsNotControl,
+} from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import type { MakerSession } from "@cawco/jsonl-parser";
 import { Cause, Effect, Option, Schedule, Schema } from "effect";
@@ -76,6 +80,8 @@ class IndexBehind extends Schema.TaggedError<IndexBehind>()(
 ) {}
 /** Commits made in a clone are not settled yet. */
 class StillOpen extends Schema.TaggedError<StillOpen>()("StillOpen", {}) {}
+/** A machine's agent is from before it could be asked: it says so once, and nothing is asked of it again until it connects anew (machine-calls.ts `unknownTo`). */
+class OlderAgent extends Schema.TaggedError<OlderAgent>()("OlderAgent", {}) {}
 /** A machine gave no answer. */
 class Unanswered extends Schema.TaggedError<Unanswered>()("Unanswered", {
   why: Schema.String,
@@ -302,15 +308,20 @@ export const createCommitMakers = (deps: CommitMakersDeps) => {
     return Effect.tryPromise({
       try: () => deps.ask(machineId, ask),
       catch: (error) =>
-        new Unanswered({
-          why: error instanceof Error ? error.message : String(error),
-        }),
+        knowsNotControl(error, CONTROL_COMMIT_MAKERS)
+          ? new OlderAgent()
+          : new Unanswered({
+              why: error instanceof Error ? error.message : String(error),
+            }),
     }).pipe(
       Effect.filterOrFail(
         (answer) => answer.indexedThrough >= newest,
         () => new IndexBehind()
       ),
-      Effect.retry(ASK_AGAIN)
+      Effect.retry({
+        ...ASK_AGAIN,
+        while: ({ _tag }) => _tag !== "OlderAgent",
+      })
     );
   };
 
@@ -335,11 +346,13 @@ export const createCommitMakers = (deps: CommitMakersDeps) => {
         sessions: [...linked],
       }).pipe(
         Effect.tapError((error) =>
-          Effect.sync(() =>
-            console.warn(
-              `[commit-makers] ${machineId} did not say who made ${some.length} commits: ${error._tag === "Unanswered" ? error.why : "its index is behind them"}`
-            )
-          )
+          Effect.sync(() => {
+            if (error._tag !== "OlderAgent") {
+              console.warn(
+                `[commit-makers] ${machineId} did not say who made ${some.length} commits: ${error._tag === "Unanswered" ? error.why : "its index is behind them"}`
+              );
+            }
+          })
         ),
         Effect.option
       );

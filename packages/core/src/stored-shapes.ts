@@ -1334,6 +1334,7 @@ const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
       again: z.literal(true).optional(),
       delegate: ChangeVersionShape.unwrap(),
       path: z.string(),
+      unsure: z.literal(true).optional(),
       yours: ChangeVersionShape.unwrap(),
     }),
     "WorkspaceConflict",

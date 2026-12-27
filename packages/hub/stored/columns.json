@@ -19065,6 +19065,10 @@
                 "path": {
                   "type": "string"
                 },
+                "unsure": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "yours": {
                   "anyOf": [
                     {

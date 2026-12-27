@@ -5,7 +5,7 @@
 import { andList } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import type { DelegateType } from "../delegate-types";
-import type { FolderCopy } from "./carry";
+import { carryWords, type FolderCopy } from "./carry";
 
 /** What the `type` parameter says of one delegate type: its name, what it runs, and its own description. */
 export type TypeChoice = Pick<
@@ -489,11 +489,12 @@ export const workWords = {
   /**
    * The notice to the session that started a workspace's work, whose machine
    * saved what it held, `holds`, in a close the hub never heard of; `again`,
-   * whether it is made again with it.
+   * whether it is made again with it; `copy`, a folder workspace's.
    */
   savedNotice: ({
     again,
     carry,
+    copy,
     holds,
     machine,
     title,
@@ -501,12 +502,13 @@ export const workWords = {
   }: {
     again: boolean;
     carry: string;
+    copy: FolderCopy | undefined;
     holds: string;
     machine: string;
     title: string;
     ws: string;
   }) =>
-    `Workspace ${ws} of “${title}” was put away holding ${holds}. That is in the carry ${carry} on ${machine}. ${again ? "A handoff or a follow-up to it makes it again with all of that." : "It can't be made again; the carry's README says how to take each part back."}`,
+    `Workspace ${ws} of “${title}” was put away holding ${holds}. That is in the carry ${carry} on ${machine}. ${again ? `A handoff or a follow-up to it makes it again with all of that${carryWords.onceUpdated(copy)}.` : "It can't be made again; the carry's README says how to take each part back."}`,
   /**
    * The same when some or all of what it held is missing: `missing` says it
    * ({@link workWords.missing}); `again`, whether it is made again, absent
@@ -674,7 +676,7 @@ export const workWords = {
    */
   removes: (copy?: FolderCopy) =>
     copy
-      ? `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched, and its session gets those files back when it goes on`
+      ? `removes its private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}; the folder itself is not touched, and its session gets those files back when it goes on${carryWords.onceUpdated(copy)}`
       : `removes the clone; its session gets it all back when it goes on, but for ${workWords.notSaved}`,
   /** What a clone's carry does not hold. */
   notSaved: "what a tool makes again (installed packages, a build)",
@@ -706,10 +708,27 @@ export const workWords = {
       return `Archived workspace ${ws}: it held nothing that is nowhere else, so no carry was written, and ${gone}`;
     }
     const again = comesBack
-      ? `A handoff to its session, or delegate with workspace: "${ws}", makes it again with all of that${copy ? "" : `, but for ${workWords.notSaved}`}.`
+      ? `A handoff to its session, or delegate with workspace: "${ws}", makes it again with all of that${copy ? carryWords.onceUpdated(copy) : `, but for ${workWords.notSaved}`}.`
       : "Nothing makes it again.";
     return `Cleared workspace ${ws}: what it held that was nowhere else is in the carry ${carry} on its machine, and ${gone} ${again}${missing ? ` Some is missing. ${missing}` : ""}`;
   },
+  /**
+   * `discard_workspace`'s answer for a host-scope delegate's workspace, which
+   * has no copy: `folder`, where it ran on `machine`; `ofProject`, whether a
+   * project's folder took what it left in its outputs.
+   */
+  hostDiscarded: ({
+    folder,
+    machine,
+    ofProject,
+    ws,
+  }: {
+    folder: string;
+    machine: string;
+    ofProject: boolean;
+    ws: string;
+  }) =>
+    `Cleared workspace ${ws}: its $TMPDIR on ${machine} is gone${ofProject ? ". Anything left in its outputs/ was kept first, and a notice says where" : ", its outputs/ with it"}. ${folder}, where it worked, is as it was, and a handoff to its session goes on there.`,
   /** Why a workspace cleared with no word of where to make it again is not (hub workspaces.ts `archivedWords`): before 2026-12-26 by hand, or for good. */
   discarded: (ws: string, carry: string, machine: string, copy?: FolderCopy) =>
     `its workspace ${ws} was let go of: what it held is in the carry ${carry} on ${machine}, and its ${copy ? `private ${copy.form === "overlay" ? "view" : "copy"} of ${copy.folder}` : "clone"} is gone.`,

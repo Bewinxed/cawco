@@ -567,7 +567,7 @@ const SCHEMAS = {
     maybe(
       union([
         object({ branch: text, carry: optional(text), commit }),
-        object({ carry: named }),
+        object({ agoMs: optional(count), carry: named }),
       ])
     ),
     maybe(
@@ -592,7 +592,13 @@ const SCHEMAS = {
   cloneHolding: tuple([named]),
   placePush: tuple([absolute, named, maybe(boolean())]),
   workspaceChanges: tuple([WorkspaceRef]),
-  workspaceLand: tuple([WorkspaceRef, texts, maybe(text), maybe(boolean())]),
+  workspaceLand: tuple([
+    WorkspaceRef,
+    texts,
+    maybe(text),
+    maybe(boolean()),
+    maybe(count),
+  ]),
   workspaceBoundary: tuple([WorkspaceRef]),
   workspaceArchive: tuple([WorkspaceArchive]),
   workspaceDiscard: tuple([WorkspaceArchive]),

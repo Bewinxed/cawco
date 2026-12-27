@@ -264,8 +264,16 @@ const HISTORY = {
   places: z.record(z.string(), z.string()).optional(),
   /** Each conflict the delegate was shown, by path: F's version then ({@link stampOf}, {@link treeStamp}) and its own. Shown is not settled: folder-landing.ts `settled`. */
   shown: ShownSchema.optional(),
-  /** When the delegate's view of F began (epoch ms): what F had then, as it was then, is the delegate's to change. */
+  /**
+   * Of the files put back when the work's start was not on record
+   * ({@link begunAsTold}), those F has nothing at and may have had: a folder
+   * on the way there changed since, and no list says what was in it.
+   */
+  maybeGone: z.array(z.string()).optional(),
+  /** When the delegate's view of F began (epoch ms): what F had then, as it was then, is the delegate's to change. 0 where nothing says when. */
   started: z.number(),
+  /** Whether `started` is when the hub says the workspace was first made, as nothing here told it ({@link begunAsTold}): what F has from before is taken for the delegate's start, and saved before it goes. */
+  startedByHub: z.boolean().optional(),
   /** The paths the delegate said its own version takes F's place at, each with F's version as it was shown it then ({@link HISTORY.shown}): it holds while F has that one, whatever a later hand-in names, until a landing ends whole. */
   named: z.record(z.string(), z.string()).optional(),
   /** Where an error stopped the last landing that got to F, and what it was: one that stops there again says so. */
@@ -2991,7 +2999,7 @@ export const keepSince = async (
   layer: Layer,
   { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
-  const { base, going, kept, landings, modes, named, places, said } = layer;
+  const { base, going, kept, landings, maybeGone, modes, named } = layer;
   const scan = scanOf(layer, respelled);
   const had: string[] = [];
   for (const { change, path } of changed) {
@@ -3002,7 +3010,8 @@ export const keepSince = async (
       had.push(path);
     }
   }
-  const { shown, staging, started, stopped, wrote } = layer;
+  const { places, said, shown, staging, started, startedByHub } = layer;
+  const { stopped, wrote } = layer;
   const was: Was = {};
   for (const { path } of base ? changed : []) {
     const tree = base ?? "";
@@ -3029,6 +3038,7 @@ export const keepSince = async (
       had,
       kept,
       landings,
+      maybeGone,
       modes,
       named,
       places,
@@ -3036,6 +3046,7 @@ export const keepSince = async (
       shown,
       staging,
       started,
+      startedByHub,
       stopped,
       wrote,
       ...(respelled.length > 0 ? { respelled } : {}),
@@ -3060,14 +3071,17 @@ const isAsBefore = async (
 /**
  * Workspace `id`'s layer, made again of F as it is now with its `changed`
  * paths put back, reading its conflicts against what `file` kept
- * ({@link keepSince}). With none kept (a carry of a build before 2026-12-25)
- * each path F has is a conflict once, both versions shown, and nothing in a
- * folder it deleted goes; so is each a copy's record holds with no content.
+ * ({@link keepSince}). With no start kept (a carry of a build before
+ * 2026-12-25) the work began when the hub says (`began`,
+ * {@link begunAsTold}). Where that is not known either, each path F has is a
+ * conflict once, both versions shown, and nothing in a folder it deleted
+ * goes; so is each a copy's record holds with no content.
  */
 export const readSince = async (
   id: string,
   file: string,
-  changed: readonly string[]
+  changed: readonly string[],
+  began: number | undefined
 ): Promise<void> => {
   const layer = await readLayer(id);
   if (!layer) {
@@ -3079,7 +3093,12 @@ export const readSince = async (
     ...history
   } = (await readRecord(file, SinceSchema)) ?? { started: 0 };
   // A record with none says nothing of F's folders, and those of F as it is now are no start.
-  await writeLayer(id, { ...layer, places: undefined, ...history });
+  await writeLayer(
+    id,
+    await begunAsTold({ ...layer, places: undefined, ...history }, began, () =>
+      Promise.resolve(changed)
+    )
+  );
   for (const path of layer.base ? changed : []) {
     await asBefore(layer.base ?? "", path, was);
   }
@@ -3088,6 +3107,61 @@ export const readSince = async (
     await calledIn(layer.base ?? "", nameIn(folderOf(path), name));
   }
 };
+
+/** Whether the folder that `rel` of F is in, or the nearest one F has on the way there, changed since the start: something may have gone from it. */
+const isMovedOver = async (layer: Layer, rel: string): Promise<boolean> => {
+  for (let over = folderOf(rel); over; over = folderOf(over)) {
+    const info = await entryIn(layer.folder, over);
+    if (info) {
+      return isSince(layer, info.ctimeNs);
+    }
+  }
+  const top = await lstat(diskName(layer.folder), { bigint: true });
+  return isSince(layer, top.ctimeNs);
+};
+
+/**
+ * `layer` with when its work began, where nothing here says: `began`, when
+ * the hub has it that the workspace was first made. F is then told by its
+ * times alone, on the Mac too, as a copy's base was cloned from F after the
+ * work began: what changed since is a conflict, and what did not is saved
+ * before the delegate's takes its place ({@link Stands} `untold`), since the
+ * hub's clock is not this machine's. `written` are the files the delegate
+ * wrote, of which F may have lost some ({@link HISTORY.maybeGone}). The same
+ * layer when its start is on record.
+ */
+export const begunAsTold = async (
+  layer: Layer,
+  began: number | undefined,
+  written: () => Promise<readonly string[]>
+): Promise<Layer> => {
+  if (layer.started > 0 || (began === undefined && layer.maybeGone)) {
+    return layer;
+  }
+  const told: Layer =
+    began === undefined
+      ? layer
+      : { ...layer, started: began, startedByHub: true };
+  const scan = scanOf(told, []);
+  const maybeGone: string[] = [];
+  for (const path of await written()) {
+    if (
+      !((await entryIn(told.folder, path)) || (await stoodThere(scan, path))) &&
+      (await isMovedOver(told, path))
+    ) {
+      maybeGone.push(path);
+    }
+  }
+  return { ...told, maybeGone };
+};
+
+/** Whether what F was as the work began is on record here, so whatever F has otherwise is someone else's. */
+export const isStartKept = ({ started, startedByHub }: Layer): boolean =>
+  started > 0 && !startedByHub;
+
+/** Whether F, which has nothing at `rel`, may have had it as the work began ({@link HISTORY.maybeGone}). What this workspace landed there itself is told by that. */
+export const isMaybeGone = (layer: Layer, rel: string): boolean =>
+  layer.maybeGone?.includes(rel) === true && layer.landed?.[rel] === undefined;
 
 /** When the work of the carry whose record is `file` began ({@link HISTORY.started}): a workspace made again of it goes on from there, in every build; undefined with none kept. */
 export const startedAt = async (file: string): Promise<number | undefined> =>
@@ -3949,7 +4023,7 @@ export interface Scan {
   readonly files: Map<string, Promise<Stands>>;
   readonly folders: Map<string, Promise<Over>>;
   readonly layer: Layer;
-  /** Linux: F's mount points now, and those its view was made over, by path from F. */
+  /** F's mount points now, and those its view was made over, by path from F, where F is told by its times: on Linux, and none for a copy whose base says nothing of the start ({@link begunAsTold}). */
   readonly mounted:
     { begun: ReadonlySet<string>; now: ReadonlySet<string> } | undefined;
   /** Whether F had a file or link at a path as the view began, where that was listed (begun-names.ts); read once, when it is first asked. */
@@ -3973,7 +4047,12 @@ export const scanOf = (layer: Layer, respelled: readonly Respelled[]): Scan => {
   };
   // A copy's base tells each file by its content, wherever it came from.
   if (layer.form !== "overlay") {
-    return { ...scan, mounted: undefined };
+    return {
+      ...scan,
+      mounted: layer.startedByHub
+        ? { begun: new Set(), now: new Set() }
+        : undefined,
+    };
   }
   const { bound, layered } = mountsUnder(layer.folder);
   const from = (at: string) => wayFrom(layer.folder, at);
@@ -4024,17 +4103,20 @@ const keepsTimes = (folder: string): boolean => {
   return type !== undefined && (LAYERED_TYPES.has(type) || type === "tmpfs");
 };
 
-/** F's folder `rel` and every one it is in, read once a scan ({@link Over}); on Linux alone, as a copy's files are told by what they say. */
+/** F's folder `rel` and every one it is in, read once a scan ({@link Over}), where F is told by its times ({@link Scan.mounted}): a copy's files are told by what they say. */
 const foldersTo = (scan: Scan, rel: string): Promise<Over> => {
   const known = scan.folders.get(rel);
   if (known) {
     return known;
   }
   const read = async (): Promise<Over> => {
-    const { folder } = scan.layer;
+    const { folder, startedByHub } = scan.layer;
     const over: Over =
       rel === ""
-        ? { info: undefined, stands: keepsTimes(folder) ? "same" : "untold" }
+        ? {
+            info: undefined,
+            stands: !startedByHub && keepsTimes(folder) ? "same" : "untold",
+          }
         : await foldersTo(scan, folderOf(rel));
     const isUnder = rel === "" || over.info !== undefined;
     const info = isUnder
@@ -4370,7 +4452,8 @@ export const goneSince = async (
 
 /**
  * Whether F's `rel` is a file or link someone else changed since the
- * delegate's start, or took away ({@link stoodThere}), or a folder it is in
+ * delegate's start, or took away ({@link stoodThere}) or may have
+ * ({@link isMaybeGone}), or a folder it is in
  * ({@link fileStands}), or on the Mac put a folder in place of.
  */
 export const changedInFolder = async (
@@ -4380,7 +4463,7 @@ export const changedInFolder = async (
   const { layer } = scan;
   const info = await entryIn(layer.folder, rel);
   if (!info) {
-    return await stoodThere(scan, rel);
+    return isMaybeGone(layer, rel) || (await stoodThere(scan, rel));
   }
   if (!info.isDirectory()) {
     return (await fileStands(scan, rel, info)) === "other";

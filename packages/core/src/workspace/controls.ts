@@ -75,6 +75,12 @@ export interface WorkspaceCut {
  * has no commit to be cut at: it is made of the folder as it is now.
  */
 export interface FolderRemake {
+  /**
+   * How long ago the workspace was first made, ms, as the hub has it: when its
+   * work began, for a carry that says nothing of that (one of a build before
+   * 2026-12-25). An age, so the hub's clock and the machine's need not agree.
+   */
+  agoMs?: number;
   carry: string;
 }
 
@@ -357,6 +363,8 @@ export interface WorkspaceConflict {
   again?: true;
   delegate: ChangeVersion;
   path: string;
+  /** Whether the folder changed there at all since the delegate's start isn't known: its workspace was made again of a carry that kept nothing of how the folder was. Absent when it is known, and from an agent of before it was told apart. */
+  unsure?: true;
   yours: ChangeVersion;
 }
 
@@ -387,7 +395,9 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  * last answer to it the hub has stored what it says of, null for none:
  * whatever landed since is said again, so an answer lost with the hub or the
  * agent is not lost. A fourth, `sends`, is true of a hub that sends its
- * delegate the words of `unread`. Answers {@link WorkspaceLanded}.
+ * delegate the words of `unread`; a fifth, how long ago the workspace was
+ * first made ({@link FolderRemake} `agoMs`), for one made again with no word
+ * of when its work began. Answers {@link WorkspaceLanded}.
  */
 export const CONTROL_WORKSPACE_LAND = "workspaceLand";
 

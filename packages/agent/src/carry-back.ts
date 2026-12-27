@@ -593,6 +593,8 @@ export const laid = async (
  * folder itself is not written. Answers what could not be put back, and each
  * file put back that the folder has otherwise since (folder-landing.ts): the
  * folder keeps its version, and the next landing holds off for it as for any.
+ * `began`, when the hub has it that the work began, for a carry that says
+ * nothing of that.
  *
  * Nothing but what the carry recorded is touched, by the very path it has
  * there: a deletion put back is one the next landing believes, as the file it
@@ -603,7 +605,8 @@ export const laid = async (
  */
 export const putChangesBack = async (
   workspace: WorkspaceRef,
-  carry: string
+  carry: string,
+  began: number | undefined
 ): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
   const { left, saved } = await savedIn(carry);
   const { alone, deleted, marks, part, respelled } = saved;
@@ -613,7 +616,7 @@ export const putChangesBack = async (
     const put = await laid(workspace, carry, saved);
     left.push(...put.left);
     const own = put.own.map(textOf);
-    await readSince(workspace.id, sinceFile(carry), own);
+    await readSince(workspace.id, sinceFile(carry), own, began);
     const now = await changesNow(workspace.id);
     const held = new Set([...own, ...respelled.map(({ path }) => path)]);
     // Its marks set those of a folder; a build before 2026-12-26 lists none.

@@ -58,6 +58,7 @@ import type { HubContext } from "./hub-context";
 import { ARTIFACT_ERRORS_ORIGIN, ARTIFACT_HANDED_ORIGIN } from "./hub-words";
 import type { HubTimer } from "./lifetime";
 import { awayProblem, silentProblem } from "./machine-answers";
+import { machineName } from "./machine-name";
 import { externalizeImages } from "./media";
 import { placeRefOf } from "./place-ref";
 import { sendMode } from "./sends";
@@ -67,7 +68,7 @@ import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
 import type { DiscardAsked, Discarded } from "./workspace-discards";
-import { folderCopyOf } from "./workspaces";
+import { isHostFolder } from "./workspaces";
 
 /** What a session whose process a signal killed is told of the turn that kill cut. */
 /** A sentence's closing full stop, taken off to set it inside another. */
@@ -1270,10 +1271,21 @@ export const createArtifactEvents = (ctx: ArtifactEventsContext) => {
     if (archived instanceof ElysiaStatus) {
       return archived;
     }
-    const { workspace, carry, missing } = archived;
+    const { workspace, carry, copy, missing } = archived;
     ctx.workspaceArchived(workspace);
+    const ws = shortId(workspace.id);
     const comesBack = ctx.workItems.wontComeBack(workspace.id) === null;
-    return `${workWords.discardedNow({ carry, comesBack, copy: folderCopyOf(workspace), missing, ws: shortId(workspace.id) })}${ctx.leftoverWords(workspace.id, from)}`;
+    const said = isHostFolder(workspace)
+      ? workWords.hostDiscarded({
+          folder: workspace.path,
+          machine: machineName(ctx.db, workspace.machineId),
+          ofProject: ctx.db
+            .workItemsIn(workspace.id)
+            .some((item) => item.projectId !== null),
+          ws,
+        })
+      : workWords.discardedNow({ carry, comesBack, copy, missing, ws });
+    return `${said}${ctx.leftoverWords(workspace.id, from)}`;
   };
 
   /**

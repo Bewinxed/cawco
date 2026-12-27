@@ -655,6 +655,7 @@ interface ControlTable {
       replace: string[],
       heard?: string | null,
       sends?: boolean | null,
+      agoMs?: number | null,
     ],
     WorkspaceLanded
   >;

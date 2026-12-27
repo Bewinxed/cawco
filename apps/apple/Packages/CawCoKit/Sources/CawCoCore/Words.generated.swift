@@ -1993,6 +1993,11 @@ public enum Words {
         /// What Save and archive does with that.
         public static let archiveHeldSave = "It comes back if the session continues."
 
+        /// That line for a folder workspace whose `machine` runs a CawCo too old to bring it back.
+        public static func archiveHeldUpdateFirst(machine: String) -> String {
+            "It is saved, but can only come back once CawCo on \(machine) is updated."
+        }
+
         /// The held confirm's two buttons and the one running.
         public static let archiveHeldKeep = "Keep"
 

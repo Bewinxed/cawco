@@ -4071,11 +4071,7 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_WORKSPACE_ORIGIN, (ref) =>
       workspaceOrigin(ref)
     );
-    supervisor.declareFencedControl(
-      CONTROL_WORKSPACE_LAND,
-      (ref, replace, heard, sends) =>
-        workspaceLand(ref, replace, heard, sends ?? false)
-    );
+    supervisor.declareFencedControl(CONTROL_WORKSPACE_LAND, workspaceLand);
     supervisor.declareFencedControl(
       CONTROL_WORKSPACE_AT,
       (ref, base, at, from) => workspaceAt(ref, base, at, from),

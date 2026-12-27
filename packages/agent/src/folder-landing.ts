@@ -61,6 +61,7 @@ import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
 import { stopAt, stopSaving } from "./landing-stop";
 import {
   basedOn,
+  begunAsTold,
   type ChangeSet,
   calledIn,
   caughtUp,
@@ -79,6 +80,8 @@ import {
   heldAt,
   isDelegates,
   isFolderNow,
+  isMaybeGone,
+  isStartKept,
   isWhiteout,
   type Layer,
   leftOutOf,
@@ -271,7 +274,9 @@ const calledOtherwise = async (
 };
 
 /** A conflict, and what tells whether it is settled ({@link settled}). */
-interface Conflict extends WorkspaceConflict {
+interface Conflict extends Omit<WorkspaceConflict, "unsure"> {
+  /** Whether nothing tells if F changed there at all: how it was as the work began is not on record (layer.ts `isStartKept`). */
+  readonly isUnsure: boolean;
   /** Whether the delegate can settle it by what it writes there: not where its file takes the place of a folder that holds the path. */
   readonly isWritten: boolean;
   /** The delegate's version now, and F's ({@link contentStamp}, {@link treeStamp}). */
@@ -288,19 +293,23 @@ const conflictAt = async (
     folder: await treeStamp(layer.folder, path),
   };
   const shown = layer.shown?.[path];
+  const yours = await versionOf(
+    (await heldAt(layer.folder, path))
+      ? { path, root: layer.folder }
+      : undefined
+  );
   return {
     ...(shown && shown.folder !== now.folder ? { again: true } : {}),
     delegate: isWritten
       ? await versionOf(delegateTree(layer, path))
       : { kind: "gone" },
+    isUnsure:
+      !isStartKept(layer) &&
+      (yours.kind !== "gone" || isMaybeGone(layer, path)),
     isWritten,
     now,
     path,
-    yours: await versionOf(
-      (await heldAt(layer.folder, path))
-        ? { path, root: layer.folder }
-        : undefined
-    ),
+    yours,
   };
 };
 
@@ -345,12 +354,14 @@ const anewInBoth = async (
 const shownAs = ({
   again,
   delegate,
+  isUnsure,
   path,
   yours,
 }: Conflict): WorkspaceConflict => ({
   ...(again ? { again } : {}),
   delegate,
   path,
+  ...(isUnsure ? { unsure: true } : {}),
   yours,
 });
 
@@ -1002,14 +1013,15 @@ const toSave = async (
   return [...held].filter((path) => !isIn(path));
 };
 
-/** The files F has no more that a landing puts back there, each settled by the delegate so. */
+/** The files F has no more that a landing puts back there, each settled by the delegate so. One F may never have had is none. */
 const backBy = (
   read: readonly { conflicts: readonly Conflict[]; step: Step }[]
 ): string[] =>
   read.flatMap(({ conflicts, step: { change } }) =>
     change.change === "write" &&
     conflicts.some(
-      ({ now, path }) => path === change.path && now.folder === "gone"
+      ({ isUnsure, now, path }) =>
+        path === change.path && now.folder === "gone" && !isUnsure
     )
       ? [change.path]
       : []
@@ -1193,6 +1205,24 @@ const answered = async (
   };
 };
 
+/** Workspace `id`'s `layer` with when its work began, as the hub says (`began`) where its record does not: on record from then on (layer.ts `begunAsTold`). */
+export const startedAsTold = async (
+  id: string,
+  layer: Layer,
+  began: number | undefined
+): Promise<Layer> => {
+  const told = await begunAsTold(layer, began, async () => {
+    const { changed } = await changeSetOf(id, layer);
+    return changed.flatMap(({ change, path }) =>
+      change === "write" ? [path] : []
+    );
+  });
+  if (told !== layer) {
+    await writeLayer(id, told);
+  }
+  return told;
+};
+
 /**
  * Lands workspace `id`'s change set in F (above), `replace` the paths its
  * delegate says its own version takes the folder's place at. Any conflict not
@@ -1344,7 +1374,9 @@ export const landChanges = async (
     now(),
     { refused: [...set.refused, ...refused], unsure: set.unsure },
     // What was replaced is said again by the landing that finishes, which the parent reads.
-    met === undefined ? [] : [await conflictAt(now(), met)],
+    met === undefined
+      ? []
+      : [{ ...(await conflictAt(now(), met)), isUnsure: false }],
     still()
   );
 };

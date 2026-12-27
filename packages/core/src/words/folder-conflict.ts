@@ -39,19 +39,33 @@ const versionWords = (version: ChangeVersion): string => {
 /** Whether the folder has the file no more. */
 const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
 
-/** What became in `folder` of the files `conflicts` a workspace made again has its own of: those that are gone there, and those that may be others. */
+/** Whether nothing tells if the folder changed there at all. */
+const isUnsure = ({ unsure }: WorkspaceConflict): boolean => unsure === true;
+
+/** Why nothing tells that ({@link isUnsure}). */
+const NOT_KEPT =
+  "An older CawCo put your workspace away and kept no record of the folder as it was when you started, so this can't be told for certain.";
+
+/** What became in `folder` of the files `conflicts` a workspace made again has its own of: those that are gone there, those that may be, and those that may be others. */
 const since = (
   conflicts: readonly WorkspaceConflict[],
   folder: string
 ): string => {
   const files = (count: number): string =>
     count === 1 ? "A file you changed" : `${count} files you changed`;
-  const gone = conflicts.filter(isGone).length;
-  const others = conflicts.length - gone;
+  const allGone = conflicts.filter(isGone);
+  const maybeGone = allGone.filter(isUnsure).length;
+  const gone = allGone.length - maybeGone;
+  const others = conflicts.length - allGone.length;
   return [
     ...(gone > 0
       ? [
           `${files(gone)} ${gone === 1 ? "was" : "were"} deleted in ${folder} by someone else since you started.`,
+        ]
+      : []),
+    ...(maybeGone > 0
+      ? [
+          `${files(maybeGone)} may have been deleted in ${folder} by someone else since you started.`,
         ]
       : []),
     ...(others > 0
@@ -59,6 +73,7 @@ const since = (
           `${files(others)} may have changed in ${folder} too since you started.`,
         ]
       : []),
+    ...(conflicts.some(isUnsure) ? [NOT_KEPT] : []),
   ].join(" ");
 };
 
@@ -71,11 +86,17 @@ const alsoChanged = (
     conflicts.length === 1
       ? ["a file", "was"]
       : [`${conflicts.length} files`, "were"];
-  let done = "also changed";
+  const [also, been] = conflicts.some(isUnsure)
+    ? ["may also have been", "may have been"]
+    : [`${were} also`, were];
+  let done = `${also} changed`;
   if (gone > 0) {
-    done = gone === conflicts.length ? "deleted" : "also changed or deleted";
+    done =
+      gone === conflicts.length
+        ? `${been} deleted`
+        : `${also} changed or deleted`;
   }
-  return `${files} you changed ${were} ${done} by someone else ${where}`;
+  return `${files} you changed ${done} by someone else ${where}`;
 };
 
 /** What of `changed` was written and what deleted, counted. */
@@ -235,12 +256,17 @@ export const folderConflictWords = {
     [
       landed.length > 0
         ? `${folderConflictWords.landedPart(part ?? { there: landed.length }, folder)} Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
-        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing ${part ? "more " : ""}was written there.${part ? ` ${folderConflictWords.landedPart(part, folder)}` : ""}`,
+        : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing ${part ? "more " : ""}was written there.${conflicts.some(isUnsure) ? ` ${NOT_KEPT}` : ""}${part ? ` ${folderConflictWords.landedPart(part, folder)}` : ""}`,
       [
         "Each is below as the folder has it now and as you left it; there is no common version to merge from. Settle each, then call finish_item again.",
         ...(conflicts.some(isGone)
           ? [
               "Where a file was deleted there and should stay so, delete yours too. Where it should come back, name the path in finish_item's `replace`.",
+            ]
+          : []),
+        ...(conflicts.some((one) => isGone(one) && isUnsure(one))
+          ? [
+              "Where the folder has no such file because yours is new, name its path in `replace` too.",
             ]
           : []),
         ...(conflicts.every(isGone)

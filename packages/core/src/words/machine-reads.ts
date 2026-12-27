@@ -4,6 +4,9 @@
  * stopped naming the request for a quiet spell before it answered.
  */
 export const machineReadWords = {
+  /** A machine's agent does not know the control `method`: said once for each time it connects (hub machine-calls.ts `noteUnknown`). */
+  olderLine: (machine: string, method: string) =>
+    `[hub] ${machine} runs an older CawCo, which doesn't know ${method}: until it connects anew it is asked for nothing it said it doesn't know. Update CawCo there.`,
   /** A machine's late answer, said once and dropped as it came. */
   lateLine: (
     machine: string,

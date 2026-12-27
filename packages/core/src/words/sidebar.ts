@@ -53,6 +53,9 @@ export const sidebarWords = {
     `Its private copy of ${path} on ${machine} holds ${holds}, ${size} in all.`,
   /** What Save and archive does with that. */
   archiveHeldSave: "It comes back if the session continues.",
+  /** That line for a folder workspace whose `machine` runs a CawCo too old to bring it back. */
+  archiveHeldUpdateFirst: (machine: string) =>
+    `It is saved, but can only come back once CawCo on ${machine} is updated.`,
   /** The held confirm's two buttons and the one running. */
   archiveHeldKeep: "Keep",
   archiveHeldConfirm: "Save and archive",

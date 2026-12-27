@@ -303,7 +303,9 @@
             held.holds,
             held.size
           ),
-          sidebarWords.archiveHeldSave,
+          held.copy?.updateFirst
+            ? sidebarWords.archiveHeldUpdateFirst(held.copy.updateFirst)
+            : sidebarWords.archiveHeldSave,
           ...stillWaiting,
         ],
         cancelLabel: sidebarWords.archiveHeldKeep,

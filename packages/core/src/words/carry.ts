@@ -25,6 +25,8 @@ export interface FolderCopy {
   form: FolderForm;
   /** Where it worked: the folder itself (overlay), or its copy (copy). */
   path: string;
+  /** The machine whose CawCo has to be updated before the workspace can be made again with the files it changed. Absent when it can be as it is. */
+  updateFirst?: string;
 }
 
 /** What a carry says it holds that its workspace did not get back (core workspace/controls.ts `CarryLeft`). */
@@ -249,7 +251,12 @@ export const carryWords = {
     copy: FolderCopy,
     also: readonly string[] = []
   ) =>
-    `Workspace ${ws} of “${title}” retired: its work lands none, so the files it changed${also.map((words) => `, ${words},`).join("")} were saved to the carry ${carry} on ${machine} (its README says how to take each one back). ${goneWords("Its", copy)}; the folder itself is as it was. A handoff or a follow-up to it starts a new ${copy.form === "overlay" ? "view" : "copy"} with those files.`,
+    `Workspace ${ws} of “${title}” retired: its work lands none, so the files it changed${also.map((words) => `, ${words},`).join("")} were saved to the carry ${carry} on ${machine} (its README says how to take each one back). ${goneWords("Its", copy)}; the folder itself is as it was. A handoff or a follow-up to it starts a new ${copy.form === "overlay" ? "view" : "copy"} with those files${carryWords.onceUpdated(copy)}.`,
+  /** After words that a folder workspace comes back with its files: what has to happen first, when the CawCo on its machine can't do that. */
+  onceUpdated: (copy: Pick<FolderCopy, "updateFirst"> | undefined): string =>
+    copy?.updateFirst
+      ? `, but only once CawCo on ${copy.updateFirst} is updated, as the one there is too old to put them back`
+      : "",
   /** That notice's headline. */
   folderHeadline: (ws: string, carry: string, machine: string) =>
     `Workspace ${ws} retired; its work is in the carry ${carry} on ${machine}.`,

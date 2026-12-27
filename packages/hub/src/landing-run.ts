@@ -68,6 +68,7 @@ import {
   isFolderOverlay,
   isHostFolder,
   landingBranch,
+  madeAgo,
   OutputsWait,
   outputsFolder,
   refOf,
@@ -1179,6 +1180,7 @@ export const createLandingRun = ({
       [...replace],
       workspace.landingHeard,
       true,
+      madeAgo(workspace),
     ]).catch((error: unknown) => {
       if (knowsNotControl(error, CONTROL_WORKSPACE_LAND)) {
         return;
