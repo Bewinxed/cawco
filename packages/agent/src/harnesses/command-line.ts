@@ -176,8 +176,29 @@ const OPTION = /^-./u;
 const LISTED = /^:::\+?$/u;
 const PRINTF_PART = /%(?:%|[-+ #0]*\d*(?:\.\d+)?[A-Za-z])/gu;
 
+/** The tests of a file: `[[ -f name ]]`, and the two of `-nt`. */
+const TESTS_FILE = /^-[abcdefghkprsuwxGLNOS]$/u;
+const TESTS_FILES: ReadonlySet<string> = new Set(["-ef", "-nt", "-ot"]);
+
+/** A file the line itself opens or looks at, by a redirect or in `[[ … ]]`: what a program does with its own words is that program's. */
+interface Opened {
+  readonly file: Word;
+  readonly writes: boolean;
+}
+
+const DESCRIPTOR = /^(?:\d+-?|-)$/u;
+
+/** Whether `redirect` names an open descriptor (`2>&1`, `<&3`, `>&-`), no file. */
+const isDescriptor = ({
+  operator,
+  target,
+}: Extract<Redirection, { type: "Redirect" }>): boolean =>
+  (operator === ">&" || operator === "<&") &&
+  DESCRIPTOR.test(target?.value ?? "");
+
 /** One line's reading, as it goes. */
 class Reading {
+  readonly opened = new Map<string, Opened>();
   readonly ran = new Map<string, Ran>();
   /** The words put into a text that is read again ({@link HELD}). */
   readonly #held: Word[] = [];
@@ -199,6 +220,14 @@ class Reading {
       index === 0 ? word : asWritten(word)
     );
     this.ran.set(JSON.stringify(said), said);
+  }
+
+  /** `files` are each opened, to write where `writes`. */
+  #opens(files: readonly Fields[], writes = false): void {
+    for (const fields of files) {
+      const opened = { file: asOne(fields), writes };
+      this.opened.set(JSON.stringify(opened), opened);
+    }
   }
 
   /** A part of the line that may run anything: `text` as it is written. */
@@ -369,6 +398,12 @@ class Reading {
 
   /** The commands a test, a sum or a pattern runs to be worked out. */
   #inside(node: SyntaxNode, around: Around): void {
+    if (node.type === "TestUnary" && TESTS_FILE.test(node.operator)) {
+      this.#opens(this.#word(node.operand, around, true));
+    } else if (node.type === "TestBinary" && TESTS_FILES.has(node.operator)) {
+      this.#opens(this.#word(node.left, around, true));
+      this.#opens(this.#word(node.right, around, true));
+    }
     forEachChild(node, (child) => {
       if (
         child.type === "CommandExpansion" ||
@@ -787,7 +822,12 @@ class Reading {
       const ways = redirect.target ? this.#word(redirect.target, around) : [];
       if (redirect.type === "HereString") {
         reads = ways.map((fields) => [...asOne(fields), "\n"]);
-      } else if (redirect.operator === "<" || redirect.operator === "<>") {
+        continue;
+      }
+      if (!isDescriptor(redirect)) {
+        this.#opens(ways, redirect.operator !== "<");
+      }
+      if (redirect.operator === "<" || redirect.operator === "<>") {
         reads = ways.flatMap((fields) => {
           const word = asOne(fields);
           return STANDARD_INPUT.has(textOf(word) ?? "")
@@ -1518,11 +1558,20 @@ const readInTime = (work: () => void): boolean => {
 /** The lines given up for their time, by hash: each would take as long again. */
 const gaveUp = new Set<ReturnType<typeof Bun.hash>>();
 
-/** Every command `line` runs, each once. A part that may be any is a command of one gap, as is a line that can't be read whole. */
-export const commandsIn = (line: string): readonly Ran[] => {
+/** What a line runs and opens. */
+export interface LineRead {
+  /** The functions it defines, by name. */
+  readonly defines: ReadonlySet<string>;
+  readonly opened: readonly Opened[];
+  /** Every command it runs, each once. A part that may be any is a command of one gap, as is a line that can't be read whole. */
+  readonly ran: readonly Ran[];
+}
+
+/** {@link LineRead} of `line`. */
+export const lineRead = (line: string): LineRead => {
   const unread: Ran = [[{ ...outputGap(line), unread: true }]];
   if (gaveUp.has(Bun.hash(line))) {
-    return [unread];
+    return { defines: new Set(), opened: [], ran: [unread] };
   }
   const reading = new Reading();
   const around: Around = {
@@ -1550,5 +1599,12 @@ export const commandsIn = (line: string): readonly Ran[] => {
       throw error;
     }
   }
-  return [...reading.ran.values(), ...(whole ? [] : [unread])];
+  return {
+    defines: new Set(around.said.functions.keys()),
+    opened: [...reading.opened.values()],
+    ran: [...reading.ran.values(), ...(whole ? [] : [unread])],
+  };
 };
+
+/** Every command `line` runs ({@link LineRead}). */
+export const commandsIn = (line: string): readonly Ran[] => lineRead(line).ran;

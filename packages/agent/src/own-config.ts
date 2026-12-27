@@ -18,126 +18,30 @@
 import { posix } from "node:path";
 import { HARNESS_CONFIG } from "@cawco/core/clone-denies";
 import { createRecordOf, isPoolPath } from "@cawco/core/object-pool";
-import {
-  repositoryConfigProblem,
-  SAFE_GIT_ENV,
-  safeGitArgv,
-} from "@cawco/core/safe-git";
-import { hostEnvironment } from "@cawco/core/session-env";
+import { repositoryConfigProblem } from "@cawco/core/safe-git";
 import { ownConfigWords } from "@cawco/core/words/own-config";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { type Bytes, runBytes } from "./byte-names";
-import { hubGitEnv, isHubRemote } from "./git/hub-remote";
+import type { Bytes } from "./byte-names";
+import {
+  contentsOf,
+  defaultTip,
+  type Entry,
+  type Git,
+  gitWith,
+  refreshDefaultBranch,
+  type Tree,
+  treeOf,
+} from "./default-branch";
 import { copyPathSync } from "./layer";
-import { poolFirst } from "./object-pool";
-import { nameBytes, textName } from "./text-names";
+import { nameBytes } from "./text-names";
 import { rootConfigPaths } from "./worktree-guard";
-
-/** An entry of a commit's tree: its mode and its object's id. */
-interface Entry {
-  mode: string;
-  oid: string;
-}
-
-/** Every entry of a commit's tree that is no folder, by its path, and where each of its links leads, as the link says it. */
-interface Tree {
-  entries: ReadonlyMap<string, Entry>;
-  links: ReadonlyMap<string, string>;
-}
-
-type Git = (args: readonly string[], input?: Bytes) => Promise<Bytes>;
 
 /** For a git that this host has write a commit's files into a workspace: each object by its own id, whatever refs the workspace has that name others for it (git-replace(1)), as the commit was judged. */
 export const OWN_OBJECTS = { GIT_NO_REPLACE_OBJECTS: "1" } as const;
 
-/** git with the repository at `gitDir`, and the objects at `lent` after its own; no replacement of one object by another (git-replace(1)). */
-const gitWith =
-  (gitDir: string, lent?: string): Git =>
-  async (args, input) => {
-    const ran = await runBytes(
-      safeGitArgv(["--no-replace-objects", `--git-dir=${gitDir}`, ...args]),
-      {
-        cwd: gitDir,
-        env: {
-          ...hostEnvironment(),
-          ...SAFE_GIT_ENV,
-          ...(lent === undefined
-            ? {}
-            : // Quoted: a colon in it would end it (git(1)).
-              { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(lent) }),
-        },
-        ...(input === undefined ? {} : { input }),
-      }
-    );
-    if (ran.code !== 0) {
-      throw new Error(
-        `git ${args[0]} failed in ${gitDir}: ${ran.stderr.trim() || `exit ${ran.code}`}`
-      );
-    }
-    return ran.stdout;
-  };
-
-const LINK = "120000";
-const ENTRY = /^(\d+) \w+ ([0-9a-f]+)\t/u;
-
 /** `text` as a disk may take it that tells neither letters' case nor their form apart. */
 const folded = (text: string): string =>
   text.normalize("NFD").toUpperCase().toLowerCase();
-
-/** What `git cat-file --batch` answers for the objects `oids`, by id; one that is not there is left out. */
-const contentsOf = async (
-  git: Git,
-  oids: Iterable<string>
-): Promise<Map<string, Buffer>> => {
-  const asked = [...new Set(oids)];
-  const found = new Map<string, Buffer>();
-  if (asked.length === 0) {
-    return found;
-  }
-  const said = Buffer.from(
-    await git(["cat-file", "--batch"], `${asked.join("\n")}\n`),
-    "latin1"
-  );
-  let at = 0;
-  for (const oid of asked) {
-    const end = said.indexOf("\n", at);
-    const [, , size] = said.toString("latin1", at, end).split(" ");
-    at = end + 1;
-    // One that is missing has no size, and nothing after it.
-    if (size !== undefined) {
-      found.set(oid, said.subarray(at, at + Number(size)));
-      at += Number(size) + 1;
-    }
-  }
-  return found;
-};
-
-/** The tree of `commit` as `git` reads it. */
-const treeOf = async (git: Git, commit: string): Promise<Tree> => {
-  const entries = new Map<string, Entry>();
-  for (const line of (await git(["ls-tree", "-r", "-z", commit])).split("\0")) {
-    const read = ENTRY.exec(line);
-    if (read) {
-      const [whole, mode = "", oid = ""] = read;
-      const path = textName(Buffer.from(line.slice(whole.length), "latin1"));
-      entries.set(path, { mode, oid });
-    }
-  }
-  const linked = [...entries].filter(([, { mode }]) => mode === LINK);
-  const texts = await contentsOf(
-    git,
-    linked.map(([, { oid }]) => oid)
-  );
-  return {
-    entries,
-    links: new Map(
-      linked.map(([path, { oid }]) => [
-        path,
-        textName(texts.get(oid) ?? Buffer.alloc(0)),
-      ])
-    ),
-  };
-};
 
 const EMPTY: Tree = { entries: new Map(), links: new Map() };
 
@@ -307,9 +211,6 @@ const mistoldIn = async (
     .map(({ path }) => path);
 };
 
-/** origin's default branch, as the pool names it. */
-const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
-
 /** What the commits of a workspace are judged by. */
 interface Judge {
   /** git in the workspace's own repository, as a checkout there reads it. */
@@ -332,16 +233,7 @@ const judgeOf = async (workspace: WorkspaceRef): Promise<Judge | undefined> => {
   if (problem) {
     throw new Error(problem);
   }
-  const hasDefault = await gitWith(pool)([
-    "rev-parse",
-    "--verify",
-    "--quiet",
-    `${DEFAULT_BRANCH}^{commit}`,
-  ]).then(
-    () => true,
-    () => false
-  );
-  return hasDefault
+  return (await defaultTip(pool))
     ? {
         clone: gitWith(gitDir),
         isNamed: namesOf(await rootConfigPaths(workspace)),
@@ -356,9 +248,10 @@ const basesOf = async (
   { pool, poolFirst: git }: Judge,
   commit: string
 ): Promise<string[]> => {
-  const tip = (
-    await gitWith(pool)(["rev-parse", `${DEFAULT_BRANCH}^{commit}`])
-  ).trim();
+  const tip = await defaultTip(pool);
+  if (tip === undefined) {
+    throw new Error(`${pool} no longer holds its origin's default branch`);
+  }
   const listed = (await git(["rev-list", "--boundary", commit, "--not", tip]))
     .split("\n")
     .filter(Boolean);
@@ -415,22 +308,6 @@ const commitOf = (judge: Judge, rev: string): Promise<string | undefined> =>
       () => undefined
     );
 
-/** origin's default branch fetched into the pool workspace `id` borrows from, as it is now. */
-const refreshed = async (id: string, { pool }: Judge): Promise<void> => {
-  const { origin } = (await createRecordOf(id)) ?? {};
-  if (origin === undefined) {
-    return;
-  }
-  const at = (await gitWith(pool)(["symbolic-ref", DEFAULT_BRANCH])).trim();
-  const branch = at.slice("refs/remotes/origin/".length);
-  await poolFirst(
-    id,
-    origin,
-    [`+refs/heads/${branch}:${at}`],
-    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
-  );
-};
-
 /**
  * The harness project config that the commits `revs` of `workspace` change,
  * by path: every name of core's `HARNESS_CONFIG` at any depth and in any
@@ -465,7 +342,7 @@ const ownConfigChanges = async (
     let { paths } = await judged(judge, commit);
     if (paths.length > 0 && !isFresh) {
       isFresh = true;
-      await refreshed(workspace.id, judge);
+      await refreshDefaultBranch(workspace.id, judge.pool);
       ({ paths } = await judged(judge, commit));
     }
     for (const path of firstOf(paths, judge.isNamed)) {

@@ -402,9 +402,14 @@ import {
   readsSince,
 } from "./claude-reads";
 import {
+  NO_REPOSITORY_HOOKS,
+  type RepositoryHooks,
+  repositoryHooks,
+} from "./claude-repository-hooks";
+import {
   gainedOf,
   type HeldSettings,
-  heldSettingsIn,
+  heldSettings,
   type KeptRules,
   keepsAny,
   keptOf,
@@ -2229,6 +2234,8 @@ interface SessionRules {
   readonly hooks: readonly SetHook[];
   /** The person's own hooks, which its plugin gives a workspace session with CawCo's (claude-hooks-lock.ts `personHooks`); none for any other, which reads them itself. */
   readonly person: PluginHooks;
+  /** Its repository's own, which its plugin gives a workspace session (claude-repository-hooks.ts); none for any other, which reads its folder's itself. */
+  readonly repository: RepositoryHooks;
   /** Their Claude Code settings, joined (claude-rows.ts `joinedRows`), with what the session's own start asks of the sandbox. */
   readonly settings: Record<string, unknown>;
   /** The keys among them Claude Code doesn't document, by path. */
@@ -2295,12 +2302,13 @@ const hooksOverUnopened = async (
   });
 };
 
-/** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. `locked`: it runs in a workspace, on its plugin's hooks. */
+/** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. `locked`: it runs in a workspace, on its plugin's hooks. `isStart`: it is starting now. */
 const sessionRules = async (
   cwd: string,
   { clean, fence }: { readonly clean: boolean; readonly fence: boolean },
   sandbox: object | undefined,
-  locked: LockedSession | undefined
+  locked: LockedSession | undefined,
+  isStart: boolean
 ): Promise<SessionRules> => {
   const set = await readFleetHarnessSet();
   const place = fence ? undefined : await placeSetAt(cwd);
@@ -2313,6 +2321,10 @@ const sessionRules = async (
     denied: await fleetDeniedTools(),
     hooks,
     person: locked && !clean ? await personHooks(locked) : {},
+    repository:
+      locked && !clean && !fence
+        ? await repositoryHooks(locked, isStart)
+        : NO_REPOSITORY_HOOKS,
     ...(await joinedRows(
       fence ? { ...set, config: {} } : set,
       place,
@@ -2384,7 +2396,7 @@ const sessionSettingsOptions = (
   return {
     ...bounded,
     placed,
-    hooks: joinedHooks([sure, rules.person]),
+    hooks: joinedHooks([sure, rules.person, rules.repository.hooks]),
     sure,
     settings: {
       // The fleet's and the folder's project's settings, over CawCo's
@@ -2787,7 +2799,8 @@ const launchFleet = async (
     ctx.cwd,
     session,
     ownSandbox(session),
-    locked
+    locked,
+    true
   );
   return {
     fleet: Object.fromEntries(
@@ -2809,10 +2822,15 @@ const launchFleet = async (
 
 /** Refuses a start in a workspace that an administrator's managed settings don't let run on its given hooks (claude-hooks-lock.ts `startRefusal`), in the person's words; none outside one. */
 const checkManaged = async (
-  { boundary }: HarnessContext,
-  configDir: string
+  ctx: HarnessContext,
+  { clean, options }: SessionSpec
 ): Promise<void> => {
-  const refused = boundary && (await startRefusal(configDir));
+  const refused =
+    ctx.boundary &&
+    (await startRefusal(
+      sessionEnv(options.env, ctx),
+      clean ? CLEAN_OPTIONS.settingSources : ["user"]
+    ));
   if (refused) {
     throw new Error(refused);
   }
@@ -2820,12 +2838,14 @@ const checkManaged = async (
 
 /** The session of `ctx` as its lock reads it, on config dir `configDir` (none: the machine's own); none outside a workspace. */
 const lockedSession = (
-  { boundary }: HarnessContext,
+  { boundary, cwd, workspace }: HarnessContext,
   configDir: string | undefined
 ): LockedSession | undefined =>
   boundary && {
     configDir: configDir ?? claudeHome(),
+    cwd,
     policy: boundary.policy,
+    ...(workspace ? { workspace } : {}),
   };
 
 /**
@@ -4972,7 +4992,8 @@ class ClaudeSession implements HarnessSession {
       this.#workdir,
       { clean: this.#clean, fence: this.#fence },
       this.#sandbox,
-      plugin ? lockedSession(this.#ctx, this.#configDir) : undefined
+      plugin ? lockedSession(this.#ctx, this.#configDir) : undefined,
+      false
     );
     const {
       hooks,
@@ -5040,6 +5061,7 @@ class ClaudeSession implements HarnessSession {
     const rehooked =
       plugin && (await this.#settleHooks(plugin, hooks, sure)) ? ["hooks"] : [];
     this.#sayGained(before, want);
+    this.#sayLeftOut(rules.repository);
     // Every rule taken away is stood against at once; those that went with
     // the handing over need nothing against them after it.
     const first = against(before, want);
@@ -5078,7 +5100,7 @@ class ClaudeSession implements HarnessSession {
     if (changed) {
       await this.#answered(() => this.#handle.reloadPlugins());
     }
-    // On the `Query` at runtime but missing from its type, as `getSettings` is.
+    // On the `Query` at runtime but missing from its type, as `getSettings` is (claude-rules.ts `heldSettings`).
     const read = fieldOf(this.#handle, "getHooksListing");
     if (typeof read !== "function") {
       throw new Error("its Query has no getHooksListing");
@@ -5117,6 +5139,30 @@ class ClaudeSession implements HarnessSession {
     });
   }
 
+  /** What was last said of them ({@link #sayLeftOut}). */
+  #leftOut: string | undefined;
+
+  /** The hooks of its repository that don't run in it (claude-repository-hooks.ts), said in its transcript once for each set of them. */
+  #sayLeftOut({ left, noBranch }: RepositoryHooks): void {
+    if (left.length === 0 && !noBranch) {
+      return;
+    }
+    const content = noBranch
+      ? sessionRulesWords.repositoryHooksUnknown
+      : sessionRulesWords.repositoryHooks(left);
+    if (content === this.#leftOut) {
+      return;
+    }
+    this.#leftOut = content;
+    this.#ctx.frame({
+      type: "system",
+      subtype: CLI_OUTDATED,
+      uuid: `repository-hooks-${this.instanceId}-${Bun.hash(content)}`,
+      session_id: this.sessionId ?? "",
+      content,
+    });
+  }
+
   /** The CLI in the `defaultMode` its settings name now: it reads one as it starts alone. One in a mode of its own stays there. */
   async #followDefaultMode(held: unknown, want: unknown): Promise<void> {
     const was = fieldOf(held, "defaultMode");
@@ -5132,17 +5178,8 @@ class ClaudeSession implements HarnessSession {
   }
 
   /** What the CLI says it holds. */
-  async #heldSettings(): Promise<HeldSettings> {
-    const read = fieldOf(this.#handle, "getSettings");
-    if (typeof read !== "function") {
-      throw new Error("its Query has no getSettings");
-    }
-    return heldSettingsIn(
-      await this.#answered(async (): Promise<unknown> => {
-        const reply: unknown = await read.call(this.#handle);
-        return reply;
-      })
-    );
+  #heldSettings(): Promise<HeldSettings> {
+    return this.#answered(() => heldSettings(this.#handle));
   }
 
   /** `patch` handed to the CLI. One with a value it can't read is refused whole, naming it ("nothing in that call applies", sdk.d.ts 0.3.358), and the session doesn't go on without it ({@link #rulesRefused}). */
@@ -6683,8 +6720,6 @@ class ClaudeHarness implements Harness<"claude"> {
     // No account: the machine's own login, moving into one now.
     const place = { accountId: account ?? null };
     const configDir = sessionConfigDir(place);
-    // Before anything of it is linked, carried or started.
-    await checkManaged(ctx, configDir);
     if (account) {
       // The person's own settings as they are now, their deny and ask rules
       // among them: a file they made since the account signed in is linked
@@ -6695,6 +6730,8 @@ class ClaudeHarness implements Harness<"claude"> {
         `[claude] ${ctx.instanceId} runs on this machine's own login, which is moving into account ${asked.homeLoginMove?.accountId}`
       );
     }
+    // Before anything of it is carried or started, by the person's settings as they are linked now.
+    await checkManaged(ctx, sessionSpecOf(asked, account));
     const cwd = await realpath(ctx.cwd).catch(() => ctx.cwd);
     // A fork has its own conversation from here on, and resumes it.
     const forked = asked.resume?.fork

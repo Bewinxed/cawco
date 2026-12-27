@@ -1,7 +1,8 @@
 /**
  * The hooks of a workspace's Claude Code session: CawCo's (its boundary's),
- * the fleet's, the person's own and those of their plugins. A project's own
- * files give it none.
+ * the fleet's, the person's own, those of their plugins, and those its
+ * repository's default branch declares (claude-repository-hooks.ts). The
+ * workspace's own files give it none.
  *
  * CawCo hands them over as one plugin (claude-launch-files.ts
  * `writeLaunchHooks`), in a folder no workspace reads or writes, and launches
@@ -27,16 +28,24 @@ import {
   type Options as SdkOptions,
 } from "@anthropic-ai/claude-agent-sdk";
 import { isRecord } from "@cawco/core/is-record";
+import { claudeHome } from "@cawco/core/paths/claude";
 import { sessionRulesWords } from "@cawco/core/words/session-rules";
 import {
   judgeCall,
   type Policy,
   readPolicy,
 } from "@cawco/core/workspace-judge";
+import { Effect } from "effect";
 import { z } from "zod";
+import { heldQuery, initialized } from "../accounts";
+import { idle } from "../auth";
 import { readRow } from "../claude-rows";
 import { readSettingsFile } from "../claude-settings-file";
+import { claudeToStart } from "../claude-version";
+import { runPromise } from "../daemon-runtime";
 import { knownMarketplaceSources } from "../fleet";
+import { fromPromise } from "../rejected";
+import { heldSettings } from "./claude-rules";
 
 type Settings = Readonly<Record<string, unknown>>;
 export type HooksLock = NonNullable<SdkOptions["managedSettings"]>;
@@ -46,8 +55,12 @@ type Marketplace = NonNullable<HooksLock["strictKnownMarketplaces"]>[number];
 export interface LockedSession {
   /** The config dir it runs on, whose settings are the person's own. */
   readonly configDir: string;
+  /** The folder it runs in. */
+  readonly cwd: string;
   /** Its workspace's policy file. */
   readonly policy: string;
+  /** Its workspace's id. */
+  readonly workspace?: string;
 }
 
 /** The plugin's name, which no fleet plugin has. */
@@ -189,33 +202,89 @@ export const managedRefusal = (managed: Settings): string | undefined => {
     : undefined;
 };
 
+/** The lock's own keys, for asking what comes of them under an administrator's settings: which marketplaces it names changes nothing of that. */
+const LOCK_KEYS: HooksLock = {
+  strictKnownMarketplaces: [],
+  strictPluginOnlyCustomization: ["hooks"],
+};
+
+/** The managed settings Claude Code's own engine makes of this machine's, those a server gave the account (`served`) and the lock. */
+const managedOver = async (served?: Settings): Promise<Settings> => {
+  const { sources } = await resolveSettings({
+    managedSettings: LOCK_KEYS,
+    settingSources: [],
+    ...(served ? { serverManagedSettings: served } : {}),
+  });
+  return { ...sources.find(({ source }) => source === "managed")?.settings };
+};
+
 /**
- * {@link managedRefusal} for a session about to start on config dir
- * `configDir`, by the managed settings Claude Code would hold there, as its
- * own engine resolves them. An administrator's are taken alone unless they
- * say `parentSettingsBehavior: "merge"` (sdk.d.ts 0.3.358,
- * `managedSettings`), so it is asked what comes of them and the lock, never
- * whether they are there: this machine's own, and those a server gave the
- * account, which Claude Code keeps in its config dir.
+ * What Claude Code holds as managed with the lock in the environment `env`,
+ * by its own word: a process of it is started, handed nothing, and asked. It
+ * runs no hook, and reads of the settings files only the person's own, whose
+ * `env` can name another provider (`settingSources`).
+ */
+const managedHeld = Effect.fnUntraced(function* (
+  env: Readonly<Record<string, string | undefined>>,
+  settingSources: SdkOptions["settingSources"]
+) {
+  const executable = yield* fromPromise(claudeToStart);
+  const handle = yield* heldQuery({
+    prompt: idle,
+    options: {
+      env: { ...env },
+      managedSettings: LOCK_KEYS,
+      mcpServers: {},
+      pathToClaudeCodeExecutable: executable,
+      persistSession: false,
+      settings: { disableAllHooks: true },
+      settingSources,
+      strictMcpConfig: true,
+    },
+  });
+  yield* initialized(
+    handle,
+    "Claude Code didn't answer which managed settings it holds"
+  );
+  return (yield* fromPromise(() => heldSettings(handle))).managed;
+}, Effect.scoped);
+
+/**
+ * {@link managedRefusal} for a session about to start in the environment
+ * `env`, by the managed settings Claude Code would hold there. An
+ * administrator's are taken alone unless they say `parentSettingsBehavior:
+ * "merge"` (sdk.d.ts 0.3.358, `managedSettings`), so it is asked what comes
+ * of them and the lock, never whether they are there.
+ *
+ * Those a server gave the account are kept in its config dir, and Claude
+ * Code takes them by who is signed in, by the provider and by the file's age
+ * and signature. The SDK's engine takes what it is handed, so where they
+ * would decide it, Claude Code itself is asked ({@link managedHeld}). One
+ * that gives no answer is taken to hold them.
  */
 export const startRefusal = async (
-  configDir: string
+  env: Readonly<Record<string, string | undefined>>,
+  settingSources: SdkOptions["settingSources"]
 ): Promise<string | undefined> => {
+  const without = managedRefusal(await managedOver());
   const served = await readSettingsFile(
-    join(configDir, "remote-settings.json")
+    join(env.CLAUDE_CONFIG_DIR ?? claudeHome(), "remote-settings.json")
   );
-  const { sources } = await resolveSettings({
-    managedSettings: {
-      strictKnownMarketplaces: [],
-      strictPluginOnlyCustomization: ["hooks"],
-    },
-    settingSources: [],
-    ...(served.state === "read"
-      ? { serverManagedSettings: served.settings }
-      : {}),
-  });
-  const managed = sources.find(({ source }) => source === "managed");
-  return managedRefusal({ ...managed?.settings });
+  if (served.state !== "read") {
+    return without;
+  }
+  const withServed = managedRefusal(await managedOver(served.settings));
+  if (without === withServed) {
+    return without;
+  }
+  try {
+    return managedRefusal(await runPromise(managedHeld(env, settingSources)));
+  } catch (error) {
+    console.warn(
+      `[claude] which managed settings hold was not answered, so the account's own are taken to: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return withServed ?? without;
+  }
 };
 
 const HooksListingSchema = z.object({
@@ -265,6 +334,10 @@ const personSettings = (configDir: string): Promise<Settings> =>
 
 const hooksIn = (settings: Settings): PluginHooks =>
   HooksSchema.safeParse(settings.hooks).data ?? {};
+
+/** The hooks a settings file's `settings` declare, as Claude Code's own engine reads them. */
+export const declaredHooks = async (settings: Settings): Promise<PluginHooks> =>
+  hooksIn((await readRow(settings)).settings);
 
 /** The person's own hooks, which the plugin gives `session` with CawCo's. */
 export const personHooks = async ({

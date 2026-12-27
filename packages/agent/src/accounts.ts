@@ -759,7 +759,7 @@ const isUnanswered = (error: unknown): error is Unanswered =>
   error instanceof Unanswered;
 
 /** A session of the agent SDK held for one read: closed when the read ends, however it ends. */
-const heldQuery = (
+export const heldQuery = (
   params: Parameters<typeof query>[0]
 ): Effect.Effect<ReturnType<typeof query>, never, Scope.Scope> =>
   Effect.acquireRelease(
@@ -768,7 +768,7 @@ const heldQuery = (
   );
 
 /** A held session's initialize response, waited on for a quiet spell (core bounded.ts `QUIET_MS`); past it, `late` is the failure. */
-const initialized = (handle: ReturnType<typeof query>, late: string) =>
+export const initialized = (handle: ReturnType<typeof query>, late: string) =>
   boundedWhileLive(() => fromPromise(() => handle.initializationResult())).pipe(
     Effect.catchIf(isUnanswered, () =>
       Effect.fail(new ClaudeUnanswered({ message: late }))

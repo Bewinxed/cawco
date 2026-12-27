@@ -8,6 +8,37 @@ const counted = (
   count > 0 ? [count === 1 ? `a ${one}` : `${count} ${more}`] : [];
 
 /**
+ * Why a hook of a repository doesn't run in a workspace session (agent
+ * claude-repository-hooks.ts): it reads or writes a file that may be the
+ * workspace's; it runs a program that may; what it does can't be
+ * told; it changes the call it judges; a server gives its answer; it is a
+ * skill's, a command's or an agent's own, which runs only while that
+ * does; or reading it failed.
+ */
+export type NotCopiedWhy = "opens" | "rewrites" | "runs" | "unread";
+type LeftOutWhy = NotCopiedWhy | "answers" | "failed" | "scoped";
+
+/** A hook of a repository that doesn't run, by its event and what it runs, or the file it is written in. */
+export interface LeftOutHook {
+  /** The part of it that says why; none where the hook as a whole does. */
+  readonly by?: string;
+  readonly hook: string;
+  readonly why: LeftOutWhy;
+}
+
+const LEFT_OUT: Readonly<
+  Record<LeftOutWhy, (by: string | undefined) => string>
+> = {
+  answers: () => "a server answers it, and CawCo can't check the answer",
+  failed: (by) => by ?? "",
+  opens: (by) => `it uses \`${by}\`, which may be one of the workspace's files`,
+  rewrites: () => "it changes the call it judges, which a workspace refuses",
+  runs: (by) => `it runs \`${by}\`, which may use the workspace's files`,
+  scoped: () => "they would run all session long, not only with it",
+  unread: (by) => `CawCo can't tell what \`${by}\` does in it`,
+};
+
+/**
  * What a session says of the rules it started with that changed since, and
  * that its harness keeps until its next start. The agent says them from here;
  * the app draws them as they come.
@@ -60,6 +91,14 @@ export const sessionRulesWords = {
           : []),
       ]
     )}. Then start the session again.`,
+  /** Hooks of the session's repository that don't run in it ({@link LeftOutHook}). */
+  repositoryHooks: (left: readonly LeftOutHook[]) =>
+    `${left.length === 1 ? "A hook of this repository doesn't" : `${left.length} hooks of this repository don't`} run in this session. In a workspace, a repository's hook runs from its default branch, never from the workspace's files.\n${left
+      .map(({ by, hook, why }) => `- ${hook}: ${LEFT_OUT[why](by)}.`)
+      .join("\n")}`,
+  /** The session's folder has hooks, and this machine no copy of its repository's default branch to run them from. */
+  repositoryHooksUnknown:
+    "This folder's own hooks don't run in this session. In a workspace, a repository's hook runs from its default branch, and this machine has no copy of that branch.",
   /** Said with why a session was stopped once it had started. */
   unreadKept: "What it hasn't read is kept.",
   /** What a harness reads only as it starts, with some changed since: the fleet's denied tools, an extension, a plugin's server. */

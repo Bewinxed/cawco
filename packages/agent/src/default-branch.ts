@@ -1,0 +1,150 @@
+/**
+ * origin's default branch as this host's object pool holds it (core
+ * object-pool.ts), and how git reads a commit there: what is judged by it
+ * (own-config.ts) and what is run from it
+ * (harnesses/claude-repository-hooks.ts) read the same one. The agent alone
+ * writes a pool, by fetching from origin, so nothing here is a workspace's
+ * word: neither its files, nor its branch, nor what its own repository says
+ * origin holds.
+ */
+import { createRecordOf } from "@cawco/core/object-pool";
+import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
+import { hostEnvironment } from "@cawco/core/session-env";
+import { type Bytes, runBytes } from "./byte-names";
+import { hubGitEnv, isHubRemote } from "./git/hub-remote";
+import { poolFirst } from "./object-pool";
+import { textName } from "./text-names";
+
+/** An entry of a commit's tree: its mode and its object's id. */
+export interface Entry {
+  mode: string;
+  oid: string;
+}
+
+/** Every entry of a commit's tree that is no folder, by its path, and where each of its links leads, as the link says it. */
+export interface Tree {
+  entries: ReadonlyMap<string, Entry>;
+  links: ReadonlyMap<string, string>;
+}
+
+export type Git = (args: readonly string[], input?: Bytes) => Promise<Bytes>;
+
+/** git with the repository at `gitDir`, and the objects at `lent` after its own; no replacement of one object by another (git-replace(1)). */
+export const gitWith =
+  (gitDir: string, lent?: string): Git =>
+  async (args, input) => {
+    const ran = await runBytes(
+      safeGitArgv(["--no-replace-objects", `--git-dir=${gitDir}`, ...args]),
+      {
+        cwd: gitDir,
+        env: {
+          ...hostEnvironment(),
+          ...SAFE_GIT_ENV,
+          ...(lent === undefined
+            ? {}
+            : // Quoted: a colon in it would end it (git(1)).
+              { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(lent) }),
+        },
+        ...(input === undefined ? {} : { input }),
+      }
+    );
+    if (ran.code !== 0) {
+      throw new Error(
+        `git ${args[0]} failed in ${gitDir}: ${ran.stderr.trim() || `exit ${ran.code}`}`
+      );
+    }
+    return ran.stdout;
+  };
+
+/** A link's mode. */
+export const LINK = "120000";
+const ENTRY = /^(\d+) \w+ ([0-9a-f]+)\t/u;
+
+/** What `git cat-file --batch` answers for the objects `oids`, by id; one that is not there is left out. */
+export const contentsOf = async (
+  git: Git,
+  oids: Iterable<string>
+): Promise<Map<string, Buffer>> => {
+  const asked = [...new Set(oids)];
+  const found = new Map<string, Buffer>();
+  if (asked.length === 0) {
+    return found;
+  }
+  const said = Buffer.from(
+    await git(["cat-file", "--batch"], `${asked.join("\n")}\n`),
+    "latin1"
+  );
+  let at = 0;
+  for (const oid of asked) {
+    const end = said.indexOf("\n", at);
+    const [, , size] = said.toString("latin1", at, end).split(" ");
+    at = end + 1;
+    // One that is missing has no size, and nothing after it.
+    if (size !== undefined) {
+      found.set(oid, said.subarray(at, at + Number(size)));
+      at += Number(size) + 1;
+    }
+  }
+  return found;
+};
+
+/** The tree of `commit` as `git` reads it. */
+export const treeOf = async (git: Git, commit: string): Promise<Tree> => {
+  const entries = new Map<string, Entry>();
+  for (const line of (await git(["ls-tree", "-r", "-z", commit])).split("\0")) {
+    const read = ENTRY.exec(line);
+    if (read) {
+      const [whole, mode = "", oid = ""] = read;
+      const path = textName(Buffer.from(line.slice(whole.length), "latin1"));
+      entries.set(path, { mode, oid });
+    }
+  }
+  const linked = [...entries].filter(([, { mode }]) => mode === LINK);
+  const texts = await contentsOf(
+    git,
+    linked.map(([, { oid }]) => oid)
+  );
+  return {
+    entries,
+    links: new Map(
+      linked.map(([path, { oid }]) => [
+        path,
+        textName(texts.get(oid) ?? Buffer.alloc(0)),
+      ])
+    ),
+  };
+};
+
+/** origin's default branch, as the pool names it. */
+const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
+
+/** The commit origin's default branch is at in `pool`; undefined where the pool holds none. */
+export const defaultTip = (pool: string): Promise<string | undefined> =>
+  gitWith(pool)([
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${DEFAULT_BRANCH}^{commit}`,
+  ]).then(
+    (tip) => tip.trim(),
+    () => undefined
+  );
+
+/** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now; one that can't be reached leaves it as last fetched, which the log says. */
+export const refreshDefaultBranch = async (
+  id: string,
+  pool: string
+): Promise<void> => {
+  const { origin } = (await createRecordOf(id)) ?? {};
+  if (origin === undefined) {
+    return;
+  }
+  const at = (await gitWith(pool)(["symbolic-ref", DEFAULT_BRANCH])).trim();
+  const branch = at.slice("refs/remotes/origin/".length);
+  await poolFirst(
+    id,
+    origin,
+    [`+refs/heads/${branch}:${at}`],
+    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment()
+  );
+};

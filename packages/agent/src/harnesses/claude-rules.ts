@@ -26,9 +26,11 @@
  * A workspace session's hooks are in neither layer: they are its plugin's
  * (claude-hooks-lock.ts), written there whole and read again as they change.
  */
+import type { Query } from "@anthropic-ai/claude-agent-sdk";
 import { ALLOWING_LISTS, settingAt } from "@cawco/core/claude-settings-join";
 import type { HookEvent } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
+import { fieldOf } from "../json-field";
 import { pathRule, pathsBeside } from "./claude-reads";
 
 type Settings = Readonly<Record<string, unknown>>;
@@ -191,7 +193,7 @@ export interface HeldSettings {
   >;
 }
 
-export const heldSettingsIn = (reply: unknown): HeldSettings => {
+const heldSettingsIn = (reply: unknown): HeldSettings => {
   const sources = listOf(recordOf(reply).sources).map(recordOf);
   const settingsOf = (named: string) =>
     recordOf(sources.find(({ source }) => source === named)?.settings);
@@ -208,6 +210,16 @@ export const heldSettingsIn = (reply: unknown): HeldSettings => {
       allow: theirs.flatMap((one) => stringsOf(one.allow)),
     },
   };
+};
+
+/** The {@link HeldSettings} of the process `handle` runs, asked of it: `getSettings` is on the `Query` at runtime but missing from its type (sdk.d.ts 0.3.358). */
+export const heldSettings = async (handle: Query): Promise<HeldSettings> => {
+  const read = fieldOf(handle, "getSettings");
+  if (typeof read !== "function") {
+    throw new Error("its Query has no getSettings");
+  }
+  const reply: unknown = await read.call(handle);
+  return heldSettingsIn(reply);
 };
 
 /** The rules a process still holds that were taken away. */
