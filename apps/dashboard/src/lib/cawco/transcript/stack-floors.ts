@@ -137,12 +137,14 @@ export const needsOf = ({
   const around = card.offsetHeight - body.offsetHeight;
   // Two columns: the answer's column and its foot under the title, and what
   // is read beside them, each its whole height (the body spans the foot's
-  // row, so `around` is the title's).
+  // row, so `around` is the title's). What is read stretches with the card,
+  // so its content is read, never its box: a card first drawn at its share
+  // of the column read that share as its need, and kept it.
   if (answer && read && getComputedStyle(card).display === "grid") {
     const footHeight = foot?.offsetHeight ?? 0;
     return {
       answer: around + answer.scrollHeight + footHeight,
-      read: around + read.scrollHeight,
+      read: around + contentEnd(read),
       floor: Math.ceil(
         around + firstAnswerEnd(answer) - pastLines(asks) + footHeight
       ),

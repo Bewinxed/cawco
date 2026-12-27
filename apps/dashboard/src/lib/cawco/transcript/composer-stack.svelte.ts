@@ -1052,6 +1052,13 @@ export class StackEntry {
   }
 }
 
+/** What of `surfaces` queues on its pile, folded to no bar: one string, so a change of it is told by it. */
+const queuedIn = (surfaces: readonly StackSurface[]): string =>
+  surfaces
+    .filter((surface) => !surface.folded)
+    .map((surface) => surface.id)
+    .join("\n");
+
 /** One conversation's pile. */
 export class StackPile {
   readonly id: string;
@@ -1121,12 +1128,10 @@ export class StackPile {
   #turn = $state(0);
   /** The turn the move now was made on. */
   #movedOn = 0;
-  /** It has taken what queues on its conversation once. */
-  #built: boolean;
   /** It was built with cards queued: its first move lands at once, where the page's HTML drew them. */
-  #stood = false;
+  readonly #stood: boolean;
   /** The keys of what stood queued on it (not leaving, not folded) at its last take. */
-  #queued = "";
+  #queued: string;
   /**
    * It holds still: it was built with cards queued on it, or its
    * conversation came in front with them standing (`stand`), and nothing has
@@ -1140,18 +1145,40 @@ export class StackPile {
    */
   still = $state(false);
 
-  constructor(id: string, stack: ComposerStack) {
+  /**
+   * Built with what queues on its conversation, each card at what the first
+   * paint measured it at. Nothing of the pile is read here: the server keeps
+   * the first reading of each derived for the whole of its render, so one
+   * taken before every card is on the pile drew the page's HTML with none
+   * standing, and the first paint measured each in no room.
+   */
+  constructor(
+    id: string,
+    stack: ComposerStack,
+    surfaces: readonly StackSurface[]
+  ) {
     this.id = id;
     this.#stack = stack;
-    this.#built = false;
+    for (const surface of surfaces) {
+      this.cards.set(
+        surface.id,
+        new StackEntry(surface, true, false, stack.firstCard(id, surface.id))
+      );
+    }
+    // Built with cards queued, it holds still, and stands over the pill from
+    // its first render, the server's too: the pill's ground is the stack's.
+    this.#queued = queuedIn(surfaces);
+    this.#stood = this.#queued !== "";
+    this.still = this.#stood;
+    this.up = this.#stood;
   }
 
   /**
    * THE PILE STANDS WHERE THE PAGE'S HTML DREW IT UNTIL IT IS MEASURED. Built
-   * with cards queued (the constructor's take, on the server as in the
-   * page), each card stands in the first paint at its resting place, laid
-   * out by the page's own flow (StackCard's slot, ComposerStack.svelte's
-   * pile), never moved: until the stack has read its room and every card
+   * with cards queued (the constructor, on the server as in the page), each
+   * card stands in the first paint at its resting place, laid out by the
+   * page's own flow (StackCard's slot, ComposerStack.svelte's pile), never
+   * moved: until the stack has read its room and every card
    * that stood from the build has its height, nothing moves the pile, its
    * top is no one's to read (`ComposerStack.move`, DockFoot), and the cards
    * are placed by kind alone. Once all are measured, the cards are placed
@@ -1578,7 +1605,7 @@ export class StackPile {
     this.chosen = key;
   }
 
-  /** Each card queued is handed its surface (kept where it is the same), and one new is built: as the pile is, at what the first paint measured it at, or in the place of the card in front, which goes. */
+  /** Each card queued is handed its surface (kept where it is the same), and one new is built, in the place of the card in front where that one goes. */
   #hand(surfaces: readonly StackSurface[]): void {
     const front = this.holding ?? this.cards.get(this.order[0] ?? "");
     const goes =
@@ -1592,9 +1619,8 @@ export class StackPile {
           surface.id,
           new StackEntry(
             surface,
-            !this.#built,
-            goes && surface.kind === "ask" && !surface.folded,
-            this.#built ? undefined : this.#stack.firstCard(this.id, surface.id)
+            false,
+            goes && surface.kind === "ask" && !surface.folded
           )
         );
         continue;
@@ -1620,7 +1646,12 @@ export class StackPile {
         bars(surface) && !surface.folded && this.cards.get(surface.id)?.folded
     );
     this.#hand(surfaces);
-    this.#holdStill(surfaces);
+    const queued = queuedIn(surfaces);
+    if (queued !== this.#queued) {
+      // A change of what is queued is one the person sees.
+      this.settle();
+      this.#queued = queued;
+    }
     for (const card of this.cards.values()) {
       if (keys.has(card.key) || card.leaving) {
         continue;
@@ -1639,11 +1670,9 @@ export class StackPile {
     ) {
       this.chosen = null;
     }
-    // Built with the pile, an ask is no arrival: it stood there first.
-    if ((arrives || raised) && this.#built) {
+    if (arrives || raised) {
       putLayersAway(surfaces);
     }
-    this.#built = true;
     // An ask arriving takes the front, unless the person is in the one
     // brought forward: no half-typed answer is pushed away.
     if (arrives && this.chosen) {
@@ -1652,26 +1681,6 @@ export class StackPile {
         this.chosen = null;
       }
     }
-  }
-
-  /** Built with cards queued, it holds still; any change of what is queued after that is one the person sees. */
-  #holdStill(surfaces: readonly StackSurface[]): void {
-    const queued = surfaces
-      .filter((surface) => !surface.folded)
-      .map((surface) => surface.id)
-      .join("\n");
-    if (this.#built) {
-      if (queued !== this.#queued) {
-        this.settle();
-      }
-    } else {
-      // Built with cards queued, it stands over the pill from its first
-      // render, the server's too: the pill's ground is the stack's.
-      this.#stood = queued !== "";
-      this.still = this.#stood;
-      this.up = this.#stood;
-    }
-    this.#queued = queued;
   }
 
   /**
@@ -2469,12 +2478,15 @@ export class ComposerStack implements MenuStands {
   #takePiles(conversations: readonly StackConversation[]): void {
     const ids = new Set(conversations.map((one) => one.id));
     for (const conversation of conversations) {
-      let pile = this.piles.get(conversation.id);
-      if (!pile) {
-        pile = new StackPile(conversation.id, this);
-        this.piles.set(conversation.id, pile);
+      const pile = this.piles.get(conversation.id);
+      if (pile) {
+        pile.take(conversation.surfaces);
+      } else {
+        this.piles.set(
+          conversation.id,
+          new StackPile(conversation.id, this, conversation.surfaces)
+        );
       }
-      pile.take(conversation.surfaces);
     }
     // Built once: a pile built again later measures for itself.
     this.#firstCards = null;
