@@ -377,6 +377,21 @@
     }
   });
 
+  /**
+   * Whether a press landed in the pill beside the field and on no control:
+   * its padding, or the room round the text. The whole pill is the field to
+   * who presses it, so the press hands the field the focus, its caret at the
+   * draft's end, and one already typed in keeps it as it stands. Its
+   * `mousedown` moves no focus: left to the browser, that went to the
+   * composer's own box, and what was typed next went nowhere (iPhone,
+   * Chromium's and WebKit's rule alike: the nearest box that takes a focus).
+   */
+  const besideField = (event: MouseEvent & { currentTarget: HTMLElement }) =>
+    event.target === event.currentTarget ||
+    (event.target instanceof Node &&
+      !!recalling.fieldWrap?.contains(event.target) &&
+      !field?.contains(event.target));
+
   /** A chip's sentence goes on the end of the draft, caret after it. */
   async function insertSuggestion(line: string) {
     const typed = draft.text.trimEnd();
@@ -2007,6 +2022,7 @@
            pill is a control to hold, so the page does not pan from it; typed
            in, its touches are the field's. -->
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
+      <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a press on the pill's padding only hands the field the focus; keys reach the field itself -->
       <form
         data-slot="cin"
         data-grown={stack.grown || narrowing ? arriving : undefined}
@@ -2039,8 +2055,19 @@
               "rounded-xs",
           "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-none not-focus-within:touch-callout-none",
         ]}
+        onclick={(event) => {
+          if (field && besideField(event) && document.activeElement !== field) {
+            field.focus();
+            mentionField?.select(draft.text.length);
+          }
+        }}
         onclickcapture={press.onholdclick}
         oncontextmenu={press.onholdnative}
+        onmousedown={(event) => {
+          if (besideField(event)) {
+            event.preventDefault();
+          }
+        }}
         onpointerdown={press.onholddown}
         onsubmit={(e) => e.preventDefault()}
         ontouchend={press.onholdnative}
@@ -2283,10 +2310,6 @@
              line's foot. The wheel writes `--roll-y` and `--roll-o` on this
              box while the roll is off the draft; with neither, the roll's
              translate and clip are invalid and so none. -->
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: a press on the field's padding only hands it the focus; keys reach the field itself -->
-        <!-- biome-ignore lint/a11y/noStaticElementInteractions: a press on the field's padding only hands it the focus; keys reach the field itself -->
-        <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a press on the field's padding only hands it the focus; keys reach the field itself -->
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a press on the field's padding only hands it the focus; keys reach the field itself -->
         <div
           data-folded={fieldFold.folded || undefined}
           data-slot="composer-field"
@@ -2306,15 +2329,6 @@
           style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - var(--spacing) * 18 - var(--spacing) * 8), transparent calc(100% - var(--spacing) * 18))"}
           style:--field-pad="var(--spacing-composer-field-pad)"
           style:--cue-run="1lh"
-          onclick={(event) => {
-            if (
-              field &&
-              !(event.target instanceof Node && field.contains(event.target))
-            ) {
-              field.focus();
-              mentionField?.select(draft.text.length);
-            }
-          }}
         >
           <!-- The field (MentionField's editable box), above the hitbox
                area, which covers it: a press on the text lands on the field
