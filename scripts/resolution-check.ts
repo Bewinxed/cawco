@@ -224,7 +224,8 @@ const leaksUnder = async (root: string, among: string[]): Promise<Leak[]> => {
         const leaks = await leaksOf(root, project, folders);
         if (leaks.length === 0) {
           throw new Error(
-            `${project}: its program holds a file outside the checkout, and its trace names no import that made it`
+            `${project}: its program holds a file outside the checkout, and its trace names no import that made it.
+Its build info can be from before the packages moved: remove ${dirname(buildInfoOf(root, project))} and run the check again.`
           );
         }
         return leaks;
