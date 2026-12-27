@@ -3791,8 +3791,6 @@
   --spacing-project-pane-min-docked: calc(50cqb + 85vh);
   /* cawco/spawn/NewSessionForm.svelte: a sheet's body clear of its head, `items` under its room */
   --spacing-ns-body-top: calc(var(--sheet-room) + var(--spacing-items));
-  /* cawco/spawn/repo-columns.ts: a repository row's end padding, less the scrollbar's gutter */
-  --spacing-repo-end: max(0px, calc(var(--spacing-items) - var(--gutter, 0px)));
   /* cawco/tasks/PostCard.svelte: the joint up to the card above, its gap and edge */
   --spacing-post-joint-reach: calc(var(--spacing-items) + var(--border-w));
   /* cawco/tasks/PostCard.svelte: the joint on the author mark's middle */

@@ -23,8 +23,8 @@
   import * as Sidebar from "#lib/components/ui/sidebar/index.js";
   import Piece from "../Piece.svelte";
 
-  /** The list box's own variables with every owner shown and no scrollbar. */
-  const LIST_VARS = { gutter: "0px", lead: 1, ink: 1, track: "1fr" };
+  /** The list box's own variables with every owner shown. */
+  const LIST_VARS = { lead: 1, ink: 1, track: "1fr" };
   const LIST = [SPRING, BALCONY];
   const never = () => undefined;
   const forgotten = {
@@ -250,7 +250,6 @@
   <div
     class="@container/repos relative grid auto-rows-max grid-cols-(--repo-cols) content-start"
     style:--repo-cols={REPO_COLS}
-    style:--gutter={LIST_VARS.gutter}
     style:--lead-share={LIST_VARS.lead}
     style:--owner-ink={LIST_VARS.ink}
     style:--owner-track={LIST_VARS.track}

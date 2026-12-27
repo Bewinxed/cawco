@@ -605,12 +605,6 @@
   /** The list's cap, px (its `max-h-72`), read off it once. */
   let cap = 0;
   /**
-   * The list's scrollbar gutter, px, as its size is reported: as wide as
-   * the platform's scrollbar (none where scrollbars overlay the content),
-   * and the same whether the list scrolls or not (`scrollbar-gutter`).
-   */
-  let gutter = $state(0);
-  /**
    * Only the rows near the list's view are drawn (TanStack Virtual): those
    * the view shows and `OVERSCAN` past each end, in the list's own flow
    * between a spacer for the rows above and one for the rows below, so they
@@ -664,11 +658,7 @@
           }
           const width = element.clientWidth;
           const height = Math.max(element.clientHeight, cap);
-          const side = element.offsetWidth - element.clientWidth;
-          return () => {
-            gutter = side;
-            report({ width, height });
-          };
+          return () => report({ width, height });
         },
       });
       sizes.observe(element);
@@ -1047,25 +1037,20 @@
   <!-- The rows share the list's columns (a subgrid each): the avatar's
        lead, the name and its description, the lock, the time. In a narrow
        list the lock and the time go to the description's line, so the
-       name has the row's width. A row's trailing ink ends where Browse's
-       does under it: the path field's edge and the button's (1px each),
-       the field's inset and the button's, the scrollbar's gutter given back
-       from the row's end padding. The gutter stands whether the list
-       scrolls or not: kept only while
-       it scrolled, it came and went as one owner's list replaced every
-       owner's (the height's morph clips the list as it travels, the closing
-       rows overflow it after), and every row's columns jumped its width
-       three times in one switch. -->
+       name has the row's width. A row's ground hangs `items` past the
+       column on both sides, and its avatar and its age stand on the column's
+       edges, where the field above them does. It draws no scrollbar, as the
+       kit's own list of rows draws none (command-list): a bar takes its room
+       from the end's hang alone. -->
   <div
     bind:this={listbox}
     data-slot="repo-list"
     aria-busy={reading || undefined}
     aria-label={spawnWords.location.repositories}
-    class="isolate @container/repos relative -mx-items grid max-h-72 scrollbar-gutter-stable auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto fold-room-0 motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
+    class="isolate @container/repos relative -mx-items grid max-h-72 no-scrollbar auto-rows-max grid-cols-(--repo-cols) content-start overflow-y-auto fold-room-0 motion-safe:transition-[grid-template-columns] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
     id={`${uid}-list`}
     role="listbox"
     style:--repo-cols={REPO_COLS}
-    style:--gutter={`${gutter}px`}
     style:--owner-track={owner ? "0fr" : "1fr"}
     style:--owner-ink={owner ? 0 : 1}
     style:--lead-share={leadFolded ? 0 : 1}
@@ -1151,7 +1136,7 @@
          rows are drawn. -->
     <span
       aria-hidden="true"
-      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden fold-flat ps-items pe-repo-end whitespace-nowrap type-meta num"
+      class="invisible col-start-4 row-start-1 grid h-0 overflow-hidden fold-flat px-items whitespace-nowrap type-meta num"
       >{#each AGE_WIDEST as words (words)}<span class="col-start-1 row-start-1"
           >{words}</span
         >{/each}</span
