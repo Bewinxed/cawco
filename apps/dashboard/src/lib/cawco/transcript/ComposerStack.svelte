@@ -122,7 +122,7 @@
           {entry}
           {pile}
           column={stack.column}
-          room={pile.frontRoom}
+          room={pile.roomOf(entry)}
           {stack}
           width={stack.width}
         >

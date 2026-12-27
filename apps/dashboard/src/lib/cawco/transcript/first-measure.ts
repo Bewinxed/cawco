@@ -268,12 +268,14 @@ function measure(composer: Composer): FirstStack {
   // A keyboard can't be up before the page: the tray row rides where
   // something stands in it.
   const trayStands = lift?.dataset.trayStands !== undefined;
+  // Nothing is open over the pill before the page: what waits is what is drawn.
+  const rise = top > 0 ? room.base + top : 0;
   const foot = footOf({
+    drawnRise: rise,
     find: 0,
-    layerRise: 0,
     lift: liftHeight,
     panel: panelHeight,
-    rise: top > 0 ? room.base + top : 0,
+    rise,
     track,
     trayRides: trayStands,
     trayStands,

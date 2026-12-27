@@ -92,18 +92,25 @@
     place.form === "hidden" && place.top === 0 ? 999 : place.z;
   /**
    * The room and the column it is laid out in: the front's while it stands
-   * whole over the pill, and the last of those while it folds, leaves, waits
-   * folded or waits in the pill under what the person opened, so nothing
-   * over the pill changing then (a minimized question's bar growing the
-   * pill, find's line unfolding in it) lays a card out again that no one
-   * sees. A question's columns are container queries over its whole card:
-   * its column taken on every frame of find's line unfolding restyled all
-   * 282 of its elements each frame, 80-120 ms at 4x (Chromium, 390).
+   * whole over the pill or waits under the plan or the list of what waits,
+   * the transcript keeping its room (StackPile `keeps`), and the last of
+   * those while it folds, leaves, waits folded or waits in the pill under a
+   * menu or find's places, so nothing over the pill changing then (a
+   * minimized question's bar growing the pill, find's line unfolding in it)
+   * lays a card out again that no one sees. A question's columns are
+   * container queries over its whole card: its column taken on every frame
+   * of find's line unfolding restyled all 282 of its elements each frame,
+   * 80-120 ms at 4x (Chromium, 390).
    * One built folded is laid out in the room it will stand in, which its bar
    * on the pill gives back as it comes up: in the room the bar leaves, it
    * stood 36px short on its first rise and was measured again on its way.
+   *
+   * With them, the width it last stood whole at: one the composer stood
+   * wider for keeps it under the plan or the list, the composer back at its
+   * own width, so its height there is the one it stands at once that shuts.
    */
-  let laidIn: { column: number; room: number } | null = null;
+  let laidIn: { column: number; room: number; width: number } | null = null;
+  const underLayer = $derived(pile.keeps(entry));
   const kept = $derived.by(() => {
     // Until the stack has read its room, the room and the column are the
     // layout's own (ComposerStack.svelte's pile, `--pile-room`).
@@ -113,15 +120,26 @@
     if (
       laidIn === null ||
       laidIn.room === 0 ||
+      underLayer ||
       (at.form === "whole" && !entry.leaving && at.top > 0)
     ) {
       const bar = entry.barred ? pile.rowOf(entry) : 0;
-      laidIn = { column: column + bar, room: room + bar };
+      laidIn = {
+        column: column + bar,
+        room: room + bar,
+        width: underLayer && laidIn ? laidIn.width : width,
+      };
     }
     return laidIn;
   });
   /** The room it is laid out in, as a length: the stack's, or, unread, the pile's own (`--pile-room`). */
   const roomLength = $derived(kept ? `${kept.room}px` : "var(--pile-room)");
+  /** The width it is held at under the plan or the list, where the composer stood wider for it, as a length (design.css `stack-stood`). */
+  const widthLength = $derived(
+    kept && underLayer && (entry.reads || entry.draws)
+      ? `${kept.width}px`
+      : undefined
+  );
   /** The column it is laid out in, as a length: the stack's, or, unread, the stack's window's height. */
   const columnLength = $derived(kept ? `${kept.column}px` : "100cqb");
   /** Those with no form of their own in `places`, counted on the small form. */
@@ -547,7 +565,7 @@
       step: "up",
       class: [
         // The card holding the focus itself wears its ring, on no control.
-        "relative isolate rounded-t-lg group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
+        "relative isolate rounded-t-lg stack-stood group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
         at.depth + folds.depth > 0 &&
           "clip-path-(--sides) folds-arrival:clip-path-(--sides-folds)",
       ],
@@ -555,6 +573,7 @@
     style:--sides={sides(at.depth)}
     style:--sides-folds={sides(folds.depth)}
     style:--stack-room={roomLength}
+    style:--stack-stood={widthLength}
     {@attach written("inert", () => unreached)}
     {@attach (node: HTMLElement) => {
       entry.body = node;

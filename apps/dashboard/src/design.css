@@ -1301,6 +1301,16 @@
   inset-inline: var(--stack-reach);
 }
 
+/* A card's body on the stack (StackCard) while it waits under the plan or
+   the list of what waits: on a desk, where the composer stands wider for a
+   card, as wide as it stood (`--stack-stood`), so it is as tall there as it
+   comes back; else its slot's width. */
+@utility stack-stood {
+  @variant desk {
+    inline-size: var(--stack-stood, auto);
+  }
+}
+
 /* A card on the composer's stack in its pile (StackCard), a column from
    the window's foot up, front last: while the pile stands where the page's
    HTML drew it (StackPile `flows`), its slot is as tall as it stands

@@ -17,47 +17,44 @@ import { footOf, panelOf } from "./stack-geometry";
  * What a composer stands over the transcript's foot, in px: `stack`, the
  * panel with the tray row, or the composer's stack (the ask, the away
  * note, the project offer) with the tray row riding on it when it reaches
- * higher; `parked`, what stands higher than the panel and its tray row (0
- * with nothing); `rows`, the panel as drawn (a minimized question's bar, a
+ * higher; `rows`, the panel as drawn (a minimized question's bar, a
  * longer draft, its attachments), the rows a transcript's last line rests
  * above; `rises`, what reaches past those rows and the tray row (the
  * composer's stack, find's places), which stands over the transcript's
- * foot and moves no row; `over`, what of that the tray row does not carry,
- * which "Jump to latest", carried with it, stands over by itself; `move`, the stack's move
- * now, whose clock the rows coming down into a card's room ride
- * (SendSlides `slideFoot`). The transcript keeps the tray
- * row clear only while something stands in it (SessionPane `trayStands`), so
- * it is among those rows only then.
+ * foot and moves no row; `over`, what is drawn past them that the tray row
+ * is not carried over, which "Jump to latest", carried with it, stands over
+ * by itself; `move`, the stack's move now, whose clock the rows coming down
+ * into a card's room ride (SendSlides `slideFoot`). The transcript keeps the
+ * tray row clear only while something stands in it (SessionPane
+ * `trayStands`), so it is among those rows only then.
  * What the person opens over the composer (the plan, the list of what
  * waits, the `/` and `@` menu, the recall wheel, the suggestion chips while
- * a word is typed) is in none of them: it stands over the transcript's
- * foot, never a size the transcript is told.
+ * a word is typed) changes none the transcript keeps room by: it stands
+ * over the transcript's foot, and what waits in the pill under it is counted
+ * as it stood (ComposerStack `rise`).
  */
 export interface ComposerFoot {
   move: () => StackMove | null;
   over: number;
-  parked: number;
   rises: number;
   rows: number;
   stack: number;
 }
 
 export interface DockFootParts {
-  /** How high the composer's stack stands over the composer's foot, where it lands; 0 with none up. */
-  askRise: () => number;
-  /** The find line's drawn height on the pill and the places' over it. */
+  /** How high the composer's stack is drawn over the composer's foot, where it lands, the plan or the list of what waits in front of it or not; 0 with none up (ComposerStack `drawnRise`). */
+  drawnRise: () => number;
+  /** The find line's drawn height on the pill and the places' over it; 0 with find shut. */
   findHeight: () => number;
-  /** Find stands open on the pill. */
-  finding: () => boolean;
   /** The composer's stack stands where the page's HTML drew it, unmeasured (ComposerStack `flowing`): what it stands over the foot is the page's own until it is measured, and nothing is told. */
   flowing: () => boolean;
-  /** How high the plan or the list of what waits stands over the composer's foot, where it lands; 0 with neither. It stands over the transcript's foot without moving it, so only what stands on the composer reads it. */
-  layerRise: () => number;
   /** The composer's stack's move now (ComposerStack `move`). */
   move: () => StackMove | null;
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
   onfoot: () => ((foot: ComposerFoot) => void) | undefined;
   paneVisible: () => boolean;
+  /** How high what waits stands over the composer's foot, where it lands, whatever the person opened in front of it; 0 with none (ComposerStack `rise`). */
+  rise: () => number;
   /** The tray row rides on the composer's stack's top while a card stands (`rideTray`). */
   trayRides: () => boolean;
   /** Something stands in the tray row, so the transcript keeps it clear. */
@@ -120,11 +117,11 @@ export class DockFoot {
   /** Its sizes, all told (stack-geometry.ts `footOf`). */
   readonly #foot = $derived.by(() =>
     footOf({
-      find: this.#parts.finding() ? this.#parts.findHeight() : 0,
-      layerRise: this.#parts.layerRise(),
+      drawnRise: this.#parts.drawnRise(),
+      find: this.#parts.findHeight(),
       lift: this.lift,
       panel: this.panel,
-      rise: this.#parts.askRise(),
+      rise: this.#parts.rise(),
       track: this.track,
       trayRides: this.#parts.trayRides(),
       trayStands: this.#parts.trayStands(),
@@ -178,7 +175,6 @@ export class DockFoot {
       parts.onfoot()?.({
         move: parts.move,
         stack: foot.standing,
-        parked: foot.parked,
         rows: foot.rows,
         rises: foot.rises,
         over: foot.over,

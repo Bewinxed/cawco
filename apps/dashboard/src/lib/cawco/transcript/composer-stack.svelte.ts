@@ -129,7 +129,8 @@ export interface OfferSurface extends SurfaceCommon, StackOffer {
  * (WaitingCard) from its chip. It grows out of the pill in front of the
  * conversation's pile, which waits in the pill while it stands and comes
  * back as it stood; it stands over the transcript's foot without moving it
- * (the Composer Layer Rule). It goes by its Close, its chip, or Esc (the
+ * (the Composer Layer Rule), which keeps the room the pile had there
+ * (`StackPile.waits`). It goes by its Close, its chip, or Esc (the
  * stack's), and is put away by an ask arriving or anything else the person
  * opens over the pill (`ducked`). Kept built, folded in the pill, while its
  * chip stands and it is shut, as a minimized question is: opening it only
@@ -1128,6 +1129,8 @@ export class StackPile {
   #turn = $state(0);
   /** The turn the move now was made on. */
   #movedOn = 0;
+  /** What waited ({@link waits}) as the move now was made. */
+  #roomed = 0;
   /** It was built with cards queued: its first move lands at once, where the page's HTML drew them. */
   readonly #stood: boolean;
   /** The keys of what stood queued on it (not leaving, not folded) at its last take. */
@@ -1257,15 +1260,26 @@ export class StackPile {
     return card && opens(card.kind) ? card : undefined;
   });
 
-  readonly places = $derived.by(() =>
-    place({
-      ducked: this.#stack.ducked,
+  /** Where the cards of `order` stand in the room the stack has: `opened`, one the person opened in front; `ducked`, all in the pill. */
+  #placed(
+    order: readonly string[],
+    { ducked, opened }: { ducked: boolean; opened: boolean }
+  ): Record<string, StackPlace> {
+    return place({
+      ducked,
       heights: this.heights,
-      opened: this.layer !== undefined,
-      order: this.order,
+      opened,
+      order,
       // Unread, the room gives way to nothing: the edge stands (`tight`).
       room: this.#stack.laid ? this.#stack.room : Number.POSITIVE_INFINITY,
       strip: this.#stack.strip,
+    });
+  }
+
+  readonly places = $derived.by(() =>
+    this.#placed(this.order, {
+      ducked: this.#stack.ducked,
+      opened: this.layer !== undefined,
     })
   );
 
@@ -1291,13 +1305,9 @@ export class StackPile {
     if (!this.flows) {
       return this.places;
     }
-    return place({
+    return this.#placed(this.#foldsOrder, {
       ducked: this.#stack.ducked,
-      heights: this.heights,
       opened: this.#opensFirst(this.#foldsOrder),
-      order: this.#foldsOrder,
-      room: this.#stack.laid ? this.#stack.room : Number.POSITIVE_INFINITY,
-      strip: this.#stack.strip,
     });
   });
 
@@ -1305,7 +1315,7 @@ export class StackPile {
    * The room the front card has while the pile flows, as a length the
    * layout resolves in the stack's window: its column (`100cqb`) less what
    * it leaves clear under its top (`stack-clear`), the tray row where it rides, and the rows behind
-   * the front, as `room` and `frontRoom` take them once read; `folds`, on a
+   * the front, as `room` and `roomOf` take them once read; `folds`, on a
    * phone's screen (`foldsPlaces`).
    */
   flowRoom(folds: boolean, tray: boolean): string {
@@ -1352,16 +1362,59 @@ export class StackPile {
    * one is measured: from then on the pile goes to the next one's height, on
    * one clock with it, whether it is taller or shorter.
    */
-  readonly top = $derived.by(() => {
-    const places = Object.values(this.places).map((one) => one.top);
-    const unread = [...this.cards.values()].some(
+  readonly top = $derived.by(() =>
+    Math.max(
+      this.#stack.ducked ? 0 : (this.#held?.to ?? 0),
+      ...Object.values(this.places).map((one) => one.top)
+    )
+  );
+
+  /** {@link holding}, until the card that takes its place is measured. */
+  readonly #held = $derived.by(() =>
+    [...this.cards.values()].some(
       (card) => !(card.leaving || card.folded) && card.height === null
-    );
-    return Math.max(
-      this.holding && unread && !this.#stack.ducked ? this.holding.to : 0,
-      ...places
-    );
+    )
+      ? this.holding
+      : undefined
+  );
+
+  /** What stood over the pill as the person opened something in front of it ({@link #parks}). */
+  #parked: readonly string[] = [];
+
+  /**
+   * What the transcript's foot keeps room for, front first: the pile, and
+   * while something the person opened stands in front of it (the plan, the
+   * list of what waits, a menu, the wheel), what stood there as it opened
+   * and waits still. One that comes meanwhile waits in the pill, and is
+   * counted as it comes up. None under find's places, which park there
+   * themselves (DockFoot `findHeight`).
+   */
+  // @kept only with nothing in front, as the order it gives back then; asked again in front of it, the same
+  readonly #parks = $derived.by((): readonly string[] => {
+    const { order } = this;
+    if (!(this.layer || this.#stack.ducked)) {
+      this.#parked = order;
+    }
+    if (this.#stack.holds("find")) {
+      return [];
+    }
+    return this.#parked.filter((key) => order.includes(key));
   });
+
+  /**
+   * How high what waits stands over the pill's top, where its move lands,
+   * px: the pile's {@link top}, and as much while something the person
+   * opened stands in front of it, so nothing the transcript shows moves as
+   * that opens or shuts (the Composer Layer Rule).
+   */
+  readonly waits = $derived.by(() =>
+    Math.max(
+      this.#held && !opens(this.#held.kind) ? this.#held.to : 0,
+      ...Object.values(
+        this.#placed(this.#parks, { ducked: false, opened: false })
+      ).map((one) => one.top)
+    )
+  );
 
   /** A card stands placed in it (in the pill, while ducked): what stands on the pill steps aside, and a preview sheet folds to its tab on it. */
   readonly standing = $derived(this.order.length > 0 || !!this.holding);
@@ -1371,20 +1424,19 @@ export class StackPile {
     this.order.filter((id) => this.cards.get(id)?.kind === "ask")
   );
 
-  /** The room the front card has: the stack's, less the rows behind it. */
-  readonly frontRoom = $derived.by(() =>
-    Math.max(
-      0,
-      this.#stack.room -
-        (this.layer
-          ? 0
-          : behindRoom(
-              this.order.length - 1,
-              this.#stack.strip,
-              this.#stack.room
-            ))
-    )
-  );
+  /** The room card `card` has standing whole in front: the stack's, less the rows behind it, none behind what the person opened. */
+  roomOf(card: StackEntry): number {
+    const { room, strip } = this.#stack;
+    const behind = opens(card.kind)
+      ? 0
+      : behindRoom(this.#parks.length - 1, strip, room);
+    return Math.max(0, room - behind);
+  }
+
+  /** Card `card` waits in the pill under the plan or the list of what waits, and the transcript keeps its room ({@link waits}): it stays laid out as it stands once that shuts. */
+  keeps(card: StackEntry): boolean {
+    return this.layer !== undefined && this.#parks.includes(card.key);
+  }
 
   /**
    * Something is queued on it, from the update that queues it (still being
@@ -1451,23 +1503,29 @@ export class StackPile {
   }
 
   /**
-   * The move the pile is on now: one per change of its top, its clock made
-   * by whichever reader asks first in that change, so every card of it and
-   * the rider outside run on one clock. A fold to the pill or a rise out of
-   * it takes `--duration-slow`; a change of height while it stands,
-   * `--duration-base` (plan 4.4). While a keyboard falls the move rides the
-   * pill's own fall (`ComposerStack.falling`): the card's height goes from
-   * the one it stood at over the keys to the one it rests at in step with
-   * the pill, so its top goes straight between the two and never stands
-   * over the room the pill leaves it.
+   * The move the pile is on now: one per change of its top, or of what waits
+   * under what the person opened ({@link waits}: a question answered
+   * elsewhere, its rows given their room back), its clock made by whichever
+   * reader asks first in that change, so every card of it and the rider
+   * outside run on one clock. A fold to the pill or a rise out of it takes
+   * `--duration-slow`; a change of height while it stands, `--duration-base`
+   * (plan 4.4). While a keyboard falls the move rides the pill's own fall
+   * (`ComposerStack.falling`): the card's height goes from the one it stood
+   * at over the keys to the one it rests at in step with the pill, so its
+   * top goes straight between the two and never stands over the room the
+   * pill leaves it.
    */
   move(): StackMove {
     const to = this.top;
     const turn = this.#turn;
     const held = this.#move;
+    const { waits } = this;
+    const roomChanged = waits !== this.#roomed;
+    this.#roomed = waits;
     if (
       held &&
       held.to === to &&
+      !roomChanged &&
       this.#movedOn === turn &&
       this.#turned === 0
     ) {
@@ -1520,7 +1578,7 @@ export class StackPile {
       untrack(() => this.still) ||
       // Its first: the cards stand where the page's HTML drew them (`flows`).
       (held === null && this.#stood) ||
-      (!turned && Math.abs(to - from) < 0.5)
+      !(turned || roomChanged || Math.abs(to - from) >= 0.5)
     ) {
       move = {
         clock: clockOf(0),
@@ -3010,18 +3068,18 @@ export class ComposerStack implements MenuStands {
 
   /**
    * How high what waits stands over the composer's foot, where its move
-   * lands; 0 with none. The plan and the list of what waits count in it
-   * nothing: they stand over the transcript's foot without moving it (the
-   * Composer Layer Rule; plan 4.7).
+   * lands; 0 with none: the room the transcript keeps for it. What the
+   * person opened in front of it changes nothing here: that stands over the
+   * transcript's foot without moving it (the Composer Layer Rule;
+   * `StackPile.waits`).
    */
-  readonly rise = $derived(
-    this.top > 0 && !this.showing?.layer ? this.base + this.top : 0
-  );
+  readonly rise = $derived.by(() => {
+    const waits = this.showing?.waits ?? 0;
+    return waits > 0 ? this.base + waits : 0;
+  });
 
-  /** How high the plan or the list of what waits stands over the composer's foot, where its move lands; 0 with neither. */
-  readonly layerRise = $derived(
-    this.top > 0 && this.showing?.layer ? this.base + this.top : 0
-  );
+  /** How high the pile shown is drawn over the composer's foot, where its move lands, the plan or the list of what waits in front of it or not; 0 with none up. */
+  readonly drawnRise = $derived(this.top > 0 ? this.base + this.top : 0);
 
   /** The kind the person opened from the tray row on the pile shown; none with none standing. */
   readonly layer = $derived(this.showing?.layer?.kind);

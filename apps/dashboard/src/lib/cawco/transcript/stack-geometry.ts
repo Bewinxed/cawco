@@ -222,15 +222,15 @@ export function panelOf(node: HTMLElement): { panel: number; track: number } {
 
 /** What makes up what the composer stands over the transcript's foot (DockFoot). */
 export interface FootParts {
+  /** How high the stack is drawn over the composer's foot, where it lands, whatever is in front on it; 0 with none up. */
+  drawnRise: number;
   /** The find line's drawn height on the pill and the places' over it; 0 with find shut. */
   find: number;
-  /** How high the plan or the list of what waits stands over the composer's foot; 0 with neither. */
-  layerRise: number;
   /** The tray row's height. */
   lift: number;
   /** The panel's own height. */
   panel: number;
-  /** How high the stack stands over the composer's foot, where it lands; 0 with none up. */
+  /** How high what waits stands over the composer's foot, where it lands, whatever the person opened in front of it; 0 with none. */
   rise: number;
   /** The panel's track (`panelOf`). */
   track: number;
@@ -244,29 +244,25 @@ export interface FootParts {
  * What the composer stands over the transcript's foot, px (DockFoot,
  * dock-foot.svelte.ts `ComposerFoot`): `standing`, all told; `drawn`, how
  * high the highest thing it draws stands over its dock's foot; `rows`, the
- * panel as drawn; `rises`, what reaches past those rows and the tray row;
- * `over`, what of it nothing riding with the tray row is lifted over;
- * `parked`, what stands higher than the panel and its tray row.
+ * panel as drawn; `rises`, the room past those rows and the tray row for
+ * what parks there, what waits and find; `over`,
+ * what is drawn past them that nothing riding with the tray row is lifted
+ * over.
  */
 export function footOf(parts: FootParts) {
-  const top =
-    parts.rise > 0 && parts.trayRides ? parts.rise + parts.lift : parts.rise;
-  const standing = Math.max(parts.panel + parts.lift, top);
-  const drawn = Math.max(
-    parts.track + (parts.trayStands ? parts.lift : 0),
-    top,
-    parts.layerRise > 0 && parts.trayRides
-      ? parts.layerRise + parts.lift
-      : parts.layerRise
-  );
-  const kept = parts.panel + (parts.trayStands ? parts.lift : 0);
-  const rises = Math.max(0, top - kept) + parts.find;
+  const { find, lift, panel, trayRides } = parts;
+  /** A pile's top, with the tray row riding on it. */
+  const ridden = (rise: number): number =>
+    rise > 0 && trayRides ? rise + lift : rise;
+  const waits = ridden(parts.rise);
+  const drawn = ridden(parts.drawnRise);
+  const tray = parts.trayStands ? lift : 0;
+  const past = (top: number): number => Math.max(0, top - panel - tray);
   return {
-    drawn,
-    over: parts.trayRides ? parts.find : rises,
-    parked: standing - parts.panel - parts.lift + parts.find,
-    rises,
-    rows: parts.panel,
-    standing,
+    drawn: Math.max(parts.track + tray, drawn),
+    over: (trayRides ? 0 : past(drawn)) + find,
+    rises: past(waits) + find,
+    rows: panel,
+    standing: Math.max(panel + lift, waits),
   };
 }

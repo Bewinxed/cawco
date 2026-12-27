@@ -411,11 +411,10 @@
   /** What the composer stands over the transcript's foot, told to the pane it is lent to. */
   const dockFoot = new DockFoot(
     {
-      askRise: () => stack.rise,
-      layerRise: () => stack.layerRise,
-      finding: () => findDock.finding,
+      rise: () => stack.rise,
+      drawnRise: () => stack.drawnRise,
       findHeight: () =>
-        (findDock.finding ? findDock.findLineH : 0) + stack.cardRise("find"),
+        findDock.finding ? findDock.findLineH + stack.cardRise("find") : 0,
       flowing: () => stack.flowing,
       onfoot: () => onfoot,
       move: () => stack.move,
