@@ -2156,6 +2156,14 @@ export const workspaces = sqliteTable(
      */
     guestTold: text("guest_told"),
     /**
+     * What its last look at its outputs told, as one hash of whom it told,
+     * where each file is that its project's folder didn't take, and what was
+     * left out (workspaces.ts `outputsNotice`): a held workspace is looked at
+     * again for as long as it stands, and says it again only once that
+     * changed. Null: nothing told.
+     */
+    outputsTold: text("outputs_told"),
+    /**
      * The commit its clone's HEAD was on when it retired, on `origin`'s branch
      * that held it then, as its machine read it right before deleting the
      * clone (agent workspace.ts `standsAt`): a retired workspace is cut

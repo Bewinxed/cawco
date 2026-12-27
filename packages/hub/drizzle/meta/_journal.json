@@ -4208,6 +4208,13 @@
       "when": 1798325827248,
       "tag": "0608_commit_makers",
       "breakpoints": true
+    },
+    {
+      "idx": 609,
+      "version": "6",
+      "when": 1798383372606,
+      "tag": "0609_workspace_outputs_told",
+      "breakpoints": true
     }
   ]
 }

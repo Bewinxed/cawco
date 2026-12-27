@@ -1,0 +1,1 @@
+ALTER TABLE `workspaces` ADD `outputs_told` text;
