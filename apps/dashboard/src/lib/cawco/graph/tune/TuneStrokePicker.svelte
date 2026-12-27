@@ -61,7 +61,7 @@
 
   const committedPx = $derived(
     pxOf(
-      widthView.manual ??
+      widthView.typed ??
         widthView.committed?.value ??
         widthView.off?.value ??
         widthView.value

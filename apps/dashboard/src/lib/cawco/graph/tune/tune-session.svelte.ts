@@ -153,7 +153,7 @@ export interface TuneFieldView {
   fallback: TuneFallback | null;
   field: string;
   key: FieldKey;
-  /** User-entered manual CSS value when moved off the scale (e.g. `13px`, `#e65d46`); null when on a token or untouched. */
+  /** The CSS value it stands on where that is typed and no step (e.g. `13px`, `#e65d46`): the one pointed at, else {@link typed}; null on a step or untouched. */
   manual: string | null;
   /** Off the steps, and unmoved: the class or value as written, and whether a class of its own writes it (`px-2`) rather than nothing or the page's reset. */
   off: { code: string; value: string; written: boolean } | null;
@@ -170,6 +170,8 @@ export interface TuneFieldView {
   steps: TuneStep[];
   /** Why it can't be written at this scope (a refusal, a keep's, or the page's words on a preview); null while it can. */
   stop: TuneRefusal | null;
+  /** The CSS value he set that is no step, as {@link committed} is the step he set: hover preview ignored; null on a step or untouched. */
+  typed: string | null;
   /** What it computes now on the element, as written. */
   value: string;
   /** Said back when its undo glyph puts it back: what it was. */
@@ -770,6 +772,7 @@ export class TuneSession {
     const committed = all.find((each) => each.token === committedToken) ?? null;
     const step = all.find((each) => each.token === token) ?? null;
     const manual = token ? manualValueOf(token) : null;
+    const typed = committedToken ? manualValueOf(committedToken) : null;
     const written = all.find((each) => each.token === first.step) ?? null;
     return {
       key,
@@ -785,6 +788,7 @@ export class TuneSession {
       removed,
       removeRefused: one.unremovable[key] !== undefined,
       off: offOf(mine, first),
+      typed,
       value: first.value,
       was: written
         ? stepSaid(written)
