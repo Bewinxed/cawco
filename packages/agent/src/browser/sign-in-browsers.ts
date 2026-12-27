@@ -75,7 +75,6 @@ import {
   keepSessionCookies,
   readSignIns,
   siteOfOrigin,
-  sitesIn,
   sitesWithCookies,
   storesOf,
   writeSignIns,
@@ -394,9 +393,14 @@ const withSignIn = (
  * What came of sign-in `taken`, made in `key`'s browser, before its gate
  * opens: the sites it is on, none when nothing was signed in. `ended`, the
  * page's origin as it was handed back, is what they signed in to; the asked
- * one where that kept nothing. Any other site they passed through (an
+ * one when no page was in front. Any other site they passed through (an
  * identity provider's, the asked page's own when it was one), and one an
  * earlier sign-in of the browser is on stays that one's.
+ *
+ * The sites are named by the browser's cookies, with the one they ended on
+ * whatever it keeps its sign-in in: naming them opens no page. A browser
+ * that does not answer has every site they went through named, so each can
+ * still be taken back, and is handed back all the same.
  */
 export const keepSignIn = async (
   key: BrowserKey,
@@ -406,15 +410,18 @@ export const keepSignIn = async (
   const record = await recordOf(key);
   const devtools = devtoolsAt(record);
   const visited = [...new Set([...went, ...(ended ? [ended] : [])])];
-  const through = new Set(visited.map(siteOfOrigin));
-  const stores = await readSignIns(devtools, {
-    site: (site) => through.has(site),
-    origins: visited,
+  const through = [...new Set(visited.map(siteOfOrigin))];
+  const cookied = await sitesWithCookies(devtools).catch((error: unknown) => {
+    console.warn(
+      `[browser] ${key}: which sites its sign-in is on was not read, so every one it went through is named: ${why(error)}`
+    );
+    return new Set(through);
   });
-  const sites = sitesIn(stores);
   const asked = siteOfOrigin(origin);
-  const last = ended ? siteOfOrigin(ended) : asked;
-  const signedIn = sites.includes(last) ? last : asked;
+  const signedIn = ended ? siteOfOrigin(ended) : asked;
+  const sites = through.filter(
+    (site) => cookied.has(site) || (ended && site === signedIn)
+  );
   const earlier = sitesHeld(
     { signIns: record.signIns?.filter((one) => one.id !== requestId) },
     "agent"
@@ -442,7 +449,11 @@ export const keepSignIn = async (
         : now.signIns?.filter((one) => one.id !== requestId),
   }));
   if (sites.length > 0) {
-    await keepSessionCookies(devtools);
+    await keepSessionCookies(devtools).catch((error: unknown) =>
+      console.warn(
+        `[browser] ${key}: a sign-in kept in session cookies goes as its browser ends: ${why(error)}`
+      )
+    );
   }
   const door = doorOf(key);
   const holds = sitesHeld(await recordOf(key), share).size > 0;

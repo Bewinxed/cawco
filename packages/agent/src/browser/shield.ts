@@ -869,9 +869,14 @@ const handBack = async (
       reloadFront(record, take.targetId)
     );
     if (taken) {
-      sites = await step("keeping the sign-in", () =>
-        keepSignIn(key, taken, origin)
-      );
+      // Nothing private stands open for a sign-in that was not kept, so it
+      // never holds the browser back from the person's agents.
+      sites = await keepSignIn(key, taken, origin).catch((error: unknown) => {
+        console.warn(
+          `[browser] ${key} is handed back without its sign-in kept: ${why(error)}`
+        );
+        return [];
+      });
     }
     if (record.host === "container") {
       await step("taking neko's control to reach its clipboard", () =>
