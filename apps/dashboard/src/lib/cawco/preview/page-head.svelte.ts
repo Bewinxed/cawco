@@ -9,18 +9,26 @@
  * room inside it (the owner, 2026-12-08), so its frame gives the room instead,
  * as a browser's window does under its toolbar: at rest it stands below the
  * head, as tall as what is left, so an app as tall as its window is whole; and
- * once the person scrolls the app, the frame moves up beneath the head and is
- * the card's whole height, as iOS Safari's bars give their room to the page.
- * It stays below for an app whose own bar holds its window's top, which the
- * head would lie on, and for one that scrolls inside itself.
+ * once a mouse or a trackpad scrolls the app, the frame moves up beneath the
+ * head and is the card's whole height. It stays below for an app whose own bar
+ * holds its window's top, which the head would lie on, and for one that
+ * scrolls inside itself.
+ *
+ * On a touch screen the frame stands below the head and never moves: WebKit on
+ * iOS ends a finger's scroll of a frame that is moved and resized under it,
+ * and the finger has to lift and drag again. Moved once the finger is off, the
+ * next finger lands while it is still moving.
  */
 import type { Scheme } from "@cawco/core/stage";
 import { untrack } from "svelte";
+import { MediaQuery } from "svelte/reactivity";
 
 /** The lightness, OKLab, past which dark ink reads better on a colour than light ink does: where the two contrast alike (WCAG 2.2 relative luminance 0.179). */
 const LIGHT_FROM = 0.57;
 /** How many heads' heights a page scrolls, at least, before its frame moves beneath the head: the move takes one of them, and with none left the page would come back to its top by itself. */
 const RUNS_LEAST = 2;
+/** A finger can scroll the page: a touch screen is among the pointers, a laptop's beside its trackpad too. */
+const fingers = new MediaQuery("(any-pointer: coarse)");
 
 /** What the page last said of its top. */
 interface PageTop {
@@ -61,8 +69,9 @@ export class PageHead {
 
   /** The frame stands below the head: an app's, until it is scrolled up beneath it. */
   readonly below = $derived.by(() => this.#deps.below());
+  /** That frame, moved up beneath the head: never where a finger can be on it. */
   readonly raised = $derived.by(
-    () => this.below && this.#raised && this.#top !== null
+    () => this.below && !fingers.current && this.#raised && this.#top !== null
   );
 
   /** How much of the frame's top the head covers, px. */

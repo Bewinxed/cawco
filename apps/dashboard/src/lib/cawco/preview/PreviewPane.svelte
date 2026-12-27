@@ -1646,8 +1646,9 @@
      clear of the head inside its own scroll (`place.headRoom`, overlay
      `takeHeadRoom`) and ending clear of the tools; a preview, someone's own
      app, is left as it lays itself out, and its frame starts below the head
-     and moves up beneath it as the app is scrolled (PageHead). At
-     the screen's foot a served page ends over the home indicator's room, as
+     and, but on a touch screen, moves up beneath it as the app is scrolled
+     (PageHead). At the screen's foot a served page ends over the home
+     indicator's room, as
      Safari lays out a page that asks for no more (`viewport-fit`): framed,
      it reads no inset of its own. A design graph's drawing runs to the
      foot, under its tools. -->

@@ -1176,7 +1176,7 @@ const HEAD_ROOM_MOST = 200;
  * design's stage takes the head's room itself. A previewed app is someone's
  * own, and is never changed for the sake of its preview ({@link takesRoom}):
  * the host stands its frame below the head and says no room, and says the
- * head's once the app is scrolled up beneath it (`cawco:page-head`,
+ * head's if it moves the frame up beneath it (`cawco:page-head`,
  * dashboard preview/page-head.svelte.ts).
  */
 function takeHeadRoom(said: unknown) {
@@ -1783,7 +1783,7 @@ function tellPageTop() {
   if (!greeted) {
     return;
   }
-  const top = pageTopNow(awayFromTop());
+  const top = pageTopNow(awayFromTop(), headRoom > 0);
   const said = JSON.stringify(top);
   if (said !== pageTopTold) {
     pageTopTold = said;
@@ -3206,6 +3206,8 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
     // panel's): a page takes it (`takeHeadRoom`).
     "cawco:head-room": (message) => {
       takeHeadRoom(message.px);
+      // The colour the head stands on goes by whether it lies over the page.
+      tellPageTop();
       pins.draw();
     },
     // A sheet's inspector: a story mounted again with the pane's args (null lets them go), and the story it shows.
