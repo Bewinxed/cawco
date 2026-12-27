@@ -1,8 +1,13 @@
+import { putStoryFiles } from "../story-files";
 import { alone, type StepContext } from "./shared";
 
-/** The repository's check, in the check tree beside the builds. */
-export const check = ({ run, trees }: StepContext): Promise<string> =>
-  run([process.execPath, "run", "check", "--all"], trees.check);
+/** The repository's check, in the check tree beside the builds, with the story files git has none of. */
+export const check = async ({ run, trees }: StepContext): Promise<string> => {
+  console.log(
+    `[release] ${await putStoryFiles(trees.check)} story files put in the check's tree`
+  );
+  return await run([process.execPath, "run", "check", "--all"], trees.check);
+};
 
 await alone(
   import.meta,
