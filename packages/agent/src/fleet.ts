@@ -1159,6 +1159,19 @@ export interface FleetPluginVersion {
   readonly servers: boolean;
 }
 
+/** Where each marketplace this machine's Claude Code knows is from, as its registry says it; none of a registry that can't be read, which is said. */
+export const knownMarketplaceSources = async (): Promise<unknown[]> => {
+  const known = await readJson(KNOWN_MARKETPLACES, knownMarketplacesOf).catch(
+    (error: unknown) => {
+      if (!(error instanceof UnreadJson)) {
+        throw error;
+      }
+      console.warn(`[fleet] ${error.message}; no marketplace of it is known`);
+    }
+  );
+  return Object.values(known ?? {}).map(({ source }) => source);
+};
+
 /** The plugins {@link fleetPluginsAt} names for a session in `cwd`, by name, each as it is on disk now. */
 export const fleetPluginVersions = async (
   cwd: string

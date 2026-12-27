@@ -39,6 +39,29 @@ export const sessionRulesWords = {
   /** Claude Code runs without settings CawCo gave it (agent claude-rules.ts `lackedOf`), or with none of them (`all`), so the session was stopped. */
   lacked: (paths: readonly string[], all: boolean) =>
     `Claude Code ${all ? "took none of the settings this session was given" : `didn't take some of the settings this session was given: ${andList(paths.map((path) => `\`${path}\``))}`}. The session was stopped, and what it hasn't read is kept. Update Claude Code on this machine, or undo the last change to the fleet's Claude Code settings, then start the session again.`,
+  /**
+   * An organization's managed Claude Code settings don't let a workspace
+   * session run on the hooks it is given (agent claude-hooks-lock.ts
+   * `managedRefusal`): `merge`, they are to be merged with CawCo's; `off`, the
+   * settings of theirs to turn off.
+   */
+  managed: ({
+    merge,
+    off,
+  }: {
+    readonly merge: boolean;
+    readonly off: readonly string[];
+  }) =>
+    `This session can't run in a workspace. A workspace session runs only the hooks CawCo, your own settings and your plugins give it, and your organization's managed Claude Code settings don't allow that. Your administrator can change them: ${andList(
+      [
+        ...(merge ? ["set `parentSettingsBehavior` to `merge`"] : []),
+        ...(off.length > 0
+          ? [`turn off ${andList(off.map((key) => `\`${key}\``))}`]
+          : []),
+      ]
+    )}. Then start the session again.`,
+  /** Said with why a session was stopped once it had started. */
+  unreadKept: "What it hasn't read is kept.",
   /** What a harness reads only as it starts, with some changed since: the fleet's denied tools, an extension, a plugin's server. */
   startedOtherwise: ({
     allowed,

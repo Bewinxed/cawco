@@ -7,7 +7,11 @@ import { accessSync, constants } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { commandLine as commandLineOf } from "@cawco/core/process-identity";
 import { z } from "zod";
-import { launchSettingsIn } from "../claude-launch-files";
+import {
+  launchHooksIn,
+  launchHooksText,
+  launchSettingsIn,
+} from "../claude-launch-files";
 import { type ClaudeReads, launchedReads } from "../harnesses/claude-reads";
 import { HOOK_TIMEOUT_S, perl } from "./hook-judge";
 import type { Boundary } from "./state";
@@ -55,9 +59,11 @@ const COMPACT_TRIGGERS = "manual|auto";
  * and {@link SKILL_TOOL},
  * and the hook events in the stream, which is how the session hears that the
  * hook failed. The CLI runs the hook itself, so it holds while the agent that
- * started the session restarts; a local settings file cannot turn it off,
- * because flag settings outrank it. The adapter merges these settings with
- * the ones every session carries into the CLI's one `--settings`.
+ * started the session restarts. The adapter hands the hook over in the
+ * session's one plugin (harnesses/claude-hooks-lock.ts), and merges the
+ * other settings with the ones every session carries into the CLI's one
+ * `--settings`. A local settings file cannot turn the hook off, because
+ * flag settings outrank it.
  *
  * The hook runs in exec form, `perl -T <hook>`: "A command hook runs as exec
  * form when `args` is set … Claude Code resolves `command` as an executable
@@ -120,8 +126,9 @@ const escapeRegExp = (text: string): string =>
 const JSON_STRING = String.raw`"(?:[^"\\]|\\.)*"`;
 
 /**
- * The boundary hook's entry in the `--settings` JSON {@link claudeBoundaryOptions}
- * launches a CLI with: its matcher — {@link HOOKED_TOOLS}, `*` or `Bash|Monitor`
+ * The boundary hook's entry in the JSON of the hooks {@link claudeBoundaryOptions}
+ * launches a CLI with, its plugin's or, as earlier builds had it, its
+ * `--settings`: its matcher — {@link HOOKED_TOOLS}, `*` or `Bash|Monitor`
  * as earlier builds wrote it — its command, still JSON-quoted, and its
  * exec form's `args`, when it has them.
  */
@@ -197,6 +204,13 @@ export interface LaunchedHook {
    */
   readonly needs: readonly { readonly path: string; readonly mode: number }[];
   /**
+   * The plugin folder its CLI has its hooks from
+   * (harnesses/claude-hooks-lock.ts). An earlier build launched it with them
+   * in its settings: such a CLI is relaunched onto its plugin
+   * (harnesses/claude.ts `askRelaunch`).
+   */
+  readonly plugin?: string;
+  /**
    * Whether the CLI runs its shell commands through the workspace's shell
    * prefix (hook-judge.ts `claudePrefixScript`): one launched with the exec-form hook
    * was launched with the prefix too (claude.ts `sessionEnv`). One launched
@@ -214,14 +228,14 @@ export interface LaunchedHook {
   readonly reads?: ClaudeReads;
 }
 
-/** Whether `settings` run the hook `command` with `args` on `entries` too ({@link launchedOn}). */
+/** Whether `hooks` run the hook `command` with `args` on `entries` too ({@link launchedOn}). */
 const hookedOn = (
   entries: RegExp,
-  settings: string,
+  hooks: string,
   command: string,
   args: readonly string[]
 ): boolean =>
-  [...settings.matchAll(entries)].some(
+  [...hooks.matchAll(entries)].some(
     ([, quoted, quotedArgs]) =>
       quoted !== undefined &&
       quotedArgs !== undefined &&
@@ -229,12 +243,39 @@ const hookedOn = (
       Bun.deepEquals(z.array(z.string()).parse(JSON.parse(quotedArgs)), args)
   );
 
+/** What the CLI with `commandLine` was launched with, as text: its settings, and its hooks, in its plugin or among those settings; undefined for one whose files are gone. */
+const launchedText = async (
+  commandLine: string
+): Promise<
+  | {
+      readonly hooks: string;
+      readonly plugin?: string;
+      /** Its settings file's text; none where they are on the command line. */
+      readonly settings?: string;
+    }
+  | undefined
+> => {
+  const file = launchSettingsIn(commandLine);
+  const plugin = launchHooksIn(commandLine);
+  try {
+    const settings = file ? await readFile(file, "utf8") : undefined;
+    return {
+      hooks: plugin ? await launchHooksText(plugin) : (settings ?? commandLine),
+      plugin,
+      settings,
+    };
+  } catch {
+    // Gone, or not to be read: nothing says what it runs.
+  }
+};
+
 /**
- * The boundary hook the claude CLI `pid` was launched with, read off the
- * settings {@link claudeBoundaryOptions} wrote: in the file its command line
- * names (claude-launch-files.ts), or on the command line itself, where
- * earlier builds put them. Nothing for a CLI launched without one,
- * `unread` for one whose settings file is gone, and `unknown` for one whose
+ * The boundary hook the claude CLI `pid` was launched with, read off what
+ * {@link claudeBoundaryOptions} wrote: in the plugin its command line names
+ * (claude-launch-files.ts), in the settings file it names or on the command
+ * line itself, where earlier builds put it. Nothing for a CLI launched
+ * without one, `unread` for one whose plugin or settings file is gone, and
+ * `unknown` for one whose
  * hook is in no form cawco has written.
  */
 export const launchedHook = async (
@@ -244,14 +285,12 @@ export const launchedHook = async (
     process.platform === "linux"
       ? (await readFile(`/proc/${pid}/cmdline`, "utf8")).replaceAll("\0", " ")
       : ((await commandLineOf(pid)) ?? "");
-  const file = launchSettingsIn(commandLine);
-  const settings = file
-    ? await readFile(file, "utf8").catch(() => undefined)
-    : commandLine;
-  if (settings === undefined) {
+  const launched = await launchedText(commandLine);
+  if (!launched) {
     return "unread";
   }
-  const [, matcher, quoted, quotedArgs] = LAUNCHED_HOOK.exec(settings) ?? [];
+  const { hooks, plugin, settings } = launched;
+  const [, matcher, quoted, quotedArgs] = LAUNCHED_HOOK.exec(hooks) ?? [];
   if (!quoted) {
     return;
   }
@@ -271,13 +310,14 @@ export const launchedHook = async (
     }
     return {
       events,
-      gatesCompaction: hookedOn(LAUNCHED_COMPACT_HOOK, settings, command, args),
+      gatesCompaction: hookedOn(LAUNCHED_COMPACT_HOOK, hooks, command, args),
       gatesFiles,
-      gatesSkills: hookedOn(LAUNCHED_SKILL_HOOK, settings, command, args),
+      gatesSkills: hookedOn(LAUNCHED_SKILL_HOOK, hooks, command, args),
+      ...(plugin ? { plugin } : {}),
       names: [hook],
       needs: [],
       prefixed: true,
-      reads: file ? launchedReads(settings) : undefined,
+      reads: settings === undefined ? undefined : launchedReads(settings),
     };
   }
   const hook = HOOK_COMMAND.exec(command)?.[1];
@@ -324,6 +364,7 @@ export const launchedHook = async (
 /** The hook a session launched with a workspace boundary runs: its script, which needs nothing, beside the workspace's shell prefix. */
 export const workspaceHook = (
   boundary: Boundary | undefined,
+  plugin?: string,
   reads?: ClaudeReads
 ): LaunchedHook | undefined =>
   boundary
@@ -332,6 +373,7 @@ export const workspaceHook = (
         gatesCompaction: true,
         gatesFiles: true,
         gatesSkills: true,
+        ...(plugin ? { plugin } : {}),
         names: [boundary.hook],
         needs: [],
         prefixed: true,
@@ -369,7 +411,7 @@ export const hookLost = (
     return "its boundary hook is in no form cawco writes";
   }
   if (launched === "unread") {
-    return "the settings it was started with, which name the hook, are gone";
+    return "the files it was started with, which name the hook, are gone";
   }
   const missing = hookMissing(launched);
   return missing && `${missing} is gone`;

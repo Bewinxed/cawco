@@ -22,6 +22,9 @@
  * - What it was given is what it holds, by its own word: it is asked ahead of
  *   the first message and after every handing over, and one that lacks any of
  *   it ({@link lackedOf}) doesn't go on.
+ *
+ * A workspace session's hooks are in neither layer: they are its plugin's
+ * (claude-hooks-lock.ts), written there whole and read again as they change.
  */
 import { ALLOWING_LISTS, settingAt } from "@cawco/core/claude-settings-join";
 import type { HookEvent } from "@cawco/core/hooks";
@@ -178,9 +181,10 @@ export const gainedOf = (
       : [];
   });
 
-/** The settings a process holds from CawCo, and the rules its other settings let through, as `getSettings` answers them. */
+/** The settings a process holds from CawCo, those it holds as managed, and the rules its other settings let through, as `getSettings` answers them. */
 export interface HeldSettings {
   readonly flag: Settings;
+  readonly managed: Settings;
   /** What the person's own and the folder's files let through too. */
   readonly theirs: Readonly<
     Record<(typeof ALLOWING)[number], readonly string[]>
@@ -189,15 +193,14 @@ export interface HeldSettings {
 
 export const heldSettingsIn = (reply: unknown): HeldSettings => {
   const sources = listOf(recordOf(reply).sources).map(recordOf);
-  const settingsOf = (flag: boolean) =>
-    sources
-      .filter(({ source }) => (source === "flagSettings") === flag)
-      .map(({ settings }) => recordOf(settings));
-  const theirs = settingsOf(false).map(({ permissions }) =>
-    recordOf(permissions)
-  );
+  const settingsOf = (named: string) =>
+    recordOf(sources.find(({ source }) => source === named)?.settings);
+  const theirs = sources
+    .filter(({ source }) => source !== "flagSettings")
+    .map(({ settings }) => recordOf(recordOf(settings).permissions));
   return {
-    flag: settingsOf(true)[0] ?? {},
+    flag: settingsOf("flagSettings"),
+    managed: settingsOf("policySettings"),
     theirs: {
       additionalDirectories: theirs.flatMap((one) =>
         stringsOf(one.additionalDirectories)

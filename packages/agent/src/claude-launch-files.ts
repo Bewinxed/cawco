@@ -12,6 +12,12 @@
  * takes the process back (boundary/launched-hook.ts) and the prune that
  * keeps what it names (core live-processes.ts).
  *
+ * A workspace session's hooks go in a plugin beside it, which `--plugin-dir`
+ * names ({@link writeLaunchHooks}; harnesses/claude-hooks-lock.ts says why).
+ * Claude Code reads that one again whenever it reads its plugins again, so
+ * it stands for as long as the process does, and what it holds is changed in
+ * place ({@link rewriteLaunchHooks}).
+ *
  * CawCo's MCP server carries the session's bearer (`headers.Authorization`),
  * and anything on argv is `/proc/<pid>/cmdline` and `ps` to every local user.
  * A session's servers now reach Claude Code over stdin, in the initialize
@@ -21,14 +27,20 @@
  *
  * Before that, CawCo moved them to a file too (`--mcp-config <file>`).
  *
- * Both are named `<instanceId>.<launch>.json`. A child may outlive the agent
+ * Each is named `<instanceId>.<launch>.json`, a plugin's folder with no
+ * `.json`. A child may outlive the agent
  * that launched it: its files are removed when it ends ({@link
  * removeLaunchFile}, {@link removeLaunchFilesOf}) or at an agent's first look
  * at sessiond once it is gone ({@link sweepLaunchFiles}).
  */
-import { statSync } from "node:fs";
-import { basename, join } from "node:path";
-import { stateTemporaryTarget } from "@cawco/core/state-file";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { makeFolderSync } from "@cawco/core/folders";
+import {
+  stateTemporaryTarget,
+  writeStateFileSync,
+} from "@cawco/core/state-file";
 import {
   dropPrivate,
   namesIn,
@@ -45,9 +57,21 @@ const LAUNCH_SETTINGS = new RegExp(
   "u"
 );
 
-/** Where launches' files are kept: their settings, and the MCP configs of earlier builds' launches. */
+/** The folder launches' plugins of hooks are in, in each place a private file may be. */
+const HOOKS_DIR = "claude-hooks";
+
+/** `--plugin-dir` naming a folder in a {@link HOOKS_DIR}, the two in one argument or in two; another argument is never read as part of its path. */
+const LAUNCH_HOOKS = new RegExp(
+  `(?:^| )--plugin-dir[= ](/(?:(?! --).)*?/${HOOKS_DIR}/[^/ ]+)(?: |$)`,
+  "u"
+);
+
+/** A plugin's one file, by its path in it: its manifest, which holds its hooks too. */
+const MANIFEST = join(".claude-plugin", "plugin.json");
+
+/** Where launches' files are kept: their settings, their hooks, and the MCP configs of earlier builds' launches. */
 const launchFileDirs = (): string[] =>
-  [SETTINGS_DIR, "claude-mcp"].flatMap(privatePlaces);
+  [SETTINGS_DIR, HOOKS_DIR, "claude-mcp"].flatMap(privatePlaces);
 
 /** Writes the `settings` instance `instanceId` is launched with now, and answers the file `--settings` names. */
 export const writeLaunchSettings = (
@@ -63,9 +87,60 @@ export const writeLaunchSettings = (
 export const launchSettingsIn = (commandLine: string): string | undefined =>
   LAUNCH_SETTINGS.exec(commandLine)?.[1];
 
-/** The instance a launch file was written for: its name is `<instanceId>.<launch>.json`. */
+/** A plugin called `name` that is `hooks` and nothing else, as its manifest's text. */
+const hooksManifest = (name: string, hooks: LaunchHooks): string =>
+  JSON.stringify({
+    name,
+    version: "1.0.0",
+    description: "What CawCo runs in this session.",
+    hooks,
+  });
+
+/** Hooks by event, as Claude Code's settings hold them. */
+type LaunchHooks = Readonly<Record<string, readonly unknown[]>>;
+
+/** Writes `hooks` as the plugin `name` instance `instanceId` is launched with now, and answers the folder `--plugin-dir` names. */
+export const writeLaunchHooks = (
+  instanceId: string,
+  name: string,
+  hooks: LaunchHooks
+): string =>
+  dirname(
+    dirname(
+      writePrivate(
+        join(HOOKS_DIR, `${instanceId}.${crypto.randomUUID()}`, MANIFEST),
+        hooksManifest(name, hooks)
+      )
+    )
+  );
+
+/** Puts `hooks` in the plugin `name` at `folder`, where its process reads it again, whole; whether it held others, or was gone. */
+export const rewriteLaunchHooks = (
+  folder: string,
+  name: string,
+  hooks: LaunchHooks
+): boolean => {
+  const file = join(folder, MANIFEST);
+  const next = hooksManifest(name, hooks);
+  if (existsSync(file) && readFileSync(file, "utf8") === next) {
+    return false;
+  }
+  makeFolderSync(dirname(file), { mode: 0o700 });
+  writeStateFileSync(file, next, { mode: 0o600 });
+  return true;
+};
+
+/** The folder {@link writeLaunchHooks} wrote that `commandLine` names, read as {@link launchSettingsIn} reads it. */
+export const launchHooksIn = (commandLine: string): string | undefined =>
+  LAUNCH_HOOKS.exec(commandLine)?.[1];
+
+/** What the plugin at `folder` holds, as its text. */
+export const launchHooksText = (folder: string): Promise<string> =>
+  readFile(join(folder, MANIFEST), "utf8");
+
+/** The instance a launch file was written for: its name is `<instanceId>.<launch>.json`, or `<instanceId>.<launch>` for a plugin's folder. */
 const instanceOf = (name: string): string | undefined => {
-  const [instanceId, launch, extension, ...rest] = name.split(".");
+  const [instanceId, launch, extension = "json", ...rest] = name.split(".");
   return launch && extension === "json" && rest.length === 0
     ? instanceId
     : undefined;
@@ -86,7 +161,7 @@ export const refuseCredentialOnArgv = (
   }
 };
 
-/** Removes one launch's file; a file already gone is the end asked for. */
+/** Removes one launch's file, or its plugin's folder; one already gone is the end asked for. */
 export const removeLaunchFile = (file: string): void => dropPrivate(file);
 
 /** The files of `dir`; none for one never made. */

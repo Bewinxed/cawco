@@ -1,7 +1,8 @@
 /**
  * CawCo's guard around every fleet hook Claude Code runs, the fleet's own in
- * `~/.claude/settings.json` and a project's in a session's flag settings
- * (claude.ts `sessionSettingsOptions`). In a workspace session a hook's
+ * `~/.claude/settings.json` and a project's in a session's flag settings,
+ * or in a workspace its plugin (claude.ts `sessionSettingsOptions`). In a
+ * workspace session a hook's
  * input rewrite is dropped: the boundary judged the call as the model asked
  * it, and "When multiple `PreToolUse` hooks return `updatedInput` to rewrite
  * a tool's arguments, the last one to finish takes effect"
@@ -57,10 +58,18 @@ const URL_FILE = /^[0-9a-f]{64}$/u;
 const hookUrlFile = (url: string): string =>
   join(hookUrlsDir(), urlFileName(url));
 
+/** What Claude Code puts the project's folder in place of in an exec form's words, which no shell reads. */
+// biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own placeholder, and shell syntax for the hook's shell to expand, not this string.
+const PROJECT_DIR = "${CLAUDE_PROJECT_DIR}";
+
+/** An exec form's word as a shell reads it back: quoted whole, but for {@link PROJECT_DIR}, which that shell fills in from the hook's environment. */
+const execWord = (word: string): string =>
+  word.split(PROJECT_DIR).map(shellQuote).join(`"${PROJECT_DIR}"`);
+
 /** A command handler's command line: its exec form quoted word by word, else its shell form as written. */
 export const commandLineOf = (handler: HookCommandHandler): string =>
   handler.args?.length
-    ? [handler.command ?? "", ...handler.args].map(shellQuote).join(" ")
+    ? [handler.command ?? "", ...handler.args].map(execWord).join(" ")
     : (handler.command ?? "");
 
 /** The guard's source, run as `perl guard`, so it names no interpreter. Core perl modules only: every boundary has them. */

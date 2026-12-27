@@ -268,7 +268,9 @@ import {
   refuseCredentialOnArgv,
   removeLaunchFile,
   removeLaunchFilesOf,
+  rewriteLaunchHooks,
   sweepLaunchFiles,
+  writeLaunchHooks,
   writeLaunchSettings,
 } from "../claude-launch-files";
 import { joinedRows } from "../claude-rows";
@@ -379,6 +381,19 @@ import { FULL_CAPABILITIES } from "./capabilities";
 import type { ListedRule } from "./claude-command-rules";
 import { claudeFolderCarry } from "./claude-folder";
 import { claudeOffer } from "./claude-grants";
+import {
+  HOOKS_PLUGIN,
+  type HooksLock,
+  hooksLock,
+  joinedHooks,
+  type LockedSession,
+  lackedHooks,
+  managedRefusal,
+  type PluginHooks,
+  personHooks,
+  pluginOn,
+  startRefusal,
+} from "./claude-hooks-lock";
 import { claudeCapabilities } from "./claude-modes";
 import {
   type ClaudeReads,
@@ -454,11 +469,7 @@ const CAWCO_DIALS: BackoffPolicy = {
 /** A CLI that runs without something CawCo gave it (claude-rules.ts `lackedOf`). */
 class RulesLacked extends Schema.TaggedError<RulesLacked>()("RulesLacked", {
   message: Schema.String,
-}) {
-  constructor(paths: readonly string[], all: boolean) {
-    super({ message: sessionRulesWords.lacked(paths, all) });
-  }
-}
+}) {}
 
 /** Why a session is ended whose CLI did not take its rules (`why`: refused, or no answer). */
 const rulesNotTaken = (why: string): HeldProcessRefused =>
@@ -1985,8 +1996,9 @@ const FENCE_SETTINGS = { disableClaudeAiConnectors: true } as const;
  * folder's. "Pass `[]` to disable filesystem settings (SDK isolation mode).
  * Must include `'project'` to load CLAUDE.md files" (`settingSources`,
  * sdk.d.ts 0.3.318); managed settings and the `--settings` CawCo hands it
- * (its boundary's hook) still apply ("managed settings and --settings still
- * apply", `claude --help`, 2.1.319). Its sign-in stays: `--bare`, which
+ * still apply ("managed settings and --settings still apply", `claude
+ * --help`, 2.1.319), and so does the plugin its boundary's hook is in
+ * (claude-hooks-lock.ts). Its sign-in stays: `--bare`, which
  * would drop the same and more, reads no OAuth ("OAuth and keychain are
  * never read", same help).
  */
@@ -2215,10 +2227,29 @@ interface SessionRules {
   /** The tools the fleet denies every session (denied-tools.ts `fleetDeniedTools`). */
   readonly denied: readonly string[];
   readonly hooks: readonly SetHook[];
+  /** The person's own hooks, which its plugin gives a workspace session with CawCo's (claude-hooks-lock.ts `personHooks`); none for any other, which reads them itself. */
+  readonly person: PluginHooks;
   /** Their Claude Code settings, joined (claude-rows.ts `joinedRows`), with what the session's own start asks of the sandbox. */
   readonly settings: Record<string, unknown>;
   /** The keys among them Claude Code doesn't document, by path. */
   readonly unknown: readonly string[];
+}
+
+/**
+ * What a session is launched in: a workspace's boundary and the lock on its
+ * hooks (claude-hooks-lock.ts), or neither. The one place a launch takes its
+ * boundary from, so each launched in one has the lock.
+ */
+type Walls =
+  | {
+      readonly boundary: NonNullable<HarnessContext["boundary"]>;
+      readonly lock: HooksLock;
+    }
+  | { readonly boundary?: undefined; readonly lock?: undefined };
+
+/** {@link SessionRules} as a session is launched under them. */
+interface LaunchRules extends SessionRules {
+  readonly walls: Walls;
 }
 
 /** The events whose hook decides whether what raised them goes ahead. */
@@ -2264,11 +2295,12 @@ const hooksOverUnopened = async (
   });
 };
 
-/** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. */
+/** {@link SessionRules} for a session in `cwd` as they are now. A fenced one takes the fleet's own hooks alone, and a clean one the project's alone. `locked`: it runs in a workspace, on its plugin's hooks. */
 const sessionRules = async (
   cwd: string,
   { clean, fence }: { readonly clean: boolean; readonly fence: boolean },
-  sandbox: object | undefined
+  sandbox: object | undefined,
+  locked: LockedSession | undefined
 ): Promise<SessionRules> => {
   const set = await readFleetHarnessSet();
   const place = fence ? undefined : await placeSetAt(cwd);
@@ -2280,6 +2312,7 @@ const sessionRules = async (
   return {
     denied: await fleetDeniedTools(),
     hooks,
+    person: locked && !clean ? await personHooks(locked) : {},
     ...(await joinedRows(
       fence ? { ...set, config: {} } : set,
       place,
@@ -2314,37 +2347,45 @@ const ownSandbox = ({
  * order decides no verdict: "When an event fires, Claude Code runs the
  * matching hooks in parallel", and "For `PreToolUse` permission decisions,
  * the most restrictive answer applies" (code.claude.com/docs/en/hooks-guide),
- * so the boundary's deny refuses the call whatever a placed hook answers.
+ * so the boundary's deny refuses the call whatever another hook answers.
  * Nor does it order rewrites: "When multiple `PreToolUse` hooks return
  * `updatedInput` …, the last one to finish takes effect" (same page), each
  * hook having been handed the call's original input (anthropics/claude-code#83353).
+ *
+ * `locked`: it runs in a workspace, where all of its hooks are its plugin's
+ * (`hooks`; claude-hooks-lock.ts), the
+ * boundary's first, which tells a CLI's hook when an agent takes it back
+ * (boundary/launched-hook.ts `launchedHook`), and its settings turn that
+ * plugin on. `sure` are those it doesn't go on without.
  */
 const sessionSettingsOptions = (
   boundary: HarnessContext["boundary"],
   fence: boolean,
   rules: SessionRules,
   set: StartingSet | undefined,
-  reads: ClaudeReads | undefined
+  reads: ClaudeReads | undefined,
+  locked: boolean
 ) => {
-  const bounded = claudeBoundaryOptions(boundary);
-  // A boundary's settings carry its `hooks`; no boundary, none.
-  const boundarySettings: { hooks?: FlagHooks } = {
-    ...("settings" in bounded ? bounded.settings : {}),
+  const { settings: boundarySettings, ...bounded } = {
+    settings: {},
+    ...claudeBoundaryOptions(boundary),
   };
-  const own = boundarySettings.hooks ?? {};
+  // A boundary's settings carry its `hooks`; no boundary, none.
+  const { hooks: own = {}, ...switches }: { hooks?: FlagHooks } =
+    boundarySettings;
   const permissions = sessionPermissions(
     reads,
     rules.denied,
     rules.settings.permissions
   );
   const placed = placedHookEntries(rules.hooks, boundary !== undefined);
-  const hooks: FlagHooks = { ...placed };
-  for (const [event, entries] of Object.entries(own)) {
-    hooks[event] = [...(hooks[event] ?? []), ...entries];
-  }
+  const sure = joinedHooks(locked ? [own, placed] : [placed, own]);
+  const inSettings = Object.keys(sure).length > 0 ? { hooks: sure } : {};
   return {
     ...bounded,
     placed,
+    hooks: joinedHooks([sure, rules.person]),
+    sure,
     settings: {
       // The fleet's and the folder's project's settings, over CawCo's
       // defaults and under every key CawCo sets itself (claude-rows.ts
@@ -2352,9 +2393,9 @@ const sessionSettingsOptions = (
       ...SESSION_DEFAULTS,
       ...rules.settings,
       ...SESSION_SETTINGS,
-      ...("settings" in bounded ? bounded.settings : {}),
+      ...switches,
       ...(permissions ? { permissions } : {}),
-      ...(Object.keys(hooks).length > 0 ? { hooks } : {}),
+      ...(locked ? pluginOn(rules.settings.enabledPlugins) : inSettings),
       ...startingSetSettings(set),
       ...(fence ? FENCE_SETTINGS : {}),
     },
@@ -2714,7 +2755,8 @@ const sessionSpecOf = (
  *   caller's: `ClaudeSession` sets them through `setMcpServers`. A caller's
  *   server keeps a name it shares with one of the fleet's.
  * - `rules`: what it follows of the fleet's and the project's as it runs,
- *   which its flag settings carry ({@link sessionSettingsOptions}).
+ *   which its flag settings carry ({@link sessionSettingsOptions}), and in a
+ *   workspace its boundary and the lock on its hooks ({@link Walls}).
  * - `memory`: the fleet's main memory (core `fleetMemoryFile`), which its
  *   system prompt carries ({@link withInstructions}).
  * - `plugins`: the fleet's plugins, each a local plugin (fleet.ts
@@ -2733,12 +2775,20 @@ const launchFleet = async (
   fleet: Record<string, McpServerConfig>;
   memory?: string;
   plugins: string[];
-  rules: SessionRules;
+  rules: LaunchRules;
 }> => {
   const fleet = session.fence
     ? {}
     : await fleetMcpFor(ctx, ctx.cwd, session.startingSet);
   const memory = session.clean ? undefined : await readFleetMemory();
+  const { boundary } = ctx;
+  const locked = lockedSession(ctx, session.options.env?.CLAUDE_CONFIG_DIR);
+  const rules = await sessionRules(
+    ctx.cwd,
+    session,
+    ownSandbox(session),
+    locked
+  );
   return {
     fleet: Object.fromEntries(
       Object.entries(fleet).filter(
@@ -2747,9 +2797,36 @@ const launchFleet = async (
     ),
     ...(memory ? { memory } : {}),
     plugins: session.clean ? [] : await fleetPluginsAt(ctx.cwd),
-    rules: await sessionRules(ctx.cwd, session, ownSandbox(session)),
+    rules: {
+      ...rules,
+      walls:
+        boundary && locked
+          ? { boundary, lock: await hooksLock(locked, rules.settings) }
+          : {},
+    },
   };
 };
+
+/** Refuses a start in a workspace that an administrator's managed settings don't let run on its given hooks (claude-hooks-lock.ts `startRefusal`), in the person's words; none outside one. */
+const checkManaged = async (
+  { boundary }: HarnessContext,
+  configDir: string
+): Promise<void> => {
+  const refused = boundary && (await startRefusal(configDir));
+  if (refused) {
+    throw new Error(refused);
+  }
+};
+
+/** The session of `ctx` as its lock reads it, on config dir `configDir` (none: the machine's own); none outside a workspace. */
+const lockedSession = (
+  { boundary }: HarnessContext,
+  configDir: string | undefined
+): LockedSession | undefined =>
+  boundary && {
+    configDir: configDir ?? claudeHome(),
+    policy: boundary.policy,
+  };
 
 /**
  * The settings options a session's `query()` takes ({@link
@@ -2761,7 +2838,8 @@ const launchFleet = async (
  * option. Include the sandbox configuration in your settings file instead"
  * (sdk.mjs 0.3.337). All of them in that one file: Claude Code takes no
  * second settings beside it at its start ("--initialize-fields=settings
- * cannot be used with --settings", 2.1.329, 2.1.358). An attach starts
+ * cannot be used with --settings", 2.1.329, 2.1.358). Under a `lock`, its
+ * hooks go in its `plugin` instead (claude-hooks-lock.ts). An attach starts
  * nothing, and writes no file.
  */
 const launchSettings = (
@@ -2770,11 +2848,12 @@ const launchSettings = (
   reads: ClaudeReads | undefined,
   fence: boolean,
   set: StartingSet | undefined,
-  rules: SessionRules | undefined
+  rules: LaunchRules | undefined
 ) => {
   if (!rules) {
     return {
       launched: undefined,
+      plugin: undefined,
       options: {
         ...claudeBoundaryOptions(ctx.boundary),
         sandbox: undefined,
@@ -2782,18 +2861,31 @@ const launchSettings = (
       },
     };
   }
-  const { placed, settings, ...options } = sessionSettingsOptions(
-    ctx.boundary,
+  const { boundary, lock } = rules.walls;
+  const {
+    hooks,
+    placed,
+    settings,
+    sure: _,
+    ...options
+  } = sessionSettingsOptions(
+    boundary,
     fence,
     rules,
     set,
-    reads
+    reads,
+    lock !== undefined
   );
   const launched = launchPart(settings, placed);
-  const file = writeLaunchSettings(instanceId, launched);
   return {
     launched,
-    options: { ...options, sandbox: undefined, settings: file },
+    plugin: lock && writeLaunchHooks(instanceId, HOOKS_PLUGIN, hooks),
+    options: {
+      ...options,
+      ...(lock ? { managedSettings: lock } : {}),
+      sandbox: undefined,
+      settings: writeLaunchSettings(instanceId, launched),
+    },
   };
 };
 
@@ -2897,8 +2989,8 @@ const launchUnderSessiond = (
     attach?: BridgeRing["attach"];
   },
   seqs: Map<string, number>,
-  /** Its settings' file; none at an attach ({@link launchSettings}). */
-  settingsFile: string | undefined,
+  /** Its settings' file and its hooks' plugin; none at an attach ({@link launchSettings}). */
+  files: readonly (string | undefined)[],
   spawnOptions: import("@anthropic-ai/claude-agent-sdk").SpawnOptions,
   /** How the child ended, as sessiond reaped it; told before the SDK says anything of it. */
   exited: (exit: ProcessExit | undefined) => void
@@ -2916,10 +3008,13 @@ const launchUnderSessiond = (
     (refusal) => ctx.keeperRefused(refusal),
     (exit) => {
       exited(exit);
-      if (settingsFile) {
-        removeLaunchFile(settingsFile);
-      } else {
+      if (sessiond.attach) {
         removeLaunchFilesOf(instanceId, attachedAt);
+      }
+      for (const file of files) {
+        if (file) {
+          removeLaunchFile(file);
+        }
       }
     }
   );
@@ -3130,7 +3225,8 @@ class ClaudeSession implements HarnessSession {
      * conversation, whether its transcript is still on disk; `rewound` is the
      * record of the rewind it ends on (claude-rewind.ts); `fleetMcp` is
      * the fleet's servers it takes as it starts, `rules` the fleet's and its
-     * folder's project's hooks, settings and denied tools, `memory` the fleet's main memory and
+     * folder's project's hooks, settings and denied tools, with a workspace
+     * session's lock on its hooks, `memory` the fleet's main memory and
      * `plugins` the fleet's plugins it loads ({@link launchFleet}). An attach starts nothing and
      * passes none of them: its CLI keeps the settings it was launched with.
      * Both pass `pluginDirs`, each plugin folder its CLI loads (fleet.ts
@@ -3140,7 +3236,7 @@ class ClaudeSession implements HarnessSession {
       conversationKept?: () => Promise<boolean>;
       rewound?: string;
       fleetMcp?: Record<string, McpServerConfig>;
-      rules?: SessionRules;
+      rules?: LaunchRules;
       memory?: string;
       plugins?: string[];
       pluginDirs: readonly string[];
@@ -3195,7 +3291,6 @@ class ClaudeSession implements HarnessSession {
         ? claudeReads(readPolicy(ctx.boundary.policy))
         : undefined;
     this.#limits = reads;
-    this.#boundaryHook = workspaceHook(ctx.boundary, reads);
     const mcpServers = sessionMcpServers(
       instanceId,
       ctx,
@@ -3226,7 +3321,11 @@ class ClaudeSession implements HarnessSession {
     this.#turn = turn;
     const extraArgs = sessionExtraArgs(options, fence, startingSet);
 
-    const { launched, options: launchedOptions } = launchSettings(
+    const {
+      launched,
+      options: launchedOptions,
+      plugin,
+    } = launchSettings(
       instanceId,
       ctx,
       reads,
@@ -3234,6 +3333,8 @@ class ClaudeSession implements HarnessSession {
       startingSet,
       launch.rules
     );
+    this.#boundaryHook = workspaceHook(ctx.boundary, plugin, reads);
+    const plugins = [...(plugin ? [plugin] : []), ...(launch.plugins ?? [])];
     const handle = query({
       prompt: input,
       options: {
@@ -3296,7 +3397,11 @@ class ClaudeSession implements HarnessSession {
         ...(persistSession === false ? { persistSession: false } : {}),
         ...(cliMode ? { permissionMode: cliMode } : {}),
         ...(model && { model }),
-        ...fleetLaunchOptions(options.systemPrompt, launch, instructions),
+        ...fleetLaunchOptions(
+          options.systemPrompt,
+          { ...launch, plugins },
+          instructions
+        ),
         env,
         // Left out entirely when nobody chose: the SDK's own default is the
         // model's, and writing a level here would put cawco's guess in its
@@ -3333,7 +3438,7 @@ class ClaudeSession implements HarnessSession {
             ctx,
             sessiond,
             seqs,
-            launchedOptions.settings,
+            [launchedOptions.settings, plugin],
             spawnOptions,
             (exit) => this.#reaped(exit)
           ),
@@ -4393,7 +4498,9 @@ class ClaudeSession implements HarnessSession {
    * Asks the hub to relaunch the session onto the workspace's hook script
    * ({@link BOUNDARY_RELAUNCH}) when its CLI runs a hook that fails open
    * (`hookFailsOpen`): one that runs what can go missing, or one launched on
-   * shell tools alone, which leaves file tools and MCP calls unjudged. So is
+   * shell tools alone, which leaves file tools and MCP calls unjudged; or
+   * whose hooks an earlier build put in its settings, onto its plugin
+   * (`LaunchedHook.plugin`). So is
    * one launched with no limits on what it reads by itself that hold as it
    * runs (`LaunchedHook.reads`), once nothing it runs in the background
    * would be cut off. Else onto this agent's MCP gateway ({@link
@@ -4408,7 +4515,7 @@ class ClaudeSession implements HarnessSession {
       return;
     }
     const hook = this.#boundaryHook;
-    if (hook && hookFailsOpen(hook)) {
+    if (hook && (hookFailsOpen(hook) || !hook.plugin)) {
       this.#ctx.frame({ type: "system", subtype: BOUNDARY_RELAUNCH });
     } else if (hook && !(hook.reads || this.#background.size)) {
       detach(this.#askWhileStartable(BOUNDARY_RELAUNCH), "askWhileStartable");
@@ -4860,17 +4967,24 @@ class ClaudeSession implements HarnessSession {
     launched: Readonly<Record<string, unknown>> = {}
   ): Promise<string[]> {
     await this.#handle.initializationResult();
+    const plugin = this.#boundaryHook?.plugin;
     const rules = await sessionRules(
       this.#workdir,
       { clean: this.#clean, fence: this.#fence },
-      this.#sandbox
+      this.#sandbox,
+      plugin ? lockedSession(this.#ctx, this.#configDir) : undefined
     );
-    const { settings: want } = sessionSettingsOptions(
+    const {
+      hooks,
+      settings: want,
+      sure,
+    } = sessionSettingsOptions(
       this.#ctx.boundary,
       this.#fence,
       rules,
       this.#startingSet,
-      this.#limits
+      this.#limits,
+      plugin !== undefined
     );
     const holds = (
       { flag }: HeldSettings,
@@ -4878,7 +4992,12 @@ class ClaudeSession implements HarnessSession {
     ): void => {
       const lacked = lackedOf(flag, given, rules.unknown);
       if (lacked.length > 0) {
-        throw new RulesLacked(lacked, Object.keys(flag).length === 0);
+        throw new RulesLacked({
+          message: sessionRulesWords.lacked(
+            lacked,
+            Object.keys(flag).length === 0
+          ),
+        });
       }
     };
     const own = {
@@ -4912,6 +5031,14 @@ class ClaudeSession implements HarnessSession {
     };
     const before = await this.#heldSettings();
     holds(before, launched);
+    const refused = plugin && managedRefusal(before.managed);
+    if (refused) {
+      throw new RulesLacked({
+        message: `${refused} ${sessionRulesWords.unreadKept}`,
+      });
+    }
+    const rehooked =
+      plugin && (await this.#settleHooks(plugin, hooks, sure)) ? ["hooks"] : [];
     this.#sayGained(before, want);
     // Every rule taken away is stood against at once; those that went with
     // the handing over need nothing against them after it.
@@ -4919,7 +5046,7 @@ class ClaudeSession implements HarnessSession {
     const patch = patchOf(before.flag, first.stands);
     if (Object.keys(patch).length === 0) {
       this.#keptRules = first.kept;
-      return [];
+      return rehooked;
     }
     await this.#hand(patch);
     await this.#followDefaultMode(before.flag.permissions, want.permissions);
@@ -4932,7 +5059,43 @@ class ClaudeSession implements HarnessSession {
     }
     this.#keptRules = kept;
     detach(this.#readCompactsAt(), "readCompactsAt");
-    return Object.keys(patch);
+    return [...rehooked, ...Object.keys(patch)];
+  }
+
+  /**
+   * The CLI's `plugin` made to hold `hooks` as they are now, and read again
+   * where it held others: whether it did. Then the CLI is asked, as of its
+   * settings ({@link #settle}): one that doesn't run each of `sure` is
+   * refused, the workspace's own hook among them, which judges its every
+   * call.
+   */
+  async #settleHooks(
+    plugin: string,
+    hooks: PluginHooks,
+    sure: PluginHooks
+  ): Promise<boolean> {
+    const changed = rewriteLaunchHooks(plugin, HOOKS_PLUGIN, hooks);
+    if (changed) {
+      await this.#answered(() => this.#handle.reloadPlugins());
+    }
+    // On the `Query` at runtime but missing from its type, as `getSettings` is.
+    const read = fieldOf(this.#handle, "getHooksListing");
+    if (typeof read !== "function") {
+      throw new Error("its Query has no getHooksListing");
+    }
+    const lacked = lackedHooks(
+      await this.#answered(async (): Promise<unknown> => {
+        const reply: unknown = await read.call(this.#handle);
+        return reply;
+      }),
+      sure
+    );
+    if (lacked.length > 0) {
+      throw new RulesLacked({
+        message: sessionRulesWords.lacked(lacked, false),
+      });
+    }
+    return changed;
   }
 
   /** A process taken back, once: what `want` lets through that it didn't (claude-rules.ts `gainedOf`), said in its transcript. */
@@ -5353,6 +5516,11 @@ class ClaudeSession implements HarnessSession {
         throw new Error(
           `Claude Code didn't read its plugins again: it gave no answer for ${Math.round(reloaded.after / 1000)} s.`
         );
+      }
+      // Its own hooks' plugin was read again with them: it holds them, or the
+      // session doesn't go on ({@link #settleHooks}).
+      if (this.#boundaryHook?.plugin) {
+        await this.#follow();
       }
       return reloaded.value;
     },
@@ -6515,6 +6683,8 @@ class ClaudeHarness implements Harness<"claude"> {
     // No account: the machine's own login, moving into one now.
     const place = { accountId: account ?? null };
     const configDir = sessionConfigDir(place);
+    // Before anything of it is linked, carried or started.
+    await checkManaged(ctx, configDir);
     if (account) {
       // The person's own settings as they are now, their deny and ask rules
       // among them: a file they made since the account signed in is linked
