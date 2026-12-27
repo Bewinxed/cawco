@@ -16,12 +16,6 @@
   let handOn = false;
   /** When the last such answer was given. */
   let handedAt = 0;
-  /**
-   * How long after a question comes up a press on it is still the last
-   * one's second tap. Ours: a system's double tap is 300 to 500 ms, and no
-   * one reads a question in less.
-   */
-  const SECOND_TAP_MS = 400;
   /** How long an answer's hand-off waits for what takes the focus next. */
   const HAND_OFF_MS = 15_000;
 
@@ -104,7 +98,6 @@
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { plays } from "#lib/platform/motion/style-ran.js";
   import { openField } from "#lib/platform/open-field.js";
-  import { track } from "#lib/platform/track.js";
   import AskedWords from "../AskedWords.svelte";
   import {
     type AnswerPress,
@@ -136,6 +129,7 @@
   import SetChangeTable from "./SetChangeTable.svelte";
   import SignInShare from "./SignInShare.svelte";
   import { askPartsOf } from "./stack-floors";
+  import { straySecondTap } from "./stray-tap.svelte";
   import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
@@ -445,33 +439,10 @@
     }, dur("--duration-slow"));
   });
 
-  /** When the question on the card came up: as the card stood, as its conversation came in front with it, or as it turned to it, by a press or by the draft read back. */
-  let cameUpAt = 0;
-  $effect(() => {
-    track(current);
-    if (shown && seen) {
-      cameUpAt = performance.now();
-    }
-  });
-  /**
-   * A press that lands as a question comes up was aimed at what stood there
-   * before: the second tap of a double tap on the last question's option,
-   * or a tap on the page as the card rose under it. It answers nothing. A
-   * key's own click has no `detail` and is always meant: 1, 2, Enter.
-   */
-  function straySecondTap(event: MouseEvent): void {
-    // Walking the run answers nothing, and is pressed as fast as he reads.
-    const walks =
-      event.target instanceof Element && event.target.closest("[data-walks]");
-    if (
-      !walks &&
-      event.detail > 0 &&
-      performance.now() - cameUpAt < SECOND_TAP_MS
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  }
+  const stray = straySecondTap(
+    () => shown && seen,
+    () => current
+  );
 
   /**
    * The card turns to question `index`, the keys with it when they are in
@@ -947,7 +918,7 @@
   data-state={shown ? "open" : "closed"}
   data-floor-of="ask"
   data-keeps-draft
-  onclickcapture={straySecondTap}
+  onclickcapture={stray}
   bind:this={card}
 >
   {#if browserAsk}
@@ -1183,9 +1154,7 @@
                     class="block type-meta text-tx-2 wrap-anywhere text-pretty"
                     >{description}</span
                   >{/if}</span
-              ><span
-                class="mark-cell coarse:hidden"
-                data-slot="option-end"
+              ><span class="mark-cell coarse:hidden" data-slot="option-end"
                 ><Kbd data-box look="keycap" reach="keyboard">{digit}</Kbd
                 ></span
               >
@@ -1198,9 +1167,8 @@
                 ]}>{name}</span
               >{#if recommended}<Badge variant="brand"
                   ><span>{decisionsWords.recommended}</span></Badge
-                >{/if}<span
-                class="mark-icon coarse:hidden"
-                data-box><Kbd data-box look="keycap">{digit}</Kbd></span
+                >{/if}<span class="mark-icon coarse:hidden" data-box
+                ><Kbd data-box look="keycap">{digit}</Kbd></span
               >
             {/if}
           {/snippet}

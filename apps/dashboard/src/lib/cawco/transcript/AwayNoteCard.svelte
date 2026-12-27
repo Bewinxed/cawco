@@ -21,15 +21,24 @@
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
   import { keepScroller, stackHold } from "./composer-stack.svelte";
+  import { straySecondTap } from "./stray-tap.svelte";
 
   let {
     note,
     onminimize,
+    shown = true,
   }: {
     note: AwayNote;
     /** Folds it to its bar on the pill. */
     onminimize: () => void;
+    /** It is up in front, its controls taking presses (StackCard `up`). */
+    shown?: boolean;
   } = $props();
+
+  const stray = straySecondTap(
+    () => shown,
+    () => note.note
+  );
 
   const titleId = $props.id();
 
@@ -65,6 +74,7 @@
   bind:this={card}
   aria-labelledby={titleId}
   data-away-note={note.instanceId}
+  onclickcapture={stray}
 >
   <!-- As tall as its room, which its fold is read against (stack-floors.ts `foldOf`). -->
   <div

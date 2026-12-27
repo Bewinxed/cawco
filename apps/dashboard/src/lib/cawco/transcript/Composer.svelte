@@ -1550,6 +1550,7 @@
       instanceId={surface.conversation}
       joined={surface.joined}
       offer={surface.offer}
+      {shown}
     />
   {:else if fleet && surface.kind === "note"}
     <!-- The away note: at most its share of the column, its body scrolling
@@ -1563,6 +1564,7 @@
       <fleet.AwayNoteCard
         note={surface.note}
         onminimize={() => noteFold.fold()}
+        {shown}
       />
     </div>
   {:else if fleet && surface.kind === "ask"}

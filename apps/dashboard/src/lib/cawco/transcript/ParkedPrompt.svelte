@@ -79,6 +79,7 @@
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import OwnAnswer from "./OwnAnswer.svelte";
   import { askPartsOf } from "./stack-floors";
+  import { straySecondTap } from "./stray-tap.svelte";
   import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
@@ -329,6 +330,11 @@
     }
   });
 
+  const stray = straySecondTap(
+    () => shown && (hold?.seen ?? true),
+    () => itemId
+  );
+
   /** What the card is and who asks, as a screen reader names it. */
   const cardLabel = $derived(
     item.kind === "directions"
@@ -390,6 +396,7 @@
   data-floor-of="ask"
   data-keeps-draft
   data-needs-through
+  onclickcapture={stray}
   bind:this={card}
 >
   <h2
