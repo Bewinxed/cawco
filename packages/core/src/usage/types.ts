@@ -96,6 +96,12 @@ export interface LimitWindow {
   severity: "normal" | "warning" | "critical" | string;
 }
 
+/** What the provider says of a limit in its own words, like an offer that changes the count (usage/offers.ts). */
+export interface LimitNotice {
+  group: "session" | "weekly";
+  text: string;
+}
+
 /**
  * The OpenCode Go plan's three windows, read from
  * `GET https://opencode.ai/zen/go/v1/usage` with the machine's `opencode-go`

@@ -44,7 +44,7 @@ import {
 import { HARNESSES, type HarnessKind, harnessName } from "./harness/kinds";
 import { harnessesWith, traitsOf } from "./harness/traits";
 import { MINUTE_MS } from "./time";
-import type { LimitWindow } from "./usage/types";
+import type { LimitNotice, LimitWindow } from "./usage/types";
 import { accountsWords } from "./words/accounts";
 import { agyWords } from "./words/agy";
 import { onePlanWords } from "./words/one-plan";
@@ -969,8 +969,9 @@ export interface AccountBench {
  * One window of an account, and where it is heading: `pace` is percent per
  * hour since it opened, over half an hour at least (hub window-paces.ts), 0
  * when no session runs on it (nothing CawCo can see is spending it) and null
- * when unmeasured; `runsOutAt` is when it reaches 100% at that pace, only
- * when that lands before its reset.
+ * when unmeasured; `runsOutAt` is when it reaches 100% by the rule of
+ * Claude's own page (core `runOutAt`), whatever runs there, only when that
+ * lands before its reset.
  * A window past its reset with no newer reading is a fresh one: 0%, no pace.
  */
 export interface WindowForecast {
@@ -1450,6 +1451,8 @@ export const providerFault = ({ status, type }: ProviderRefusal): boolean =>
 export interface ProviderAccountReading {
   accountId: string;
   error: string | null;
+  /** What its provider says of its limits; absent from an agent that reads none. */
+  notices?: LimitNotice[];
   plan: string | null;
   /** When the windows were read, epoch ms. */
   readAt: number;

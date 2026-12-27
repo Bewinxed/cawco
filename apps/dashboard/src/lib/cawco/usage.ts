@@ -12,7 +12,12 @@ import type {
   UsageSpend,
   UsageSummary,
 } from "@cawco/core/usage/types";
-import { windowLabel, windowSpan } from "@cawco/core/usage/windows";
+import {
+  runOutAt,
+  windowEarly,
+  windowLabel,
+  windowSpan,
+} from "@cawco/core/usage/windows";
 import { hub } from "#lib/platform/hub.js";
 import { hubData } from "#lib/platform/hub-read.js";
 
@@ -236,13 +241,9 @@ export function fillState(used: number): MeterState {
   return used >= 70 ? "near" : "calm";
 }
 
-/** Below this share of the window gone, the design reads "too early to project". */
-const EARLY = 0.03;
-
 /**
- * One window against the clock. The pace is the share used over the share of
- * time gone; carried forward, it says whether the window lasts to its reset or
- * when it runs out. Spark from 70% used or a run-out under an hour away,
+ * One window against the clock: whether it lasts to its reset at its even
+ * pace, or when it runs out (core `runOutAt`). Spark from 70% used or a run-out under an hour away,
  * crimson from 90%, reached at 100% (owner picks b and c).
  */
 export function readMeter(w: LimitWindow, now: number, stale: boolean): Meter {
@@ -253,25 +254,18 @@ export function readMeter(w: LimitWindow, now: number, stale: boolean): Meter {
     span !== null && reset !== null
       ? Math.min(1, Math.max(0, 1 - (reset - now) / span))
       : null;
-  const early = elapsed !== null && elapsed < EARLY;
+  const early = windowEarly(w, now);
 
   let runsOutIn: number | null = null;
   let margin: number | null = null;
   let lasts = false;
-  if (
-    used < 100 &&
-    elapsed !== null &&
-    !early &&
-    span !== null &&
-    reset !== null
-  ) {
-    const perMs = used / (elapsed * span);
-    const left = perMs > 0 ? (100 - used) / perMs : Number.POSITIVE_INFINITY;
-    if (now + left >= reset) {
+  if (used < 100 && elapsed !== null && !early && reset !== null) {
+    const out = runOutAt(w, now);
+    if (out === null) {
       lasts = true;
     } else {
-      runsOutIn = left;
-      margin = reset - (now + left);
+      runsOutIn = out - now;
+      margin = reset - out;
     }
   }
 

@@ -10,6 +10,10 @@ const listed = (names: readonly string[]): string =>
 export const usageStripWords = {
   /** A time past the five hours the window reads ahead. */
   beyondWindow: "5h+",
+  /** Under the day and time an account's week runs out, before its reset. */
+  weekOut: "when its week limit runs out",
+  /** The same in a tile's sentence, before the day and time. */
+  weekRunsOut: "Its week runs out",
   /** Before the account a session goes to next, its name after. */
   nextAccount: "then ",
   /** How long an account takes new sessions, or that it takes none. */

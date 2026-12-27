@@ -818,6 +818,7 @@ import type {
   LayoutGroupOutput,
   LayoutPlaceOutput,
   LayoutReadOutput,
+  LimitNoticeOutput,
   LimitWindowOutput,
   LinkKindOutput,
   LinkModeOutput,
@@ -1114,6 +1115,7 @@ import type {
 } from "./trackers";
 import type { TranscriptWindow as TranscriptWindowType } from "./transcript-types";
 import type {
+  LimitNotice as LimitNoticeType,
   LimitWindow as LimitWindowType,
   OpenCodeGoLimits as OpenCodeGoLimitsType,
   ReportedUsageBucket as ReportedUsageBucketType,
@@ -1568,6 +1570,7 @@ prove<
     Same<ProjectNoteEventOutput, ProjectNoteEventType>,
     Same<ProjectNoteOutput, ProjectNoteType>,
     Same<ProjectOfferReasonOutput, ProjectOfferReasonType>,
+    Same<LimitNoticeOutput, LimitNoticeType>,
     Same<ProviderAccountReadingOutput, ProviderAccountReadingType>,
     Same<ProviderSigninChallengeOutput, ProviderSigninChallengeType>,
     Same<ProviderSigninResultOutput, ProviderSigninResultType>,

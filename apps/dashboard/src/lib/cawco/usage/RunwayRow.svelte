@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The sidebar meter's one row (Runway): a dot-matrix bar for each account
-   * and plan, lit by what it has left (RunwayBars), the details on pointing.
+   * and plan, lit by what it has used (RunwayBars), the details on pointing.
    * With nothing to draw (no account or plan read yet, or none signed in),
    * the words that say why.
    */
@@ -13,7 +13,7 @@
     phrase,
     quiet = false,
   }: {
-    /** What is left on each account and plan; none, nothing to draw. */
+    /** What is used of each account and plan; none, nothing to draw. */
     charges: Charge[] | null;
     /** When new sessions stop, or come back; with nothing to draw, why. */
     phrase: string;

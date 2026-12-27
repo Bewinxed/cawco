@@ -6309,6 +6309,44 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/LimitNoticeGroup`.
+    public enum LimitNoticeGroup: OpenEnum {
+        case session
+        case weekly
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "session": self = .session
+            case "weekly": self = .weekly
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .session: "session"
+            case .weekly: "weekly"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.session, .weekly]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/LinkKind`.
     public enum LinkKind: OpenEnum {
         case discussion

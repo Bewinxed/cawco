@@ -2,9 +2,9 @@
  * Usage as Rings (the owner's "double dial"): every surface that shows
  * limits draws each account as one concentric mark, an inner disc for its
  * 5-hour window and an outer rim for its week, each filled with what is
- * LEFT, in the account's colour; and says, in one unit ("left"), whether you
- * can keep going, on which account, what happens when it runs out and when
- * an account is back.
+ * USED, in the account's colour, as Claude's own usage page draws and says
+ * it; and says whether you can keep going, on which account, what happens
+ * when it runs out and when an account is back.
  *
  * Pure: a function of the hub's accounts (`/api/accounts`), its forecast
  * (`/api/accounts/forecast`), the sessions on each account and the clock.
@@ -28,13 +28,16 @@ import {
 import { ACCOUNT_HUES, type AccountHue } from "@cawco/core/accounts/kinds";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
+import { offerTimes } from "@cawco/core/usage/offers";
 import {
   CLAUDE_READING_CURRENT_MS,
+  type LimitNotice,
   type LimitWindow,
 } from "@cawco/core/usage/types";
 import { bearing, headroom, windowNoun } from "@cawco/core/usage/windows";
 import { usageStripWords } from "@cawco/core/words/usage-strip";
 import { accountMark, markColour } from "../mark";
+import type { AccountsView } from "../stores/accounts.svelte";
 import { dayTime, readMeter } from "../usage";
 
 /** How far the carry answer looks ahead: one 5-hour window. */
@@ -47,13 +50,15 @@ export type Part =
   | { figure: string }
   | { account: string; color: string };
 
-/** One window as a ring draws it: the share left, and its clock. */
+/** One window as a ring draws it: the share used, and its clock. */
 interface RingWindow {
-  /** Percent left, 0–100. */
-  left: number;
   resetsAt: number | null;
   /** When it runs out at its pace, before its reset; null: it lasts. */
   runsOutAt: number | null;
+  /** How many times the usual use it takes while an offer runs, "2x" (core `offerTimes`); null with none. */
+  times: string | null;
+  /** Percent used, 0–100. */
+  used: number;
 }
 
 type RingState = "ok" | "limit" | "reserve" | "stale";
@@ -101,8 +106,8 @@ export interface RingAccount {
    * provider, where that field is an account id or a key's fingerprint.
    */
   org: string | null;
-  /** Percent left where its reserve sits, once the reserve is reached. */
-  reserveLeft: number | null;
+  /** Percent used where its reserve starts, once it is reached. */
+  reserveFrom: number | null;
   /** When its reading was last known to stand; null: never. */
   seenAt: number | null;
   sessions: InstanceRow[];
@@ -219,13 +224,21 @@ const sessionsSaid = (n: number): Part[] => [
 const until = (at: number | null, now: number) =>
   at === null ? "" : fmt(at - now);
 
-const ringWindow = (w: WindowForecast | undefined): RingWindow | null =>
+/** A percentage as a ring draws it. */
+// @limit external: a percentage runs from 0 to 100
+const share = (percent: number): number => Math.min(100, Math.max(0, percent));
+
+const ringWindow = (
+  w: WindowForecast | undefined,
+  notices: readonly LimitNotice[],
+  now: number
+): RingWindow | null =>
   w
     ? {
-        // @limit external: a percentage runs from 0 to 100
-        left: Math.min(100, Math.max(0, 100 - w.utilization)),
         resetsAt: w.resetsAt ? Date.parse(w.resetsAt) : null,
         runsOutAt: w.runsOutAt ?? null,
+        times: offerTimes(notices, w.group, now),
+        used: share(w.utilization),
       }
     : null;
 
@@ -287,14 +300,15 @@ function accountRing(
   name: string,
   forecast: AccountForecast | undefined,
   bench: AccountBench[],
+  notices: readonly LimitNotice[],
   rows: InstanceRow[],
   now: number
 ): RingAccount {
   const windows = forecast?.windows ?? [];
   const five = windows.find((w) => w.kind === "session");
   const weekAll = windows.find((w) => w.kind === "weekly_all");
-  const w5 = ringWindow(five);
-  const week = ringWindow(weekAll);
+  const w5 = ringWindow(five, notices, now);
+  const week = ringWindow(weekAll, notices, now);
   const ref = forecast?.bindingWindow;
   const bound = ref
     ? windows.find(
@@ -323,7 +337,7 @@ function accountRing(
     ),
     now
   )?.window;
-  const leastRing = ringWindow(least);
+  const leastRing = ringWindow(least, notices, now);
   const binds =
     least && leastRing ? { ...leastRing, noun: windowNoun(least) } : null;
   const reserved =
@@ -353,10 +367,7 @@ function accountRing(
     bindOut: bound?.runsOutAt ?? null,
     limitOn,
     backAt,
-    reserveLeft:
-      state === "reserve" && account.reservePct !== null
-        ? 100 - account.reservePct
-        : null,
+    reserveFrom: state === "reserve" ? account.reservePct : null,
     neverBackup: account.neverBackup,
     seenAt,
     sessions: live,
@@ -417,6 +428,7 @@ export function claudeRings(input: {
   bench: AccountBench[];
   forecast: ProviderForecast;
   instances: InstanceRow[];
+  notices: AccountsView["notices"];
   now: number;
   routing: ProviderRouting | undefined;
 }): ClaudeRings {
@@ -431,6 +443,7 @@ export function claudeRings(input: {
       names.get(account.id) ?? account.id,
       forecast.accounts.find((one) => one.accountId === account.id),
       input.bench,
+      input.notices.filter((one) => one.accountId === account.id),
       input.instances,
       now
     )
@@ -591,10 +604,10 @@ function planRing(
     }
     const meter = readMeter(w, now, false);
     return {
-      // @limit external: a percentage runs from 0 to 100
-      left: Math.min(100, Math.max(0, 100 - w.percent)),
       resetsAt: w.resetsAt ? Date.parse(w.resetsAt) : null,
       runsOutAt: meter.runsOutIn === null ? null : now + meter.runsOutIn,
+      times: null,
+      used: share(w.percent),
     };
   };
   const w5 = win("session");
@@ -605,7 +618,7 @@ function planRing(
     ["week", week],
     ["month", month],
   ] as const;
-  const spent = limits.find(([, w]) => w && w.left <= 0);
+  const spent = limits.find(([, w]) => w && w.used >= 100);
   /** The window that runs out first at its pace, if one does. */
   const [first] = limits
     .flatMap(([limit, w]) =>
@@ -641,7 +654,7 @@ function planRing(
     bindOut: first?.at ?? null,
     limitOn,
     backAt: spent ? (spent[1]?.resetsAt ?? null) : null,
-    reserveLeft: null,
+    reserveFrom: null,
     neverBackup: false,
     seenAt: reading.fetchedAt,
     sessions: live,
@@ -762,14 +775,7 @@ interface Stop {
 }
 
 /**
- * How far ahead an account's stop is read: the five hours, or, with no
- * 5-hour window, to the end of its week.
- */
-const horizonOf = (r: RingAccount, now: number): number =>
-  r.w5 ? now + HORIZON_MS : (r.week?.resetsAt ?? now + HORIZON_MS);
-
-/**
- * An account's forecast stop, and on which limit. The carrier, which takes
+ * An account's stop within the next five hours, and on which limit. The carrier, which takes
  * your new sessions now, and an idle account, as if it took over now: when
  * placement stops putting new sessions on it ({@link RingAccount.takesUntil}).
  * The carrier's band ends there, or sooner when the walk hands over first
@@ -777,9 +783,8 @@ const horizonOf = (r: RingAccount, now: number): number =>
  * sessions (and the Go plan, no `c`): when those run it out, past any
  * reserve it keeps ({@link runsOut}), the hub's run-out for its binding
  * window, none when every window lasts to its reset (forecast.ts
- * windowForecast). The hub's walk ends at five hours, so past them a carrier
- * with no 5-hour window stops when its sessions run it out. Null past the
- * account's horizon ({@link horizonOf}).
+ * windowForecast). Null past the five hours, where its week's run-out is
+ * {@link weekOut}'s to say.
  */
 function stopFor(
   r: RingAccount,
@@ -790,9 +795,17 @@ function stopFor(
     r.bindOut === null
       ? null
       : { at: r.bindOut, by: "pace", limit: r.bindName };
-  const stop = runsOut(r, c) ? spent : (r.takesUntil ?? (r.w5 ? null : spent));
-  return stop !== null && stop.at < horizonOf(r, now) ? stop : null;
+  const stop = runsOut(r, c) ? spent : r.takesUntil;
+  return stop !== null && stop.at < now + HORIZON_MS ? stop : null;
 }
+
+/** The stop a tile's figure can say ({@link stopFor}): none on a "never a backup" account that does not carry you. */
+const stopShown = (r: RingAccount, c: ClaudeRings, now: number): Stop | null =>
+  r.neverBackup && r.id !== c.carry?.id ? null : stopFor(r, c, now);
+
+/** When an account's week runs out before its reset, as Claude's own page says it; null when it lasts, or is at its limit. */
+export const weekOut = (r: RingAccount): number | null =>
+  r.week && r.week.used < 100 && r.limitOn !== "week" ? r.week.runsOutAt : null;
 
 /**
  * Whether an account's stop is its running sessions' (`stopFor`): when they
@@ -826,8 +839,8 @@ type CellTime =
 
 /**
  * The time on a dial-wall cell's second line, one shape for every account:
- * its forecast stop ("1h 20m"; `stopOf`), "5h+" when it has none ahead
- * (`horizonOf`), or at its limit when it's back ("4h 50m"); a
+ * its forecast stop ("1h 20m"; `stopOf`), "5h+" when it has none ahead,
+ * or at its limit when it's back ("4h 50m"); a
  * reading out of date makes it a guess ("~1h 20m"), and the dial's tooltip
  * says why. Who takes over when is the relay bar's to say.
  */
@@ -956,21 +969,17 @@ const DELEGATE_WHY: Record<string, string> = {
 
 /**
  * What placement's spread compares (hub placement.ts `Usage.binding`, the
- * higher of an account's 5-hour and week use): the share left on its lower
- * limit.
+ * higher of an account's 5-hour and week use).
  */
-const lowerLeft = (r: RingAccount): number =>
-  Math.min(
-    r.limitOn === "5h" ? 0 : (r.w5?.left ?? 100),
-    r.limitOn === "week" ? 0 : (r.week?.left ?? 100)
-  );
+const mostUsed = (r: RingAccount): number =>
+  r.limitOn ? 100 : Math.max(r.w5?.used ?? 0, r.week?.used ?? 0);
 
 /**
  * The tooltip on the delegates' mark, by the cell of the account new
  * delegates start on: why, saying exactly what placement computes, so the
  * wall cannot contradict it. Spread takes the lowest binding use, the higher
  * of an account's 5-hour and week use (hub placement.ts `spread`): the
- * account whose lower limit has the most left. One with more left that it
+ * account whose fuller limit is used the least. One used less that it
  * passed over was held back, past its reserve (placement's `pastReserve`)
  * or not one delegates may run on.
  */
@@ -981,29 +990,48 @@ export function delegateTip(c: ClaudeRings, to: RingAccount): string {
       ? `New delegates start here: ${why}`
       : "New delegates start here.";
   }
-  const left = lowerLeft(to);
-  const passed = c.accounts.filter(
-    (r) => r.id !== to.id && lowerLeft(r) > left
-  );
-  const lead = `New delegates start here: its lower limit has ${left}% left,`;
+  const used = mostUsed(to);
+  const passed = c.accounts.filter((r) => r.id !== to.id && mostUsed(r) < used);
+  const lead = `New delegates start here: its fuller limit is ${used}% used,`;
   if (passed.length === 0) {
-    return `${lead} more than any other account’s.`;
+    return `${lead} less than any other account’s.`;
   }
   return passed.every((r) => r.state === "reserve")
-    ? `${lead} more than any account’s outside your reserve.`
-    : `${lead} more than any other account’s delegates can use.`;
+    ? `${lead} less than any account’s outside your reserve.`
+    : `${lead} less than any other account’s delegates can use.`;
 }
 
 /**
- * A tile's sentence: the same status, said whole. An account running
- * sessions says so ("Carrying 2 sessions" on the carrier, "Running 1
- * session." on any other); only one running none is "Idle.".
+ * A tile's sentence: the same status, said whole, then the day and time its
+ * week runs out where its figure ({@link tileFigure}) says something nearer.
  */
 export function tileSentence(
   r: RingAccount,
   c: ClaudeRings,
   now: number
 ): Part[] {
+  const status = statusSaid(r, c, now);
+  const out = weekOut(r);
+  const stop = stopShown(r, c, now);
+  const nearer =
+    r.state === "limit" ||
+    (stop !== null && !(stop.by === "pace" && stop.limit === "week"));
+  return out !== null && nearer
+    ? [
+        ...status,
+        ` ${usageStripWords.weekRunsOut} `,
+        ...clockSaid(out, now),
+        ".",
+      ]
+    : status;
+}
+
+/**
+ * An account's status in a sentence. An account running
+ * sessions says so ("Carrying 2 sessions" on the carrier, "Running 1
+ * session." on any other); only one running none is "Idle.".
+ */
+function statusSaid(r: RingAccount, c: ClaudeRings, now: number): Part[] {
   const n = r.sessions.length;
   const running: Part[] = n > 0 ? ["Running ", ...sessionsSaid(n), "."] : [];
   /** The running sentence, then `rest` after a space. */
@@ -1059,7 +1087,7 @@ export function tileSentence(
 
 /**
  * A tile's figure, beside its mark, and what the figure is: how long it
- * lasts, or at its limit (`back`, drawn after the refresh mark, as the
+ * lasts, the day and time its week runs out, or at its limit (`back`, drawn after the refresh mark, as the
  * popover's cell does) how long until it's back.
  */
 export interface TileFigure {
@@ -1068,7 +1096,7 @@ export interface TileFigure {
   label: string;
 }
 
-/** A tile's figure: how long it lasts, or how long until it's back. */
+/** A tile's figure: how long until it stops, else when its week runs out, or how long until it's back. */
 export function tileFigure(
   r: RingAccount,
   c: ClaudeRings,
@@ -1081,16 +1109,25 @@ export function tileFigure(
       label: `until it’s back, ${r.bindName} at its limit`,
     };
   }
-  const carrying = r.id === c.carry?.id;
-  if (r.neverBackup && !carrying) {
+  const known = (said: string): string =>
+    r.state === "stale" ? `${said} (last known)` : said;
+  // The same stop the popover's cell says, naming the limit it runs out on.
+  const stop = stopShown(r, c, now);
+  const out = weekOut(r);
+  if (stop === null && out !== null) {
+    return {
+      back: false,
+      figure: dayTime(out, now),
+      label: known(usageStripWords.weekOut),
+    };
+  }
+  if (r.neverBackup && r.id !== c.carry?.id) {
     return {
       back: false,
       figure: usageStripWords.beyondWindow,
       label: "never a backup",
     };
   }
-  // The same stop the popover's cell says, naming the limit it runs out on.
-  const stop = stopFor(r, c, now);
   const figure =
     stop === null ? usageStripWords.beyondWindow : fmt(stop.at - now);
   let label = "lasts past the next 5 hours";
@@ -1105,7 +1142,7 @@ export function tileFigure(
   return {
     back: false,
     figure,
-    label: r.state === "stale" ? `${label} (last known)` : label,
+    label: known(label),
   };
 }
 
@@ -1238,42 +1275,39 @@ export interface KeyRow {
   glyph: "disc" | "rim" | null;
   id: string;
   label: string;
-  /** The window is spent: its glyph goes to the track's grey. */
-  limit: boolean;
   /** When it resets or is back, its figure set as one. */
   reset: Part[];
-  /** What is left of it ("62% left"), its figure set as one. */
+  /** What is used of it ("62% used"), its figure set as one. */
   value: Part[];
 }
 
 /** An account's key: the 5-hour (the disc), then the week (the rim), then the month. */
 export function keyRows(r: RingAccount, now: number): KeyRow[] {
   const rows: KeyRow[] = [];
-  const left = (share: number, limited: boolean): Part[] =>
-    limited ? ["at its limit"] : [fig(`${share}%`), " left"];
+  const used = (w: RingWindow): Part[] => [fig(`${w.used}%`), " used"];
+  /** A limit's name, with how many times the usual use it takes while an offer runs, as Claude's page says "This week 2x". */
+  const label = (name: string, w: RingWindow): string =>
+    w.times ? `${name} ${w.times}` : name;
   if (r.w5) {
-    const lim = r.limitOn === "5h";
     const resets = r.w5.resetsAt;
     rows.push({
       id: "5h",
       glyph: "disc",
-      label: "5-hour",
-      limit: lim,
-      value: left(r.w5.left, lim),
-      reset: lim
-        ? ["back in ", fig(until(r.backAt, now))]
-        : ["resets in ", fig(until(resets, now))],
+      label: label("5-hour", r.w5),
+      value: used(r.w5),
+      reset:
+        r.limitOn === "5h"
+          ? ["back in ", fig(until(r.backAt, now))]
+          : ["resets in ", fig(until(resets, now))],
     });
   }
   if (r.week) {
-    const lim = r.limitOn === "week";
     const resets = r.week.resetsAt;
     rows.push({
       id: "week",
       glyph: "rim",
-      label: "Week",
-      limit: lim,
-      value: left(r.week.left, lim),
+      label: label("Week", r.week),
+      value: used(r.week),
       reset: resets === null ? [] : ["resets ", ...clockSaid(resets, now)],
     });
   }
@@ -1283,8 +1317,7 @@ export function keyRows(r: RingAccount, now: number): KeyRow[] {
       id: "month",
       glyph: null,
       label: "Month",
-      limit: r.month.left <= 0,
-      value: left(r.month.left, r.month.left <= 0),
+      value: used(r.month),
       reset: resets === null ? [] : ["resets in ", fig(fmt(resets - now))],
     });
   }

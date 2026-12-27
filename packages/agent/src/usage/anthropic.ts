@@ -1,8 +1,9 @@
+import { readFile } from "node:fs/promises";
 import { boundedRead } from "@cawco/core/effect/bounded";
-import { accountConfigDir } from "@cawco/core/paths/claude";
+import { accountClaudeJson, accountConfigDir } from "@cawco/core/paths/claude";
 import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
-import type { LimitWindow } from "@cawco/core/usage/types";
+import type { LimitNotice, LimitWindow } from "@cawco/core/usage/types";
 import { Clock, Effect, Schema } from "effect";
 import { z } from "zod";
 import { accountEnv, authStatus, bareEnv, startable } from "../accounts";
@@ -54,6 +55,11 @@ import { accountLogin } from "../move-login";
  * one, which has no plan windows to read; one with no `user:profile` scope
  * (a long-lived setup-token's) is refused by the endpoint, and says so
  * without asking.
+ *
+ * WHAT ANTHROPIC SAYS OF A LIMIT (an offer that changes the count) is no part
+ * of that answer. Claude Code shows it under the limit's bar from a setting
+ * Anthropic serves it, `tengu_rate_limit_promo_notices`, whose last value it
+ * keeps in the dir's `.claude.json`. It is read there ({@link noticesFor}).
  */
 
 const USAGE_URL = "https://api.anthropic.com/api/oauth/usage?skip_spend=1";
@@ -98,6 +104,18 @@ const RowSchema = z.object({
 
 const BodySchema = z.object({ limits: z.array(RowSchema).nullish() });
 
+const NoticesSchema = z.object({
+  tengu_rate_limit_promo_notices: z
+    .array(z.object({ bar: z.string(), text: z.string().trim().min(1) }))
+    .catch([]),
+});
+
+/** Anthropic's notices in the dir's `.claude.json`, under either name Claude Code has kept its settings by. */
+const FileSchema = z.object({
+  cachedGrowthBookFeatures: NoticesSchema.nullish().catch(null),
+  cachedFeatureFlags: NoticesSchema.nullish().catch(null),
+});
+
 /** An ISO time with its zone written: a `resets_at` without one is UTC. */
 const ZONED = /(?:Z|[+-]\d{2}:?\d{2})$/iu;
 
@@ -134,9 +152,14 @@ const windowsOf = (rows: z.infer<typeof RowSchema>[]): LimitWindow[] =>
         ]
   );
 
-/** What one read came to: the windows and plan, or why there are none. */
+/** What one read came to: the windows, the plan and Anthropic's notices, or why there are none. */
 export type AnthropicUsageRead =
-  | { ok: true; plan: string | null; windows: LimitWindow[] }
+  | {
+      ok: true;
+      notices: LimitNotice[];
+      plan: string | null;
+      windows: LimitWindow[];
+    }
   | { ok: false; error: string };
 
 /** One try: the read, a login to renew first (`stale`, with why), or a login with no plan windows (`none`). */
@@ -190,8 +213,36 @@ const loginOf = Effect.fn("loginOf")(function* (account: string) {
   return parsed.success ? parsed.data.claudeAiOauth : undefined;
 });
 
-/** The endpoint's answer to `login`'s token. */
-const ask = Effect.fn("ask")(function* (login: Login) {
+/** The limits Anthropic's notices name, by the bar Claude Code draws them under. */
+const NOTICED: Readonly<Record<string, LimitNotice["group"]>> = {
+  five_hour: "session",
+  seven_day: "weekly",
+};
+
+/** What Anthropic says of the account's limits, as Claude Code last had it; nothing where its file has none to read. */
+const noticesFor = Effect.fn("noticesFor")(function* (account: string) {
+  const text = yield* step(() =>
+    readFile(accountClaudeJson(account), "utf8")
+  ).pipe(Effect.orElseSucceed(() => ""));
+  let stored: unknown;
+  try {
+    stored = JSON.parse(text);
+  } catch {
+    // Being written, or not there: it says nothing now.
+    return [];
+  }
+  const file = FileSchema.safeParse(stored).data;
+  const kept = file?.cachedGrowthBookFeatures ?? file?.cachedFeatureFlags;
+  return (kept?.tengu_rate_limit_promo_notices ?? []).flatMap(
+    ({ bar, text: said }): LimitNotice[] => {
+      const group = NOTICED[bar];
+      return group ? [{ group, text: said }] : [];
+    }
+  );
+});
+
+/** The endpoint's answer to `login`'s token, with what Anthropic says of the account's limits. */
+const ask = Effect.fn("ask")(function* (account: string, login: Login) {
   const version = yield* step(claudeHostVersion);
   const said = version.kind === "answered" ? version.value : undefined;
   if (!said) {
@@ -199,6 +250,7 @@ const ask = Effect.fn("ask")(function* (login: Login) {
       "Claude Code on this machine said no version, which the usage read names itself by"
     );
   }
+  const notices = yield* noticesFor(account);
   return yield* boundedRead(
     TIMEOUT_MS,
     step(async (signal): Promise<Try> => {
@@ -243,6 +295,7 @@ const ask = Effect.fn("ask")(function* (login: Login) {
         kind: "read",
         read: {
           ok: true,
+          notices,
           plan: login.subscriptionType ?? null,
           windows: windowsOf(body.data.limits),
         },
@@ -287,7 +340,7 @@ const tryOnce = Effect.fn("tryOnce")(function* (
   ) {
     return { kind: "stale", why: "its login is past its expiry" };
   }
-  return yield* ask(login);
+  return yield* ask(account, login);
 });
 
 /**

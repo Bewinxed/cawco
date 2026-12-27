@@ -124,9 +124,9 @@
     /** Its tooltip's props (ui/tooltip Tip), for the chip itself: a tooltip round it gives way to the chip's button. */
     tip?: Record<string, unknown>;
   } = $props();
-  /** The chip's figure: what the account has left, as its rows say it ("38% left"). */
+  /** The chip's figure: what is used of the account, as its rows say it ("62% used"). */
   const quotaWords = $derived(
-    quota ? limitPickWords.left(Math.max(0, Math.round(100 - quota.used))) : ""
+    quota ? limitPickWords.used(Math.round(quota.used)) : ""
   );
   const chip = $derived(
     chipVariants({
@@ -220,7 +220,7 @@
       data-box
       data-slot="quota"
     >
-      <UsageRing share={100 - quota.used} state={quota.state} />
+      <UsageRing share={quota.used} state={quota.state} />
       <span>{quotaWords}</span>
     </span>
   {/if}

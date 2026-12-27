@@ -3,8 +3,8 @@
  * (dashboard usage/Runway.svelte).
  */
 export const usageMeterWords = {
-  /** What is left, as a time or in percent: "3h 20m left", "41% left". */
-  left: (figure: string) => `${figure} left`,
+  /** What is used of the one account's fuller limit: "59% used". */
+  used: (figure: string) => `${figure} used`,
   /** An account at its limit, or all of them. */
   back: (time: string | null) =>
     time === null ? "At limit" : `Back in ${time}`,
@@ -23,16 +23,26 @@ export const usageMeterWords = {
   reached: (limit: string, reserve: boolean) =>
     `${limit === "week" ? "Weekly" : limit} ${reserve ? "reserve" : "limit"} reached`,
   /** Over the opened list's two columns. */
-  leftColumn: "Left",
+  usedColumn: "Used",
   resetsColumn: "Resets in",
   /** A limit of an account, in its tip. */
   fiveHours: "5 hours",
   week: "Week",
   month: "Month",
-  limit: (name: string, left: string, resets: string | null) =>
-    resets === null
-      ? `${name}: ${left} left`
-      : `${name}: ${left} left, resets in ${resets}`,
+  limit: (
+    name: string,
+    used: string,
+    runsOut: string | null,
+    resets: string | null
+  ) =>
+    `${name}: ${[
+      `${used} used`,
+      ...(runsOut === null ? [] : [`runs out ${runsOut}`]),
+      ...(resets === null ? [] : [`resets in ${resets}`]),
+    ].join(", ")}`,
+  /** An account's week that runs out before its reset, beside its name: alone, or after `lead`. */
+  weekOut: (at: string, lead: string | null) =>
+    lead === null ? `Runs out ${at}` : `${lead}, runs out ${at}`,
   /** A reading out of date, under its account: how old it is, or that none came. */
   estimate: (ago: string | null) =>
     ago === null

@@ -29,8 +29,8 @@ export const accountReadWords = {
   accountsHeading: "Accounts:",
   /**
    * One account: "jude@ (Heronworks): weekly 61% used of 90% allowed, resets
-   * 21 Nov 09:00 · 5-hour 42% used of 80% allowed, resets 18:40 · lasts the
-   * next 5 h · 3 sessions".
+   * 21 Nov 09:00, runs out 20 Nov 14:10 at this pace, 5-hour 42% used
+   * of 80% allowed, resets 18:40, lasts the next 5 h, 3 sessions".
    */
   account: (
     name: string,
@@ -39,14 +39,15 @@ export const accountReadWords = {
     sessions: number
   ) =>
     `- ${name}${organization ? ` (${organization})` : ""}: ${[...parts, sessionsWords(sessions)].join(", ")}`,
-  /** One window's use against its floor and its reset; `window` empty for one of no known length. */
+  /** One window's use against its floor, its reset, and when a week runs out before it, as Claude's own page says it (core usage/windows.ts `runOutAt`); `window` empty for one of no known length. */
   window: (
     window: string,
     usedPct: number,
     allowedPct: number,
-    resetsAt: string | null
+    resetsAt: string | null,
+    runsOutAt: string | null
   ) =>
-    `${window || "its limit"} ${Math.round(usedPct)}% used of ${Math.round(allowedPct)}% allowed${resetsAt ? `, resets ${resetsAt}` : ", reset not known"}`,
+    `${window || "its limit"} ${Math.round(usedPct)}% used of ${Math.round(allowedPct)}% allowed${resetsAt ? `, resets ${resetsAt}` : ", reset not known"}${runsOutAt ? `, runs out ${runsOutAt} at this pace` : ""}`,
   /** The windows read none: why, never shown as empty. */
   unread: (why: string) => `limits not read: ${why}`,
   /** Why its windows were not read, when nothing names a refusal. */
@@ -65,8 +66,9 @@ export const accountReadWords = {
   lasts: (hours: number) => `lasts the next ${hours} h`,
   /** A window at or past its floor: the account takes no new session and no move (placement's words). */
   pastFloor: (allowedPct: number) => `past its ${allowedPct}% reserve`,
-  /** A window runs out before it resets. */
-  runsOut: (at: string) => `runs out at ${at}`,
+  /** The router's own forecast, which it moves sessions by: `window` runs out within its look-ahead, with the work there now. */
+  runsShort: (window: string, at: string) =>
+    `the router expects its ${window ? `${window} limit` : "limit"} to run out at ${at} with the work there now`,
   /** Which account a new delegate starts on, and the placement's why. */
   newDelegate: (name: string, why: string) =>
     `A new delegate starts on ${name}: ${why}`,
@@ -89,7 +91,7 @@ export const accountReadWords = {
     `stays, ${account} lasts the next ${hours} h`,
   /** Its account runs short, and its sessions go on extra usage. */
   staysOnCredits: (account: string, at: string) =>
-    `stays, ${account} runs out at ${at} but its sessions go on its extra usage past its plan`,
+    `stays: the router expects ${account} to run out at ${at}, but its sessions go on its extra usage past its plan`,
   /** The decision moves it; `free`: why the move costs nothing staying wouldn't, ahead of a limit. */
   moves: (
     to: string,
@@ -125,7 +127,8 @@ export const accountReadWords = {
     limit: (account: string) => `${account} is at its limit`,
     signin: (account: string) => `${account}'s sign-in was refused`,
     hand: (to: string) => `a person moved it to ${to}`,
-    forecast: (account: string, at: string) => `${account} runs out at ${at}`,
+    forecast: (account: string, at: string) =>
+      `the router expects ${account} to run out at ${at}`,
     other: (account: string) => `${account} was looked at`,
   },
   /** Why a held session waits (decide.ts `WaitWhy`). */

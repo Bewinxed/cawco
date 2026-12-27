@@ -57067,6 +57067,29 @@
           "pr"
         ]
       },
+      "LimitNotice": {
+        "description": "What the provider says of a limit in its own words, like an offer that changes the count (usage/offers.ts).",
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/LimitNoticeGroup"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "group",
+          "text"
+        ]
+      },
+      "LimitNoticeGroup": {
+        "type": "string",
+        "enum": [
+          "session",
+          "weekly"
+        ]
+      },
       "LimitWindow": {
         "description": "One plan window, whoever meters it. `group` names how long the window runs:\n`session` is a 5-hour window (Claude's `five_hour`, OpenCode Go's `rolling`),\n`weekly` runs 7 days, `monthly` runs one calendar month to `resetsAt`.\n`percent` is the share USED, 0–100 (it can pass 100).",
         "type": "object",
@@ -66525,6 +66548,13 @@
           },
           "error": {
             "type": "string"
+          },
+          "notices": {
+            "description": "What its provider says of its limits; absent from an agent that reads none.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LimitNotice"
+            }
           },
           "plan": {
             "type": "string"
@@ -77494,7 +77524,7 @@
         ]
       },
       "WindowForecast": {
-        "description": "One window of an account, and where it is heading: `pace` is percent per\nhour from the account's successive readings in this window, null when no\nsession runs on it (nothing CawCo can see is spending it); `runsOutAt` is\nwhen it reaches 100% at that pace, only when that lands before its reset.\nA window past its reset with no newer reading is a fresh one: 0%, no pace.",
+        "description": "One window of an account, and where it is heading: `pace` is percent per\nhour since it opened, over half an hour at least (hub window-paces.ts), 0\nwhen no session runs on it (nothing CawCo can see is spending it) and null\nwhen unmeasured; `runsOutAt` is when it reaches 100% by the rule of\nClaude's own page (core `runOutAt`), whatever runs there, only when that\nlands before its reset.\nA window past its reset with no newer reading is a fresh one: 0%, no pace.",
         "type": "object",
         "properties": {
           "group": {
@@ -92822,6 +92852,28 @@
               "$ref": "#/components/schemas/AccountCredit"
             }
           },
+          "notices": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "accountId": {
+                  "type": "string"
+                },
+                "group": {
+                  "$ref": "#/components/schemas/LimitNoticeGroup"
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "accountId",
+                "group",
+                "text"
+              ]
+            }
+          },
           "pending": {
             "type": "array",
             "items": {
@@ -92862,6 +92914,7 @@
           "codexLeaving",
           "codexSignins",
           "credit",
+          "notices",
           "pending",
           "readings",
           "rebalances",

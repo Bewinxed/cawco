@@ -1,7 +1,7 @@
 /**
  * The sidebar's usage meter (Component Story Format 3, live components) at
  * the foot of the real sidebar (runway-live): a dot-matrix bar for each
- * account and plan, lit by what it has left, in one row that opens each
+ * account and plan, lit by what it has used, in one row that opens each
  * account's limits. Each story stands on a fleet of accounts
  * (runway-fleet.ts) whose spans are the hub's own walk over its readings.
  * The fleet is an arg, which the graph sets on the drawing as the person
@@ -78,6 +78,21 @@ export const CrunchOpened = {
   args: { fleet: "crunch", opened: true },
   async beforeEach() {
     standFleet("crunch", {
+      accounts: await import("../stores/accounts.svelte"),
+      board: await import("../stores/board.svelte"),
+      forecast: await import("./forecast.svelte"),
+      limits: await import("../stores/usage.svelte"),
+    });
+  },
+};
+
+/** Every account runs out before its week starts again, and I pressed the meter. */
+export const WeeksRunOutOpened = {
+  // The whole sidebar, with the room its list opens in.
+  parameters: { crop: { selector: '[data-slot="meter-room"]' } },
+  args: { fleet: "weeks", opened: true },
+  async beforeEach() {
+    standFleet("weeks", {
       accounts: await import("../stores/accounts.svelte"),
       board: await import("../stores/board.svelte"),
       forecast: await import("./forecast.svelte"),

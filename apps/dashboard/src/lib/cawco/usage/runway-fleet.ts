@@ -21,13 +21,15 @@ import {
 import type { AccountHue } from "@cawco/core/accounts/kinds";
 import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { LimitWindow, UsageLimitsResponse } from "@cawco/core/usage/types";
+import { runOutAt } from "@cawco/core/usage/windows";
 import type { AccountsView } from "../stores/accounts.svelte";
 
 /** One limit: percent used, when it starts again (ms from now), and its pace in percent an hour. */
 type Limit = [used: number, resetsIn: number, pace?: number];
 
 interface Seed {
-  five: Limit;
+  /** Null: the plan has no 5-hour limit. */
+  five: Limit | null;
   hue: AccountHue;
   name: string;
   /** How long ago its reading came, ms; two minutes when not said. */
@@ -39,6 +41,8 @@ interface Fleet {
   claude: Seed[];
   /** opencode Go's 5-hour window, where the fleet has the plan. */
   go?: Limit;
+  /** Anthropic's offer of twice the week runs. */
+  offer?: true;
   /** The accounts sessions run on now, one live session each, the first two if the board has them. */
   running?: string[];
   /** The account signed in on no machine. */
@@ -62,7 +66,8 @@ export type FleetKind =
   | "plenty"
   | "signed-out"
   | "ten"
-  | "three";
+  | "three"
+  | "weeks";
 
 const FLEETS: Record<FleetKind, Fleet> = {
   plenty: {
@@ -378,8 +383,68 @@ const FLEETS: Record<FleetKind, Fleet> = {
       ["Work", at(2, 6), "session"],
     ],
   },
+  weeks: {
+    claude: [
+      {
+        name: "Personal",
+        hue: "orange",
+        five: null,
+        week: [74, 4 * DAY_MS + at(9, 30), 1.2],
+      },
+      {
+        name: "Work",
+        hue: "blue",
+        five: [10, at(4, 18), 4],
+        week: [73, 3 * DAY_MS + at(8, 30), 0.8],
+      },
+      {
+        name: "Research",
+        hue: "green",
+        five: [3, at(4, 8), 2],
+        week: [79, 2 * DAY_MS + at(12, 30), 0.7],
+      },
+      {
+        name: "Studio",
+        hue: "violet",
+        five: [3, at(4, 8)],
+        week: [30, 4 * DAY_MS + at(22, 30)],
+      },
+      {
+        name: "Client",
+        hue: "cyan",
+        five: [62, at(3, 18), 9],
+        week: [83, DAY_MS + at(21, 30), 0.7],
+      },
+      {
+        name: "Nightly",
+        hue: "rose",
+        five: [0, at(5)],
+        week: [98, at(7, 30)],
+      },
+    ],
+    offer: true,
+    running: ["Client", "Work"],
+    spans: [
+      ["Client", at(1, 40)],
+      ["Personal", at(5)],
+    ],
+    stops: [
+      ["Client", at(1, 40), "session"],
+      ["Nightly", 0, "weekly_all"],
+    ],
+  },
   none: { claude: [], spans: [], stops: [] },
   plans: { claude: [], go: [36, at(1, 25)], spans: [], stops: [] },
+};
+
+/** Anthropic's words on the week, as Claude Code keeps them, the offer ending in a week. */
+const offerSaid = (now: number): string => {
+  const ends = new Date(now + 7 * DAY_MS).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "America/Los_Angeles",
+  });
+  return `Up to 2x usage until ${ends}, 4pm PT`;
 };
 
 const idOf = (name: string) => `acct-${name.toLowerCase()}`;
@@ -390,26 +455,27 @@ const forecastOf = (seed: Seed, now: number): AccountForecast => {
     group: "session" | "weekly",
     [used, resetsIn, pace]: Limit
   ): WindowForecast => {
-    const out = pace ? ((100 - used) / pace) * HOUR_MS : resetsIn;
+    const resetsAt = new Date(now + resetsIn).toISOString();
+    const out = runOutAt({ group, percent: used, resetsAt }, now);
     return {
       kind,
       group,
       pace: pace ?? null,
-      resetsAt: new Date(now + resetsIn).toISOString(),
+      resetsAt,
       scopeLabel: null,
       utilization: used,
-      ...(out < resetsIn ? { runsOutAt: now + out } : {}),
+      ...(out === null ? {} : { runsOutAt: out }),
     };
   };
   return {
     accountId: idOf(seed.name),
     bindingWindow:
-      seed.week[0] > seed.five[0]
+      seed.week[0] > (seed.five?.[0] ?? 0)
         ? { kind: "weekly_all", scopeLabel: null }
         : { kind: "session", scopeLabel: null },
     lastSeenAt: now - (seed.seen ?? 2 * MINUTE_MS),
     windows: [
-      window("session", "session", seed.five),
+      ...(seed.five ? [window("session", "session", seed.five)] : []),
       window("weekly_all", "weekly", seed.week),
     ],
   };
@@ -499,6 +565,13 @@ function runwayFleet(
       codexLeaving: [],
       codexSignins: [],
       credit: [],
+      notices: fleet.offer
+        ? fleet.claude.map((seed) => ({
+            accountId: idOf(seed.name),
+            group: "weekly" as const,
+            text: offerSaid(now),
+          }))
+        : [],
       pending: [],
       readings: [],
       rebalances: [],

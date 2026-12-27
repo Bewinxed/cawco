@@ -12,6 +12,7 @@ import { secondsOf } from "@cawco/core/time";
 import { configurePage } from "@cawco/core/words/configure";
 import { Elysia, problem, t } from "elysia";
 import type { Static } from "typebox";
+import { noticesOn } from "../accounts";
 import type { HubContext } from "../hub-context";
 import { awayProblem, silentProblem } from "../machine-answers";
 import type { MachineReadsContext } from "../machine-reads";
@@ -90,6 +91,10 @@ export const accountsListed = (
         ]
     ).map((one) => db.accounts.routing(one)),
     readings: mine(db.accounts.readings()),
+    // What each account's provider says of its limits, like an offer.
+    notices: accounts.flatMap(({ id }) =>
+      noticesOn(id).map((one) => ({ accountId: id, ...one }))
+    ),
     bench: mine(db.accounts.bench()),
     // Accounts a provider refused for want of credit, by the model
     // provider, and the models a provider refused an account the use of

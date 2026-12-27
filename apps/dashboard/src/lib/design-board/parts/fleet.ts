@@ -1213,6 +1213,7 @@ export function seedAccounts(): void {
     codexSignins: [],
     credit: [],
     pending: [],
+    notices: [],
     readings: [],
     rebalances: [],
     routing: [],
