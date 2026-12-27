@@ -74,7 +74,13 @@
  */
 import "../packages/core/src/git-repository-env";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -86,6 +92,7 @@ import {
   runInBackground,
   takeSlot,
 } from "../packages/core/src/heavy-slots";
+import { UI_MOCKS_RECORD } from "../packages/core/src/ui-mocks-record";
 import { wireBaselines } from "../packages/hub/scripts/openapi-inputs";
 import { filesOf, inputsOf } from "./lib/check-inputs";
 import { type Check, runChecks } from "./lib/checks";
@@ -724,6 +731,16 @@ const gated: Gated[] = [
   // code alone; its verdict is over the diff from the base, so keyed by it.
   { ...bun("scripts/apple-hold-check.ts"), extra: async () => [base ?? ""] },
   bun("scripts/preview-tab-check.ts"),
+  // Once the hub keeps the story files, none goes back into git.
+  {
+    ...bun("scripts/story-places-check.ts"),
+    extra: async () => [
+      String(existsSync(join(ROOT, UI_MOCKS_RECORD))),
+      (await git("rev-parse", "origin/main")) ?? "",
+      base ?? "",
+    ],
+    paths: /^apps\/dashboard\/src\/.*\.stories\./u,
+  },
   // The hub's record of its wire, and every route answering a value Eden can
   // type, both read off the declarations the type check writes.
   {

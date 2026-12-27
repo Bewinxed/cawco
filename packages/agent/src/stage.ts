@@ -170,7 +170,7 @@ import {
   StageErrorSchema,
 } from "@cawco/core/stored-shapes";
 import { secondsOf } from "@cawco/core/time";
-import { otherStatesName, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { isUiMock, otherStatesName, UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { unhandled } from "@cawco/core/unhandled";
 import {
@@ -236,6 +236,7 @@ import {
   stagePids,
 } from "./preview-room";
 import { fromPromise } from "./rejected";
+import { repoTop } from "./repo-top";
 import { serverRequest } from "./server-dial";
 import { waitedOn } from "./spare-turns";
 import {
@@ -896,7 +897,7 @@ const storyPath = (tree: Tree, file: string): string => {
   const abs = inTree(tree, file, "a sheet is a story file in it.");
   if (!STORY_FILE.test(abs)) {
     throw new StageRefusal(
-      `${file} is no story file: a sheet is a CSF 3 file named like Card.stories.ts beside its component.`
+      `${file} is no story file: a sheet is a CSF 3 file named for its component, like Card.stories.ts.`
     );
   }
   return abs;
@@ -919,26 +920,59 @@ const canvasFile = (tree: Tree, file: string): string => {
   return abs;
 };
 
-/** A canvas opened on nothing is refused: each of `stories` (absolute) must be written first, and, in a tree the hub gave story files, at one of its two places alone (core ui-mocks.ts). */
-const writtenFirst = (tree: Tree, stories: string[]): void => {
-  const given = existsSync(join(tree.folder, UI_MOCKS_RECORD));
-  for (const story of given ? stories : []) {
-    const root = upFrom(dirname(story), tree.folder).find(toolchainAt);
-    const other = root && join(root, otherStatesName(relative(root, story)));
-    if (other && existsSync(story) && existsSync(other)) {
-      throw new StageRefusal(
-        uiMocksWords.bothPlaces(
-          relative(tree.folder, story),
-          relative(tree.folder, other)
-        )
-      );
-    }
+/** Why a canvas is not opened on `file` (absolute), which is not written. */
+const unwritten = (tree: Tree, file: string): StageRefusal =>
+  new StageRefusal(
+    `${relative(tree.folder, file)} does not exist in ${tree.ref.path}. Write it, then call again.`
+  );
+
+/** A design folder opened on nothing is refused: each of `pages` (absolute) must be written first. */
+const writtenFirst = (tree: Tree, pages: string[]): void => {
+  const missing = pages.find((page) => !existsSync(page));
+  if (missing) {
+    throw unwritten(tree, missing);
   }
-  const unwritten = stories.find((story) => !existsSync(standsAt(tree, story)));
-  if (unwritten) {
-    throw new StageRefusal(
-      `${relative(tree.folder, unwritten)} does not exist in ${tree.ref.path}. Write it, then call again.`
-    );
+};
+
+/** Whether the hub keeps the story files of the checkout `tree` is, or is a clone of: it left its record at the top (core ui-mocks-record.ts). */
+const keptOutside = async (tree: Tree): Promise<boolean> => {
+  // A repository git will not read was given no record.
+  const top = await repoTop(tree.ref.path).catch(() => undefined);
+  return top !== undefined && existsSync(join(top, UI_MOCKS_RECORD));
+};
+
+/**
+ * A canvas is made only on story files (absolute) that are written, each at
+ * the one of its two places its repository uses (core ui-mocks.ts), refused
+ * with the right path otherwise. One made before draws from either
+ * ({@link standsAt}).
+ */
+const placedFirst = async (tree: Tree, stories: string[]): Promise<void> => {
+  const outside = await keptOutside(tree);
+  const said = (file: string) => relative(tree.folder, file);
+  for (const story of new Set(stories)) {
+    const root = upFrom(dirname(story), tree.folder).find(toolchainAt);
+    const file = root ? relative(root, story) : "";
+    const other = root ? join(root, otherStatesName(file)) : story;
+    const [right, wrong] =
+      isUiMock(file) === outside ? [story, other] : [other, story];
+    const stands = existsSync(right);
+    if (right !== wrong && existsSync(wrong)) {
+      if (!stands) {
+        throw new StageRefusal(
+          uiMocksWords.misplaced(said(wrong), said(right), outside)
+        );
+      }
+      // Beside its component in a repository that keeps them there, the other is no name of it.
+      if (outside || story === wrong) {
+        throw new StageRefusal(
+          uiMocksWords.bothPlaces(said(right), said(wrong))
+        );
+      }
+    }
+    if (!stands) {
+      throw unwritten(tree, right);
+    }
   }
 };
 
@@ -1099,7 +1133,7 @@ function hostPlaceOf(
     served.every((one) => relative(one, story).startsWith(".."))
   ) {
     throw new StageRefusal(
-      `SvelteKit serves only ${dir}/src, so a sheet sits beside its component there; ${relative(top, story)} is outside it.`
+      `SvelteKit serves only ${dir}/src, so a sheet is of a component there; ${relative(top, story)} is outside it.`
     );
   }
   const key = sheetKey(tree.ref.id, dir);
@@ -2377,7 +2411,8 @@ async function storyStage(
  * args and props) and what it loads ({@link sheetWeight}). An agent's use:
  * its idle time starts again.
  * Refused with why, when the sheet cannot run; and, as a canvas is
- * `opening`, when a states file it names isn't written.
+ * `opening`, when a states file it names isn't written, or stands where its
+ * repository keeps none ({@link placedFirst}).
  */
 export async function ensureStage(
   ports: StagePorts,
@@ -2391,7 +2426,7 @@ export async function ensureStage(
   const story = storyPath(tree, file);
   const stories = files.map((one) => storyPath(tree, one));
   if (opening) {
-    writtenFirst(tree, [story, ...stories]);
+    await placedFirst(tree, [story, ...stories]);
   }
   const stage = await storyStage(tree, story, "a sheet's read");
   const rel = relative(stage.root, story);

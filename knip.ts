@@ -233,6 +233,8 @@ const config = {
         "scripts/patched-dependencies-check.ts",
         // scripts/check.ts
         "scripts/preview-tab-check.ts",
+        // scripts/check.ts, beside preview-tab-check.ts
+        "scripts/story-places-check.ts",
         // scripts/check.ts
         "scripts/flexoki-dark-check.ts",
         // scripts/check.ts

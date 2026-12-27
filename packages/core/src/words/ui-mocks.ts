@@ -1,7 +1,8 @@
 /**
  * What CawCo says of a project's story files outside its git (core
  * ui-mocks.ts): what a landing hears when two changes meet, what a report
- * and whoever judges the work read.
+ * and whoever judges the work read, and what a session hears of a story file
+ * at the wrong place or of files it could not be given.
  */
 import { type MockChange, mockChangeLines } from "../ui-mocks-record";
 
@@ -12,6 +13,10 @@ const listed = (lines: readonly string[]): string =>
 /** The files that hold both versions of a change, for an agent. */
 const both = (files: readonly string[]): string =>
   `${listed(files)}\n\nEach holds both versions where they overlap, between \`<<<<<<< landed\` and \`>>>>>>> yours\`. Leave what is right in each`;
+
+/** `files` story files, counted. */
+const count = (files: number): string =>
+  `${files} story file${files === 1 ? "" : "s"}`;
 
 export const uiMocksWords = {
   /** To the session whose story files changed the same lines as landed work's; `code`: whether its code is on the base all the same. */
@@ -61,7 +66,29 @@ export const uiMocksWords = {
           })
         )}\n\n\`git cat-file blob <what it was made from>\` prints that version.`
       : "",
-  /** A states file written at both its places, as a canvas is made on it. */
-  bothPlaces: (beside: string, mock: string) =>
-    `${beside} and ${mock} are one states file in two places. Remove one, then call again.`,
+  /** A new design on a story file at the one of its two places its repository does not use (`outside`: whether it keeps them out of git). */
+  misplaced: (file: string, to: string, outside: boolean) =>
+    `${file} is in the wrong place: this repository keeps its story files ${
+      outside
+        ? "outside git, in `.cawco/ui-mocks`"
+        : "in git, beside their components"
+    }. Move it to ${to}, with the files only it uses, then call again.`,
+  /** The same on one written at both. */
+  bothPlaces: (keep: string, other: string) =>
+    `${keep} and ${other} are one story file in two places, and ${keep} is the right one. Bring into it what only the other has, remove the other, then call again.`,
+  /** To a session whose folder could not be given its project's story files. */
+  without: (why: string) =>
+    `This project keeps its story files outside git, in \`.cawco/ui-mocks\`, and CawCo could not put them in your folder (${why}), so write or change none until it has: it tries again each time you open a design with artifact_create.`,
+  /** Why, where its machine's agent is from before it could. */
+  olderHere:
+    "this machine runs an older CawCo, which the person has to update first",
+  /** To a session in a checkout nobody lands from, whose changed story files its project's folder did not take. */
+  untaken: (why: string) =>
+    `The story files you changed here are not in the project's folder yet: ${why}. They stay in your folder, and CawCo tries again as each of your turns ends.`,
+  /** Why a tree's changed story files have nowhere to go: the folder they came from is gone. */
+  nowhere: (dir: string, files: number) =>
+    `the project's folder on the hub has no \`${dir}\` any more, so ${count(files)} changed here would be kept nowhere. Ask for that folder to be made again, then try again`,
+  /** A landing's line where story files are all that went; `commits`, what is said of its commits. */
+  landedAlone: (files: number, commits: string) =>
+    `Landed ${count(files)} in the project's folder. ${commits}`,
 };

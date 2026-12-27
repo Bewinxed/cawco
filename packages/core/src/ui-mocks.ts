@@ -29,7 +29,7 @@ const INSIDE = `${UI_MOCKS_DIR}/`;
 const uiMockOf = (file: string): string => `${INSIDE}${file}`;
 
 /** Whether `file` is a name in the folder. */
-const isUiMock = (file: string): boolean => file.startsWith(INSIDE);
+export const isUiMock = (file: string): boolean => file.startsWith(INSIDE);
 
 /** The name beside its component of the states file named `file` in the folder; null for a name that isn't in it. */
 const besideComponentOf = (file: string): string | null =>
