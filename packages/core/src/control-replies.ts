@@ -372,6 +372,7 @@ import {
   OutputReadSchema,
   OutputsCarriedSchema,
   OutputsListedSchema,
+  OutputsWholeSchema,
   OwnFolderRetiredSchema,
   PausedForMoveSchema,
   PermissionModeSetSchema,
@@ -446,6 +447,7 @@ import type {
   OutputRead,
   OutputsCarried,
   OutputsListed,
+  OutputsWhole,
   OwnFolderRetired,
   PlacePush,
   PlaceRepo,
@@ -791,7 +793,9 @@ const CONTROLS = {
   [CONTROL_WORKSPACE_PUT_AWAY]: reply<WorkspaceArchived>(
     WorkspaceArchivedSchema
   ),
-  [CONTROL_WORKSPACE_OUTPUTS]: reply<OutputsListed>(OutputsListedSchema),
+  [CONTROL_WORKSPACE_OUTPUTS]: reply<OutputsListed | OutputsWhole>(
+    z.union([OutputsListedSchema, OutputsWholeSchema])
+  ),
   [CONTROL_WORKSPACE_CLONES]: z.array(z.string()),
   [CONTROL_WORKSPACE_FOLDERS]: reply<WorkspaceFolders>(
     z.object({ scratch: z.array(z.string()), states: z.array(z.string()) })

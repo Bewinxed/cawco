@@ -5264,6 +5264,18 @@ const OutputsListedShape = /* @__PURE__ */ builtOnUse(() =>
 export const OutputsListedSchema = OutputsListedShape;
 export type OutputsListedOutput = z.output<typeof OutputsListedShape>;
 
+const OutputsWholeShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      files: z.array(z.object({ content: z.string(), path: z.string() })),
+    }),
+    "OutputsWhole",
+    "packages/core/src/workspace/controls.ts"
+  )
+);
+export const OutputsWholeSchema = OutputsWholeShape;
+export type OutputsWholeOutput = z.output<typeof OutputsWholeShape>;
+
 const OwedMoveWaitShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.enum(["turn", "work", "machine"]),

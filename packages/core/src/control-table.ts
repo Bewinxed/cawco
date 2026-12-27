@@ -211,6 +211,7 @@ import type {
   OutputsCarried,
   OutputsCarryAsk,
   OutputsListed,
+  OutputsWhole,
   OwnFolderPointed,
   OwnFolderRest,
   OwnFolderRetire,
@@ -658,7 +659,7 @@ interface ControlTable {
     WorkspaceLanded
   >;
   workspaceOrigin: Unread<[ref: WorkspaceRef]>;
-  workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed>;
+  workspaceOutputs: Entry<[ref: WorkspaceRef], OutputsListed | OutputsWhole>;
   workspacePutAway: Entry<[asked: WorkspaceArchive], WorkspaceArchived>;
   workspaceSave: Entry<
     [ref: WorkspaceRef, named: string, png: string],

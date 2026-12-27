@@ -505,7 +505,8 @@ export const CONTROL_WORKSPACE_PUT_AWAY = "workspacePutAway";
  * folder from here on, and no link in it is followed. The hub sends it as a
  * workspace closes, before the archive, then reads each file it keeps on its
  * own ({@link CONTROL_OUTPUT_READ}; hub workspaces.ts `keepScratchOutputs`).
- * Args `[WorkspaceRef]`; answers {@link OutputsListed}. Only the hub sends it.
+ * Args `[WorkspaceRef]`; answers {@link OutputsListed}, or {@link OutputsWhole}
+ * from an older agent. Only the hub sends it.
  */
 export const CONTROL_WORKSPACE_OUTPUTS = "workspaceOutputs";
 
@@ -598,6 +599,17 @@ export interface OutputsListed {
   listed: OutputListed[];
   /** The folders a tool makes again (`node_modules`, a cache; agent folder-inventory.ts `isRemade`), not gone into. */
   remade?: string[];
+}
+
+/**
+ * What an agent from before {@link CONTROL_OUTPUT_READ} answers
+ * {@link CONTROL_WORKSPACE_OUTPUTS}: each regular file with its bytes as
+ * base64, no link named. A machine updates after its hub, and by default
+ * only when it is told to, so the hub reads both (hub workspaces.ts
+ * `cloneOutputs`).
+ */
+export interface OutputsWhole {
+  files: { content: string; path: string }[];
 }
 
 /** One file of workspace `id`'s `$TMPDIR/outputs/`, by its path there. */

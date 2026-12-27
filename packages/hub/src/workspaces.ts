@@ -113,6 +113,7 @@ import {
   folderLacks,
   folderRefuses,
   makeProjectFolder,
+  sha256Of,
   takeFolderFiles,
 } from "./project-folder";
 import {
@@ -1130,9 +1131,7 @@ export const createWorkspaces = ({
     try {
       const { listed, remade = [] } = isHostFolder(workspace)
         ? await hostOutputs(workspace)
-        : await call(workspace.machineId, CONTROL_WORKSPACE_OUTPUTS, [
-            refOf(workspace),
-          ]);
+        : await cloneOutputs(workspace);
       const placed = await outputsPlaced(
         workspace,
         { ...item, projectId: item.projectId },
@@ -1207,7 +1206,9 @@ export const createWorkspaces = ({
       refused.length > 0
         ? await call(workspace.machineId, CONTROL_OUTPUTS_CARRY, [
             { id: workspace.id, paths: refused.map((one) => one.path) },
-          ])
+          ]).catch((error: unknown) => {
+            throw waitsForUpdate(error, CONTROL_OUTPUTS_CARRY, workspace);
+          })
         : { carries: [] };
     return {
       carried: refused.map(({ path, why }) => ({
@@ -1287,6 +1288,45 @@ export const createWorkspaces = ({
       listed: [],
     });
   /**
+   * What a clone's `$TMPDIR/outputs/` holds, its boundary killed first
+   * ({@link CONTROL_WORKSPACE_OUTPUTS}). An older agent answers with the files
+   * whole; they are read as a listing, so a workspace that left none, or
+   * whose every file the project's folder holds already, closes on that
+   * machine too.
+   */
+  const cloneOutputs = async (
+    workspace: WorkspaceRow
+  ): Promise<OutputsListed> => {
+    const answer = await call(workspace.machineId, CONTROL_WORKSPACE_OUTPUTS, [
+      refOf(workspace),
+    ]);
+    if ("listed" in answer) {
+      return answer;
+    }
+    return {
+      listed: answer.files.map(({ content, path }) => {
+        const bytes = Buffer.from(content, "base64");
+        return {
+          link: false,
+          path,
+          sha256: sha256Of(bytes),
+          size: bytes.length,
+        };
+      }),
+    };
+  };
+  /** `error` as {@link OutputsWait} where the machine's agent is from before `control`, which hands over its outputs; else itself. */
+  const waitsForUpdate = (
+    error: unknown,
+    control: string,
+    workspace: WorkspaceRow
+  ): unknown =>
+    knowsNotControl(error, control)
+      ? new OutputsWait(
+          workWords.outputsWaitForUpdate(machineName(db, workspace.machineId))
+        )
+      : error;
+  /**
    * The bytes of the listed file `path` of a workspace's
    * `$TMPDIR/outputs/`; nothing when it is gone since. An agent from before
    * {@link CONTROL_OUTPUT_READ} still has the file, so this throws
@@ -1302,11 +1342,7 @@ export const createWorkspaces = ({
       ]);
       return content === null ? undefined : Buffer.from(content, "base64");
     } catch (error) {
-      throw knowsNotControl(error, CONTROL_OUTPUT_READ)
-        ? new OutputsWait(
-            workWords.outputsWaitForUpdate(machineName(db, workspace.machineId))
-          )
-        : error;
+      throw waitsForUpdate(error, CONTROL_OUTPUT_READ, workspace);
     }
   };
   /**

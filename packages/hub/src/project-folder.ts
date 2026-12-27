@@ -1367,7 +1367,7 @@ const statToRead = async (
 };
 
 /** A file's bytes as {@link FolderFile.sha256} names them. */
-const sha256Of = (bytes: Uint8Array): string =>
+export const sha256Of = (bytes: Uint8Array): string =>
   new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 
 /** The file at `rawPath` to read as text; refused when it names none, or names a folder. */
