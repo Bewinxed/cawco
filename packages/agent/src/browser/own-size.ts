@@ -40,6 +40,7 @@ import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { CdpLink } from "./cdp-takeover";
+import { isChromiumUi } from "./front-origin";
 
 const TargetsSchema = z.object({
   targetInfos: z.array(
@@ -225,7 +226,9 @@ export const restoreWindows = async (devtools: string): Promise<Restored> => {
   try {
     const pages = TargetsSchema.parse(
       await link.call("Target.getTargets")
-    ).targetInfos.filter((one) => one.type === "page");
+    ).targetInfos.filter(
+      (one) => one.type === "page" && !isChromiumUi(one.url)
+    );
     const restored: Restored = { stuck: [], again: [], loaded: [] };
     // The pages by window, each window as it stood before anything moved.
     const byWindow = new Map<number, { window: Window; pages: Page[] }>();

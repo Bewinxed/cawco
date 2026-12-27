@@ -143,6 +143,16 @@ const PAGE_INFO = z.object({
   url: z.unknown().optional(),
 });
 
+/**
+ * Whether a target listed as a page is a piece of Chromium's own window (its
+ * address bar's popup, its tab search), never a tab: each stands on a host
+ * under `top-chrome` (chrome/common/webui_url_constants.h
+ * `kChromeUITopChromeDomain`). Chromium 155 lists them as pages, made anew as
+ * windows open, so the newest page was often one; 159 says `browser_ui`.
+ */
+export const isChromiumUi = (url: string): boolean =>
+  URL.canParse(url) && new URL(url).hostname.endsWith(".top-chrome");
+
 /** A page's info from a `Target.*` event: kept when it is a page. */
 const notePage = (watch: Watch, info: unknown): boolean => {
   const page = PAGE_INFO.safeParse(info);
@@ -152,6 +162,9 @@ const notePage = (watch: Watch, info: unknown): boolean => {
   const { targetId, url } = page.data;
   const was = watch.pages.get(targetId);
   const now = typeof url === "string" ? url : "";
+  if (isChromiumUi(now)) {
+    return watch.pages.delete(targetId);
+  }
   if (was?.url === now) {
     return false;
   }

@@ -89,7 +89,12 @@ import {
 } from "./cdp-takeover";
 import { endWatch, watchView } from "./cdp-watch";
 import { nekoLogin } from "./container-host";
-import { frontTarget, onFrontMoved, setFront } from "./front-origin";
+import {
+  frontTarget,
+  isChromiumUi,
+  onFrontMoved,
+  setFront,
+} from "./front-origin";
 import { type Gate, gateOf } from "./gate";
 import { restoreWindows } from "./own-size";
 import { PasskeyBridge } from "./passkey-bridge";
@@ -270,12 +275,12 @@ const PAGE_TARGET = z.object({
   url: z.string().optional(),
 });
 
-/** The browser's pages, as Chromium lists them. */
+/** The browser's pages, as Chromium lists them, its own window's pieces left out. */
 const pagesOf = async (link: CdpLink): Promise<Page[]> => {
   const { targetInfos } = await link.call("Target.getTargets");
   return (Array.isArray(targetInfos) ? targetInfos : []).flatMap((info) => {
     const page = PAGE_TARGET.safeParse(info);
-    return page.success
+    return page.success && !isChromiumUi(page.data.url ?? "")
       ? [{ targetId: page.data.targetId, url: page.data.url ?? "" }]
       : [];
   });
