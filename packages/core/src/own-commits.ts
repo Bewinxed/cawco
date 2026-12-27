@@ -18,7 +18,14 @@
  *
  * Only the commits on `origin/<base>` touching a path one of the clone's own
  * commits touches are read (a change can only be the same when its paths
- * are): a clone cut weeks ago reads that much, never all of main since. A
+ * are): a clone cut weeks ago reads that much, never all of main since. None
+ * from before the oldest of its own was written is read either: a change
+ * lands after it is written, and a rebase keeps the day it was. Past
+ * {@link FILTERED_PATHS} paths every commit since then is read, as asking git
+ * for that many costs more than the changes themselves: on 2026-12-27 a
+ * clone from before its repository's history was rewritten held 10861
+ * commits of its own over 21036 paths, and one count took over 7 minutes of
+ * a core; read whole, 11515 changes took 46 s. A
  * merge or an empty commit has no patch id and always counts, and so does a
  * commit whose change landed altered (a conflict resolved on the way):
  * those are the parent's to decide.
@@ -37,6 +44,16 @@ export const FETCH_ORIGIN_BRANCHES = "+refs/heads/*:refs/remotes/origin/*";
 
 /** A full commit id: what `landed` holds, never an option. */
 export const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/u;
+
+/**
+ * How many paths git is asked to look for before every commit is read
+ * instead. Over 2000 of CawCo's own commits: 200 paths took 1.6 s to find
+ * and 1000 took 6.3 s, and reading all 2000 changes took 9.5 s.
+ */
+const FILTERED_PATHS = 500;
+
+/** How far one machine's clock may stand from another's when a commit's day is compared: a day, in seconds. */
+const CLOCKS_APART_S = 86_400;
 
 /**
  * The shell steps, run in the clone after `SAFE_GIT_SHELL` (safe-git.ts:
@@ -58,9 +75,11 @@ export const ownCommitsShell = (
   const matched = upstream
     ? `if [ "$n" -gt 0 ] && git rev-parse -q --verify ${upstream} > /dev/null; then
   mine=$(printf '%s\\n' "$own" | git diff-tree --stdin --root -r -p --no-color | git patch-id --stable) || exit 1
-  paths=$(printf '%s\\n' "$own" | git diff-tree --stdin --root -r --no-commit-id --name-only --no-renames) || exit 1
+  paths=$(printf '%s\\n' "$own" | git diff-tree --stdin --root -r --no-commit-id --name-only --no-renames | sort -u) || exit 1
   if [ -n "$mine" ] && [ -n "$paths" ]; then
-    theirs=$({ echo --; printf '%s\\n' "$paths"; } | git --literal-pathspecs rev-list --stdin --no-merges --full-history ${upstream} --not HEAD --branches | git diff-tree --stdin --root -r -p --no-color | git patch-id --stable) || exit 1
+    since=$(printf '%s\\n' "$own" | git log --stdin --no-walk --format=%at | sort -n | head -n 1) || exit 1
+    [ "$(printf '%s\\n' "$paths" | wc -l)" -le ${FILTERED_PATHS} ] || paths=
+    theirs=$({ if [ -n "$paths" ]; then echo --; printf '%s\\n' "$paths"; fi; } | git --literal-pathspecs rev-list --stdin --max-age="$((since - ${CLOCKS_APART_S}))" --no-merges --full-history ${upstream} --not HEAD --branches | git diff-tree --stdin --root -r -p --no-color | git patch-id --stable) || exit 1
     same=$({ printf '%s\\n' "$theirs"; echo ---; printf '%s\\n' "$mine"; } | awk '$0 == "---" { mine = 1; next } !mine { if ($1 != "") there[$1] = 1; next } ($1 in there) { n++ } END { print n + 0 }')
     n=$((n - same))
   fi
