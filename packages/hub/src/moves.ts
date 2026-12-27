@@ -1442,6 +1442,7 @@ export const createMoves = (deps: MovesDeps) => {
             path: state.targetPath,
             machine: target,
             fromHub: state.from.kind === "hub",
+            projectId: row.projectId,
             ...(await remoteAuthFor(row, stage)),
             snapshot: state.snapshot,
           },

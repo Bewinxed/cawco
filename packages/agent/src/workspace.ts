@@ -221,14 +221,7 @@ import { whatStandsAt } from "./found-folder";
 import { expandHome } from "./fs";
 import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
-import {
-  type DeclaredLfs,
-  declaredPins,
-  LFS_FILTERS,
-  lfsPins,
-  originEndpoint,
-  urlOrigin,
-} from "./git/lfs";
+import { type DeclaredLfs, LFS_FILTERS } from "./git/lfs";
 import {
   type CopyRunner,
   type Git,
@@ -245,12 +238,7 @@ import {
   unrestedIn,
   unrestedWords,
 } from "./git-rest";
-import {
-  declaredLfs,
-  hostSigns,
-  noteRefused,
-  undeclaredEndpoint,
-} from "./host-lfs";
+import { declaredLfs, marksLfs, outsideLfs, STANDING } from "./host-lfs";
 import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { cloneStores, storesCloned, storesCloning } from "./host-stores";
@@ -337,25 +325,6 @@ import { cloneHolding, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
-/** `git grep`'s exit when it found nothing (git-grep(1)). */
-const GREP_NONE = 1;
-
-/** Whether `treeish` marks any file for LFS (`filter=lfs` in a `.gitattributes`). One that git can't answer for counts as marking, so its checkout is held to its own endpoint ({@link lfsCheckout}). */
-const marksLfs = (git: Git, repo: string, treeish: string): Promise<boolean> =>
-  git(
-    repo,
-    "grep",
-    "-q",
-    "filter=lfs",
-    treeish,
-    "--",
-    ":(glob)**/.gitattributes"
-  ).then(
-    () => true,
-    (error: unknown) =>
-      !(error instanceof GitExited && error.exitCode === GREP_NONE)
-  );
-
 /**
  * The git a new clone at `path` checks out `start` with when its tree marks
  * files for LFS, git-lfs held to one endpoint whatever the branch's
@@ -364,11 +333,7 @@ const marksLfs = (git: Git, repo: string, treeish: string): Promise<boolean> =>
  * from its repository's LFS on the hub with this machine's credential, and
  * git-lfs's filters named here, whatever this machine's own config names;
  * an outside origin's runs with this machine's own filters and credential
- * helpers, its access `basic` only when those hold one for the endpoint
- * (host-lfs.ts `hostSigns`). An ssh origin's endpoint is not pinned: git-lfs
- * derives it, and authenticates over ssh. Outside the hub, a `.lfsconfig`
- * at `start` that names any other endpoint leaves every large file a
- * pointer (`GIT_LFS_SKIP_SMUDGE=1`), and the project's conversation is told. A
+ * helpers, held as every outside origin's is (host-lfs.ts `outsideLfs`). A
  * hub origin's checkout is never so refused: its `lfs.url` and
  * `lfs.pushurl` are pinned in git's own environment config (move.ts
  * `hubGitEnv`), and "Settings from Git configuration files override the
@@ -392,34 +357,17 @@ const lfsCheckout = async ({
   projectId: string | undefined;
   start: string;
 }): Promise<Git> => {
-  const origin = hub ?? (await plain(path, "remote", "get-url", "origin"));
-  const own = originEndpoint(origin);
-  const refused = hub
-    ? undefined
-    : await undeclaredEndpoint(path, [start], [own, declared?.endpoint]);
-  if (refused) {
-    await noteRefused(projectId, path, refused);
-  }
-  const skip: Record<string, string> = refused
-    ? { GIT_LFS_SKIP_SMUDGE: "1" }
-    : {};
   if (hub) {
-    return gitLive({
-      ...hubGitEnv(hub, LFS_FILTERS, declared),
-      ...skip,
-    });
+    return gitLive(hubGitEnv(hub, LFS_FILTERS, declared));
   }
-  let pins: [string, string][] = [];
-  if (declared) {
-    pins = declaredPins(declared, urlOrigin(origin));
-  } else if (urlOrigin(origin)?.startsWith("http")) {
-    pins = lfsPins(own, await hostSigns(own));
-  }
-  return gitLive({
-    ...hostEnvironment(),
-    ...configEnv(pins),
-    ...skip,
+  const { pins } = await outsideLfs({
+    clone: path,
+    declared,
+    origin: await plain(path, "remote", "get-url", "origin"),
+    projectId,
+    reads: [start, STANDING],
   });
+  return gitLive({ ...hostEnvironment(), ...configEnv(pins) });
 };
 
 /**

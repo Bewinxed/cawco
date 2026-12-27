@@ -699,6 +699,7 @@ const SCHEMAS = {
       jobId: text,
       machine: text,
       path: text,
+      projectId: optional(text),
       remoteBasic: optional(text),
       snapshot: MoveSnapshotResult,
     }),

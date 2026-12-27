@@ -11,10 +11,12 @@
  *
  * A `.lfsconfig` that names an endpoint that is neither the origin's nor the
  * declared one names a server CawCo was never told of: the files it holds
- * stay pointers (`GIT_LFS_SKIP_SMUDGE=1`, git-lfs's documented pointer-only
- * mode) and nothing is fetched from it, and the project's conversation is
+ * stay pointers, but for those the repository has here already, and nothing is fetched from it, and the project's conversation is
  * told the endpoint and how to declare it ({@link noteRefused}). It is a refusal
  * to fetch from an undeclared server, not a way round one.
+ *
+ * Whatever checks out a repository of an outside origin here goes through
+ * {@link outsideLfs}: a workspace's cut, a session's own folder, a move.
  *
  * A clone this computer cuts from a checkout or a pool on it reaches no
  * server for its large files at all: a stage's has the checkout's own
@@ -46,7 +48,16 @@ import { z } from "zod";
 import { runPromise } from "./daemon-runtime";
 import { toHttpBase } from "./discovery";
 import { holdDeclaredSecret } from "./git/hub-credential";
-import { type DeclaredLfs, sameEndpoint } from "./git/lfs";
+import {
+  checkoutPins,
+  type DeclaredLfs,
+  declaredPins,
+  lfsPins,
+  originEndpoint,
+  sameEndpoint,
+  urlOrigin,
+} from "./git/lfs";
+import { type Git, GitExited } from "./git/run";
 import { provenFetch } from "./hub-proof";
 import { pathInside, readOwn } from "./own-tree";
 
@@ -259,19 +270,23 @@ const lfsconfigAt = (
     : said.subarray(end + 1, end + 1 + Number(size));
 };
 
-/**
- * The LFS endpoints the `.lfsconfig` of clone `clone` names: at each of
- * `treeishes` (a commit a checkout or rebase moves to), and in its working
- * tree, which git-lfs reads first.
- */
+/** The `.lfsconfig` that git-lfs reads in a clone as it stands ({@link ownLfsconfig}), beside those of commits. */
+export const STANDING = Symbol("standing");
+/** A `.lfsconfig` that a git-lfs run may read: a commit's that a checkout or rebase moves to, or {@link STANDING}. */
+export type LfsconfigRead = string | typeof STANDING;
+
+/** The LFS endpoints that the `.lfsconfig` of clone `clone` names, at each of `reads`. */
 const lfsconfigEndpoints = async (
   clone: string,
-  treeishes: readonly string[]
+  reads: readonly LfsconfigRead[]
 ): Promise<string[]> => {
-  const read = [
-    ...treeishes.map((treeish) => lfsconfigAt(clone, treeish) ?? []),
-    await ownLfsconfig(clone),
-  ];
+  const read = await Promise.all(
+    reads.map(async (at) =>
+      at === STANDING
+        ? await ownLfsconfig(clone)
+        : (lfsconfigAt(clone, at) ?? [])
+    )
+  );
   return [
     ...new Set(
       read.flatMap((one) =>
@@ -285,21 +300,21 @@ const lfsconfigEndpoints = async (
 export const lfsconfigProblem = async (
   clone: string
 ): Promise<string | undefined> =>
-  (await lfsconfigEndpoints(clone, [])).find((one) =>
+  (await lfsconfigEndpoints(clone, [STANDING])).find((one) =>
     UNDECLARABLE.includes(one)
   );
 
 /**
- * The first endpoint the clone's `.lfsconfig` names, at `treeishes` or in
- * its working tree, that is none of `allowed` (the origin's, the declared
+ * The first endpoint the clone's `.lfsconfig` names, at any of `reads`,
+ * that is none of `allowed` (the origin's, the declared
  * one); none when every one it names is.
  */
 export const undeclaredEndpoint = async (
   clone: string,
-  treeishes: readonly string[],
+  reads: readonly LfsconfigRead[],
   allowed: readonly (string | undefined)[]
 ): Promise<string | undefined> =>
-  (await lfsconfigEndpoints(clone, treeishes)).find(
+  (await lfsconfigEndpoints(clone, reads)).find(
     (named) => !allowed.some((one) => one && sameEndpoint(one, named))
   );
 
@@ -397,4 +412,85 @@ export const noteRefused = async (
       `[host-lfs] ${root}: the project's conversation was not told: ${error instanceof Error ? error.message : String(error)}`
     )
   );
+};
+
+/** `git grep`'s exit when it found nothing (git-grep(1)). */
+const GREP_NONE = 1;
+
+/** Whether `treeish` marks any file for LFS (`filter=lfs` in a `.gitattributes`). One that git can't answer for counts as marking, so its checkout is held to its own endpoint ({@link outsideLfs}). */
+export const marksLfs = (
+  git: Git,
+  repo: string,
+  treeish: string
+): Promise<boolean> =>
+  git(
+    repo,
+    "grep",
+    "-q",
+    "filter=lfs",
+    treeish,
+    "--",
+    ":(glob)**/.gitattributes"
+  ).then(
+    () => true,
+    (error: unknown) =>
+      !(error instanceof GitExited && error.exitCode === GREP_NONE)
+  );
+
+/** A checkout or pull of large files in a repository whose origin is not the hub ({@link outsideLfs}). */
+interface OutsideLfs {
+  /** The repository on this computer that git-lfs runs in. */
+  clone: string;
+  /** Where its project declared that its large files live ({@link declaredLfs}). */
+  declared: DeclaredLfs | undefined;
+  /** The run carries the origin's credential itself, so no helper is asked for one. */
+  isSigned?: boolean;
+  /** The endpoint that the person's own git config names for it, which outranks a `.lfsconfig` (git-lfs-config(5)). */
+  named?: string | undefined;
+  /** None for a repository with no remote. */
+  origin: string | undefined;
+  projectId: string | undefined;
+  /** Every `.lfsconfig` that git-lfs may read in the run. */
+  reads: readonly LfsconfigRead[];
+}
+
+/**
+ * What holds git-lfs to one endpoint for `clone`'s large files, as git
+ * config for the run (`pins`): the declared one, the person's own, or the
+ * origin's. An ssh origin's is not pinned: git-lfs derives it, and
+ * authenticates over ssh. Where a `.lfsconfig` names any other, no server is
+ * asked (`isRefused`): what the repository has here already is laid, the
+ * rest stay pointers (git/lfs.ts `checkoutPins`), and the project's
+ * conversation is told.
+ */
+export const outsideLfs = async ({
+  clone,
+  declared,
+  isSigned,
+  named,
+  origin,
+  projectId,
+  reads,
+}: OutsideLfs): Promise<{ isRefused: boolean; pins: [string, string][] }> => {
+  const own = named ?? (origin ? originEndpoint(origin) : undefined);
+  const refused = named
+    ? undefined
+    : await undeclaredEndpoint(clone, reads, [own, declared?.endpoint]);
+  if (refused) {
+    await noteRefused(projectId, clone, refused);
+    return { isRefused: true, pins: checkoutPins(clone) };
+  }
+  if (declared) {
+    return {
+      isRefused: false,
+      pins: declaredPins(declared, origin && urlOrigin(origin)),
+    };
+  }
+  const isWeb = (url: string | undefined): boolean =>
+    url !== undefined && urlOrigin(url)?.startsWith("http") === true;
+  if (!(own && (named || isWeb(origin)))) {
+    return { isRefused: false, pins: [] };
+  }
+  const signed = isWeb(own) && (isSigned || (await hostSigns(own)));
+  return { isRefused: false, pins: lfsPins(own, signed) };
 };

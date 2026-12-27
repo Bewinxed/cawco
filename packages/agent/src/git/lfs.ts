@@ -3,6 +3,8 @@
  * the env-only config that holds git-lfs to one endpoint.
  */
 
+import { pathToFileURL } from "node:url";
+
 /**
  * Large-file filters named in env-only config ({@link configEnv}), so a
  * snapshot's clean filter runs in a repository whose LFS hooks were never
@@ -107,14 +109,14 @@ export const declaredPins = (
 };
 
 /**
- * git-lfs in a clone of the checkout at `repo` on this computer, held to
- * that checkout's own large files whatever a committed `.lfsconfig` names
- * ({@link lfsPins} says why `lfs.url` comes first): git-lfs copies them from
- * its store, and reaches no server. One the checkout itself lacks stays a
- * pointer (`lfs.skipdownloaderrors`, git-lfs-config(5)), as it is there.
+ * git-lfs held to the large files that the repository at `repo` has on this
+ * computer, whatever a committed `.lfsconfig` names ({@link lfsPins} says why
+ * `lfs.url` comes first), in a clone of it or in itself: git-lfs takes them
+ * from its store, and reaches no server. One it lacks stays a pointer
+ * (`lfs.skipdownloaderrors`, git-lfs-config(5)).
  */
 export const checkoutPins = (repo: string): [string, string][] => [
-  ["lfs.url", `file://${repo}`],
+  ["lfs.url", pathToFileURL(repo).href],
   ["lfs.skipdownloaderrors", "true"],
 ];
 

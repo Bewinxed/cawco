@@ -114,6 +114,7 @@ import {
   hostSigns,
   lfsconfigProblem,
   noteRefused,
+  STANDING,
   undeclaredEndpoint,
   workspaceProjectOf,
 } from "./host-lfs";
@@ -815,7 +816,11 @@ const fetchLfs = async (
     return;
   }
   const { env, lfs } = await side();
-  const refused = await undeclaredEndpoint(ref.path, refs, lfs.allowed);
+  const refused = await undeclaredEndpoint(
+    ref.path,
+    [...refs, STANDING],
+    lfs.allowed
+  );
   if (refused) {
     await noteRefused(lfs.projectId, ref.path, refused);
     return;

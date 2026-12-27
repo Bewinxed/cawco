@@ -405,6 +405,8 @@ export interface MoveLfsRequest extends MoveRemoteAuth {
   /** This machine's name in the fleet, for a refusal. */
   machine: string;
   path: string;
+  /** The project moved, whose conversation is told of large files that stay pointers. Absent from a hub that predates it. */
+  projectId?: string;
   /** The snapshot the clone was made at: its tree names every large file. */
   snapshot: MoveSnapshotResult;
 }

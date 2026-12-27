@@ -49,6 +49,7 @@ import { cawcoDataDir, cawcoHomeDir } from "@cawco/core/paths/roots";
 import { workspaceCarriesDir } from "@cawco/core/paths/workspace";
 import type { ScratchWorktree } from "@cawco/core/protocol";
 import type { SpinOffHeld } from "@cawco/core/session/controls";
+import { hostEnvironment } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { carryWords } from "@cawco/core/words/carry";
 import type { SecretLeft } from "@cawco/core/words/secret-files";
@@ -100,9 +101,10 @@ import { programNamed, programsAt } from "./folder-use";
 import type { FrameSink } from "./frame-sink";
 import { expandHome } from "./fs";
 import { hubGitEnv, isHubRemote } from "./git/hub-remote";
-import { LFS_FILTERS } from "./git/lfs";
+import { checkoutPins, LFS_FILTERS } from "./git/lfs";
 import { fetchDefaultBranch, type Git, gitLive, hostGit } from "./git/run";
-import { useHubCredentialHelper } from "./git-credential";
+import { configEnv, useHubCredentialHelper } from "./git-credential";
+import { declaredLfs, marksLfs, outsideLfs } from "./host-lfs";
 import { fillFromFolder } from "./host-store-fill";
 import { isDirectory } from "./is-directory";
 import {
@@ -240,7 +242,7 @@ const lastFetched = async (
   }
 };
 
-/** Where a new folder of `root` starts, and the git that checks it out. */
+/** Where a new folder of `root` starts, and the git its unsaved changes are laid with. */
 interface Start {
   cut: Omit<FolderCut, "cwd"> & { at: NonNullable<FolderCut["at"]> };
   git: Git;
@@ -253,7 +255,7 @@ interface CutAt {
   unsaved: boolean;
 }
 
-/** `root`'s own `origin`, when it has one, and the git its files are checked out and fetched with. */
+/** `root`'s own `origin`, when it has one, and the git its commits are fetched and a folder's kept changes laid with: outside the hub it has the large files `root` has here, and reaches no server for one (git/lfs.ts `checkoutPins`). */
 const gitOf = async (
   root: string
 ): Promise<{ git: Git; origin: string | undefined }> => {
@@ -262,11 +264,47 @@ const gitOf = async (
     () => undefined
   );
   if (!(origin && isHubRemote(origin))) {
-    return { git: plain, origin };
+    return {
+      git: gitLive({ ...hostEnvironment(), ...configEnv(checkoutPins(root)) }),
+      origin,
+    };
   }
   // The session's own fetch and push reach the hub with this machine's credential.
   useHubCredentialHelper(root);
   return { git: gitLive(hubGitEnv(origin, LFS_FILTERS)), origin };
+};
+
+/** The endpoint of large files that the person's own git config names for `root` (git-lfs-config(5) `lfs.url`, `remote.<name>.lfsurl`). */
+const namedLfs = async (root: string): Promise<string | undefined> => {
+  const plain = gitLive();
+  for (const key of ["lfs.url", "remote.origin.lfsurl"]) {
+    const named = await plain(root, "config", "--get", key).catch(() => "");
+    if (named) {
+      return named;
+    }
+  }
+};
+
+/** The git that checks out `commit` of `root`, its large files from its own endpoint alone (host-lfs.ts `outsideLfs`), a hub origin's from the hub. */
+const checkoutGit = async (
+  root: string,
+  commit: string,
+  projectId: string | undefined
+): Promise<Git> => {
+  const { git, origin } = await gitOf(root);
+  if ((origin && isHubRemote(origin)) || !(await marksLfs(git, root, commit))) {
+    return git;
+  }
+  const { pins } = await outsideLfs({
+    clone: root,
+    declared: await declaredLfs(projectId),
+    named: await namedLfs(root),
+    origin,
+    projectId,
+    // The new folder's own: git has set its HEAD before it writes a file.
+    reads: [commit],
+  });
+  return gitLive({ ...hostEnvironment(), ...configEnv(pins) });
 };
 
 /** The commit `from`'s checkout is on, when `root`'s repository has it; undefined when it is no checkout of it now. */
@@ -394,13 +432,22 @@ const checkoutBytes = async (root: string, commit: string): Promise<number> => {
   return bytesOnDisk(sizes.split("\n").map((size) => Number(size) || 0));
 };
 
-/** `add`, git's checkout of `commit` of `root` at `path`, a disk too full for it said (disk-full.ts). */
+/** `add`, git's checkout of `commit` of `root`, project `projectId`'s, at `path`, with the git it is given ({@link checkoutGit}); a disk too full for it said (disk-full.ts). */
 const checkedOut = async (
-  root: string,
-  path: string,
-  commit: string,
-  add: () => Promise<string>
+  {
+    commit,
+    path,
+    projectId,
+    root,
+  }: {
+    commit: string;
+    path: string;
+    projectId: string | undefined;
+    root: string;
+  },
+  add: (git: Git) => Promise<string>
 ): Promise<void> => {
+  const git = await checkoutGit(root, commit, projectId);
   await roomSaid(
     {
       act: "made",
@@ -408,7 +455,7 @@ const checkedOut = async (
       path,
       places: [path],
     },
-    add
+    () => add(git)
   );
 };
 
@@ -1008,8 +1055,8 @@ export class OwnFolders {
       }
       const saved = await clearListed(plain, root, path, { kept: false });
       await this.#cuttingCleared(path, root, noted);
-      await checkedOut(root, path, commit, () =>
-        from.git(root, "worktree", "add", "--detach", cutting, commit)
+      await checkedOut({ commit, path, projectId, root }, (git) =>
+        git(root, "worktree", "add", "--detach", cutting, commit)
       );
       return saved ? { ...from, cut: { ...from.cut, saved } } : from;
     });
@@ -1425,7 +1472,7 @@ export class OwnFolders {
    * Answers where it stands, to be filled and put in place ({@link #finished}).
    */
   async #cutAgain(
-    { path, root }: OwnFolder,
+    { path, projectId, root }: OwnFolder,
     { branch, carry, commit }: FolderStood
   ): Promise<string> {
     const started = Date.now();
@@ -1463,7 +1510,6 @@ export class OwnFolders {
       await this.#cuttingCleared(path, root, this.#noted(path));
       // Nobody but its owner reaches what is laid in it ({@link #finished}).
       await makeFolder(dirname(cutting), { mode: 0o700 });
-      const { git } = await gitOf(root);
       const free =
         branch !== undefined &&
         (await plain(root, "rev-parse", `refs/heads/${branch}`).catch(
@@ -1472,7 +1518,7 @@ export class OwnFolders {
         !(await worktreesOf(plain, root)).some((one) =>
           one.includes(`branch refs/heads/${branch}`)
         );
-      await checkedOut(root, path, commit, () =>
+      await checkedOut({ commit, path, projectId, root }, (git) =>
         git(
           root,
           "worktree",

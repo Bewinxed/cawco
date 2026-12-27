@@ -62,6 +62,7 @@ import { hubGitEnv, hubRepo, hubRepoOf } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
 import { LFS_FILTERS } from "./git/lfs";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
+import { declaredLfs, outsideLfs, STANDING } from "./host-lfs";
 import { madeStanding, recordMade } from "./made-folders";
 import { notAProject, placeSettled, placeTurn } from "./place-repo";
 import { remoteWithoutCredential } from "./remote-credential";
@@ -99,18 +100,20 @@ const plainEnv = (extra: [string, string][] = []): Record<string, string> => ({
  */
 const outsideEnv = (
   url: string,
-  basic: string | undefined
+  basic: string | undefined,
+  extra: [string, string][] = []
 ): Record<string, string> =>
-  plainEnv(
-    basic
-      ? [
+  plainEnv([
+    ...(basic
+      ? ([
           [
             `http.${new URL(url).origin}/.extraHeader`,
             `Authorization: Basic ${basic}`,
           ],
-        ]
-      : []
-  );
+        ] satisfies [string, string][])
+      : []),
+    ...extra,
+  ]);
 
 /** Who a commit CawCo makes is by: CawCo, on this machine. */
 const CAWCO_IDENTITY = (): Record<string, string> => {
@@ -1526,7 +1529,7 @@ const fromHubLfs = async (
 
 /**
  * The large files: free space checked against what is still to fetch, then
- * `git lfs pull` with `GIT_LFS_PROGRESS` pointed at a file in the job's
+ * `git lfs pull` ({@link pullOf}) with `GIT_LFS_PROGRESS` pointed at a file in the job's
  * scratch folder, tailed and forwarded as bytes. Objects already fetched
  * stay, and a file cut off part way resumes where it stopped (git-lfs asks
  * with `Range`). The snapshot is checked out for the pull, so its new large
@@ -1541,20 +1544,39 @@ export const moveLfs = (
 ): Promise<MoveLfsResult> =>
   holdingRemote(request.remoteBasic, () => lfsStep(request, ports));
 
-/** git's environment for the pull: the hub's, or the clone's own `origin` with its credential. */
-const pullEnv = async (
+/**
+ * How the clone gets its large files: the git-lfs command, and git's
+ * environment for it. A pull from the hub, or from the clone's own `origin`
+ * with its credential, held to its endpoint (host-lfs.ts `outsideLfs`).
+ * Refused there, only what the clone has already is laid, and the rest stay
+ * pointers: `git lfs checkout` fetches nothing (git-lfs-checkout(1)).
+ */
+const pullOf = async (
   request: MoveLfsRequest
-): Promise<Record<string, string>> => {
+): Promise<{ command: "checkout" | "pull"; env: Record<string, string> }> => {
   if (request.fromHub) {
-    return hubEnv(hubOf(request.snapshot));
+    return { command: "pull", env: hubEnv(hubOf(request.snapshot)) };
   }
-  const origin = await must(
+  const said = await must(
     undefined,
     request.path,
     ["remote", "get-url", "origin"],
     "The clone has no origin to fetch large files from"
   );
-  return outsideEnv(origin.trim(), request.remoteBasic);
+  const origin = said.trim();
+  const { path, projectId, remoteBasic, snapshot } = request;
+  const { isRefused, pins } = await outsideLfs({
+    clone: path,
+    declared: await declaredLfs(projectId),
+    isSigned: remoteBasic !== undefined,
+    origin,
+    projectId,
+    reads: [snapshot.commit, STANDING],
+  });
+  return {
+    command: isRefused ? "checkout" : "pull",
+    env: outsideEnv(origin, remoteBasic, pins),
+  };
 };
 
 const lfsStep = (
@@ -1571,10 +1593,7 @@ const lfsStep = (
     await makeFolder(scratch);
     const progressFile = join(scratch, "lfs-progress");
     await rm(progressFile, { force: true });
-    const env = {
-      ...(await pullEnv(request)),
-      GIT_LFS_PROGRESS: progressFile,
-    };
+    const { command, env } = await pullOf(request);
     const feed = throttled(moveProgress);
     const progress = progressTail(progressFile);
     const tail = async () => {
@@ -1613,9 +1632,9 @@ const lfsStep = (
       for (const object of snapshot.hubLfs ?? []) {
         await fromHubLfs(run, path, hubOf(snapshot), object, progressFile);
       }
-      const pulled = await exec(run, ["git", "lfs", "pull"], {
+      const pulled = await exec(run, ["git", "lfs", command], {
         cwd: path,
-        env,
+        env: { ...env, GIT_LFS_PROGRESS: progressFile },
       });
       await runPromise(Fiber.interrupt(ticker));
       await tail();
