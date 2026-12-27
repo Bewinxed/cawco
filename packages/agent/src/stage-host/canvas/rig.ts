@@ -39,7 +39,6 @@ import {
   viewDrawnKey,
 } from "@cawco/core/stage";
 import { MOTION_MS, PLAY_MS } from "@cawco/core/stage-measure";
-import { queriesIn, userEventIn } from "@cawco/core/stage-play";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { firstNames } from "@cawco/providers/names";
 import { type StoryBody, storyBody } from "./body";
@@ -82,7 +81,8 @@ import {
   untilArrived,
   untilSettled,
 } from "./page";
-import { allClass, type PseudoState } from "./pseudo";
+import { runPlay } from "./played";
+import { allClass, type PseudoState } from "./state-class";
 
 /** Where the rig reads a story: at a width in px, always. */
 type RigColumn = Column & { width: number };
@@ -438,21 +438,14 @@ function rigOf(page: Page, state: CanvasState) {
       }
     };
     requestAnimationFrame(watch);
-    let current = { ...args };
     try {
-      const played = await readWithin(PLAY_MS, async () =>
-        play({
-          args: current,
-          canvasElement: body,
-          canvas: queriesIn(body, rigLayers),
+      const played = await readWithin(PLAY_MS, () =>
+        runPlay(play, {
+          args,
+          body,
+          layers: rigLayers,
           loaded: mounted?.loaded ?? {},
-          userEvent: userEventIn(body),
-          step: async (_name: string, run: () => Promise<void>) => await run(),
-          update: async (next: Record<string, unknown>) => {
-            current = { ...current, ...next };
-            mounted?.update(next);
-            await frameTick();
-          },
+          update: (next) => mounted?.update(next),
         })
       );
       if (played.kind === "unanswered") {

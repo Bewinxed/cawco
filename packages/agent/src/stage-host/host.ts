@@ -228,6 +228,7 @@ import {
   codeWordOf,
   readStoryFile,
   StoryRefusal,
+  storiesIn,
   storyNames,
   storyOnly,
   storyStatement,
@@ -434,6 +435,8 @@ declare const __CANVAS_RUNTIME__: string;
 declare const __CANVAS_READER__: string;
 /** Bundled in by build.ts: what a build mounts its stories with (canvas/story.ts). */
 declare const __CANVAS_STORY__: string;
+/** Bundled in by build.ts: what a build runs a story's play with (canvas/played.ts). */
+declare const __CANVAS_PLAY__: string;
 declare const __CANVAS_TOKENS__: string;
 declare const __CANVAS_FACES__: string;
 declare const __CANVAS_FACE_FILES__: Record<string, string>;
@@ -442,6 +445,7 @@ declare const __PAGES_STAGE__: string;
 const CANVAS_RUNTIME = __CANVAS_RUNTIME__;
 const CANVAS_READER = __CANVAS_READER__;
 const CANVAS_STORY = __CANVAS_STORY__;
+const CANVAS_PLAY = __CANVAS_PLAY__;
 const PAGES_STAGE = __PAGES_STAGE__;
 const CANVAS_TOKENS = __CANVAS_TOKENS__;
 const CANVAS_FACES = __CANVAS_FACES__;
@@ -2878,6 +2882,7 @@ function mountModule(stories: Record<string, string[]>): string {
   return `import { builtStories } from "${VIRTUAL_STAGE}story.js";
 export const { drawPage, mountStory } = builtStories({
   adapter: () => import("${VIRTUAL_STAGE}adapter.js"),
+  play: () => import("${VIRTUAL_STAGE}play.js"),
   shared: ${sharedLoad()},
   stories: {
 ${sections}
@@ -2942,7 +2947,7 @@ const STORY_QUERY = "cawco-story";
 /**
  * A story's section in a build: the section module {@link sectionModule}
  * writes, its states file cut to its meta and that story
- * ({@link storyOnly}), so the bundler makes a chunk of each story's own
+ * ({@link storyOnly}), with the one its play starts from, so the bundler makes a chunk of each story's own
  * components and the frame of one story loads no other's. Its sheet's
  * components are resolved and compiled by the build itself (`modules`).
  */
@@ -2956,13 +2961,18 @@ async function storySection(
     throw new Error(problem);
   }
   const read = (await sheetOf(file, undefined, modules)).sheet;
+  const at = storyAt(file);
+  const held = storiesIn(at, readFileSync(at, "utf8"), story);
   const mounts = await storyMounts(
     file,
-    { ...read, stories: read.stories.filter(({ name }) => name === story) },
+    {
+      ...read,
+      stories: read.stories.filter(({ name }) => held.includes(name)),
+    },
     modules
   );
   const sheet: SectionSheet = { ...read, file };
-  const cut = `${storyAt(file)}?${STORY_QUERY}=${encodeURIComponent(story)}`;
+  const cut = `${at}?${STORY_QUERY}=${encodeURIComponent(story)}`;
   return `${mounts}import * as module from ${JSON.stringify(cut)};
 export const SHEET = ${JSON.stringify(sheet)};
 export { module };
@@ -3744,8 +3754,8 @@ function worksFromAnyOrigin(bundle: Record<string, BuiltOutput>): boolean {
   );
 }
 
-/** A states file that seeds state: a story of it, or its meta, runs a `beforeEach` or a loader before it mounts. */
-const SEEDS = /\b(?:beforeEach|loaders)\b/u;
+/** A states file that seeds state: a story of it, or its meta, runs a `beforeEach` or a loader before it mounts, or a play that presses what its stories share. */
+const SEEDS = /\b(?:beforeEach|loaders)\b|\bplay\s*[:(=,}]/u;
 
 /** The chunk made of the build's own source file `name`. */
 const madeOfSource = (
@@ -6482,6 +6492,8 @@ function stageModule(
       return CANVAS_READER;
     case "story.js":
       return CANVAS_STORY;
+    case "play.js":
+      return CANVAS_PLAY;
     case "preview.js":
       return previewModule(modules);
     case "adapter.js":

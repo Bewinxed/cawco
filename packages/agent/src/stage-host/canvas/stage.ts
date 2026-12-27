@@ -150,14 +150,12 @@ import {
   type CanvasQueries,
   elementSaid,
   queriesIn,
-  userEventIn,
 } from "@cawco/core/stage-play";
 import { graphWords as words } from "@cawco/core/words/graph";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
-import { rehearsed } from "./answer";
 import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
 import { differences, partsRead } from "./diff";
 import { removeCard } from "./fault";
@@ -199,12 +197,11 @@ import {
   canvasOf,
   differInArgsAlone,
   frameTick,
-  heldPaused,
-  land,
   type Mounted,
   moduleOf,
   type Page,
   type PlayFn,
+  REST_MS,
   type Reader,
   type Ready,
   SETTLE_MOST_MS,
@@ -223,7 +220,14 @@ import {
   stoodOf,
 } from "./part-named";
 import { personScroll } from "./person-scroll";
-import { forceable } from "./pseudo";
+import {
+  acted,
+  animationsOf,
+  giveBack,
+  landed,
+  PlayTooLong,
+  runPlay as runStoryPlay,
+} from "./played";
 import { type RealUser, realUserEvent } from "./real-input";
 import {
   answerMoves,
@@ -251,10 +255,6 @@ const windowRoom = (): number => document.documentElement.clientWidth;
 const windowHeight = (): number => innerHeight;
 const windowWidth = (): number => innerWidth;
 
-/** A play that ran past its limit ({@link PLAY_MS}). */
-class PlayTooLong extends Error {}
-/** The rest a drawing comes to as it mounts: its own arrivals (a read-back the hub answered) have played. */
-const REST_MS = 600;
 /** The longest a sweep of the canvas's other states files waits for the page to go idle, ms: a page never idle still sweeps them. */
 const IDLE_MOST_MS = 2000;
 /** The page's gutter round the drawing (the panel's stage head's inset). */
@@ -286,6 +286,8 @@ const STAGE_ROOM_VAR = "--stage-room";
 const DRAWING_TRANSITION = "cawco-stage-drawing";
 /** On the drawing's frame from a press on another states file to that file's drawing mounted (page-style.ts): the old drawing stands as the wait's stand-in. */
 const ARRIVING = "data-arriving";
+/** On the drawing's frame while its story is played to the state it stands at, unseen (page-style.ts). */
+const PLAYING = "data-playing";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
 /** The gap between the kept drawing and the compared one where the two stand side by side (page-style.ts `.cawco-stage-beside`). */
@@ -564,8 +566,7 @@ function mountDrawing(
   holding: Holding
 ): Live {
   was?.mounted?.unmount();
-  uncrops.get(drawing.body)?.();
-  uncrops.delete(drawing.body);
+  uncrop(drawing.body);
   layerHolds.get(drawing.body)?.release();
   layerHolds.delete(drawing.body);
   ready.frame?.take();
@@ -575,13 +576,8 @@ function mountDrawing(
   const into: { error?: PageError } = {};
   const mounted = page.mountInto(drawing.body, ready, into);
   ready.frame?.shown();
-  // Its frame cut to the element its story names (ink.ts `holdCrop`).
-  const { crop } = target.story;
-  if (crop && !into.error) {
-    uncrops.set(
-      drawing.body,
-      holdCrop(drawing.frame, drawing.body, crop).release
-    );
+  if (!into.error) {
+    cropDrawing(drawing, target.story);
   }
   // Its frame grown round the layers its story opens (layers.ts `holdLayers`).
   if (!into.error) {
@@ -595,6 +591,19 @@ function mountDrawing(
 
 /** Each drawing body's crop held, by its body: let go as the body mounts anew. */
 const uncrops = new WeakMap<HTMLElement, () => void>();
+const uncrop = (body: HTMLElement) => {
+  uncrops.get(body)?.();
+  uncrops.delete(body);
+};
+
+/** Drawing `drawing`'s frame cut to the element `story` names (ink.ts `holdCrop`), in place of any it was cut to. */
+function cropDrawing({ body, frame }: Drawing, { crop }: Story): void {
+  uncrop(body);
+  if (crop) {
+    uncrops.set(body, holdCrop(frame, body, crop).release);
+  }
+}
+
 /** Each drawing's frame held round its layers, by its body: let go as the body mounts anew or is taken down. */
 const layerHolds = new WeakMap<HTMLElement, LayersHeld>();
 
@@ -1023,24 +1032,6 @@ export function bootStage(
     );
   }
 
-  /** Waits until no animation it saw has run for {@link MOVE_QUIET_MS}, at most {@link MOTION_MS}. */
-  async function quietOf(seen: Map<Animation, number>): Promise<void> {
-    const end = performance.now() + MOTION_MS;
-    let quiet = performance.now();
-    while (performance.now() < end) {
-      await frameTick();
-      if (
-        [...seen.keys()].some(
-          (one) => one.playState === "running" && !statesOwn(one)
-        )
-      ) {
-        quiet = performance.now();
-      } else if (performance.now() - quiet > MOVE_QUIET_MS) {
-        return;
-      }
-    }
-  }
-
   /* --- The fault, and the drawing's place while it mounts ---------------- */
 
   function clearFault(): void {
@@ -1077,7 +1068,7 @@ export function bootStage(
       target.section,
       { error, frame: null, kind: "page" },
       {
-        again: () => page.quietly(queue(() => open(target))),
+        again: () => page.quietly(queue(() => show(target))),
         story: target.story.name,
       }
     );
@@ -1124,6 +1115,88 @@ export function bootStage(
     inkInView();
   }
 
+  /** The story `target`'s play starts from: its `from`; null where it names none. */
+  const fromOf = ({ ref: { story }, section }: Target): string | null => {
+    const from =
+      page.csfOf(moduleOf(section, story), story)?.from ??
+      section.mod?.SHEET.stories.find((one) => one.name === story)?.from;
+    return from ? String(from) : null;
+  };
+
+  /** The state `target`'s play starts at: its `from` story, in the direction `target` is drawn in; itself where it names none. */
+  const startOf = (target: Target): Target | { refused: string } => {
+    const story = fromOf(target);
+    const { args } = target.ref;
+    return story
+      ? resolved({
+          file: target.section.file,
+          story,
+          ...(args ? { args } : {}),
+        })
+      : target;
+  };
+
+  /** The play of `target`'s own story. */
+  const ownPlay = ({ ref: { story }, section }: Target): PlayFn | null =>
+    page.csfOf(moduleOf(section, story), story)?.play ?? null;
+
+  /**
+   * `target` stood as its story leaves it: one with a play (CSF's) mounted
+   * at the state its play starts from (its `from`, else itself) and played,
+   * each motion landed as it starts, unseen until it is; any other mounted
+   * at rest. A play that fails is thrown: its state never came.
+   */
+  async function openPlayed(target: Target, top = true): Promise<void> {
+    const play = ownPlay(target);
+    if (!play) {
+      await open(target, top);
+      return;
+    }
+    const start = startOf(target);
+    if ("refused" in start) {
+      throw new Error(start.refused);
+    }
+    playing = true;
+    try {
+      await open(start, top);
+      // One a newer reach replaces is played for no one.
+      if (fault || latest !== serving) {
+        return;
+      }
+      await landed(() => runPlay(play, target), {
+        body: drawing,
+        layers: () => layersOf(drawing),
+      });
+      if (live) {
+        live = { ...live, ...target };
+      }
+      // Its play has taken it where no state's args say.
+      handled = true;
+      cropDrawing(stage, target.story);
+      mark(target);
+      laid();
+      tellDials(target);
+      page.drew(target.section, target.story.name);
+    } finally {
+      playing = false;
+      waiting.remove();
+      frame.toggleAttribute(PLAYING, false);
+    }
+  }
+
+  /** `target` stood as its story leaves it ({@link openPlayed}), for a person: a play that fails says so in the drawing's place, as a story that throws does. */
+  async function show(target: Target, top = true): Promise<void> {
+    try {
+      await openPlayed(target, top);
+    } catch (error) {
+      const said = pageError(error, page.root, page.base);
+      faulted(target, {
+        ...said,
+        message: words.playThrew(target.story.name, said.message),
+      });
+    }
+  }
+
   /** How tall the room the page's window gives a drawing at it is, px: the window less what the page keeps over and under it (page-style.ts WINDOW_INSET, the column's padding there). */
   const roomDown = (): number => {
     const { paddingBlockEnd, paddingBlockStart } = getComputedStyle(canvas);
@@ -1140,6 +1213,8 @@ export function bootStage(
     wide: windowRoom(),
   });
 
+  /** The drawing is being played to the state it opens at ({@link openPlayed}): unseen until it stands there. */
+  let playing = false;
   /** The drawing has come to rest since it was mounted: its own arrivals are landed until then ({@link restOf}). */
   let atRest = true;
   /** What the drawing's frame asks of the stage as it holds it, and tells it. */
@@ -1185,6 +1260,7 @@ export function bootStage(
         live,
         () => {
           frame.toggleAttribute(ARRIVING, false);
+          frame.toggleAttribute(PLAYING, playing);
           clearFault();
           dress(drawing, target);
           ground();
@@ -1201,7 +1277,9 @@ export function bootStage(
           } else {
             page.sizeFrame(slot, screenHeight(slot));
           }
-          waiting.remove();
+          if (!playing) {
+            waiting.remove();
+          }
         },
         stageHolding
       );
@@ -1209,7 +1287,8 @@ export function bootStage(
     };
     // Another states file in the drawing's place (a design's directions):
     // the two cross-fade as one change.
-    const crossing = !!live && live.section !== target.section && moving();
+    const crossing =
+      !(!live || playing) && live.section !== target.section && moving();
     const { into, mounted } = crossing ? await crossFade(swap) : swap();
     // A newer reach replaces this drawing: no one waits for it.
     await untilArrived(mounted, () => latest !== serving);
@@ -1249,41 +1328,14 @@ export function bootStage(
     await frameTick();
   }
 
-  /** The play pressed inside the drawing: the person's focus goes back where it was, or off the drawing. */
-  function giveBack(had: Element | null): void {
-    const doc = drawing.ownerDocument;
-    if (!drawing.contains(focusOfPage(doc))) {
-      return;
-    }
-    if (isA(had, "HTMLElement") && had !== doc.body && had.isConnected) {
-      had.focus({ preventScroll: true });
-    } else {
-      const active = focusOfPage(doc);
-      if (isA(active, "HTMLElement") || isA(active, "SVGElement")) {
-        active.blur();
-      }
-    }
-  }
-
-  /** Every animation in the drawing now, as the browser lists them; with `layers`, those of each layer it opened outside it too. */
-  const animationsNow = (layers: boolean): Animation[] =>
-    (layers ? [drawing, ...layersOf(drawing)] : [drawing]).flatMap((one) =>
-      one.getAnimations({ subtree: true })
-    );
-
-  /** `run` done on the live instance within `most` ms, every animation it starts read as a clip (with `layers`, the layers' it opens too); with `still`, each landed as it is read. */
+  /** `run` done on the live instance within `most` ms (played.ts `acted`), every animation it starts read as a clip (with `layers`, the layers' it opens too); with `still`, each landed as it is read. */
   async function act(
     run: () => Promise<void>,
     still: boolean,
     { layers = false, most = PLAY_MS } = {}
   ): Promise<{ clips: ClipRead[]; cut: number; held: Held[] }> {
-    const had = focusOfPage(drawing.ownerDocument);
-    /** The animations still running when the wait for them ended, landed. */
-    let cut = 0;
     // The drawing's own clock: its animations' times are its document's timeline's.
-    const clock = viewOf(drawing).performance;
-    const t0 = clock.now();
-    const seen = new Map<Animation, number>();
+    const t0 = viewOf(drawing).performance.now();
     const taken: Taken[] = [];
     const t0Timeline = Number(drawing.ownerDocument.timeline.currentTime) || t0;
     /**
@@ -1292,80 +1344,33 @@ export function bootStage(
      * frame share one moment; the frame it was first seen in only while
      * the engine has not yet started it.
      */
-    const startOf = (animation: Animation, first: number) =>
+    const setOffAt = (animation: Animation, first: number) =>
       typeof animation.startTime === "number"
         ? animation.startTime - t0
         : first;
-    const take = (animation: Animation, first: number) => {
-      if (statesOwn(animation)) {
-        return;
-      }
-      const one = takenOf(animation, first, t0Timeline);
-      if (one) {
+    const starts = new Map<Animation, number>();
+    const cut = await acted(run, {
+      animations: () => animationsOf(drawing, layers ? layersOf(drawing) : []),
+      began: (animation, first) => {
+        const one = takenOf(animation, first, t0Timeline);
+        if (!one) {
+          return;
+        }
         // An authored clip's custom property on the drawing's root interpolates as it runs, so a mockup binds to its live value.
         if (one.target && rootOf(one.target)) {
           interpolated(one.keyframes);
         }
         taken.push(one);
-      }
-      if (still) {
-        land(animation);
-      }
-    };
-    let watching = true;
-    const scan = () => {
-      for (const animation of animationsNow(layers)) {
-        // Landed as it is read, one held paused is read once it runs.
-        if (!(seen.has(animation) || (still && heldPaused(animation)))) {
-          const first = clock.now() - t0;
-          seen.set(animation, first);
-          take(animation, first);
+      },
+      body: drawing,
+      most,
+      ran: () => {
+        for (const one of taken) {
+          starts.set(one.animation, setOffAt(one.animation, one.first));
         }
-      }
-    };
-    const watch = () => {
-      if (watching) {
-        scan();
-        requestAnimationFrame(watch);
-      }
-    };
-    // What already runs is the state's own, not this press's.
-    for (const animation of animationsNow(layers)) {
-      seen.set(animation, -1);
-    }
-    requestAnimationFrame(watch);
-    const starts = new Map<Animation, number>();
-    // A play's press focuses a control, which would scroll it into view: the component's own scrolls of the page are stopped while it plays (held-scroll.ts).
-    const play = async () => {
-      const ran = await readWithin(most, run);
-      if (ran.kind === "unanswered") {
-        throw new PlayTooLong(`The play ran past ${most / 1000} s.`);
-      }
-      // The press's own frame: what it set has started its animations.
-      await frameTick();
-      scan();
-      for (const one of taken) {
-        starts.set(one.animation, startOf(one.animation, one.first));
-      }
-      await quietOf(seen);
-      // A move longer than its read (a 30-minute fill, cut at MOTION_MS) is whole in its clips: nothing of it is left running.
-      for (const [animation, since] of seen) {
-        if (
-          since >= 0 &&
-          animation.playState === "running" &&
-          !statesOwn(animation)
-        ) {
-          cut += 1;
-          land(animation);
-        }
-      }
-    };
-    try {
-      await stillPage(play);
-    } finally {
-      watching = false;
-      giveBack(had);
-    }
+      },
+      still,
+    });
     const held = heldOf(taken, starts);
     return { clips: held.map((one) => one.read), cut, held };
   }
@@ -1441,8 +1446,8 @@ export function bootStage(
 
   /**
    * The panel's reach (core `STAGE_REACH`): the first, one on another
-   * states file, or one from nothing mounts the component at `to`, at
-   * rest; with `play`, the move into `to` plays on the drawing from `from`
+   * states file, or one from nothing mounts the component at `to`, as its
+   * story leaves it (its play played, unseen); with `play`, the move into `to` plays on the drawing from `from`
    * (stood there first unless it stands there now), its timeline docked
    * over it; else `to`'s args are set on it in place, or, once he has
    * pressed or typed in it, `to` is mounted afresh. A later reach passes
@@ -1614,8 +1619,9 @@ export function bootStage(
    * afresh where it doesn't stand there (a played move, a move he chose by
    * name) and `to` is played or set in place from it; for a first
    * reach, one on another states file, one from nothing, one after a
-   * fault, or one the instance can't be set to in place ({@link settableTo}),
-   * `to` itself, mounted afresh, and nothing more is done (`opened`).
+   * fault, one with a play of its own, or one the instance can't be set to
+   * in place ({@link settableTo}), `to` itself, mounted afresh as its story
+   * leaves it ({@link show}), and nothing more is done (`opened`).
    */
   async function standFor(
     asking: StageReach,
@@ -1633,13 +1639,14 @@ export function bootStage(
       live.section !== target.section ||
       asking.from === null ||
       fault ||
+      ownPlay(target) ||
       !settableTo(live.section, live.mountedAs, target)
     ) {
-      await open(target);
+      await show(target);
       return "opened";
     }
     if (handled) {
-      await open(target, false);
+      await show(target, false);
       return "opened";
     }
     return "acts";
@@ -1684,41 +1691,34 @@ export function bootStage(
     }
   }
 
-  /** `to`'s story's `play` on the live instance: its args and `update` the instance's own, and the `play` the one in the instance's own copy of the states file (own.ts), whose variables and stores that instance stands on. */
+  /** `to`'s story's `play` on the live instance (played.ts `runPlay`): its args and `update` the instance's own, and the `play` the one in the instance's own copy of the states file (own.ts), whose variables and stores that instance stands on. */
   async function runPlay(written: PlayFn, target: Target): Promise<void> {
-    let current = { ...(live?.args ?? {}) };
     const play =
       (live &&
         page.csfOf(moduleOf(live.section, live.mountedAs), target.ref.story)
           ?.play) ||
       written;
-    // Its hovers and presses are drawn by the state classes (core stage-play.ts).
-    forceable(drawing.ownerDocument);
     inPlay = true;
     try {
-      await rehearsed(async () => {
-        await play({
-          args: current,
-          canvasElement: drawing,
-          canvas: queriesIn(drawing, layersOut, harnessWork),
-          loaded: live?.mounted?.loaded ?? {},
-          userEvent: realUser ?? userEventIn(drawing),
-          step: async (_name: string, run: () => Promise<void>) => await run(),
-          update: async (next: Record<string, unknown>) => {
-            current = { ...current, ...next };
-            live?.mounted?.update(next);
-            if (live) {
-              live.args = current;
-            }
-            await frameTick();
-          },
-        });
+      const left = await runStoryPlay(play, {
+        args: live?.args ?? {},
+        body: drawing,
+        layers: layersOut,
+        loaded: live?.mounted?.loaded ?? {},
+        query: harnessWork,
+        update: (next) => {
+          live?.mounted?.update(next);
+          if (live) {
+            live.args = { ...live.args, ...next };
+          }
+        },
+        user: realUser,
       });
+      if (live) {
+        live.args = { ...target.args, ...left };
+      }
     } finally {
       inPlay = false;
-    }
-    if (live) {
-      live.args = { ...target.args, ...current };
     }
   }
 
@@ -3149,34 +3149,6 @@ export function bootStage(
     return "refused" in target ? null : target;
   }
 
-  /**
-   * `target` stood as its story leaves it: one with a play (CSF's) mounted
-   * at the state its play starts from (its `from`, else itself) and played,
-   * each motion landed as it starts; any other mounted at rest. A play that
-   * fails is thrown: its state never came.
-   */
-  async function openPlayed(target: Target): Promise<void> {
-    const { story } = target.ref;
-    const play = page.csfOf(moduleOf(target.section, story), story)?.play;
-    const from = play ? fromOf(target) : null;
-    const start = from
-      ? resolved({ file: target.section.file, story: from })
-      : target;
-    if ("refused" in start) {
-      throw new Error(start.refused);
-    }
-    await open(start);
-    if (!play || fault) {
-      return;
-    }
-    await act(() => runPlay(play, target), true);
-    if (live) {
-      live = { ...live, ...target };
-    }
-    mark(target);
-    laid();
-  }
-
   /** The stage posed at `key` for its picture: its story mounted afresh, played where it has a play ({@link openPlayed}), at rest, its interaction forced on the drawing. */
   async function pose(
     key: string
@@ -3388,10 +3360,7 @@ export function bootStage(
 
   /** `target`'s play run from its start in its own time, its animations read. */
   async function playedRun(play: PlayFn, target: Target): Promise<Held[]> {
-    const from = fromOf(target);
-    const start = from
-      ? resolved({ file: target.section.file, story: from })
-      : target;
+    const start = startOf(target);
     if ("refused" in start) {
       throw new Error(start.refused);
     }
@@ -3430,7 +3399,7 @@ export function bootStage(
 
   /** The loops the drawing runs as it stands, each for as long as the longest of them takes a round (there and back, for one that turns): a run that ends can be held at any point of it. */
   function loopsNow(): Held[] {
-    const taken = animationsNow(true).flatMap((one) =>
+    const taken = animationsOf(drawing, layersOf(drawing)).flatMap((one) =>
       statesOwn(one) && one.timeline?.constructor.name === "DocumentTimeline"
         ? (takenOf(one, 0, 0) ?? [])
         : []
@@ -3659,25 +3628,16 @@ export function bootStage(
     });
   }
 
-  /** The story `target`'s play starts from: its `from`; null where it names none. */
-  const fromOf = ({ ref: { story }, section }: Target): string | null => {
-    const from =
-      page.csfOf(moduleOf(section, story), story)?.from ??
-      section.mod?.SHEET.stories.find((one) => one.name === story)?.from;
-    return from ? String(from) : null;
-  };
-
   /** The story `target`'s own play, and the state it starts from. */
   function movePlay(
     target: Target
   ): { run: () => Promise<void>; start: Target } | { refused: string } {
     const { story } = target.ref;
-    const from = fromOf(target);
-    const play = page.csfOf(moduleOf(target.section, story), story)?.play;
-    if (!(from && play)) {
+    const play = ownPlay(target);
+    if (!(play && fromOf(target))) {
       return { refused: measureWords.noPlay(story) };
     }
-    const start = resolved({ file: target.section.file, story: from });
+    const start = startOf(target);
     return "refused" in start
       ? start
       : { start, run: () => runPlay(play, target) };
@@ -3793,7 +3753,7 @@ export function bootStage(
         performance.clearMarks(MEASURE_MARKS.start);
         performance.clearMarks(MEASURE_MARKS.end);
       }
-      giveBack(had);
+      giveBack(drawing, had);
     }
   }
 
@@ -3833,7 +3793,7 @@ export function bootStage(
     }
     const target = resolved({ file: section.file, story: first.name });
     if (!("refused" in target)) {
-      page.quietly(queue(() => open(target)));
+      page.quietly(queue(() => show(target)));
     }
   }
 
@@ -3904,7 +3864,7 @@ export function bootStage(
         // Its states file edited: the drawing stands at its state, from the module as it reads now.
         const target = resolved(now.ref);
         if (!("refused" in target)) {
-          page.quietly(queue(() => open(target, false)));
+          page.quietly(queue(() => show(target, false)));
         }
       }
       standFirst(section);
@@ -3913,7 +3873,7 @@ export function bootStage(
       const now = live;
       const target = now ? resolved(now.ref) : null;
       if (target && !("refused" in target)) {
-        await queue(() => open(target, false));
+        await queue(() => show(target, false));
       }
     },
     // Swapped in place by its framework: the drawing stays mounted.
@@ -3962,7 +3922,7 @@ export function bootStage(
       laid();
       const now = live;
       if (fault && now?.section.loaded && !failedCards.has(now.section.file)) {
-        page.quietly(queue(() => open(now, false)));
+        page.quietly(queue(() => show(now, false)));
       }
     },
     // His view changed (a width, Fit, the scheme): what the drawing shows

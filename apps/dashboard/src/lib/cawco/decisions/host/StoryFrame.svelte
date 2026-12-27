@@ -35,6 +35,7 @@
   import type { ReservedShape } from "@cawco/core/reserved-shape";
   import {
     CANVAS_EMBED_FAILED,
+    CANVAS_EMBED_PLAYING,
     CANVAS_EMBED_SIZE,
     type EmbedShape,
     type EmbedStands,
@@ -185,6 +186,21 @@
     }
   };
 
+  /** What the newest frame says while it shows nothing: why it can't, or that its play is on its way; whether it said either. */
+  const unshown = (said: ReturnType<typeof pageSaid>): boolean => {
+    if (said?.type === CANVAS_EMBED_FAILED) {
+      drawn = null;
+      boot.fail(said.why);
+      return true;
+    }
+    if (said?.type === CANVAS_EMBED_PLAYING) {
+      // Its cover stays until the play has landed, which waits on its box in view: the next frame's boot doesn't.
+      boot.booted();
+      return true;
+    }
+    return false;
+  };
+
   /** The page's words from frame `from`. */
   const heard = (event: MessageEvent, from: number, el: HTMLIFrameElement) => {
     const newest = from === boot.boot;
@@ -198,9 +214,7 @@
       }
     }
     const said = pageSaid(event.data);
-    if (said?.type === CANVAS_EMBED_FAILED && newest) {
-      drawn = null;
-      boot.fail(said.why);
+    if (newest && unshown(said)) {
       return;
     }
     const src = newest ? boot.now?.at : drawn?.at;

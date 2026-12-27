@@ -97,6 +97,15 @@ export const sectionName = (
 export const CANVAS_EMBED_SIZE = "cawco:embed-size";
 
 /**
+ * A build's story mounted, its play about to run (agent canvas/mount.ts):
+ * the message its page posts to the page holding it, `{ type }`. It says its
+ * shape once the play has landed, which takes frames, and a browser draws a
+ * frame out of view none: so its view keeps its cover on, and lets the
+ * page's next frame boot.
+ */
+export const CANVAS_EMBED_PLAYING = "cawco:embed-playing";
+
+/**
  * A design's pick answered in its one live story ({@link answersOf}): the
  * message the page drawing it (a build's, the design graph's stage) posts to
  * the page holding it as the story calls `answer`, `{ type, value }`. The

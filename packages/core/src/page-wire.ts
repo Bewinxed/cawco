@@ -36,6 +36,7 @@ import { PREVIEW_LOCKED_MESSAGE } from "./preview/routes";
 import {
   CANVAS_AWAY,
   CANVAS_EMBED_FAILED,
+  CANVAS_EMBED_PLAYING,
   CANVAS_EMBED_SIZE,
   EMBED_STANDS,
   type EmbedStands,
@@ -222,6 +223,8 @@ export interface PageSaysBodies {
   [CARD_WRITE_AT]: Fields;
   /** A view's stories can't be shown as asked, for `why`; `threw`: what one threw, in its own words, which its build's reader keeps (agent in-page/page.ts `hearShapes`). */
   [CANVAS_EMBED_FAILED]: { threw?: string; why: string };
+  /** A view's story is mounted and its play runs: its shape comes once that has landed. */
+  [CANVAS_EMBED_PLAYING]: Bare;
   /** A canvas embed's shape; `margin` is a drawn canvas's, `stands` a design graph's, and `floats` whether its window places something of its stories the person meets. */
   [CANVAS_EMBED_SIZE]: {
     floats?: boolean;
@@ -396,6 +399,7 @@ export type PageHeard = Extract<
   {
     type:
       | typeof CANVAS_EMBED_FAILED
+      | typeof CANVAS_EMBED_PLAYING
       | typeof CANVAS_EMBED_SIZE
       | typeof PAGE_EMBED_LAID
       | typeof PREVIEW_LOCKED_MESSAGE
@@ -451,6 +455,8 @@ export function pageSaid(value: unknown): PageHeard | null {
       return typeof value.why === "string"
         ? { type: CANVAS_EMBED_FAILED, why: value.why }
         : null;
+    case CANVAS_EMBED_PLAYING:
+      return { type: CANVAS_EMBED_PLAYING };
     case CANVAS_EMBED_SIZE:
       return sizeSaid(value);
     case PAGE_EMBED_LAID:

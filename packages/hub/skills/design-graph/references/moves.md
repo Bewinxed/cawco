@@ -25,6 +25,14 @@ The design graph's Map face draws each flow move as a solid arrow from its `from
 
 See a move at points of its run with `state: { story: "Approved", strip: [0, 25, 50, 75, 100] }` (`proof.md`, Ask one thing of a frame).
 
+## What the person sees of a play
+
+A story with a `play` stands as the play leaves it wherever it is shown: your picture of it, the design graph opened on it, a Preview in a reply or on a decision page. It is mounted at its `from`, else at itself, played unseen with each motion landed, and then shown, at the size it has by then. So write the `play` that reaches the state you want judged, and read its picture before you hand it up.
+
+- A play that throws, or runs past 6 s, shows as a story that failed, named with what stopped it.
+- What a play sets off is silent until the person presses in the story: a player it starts plays muted, and a browser that refuses even that leaves the player as the component draws a refusal.
+- A play takes no focus from the person, scrolls nothing of theirs and answers no pick.
+
 ## Measure a move
 
 `artifact_read` with `measure` plays one move on the stage in a headless browser and answers `measured`: frames drawn and dropped, style and layout work, each animation Chrome kept off the compositor with its reason, the memory counters over repeats, and `faults`, each naming what, where and the fix.

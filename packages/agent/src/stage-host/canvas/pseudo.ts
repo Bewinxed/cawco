@@ -19,41 +19,24 @@
  *
  * Every rule of an app is read for it (40 ms of the dashboard's), so a
  * document's are rewritten once something in it is first put in a state
- * ({@link forceable}): a drawing at rest needs none.
+ * (state-class.ts `forceable`): a drawing at rest needs none.
  */
 
 import { isA } from "@cawco/core/realm";
 import { answerList, FAILS, HOLDS } from "./media-lists";
-
-/** Dynamic pseudo-classes, `focus` after its longer kin (Storybook's `PSEUDO_STATES`, its visited/link/target left out). */
-const PSEUDO_STATES = [
-  "hover",
-  "active",
-  "focus-visible",
-  "focus-within",
-  "focus",
-] as const;
-export type PseudoState = (typeof PSEUDO_STATES)[number];
+import {
+  allClass,
+  PREFIX,
+  PSEUDO_STATES,
+  type PseudoState,
+  stateClass,
+} from "./state-class";
 
 /** Pseudo-elements a class can't follow (Storybook's `EXCLUDED_PSEUDO_ELEMENT_PATTERNS`). */
 const EXCLUDED_PSEUDO_ELEMENT_PATTERNS = [
   "::-(webkit|moz|ms)-[a-z-]+",
   "::part\\([^)]+\\)",
 ];
-
-const PREFIX = "cawco-";
-/** The class an element carries to stand in a state itself (`.cawco-focus`). */
-export const stateClass = (state: PseudoState): string => `${PREFIX}${state}`;
-/** How each document's rules are made to answer the state classes, by the document. */
-const forcing = new WeakMap<Document, () => void>();
-/** Document `doc`'s rules answer the state classes once `rewrite` has run. */
-export const forceableBy = (doc: Document, rewrite: () => void): void => {
-  forcing.set(doc, rewrite);
-};
-/** Document `doc`'s rules answer {@link stateClass} and {@link allClass} from now on: called before either is put on anything in it. */
-export const forceable = (doc: Document): void => forcing.get(doc)?.();
-/** The class a frame's body carries to force a state on everything in it. */
-export const allClass = (state: PseudoState): string => `${PREFIX}${state}-all`;
 
 const selectorStartPattern = /[|>+~,\s(]/u;
 const pseudoStatePattern = new RegExp(`:(${PSEUDO_STATES.join("|")})`, "gu");

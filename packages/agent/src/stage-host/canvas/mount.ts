@@ -17,6 +17,10 @@
  * whatever the window, and cut to its crop. Two stories of one states file
  * share its modules in one document: a page never draws two there that seed
  * them (hub artifacts/drawn-in-page.ts).
+ *
+ * A story with a play stands as the play leaves it, as its agent's picture
+ * of it does: mounted at the state the play starts from, played (played.ts,
+ * which only such a story loads), and then handed over.
  */
 
 import { type Scheme, type StoryCrop, storyRefOf } from "@cawco/core/stage";
@@ -32,18 +36,22 @@ import {
   wearScheme,
 } from "./body";
 import { type CropHeld, holdCrop } from "./ink";
-import { CUT_FRAME, type Holding, holdLayers } from "./layers";
+import { CUT_FRAME, type Holding, holdLayers, layersOf } from "./layers";
 import {
   type Adapter,
+  type PlayFn,
   type SectionModule,
   type StoryStands,
   untilArrived,
 } from "./page";
-import { StoryPreparer, storySpec, writtenArgs } from "./story-ready";
+import type { PlayOn, playMounted } from "./played";
+import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 
 /** What a build hands its mount: its adapter (host.ts `ADAPTER`), what every story stands in, and each story's own code, by its states file then its name. */
 export interface BuiltLoads {
   adapter: () => Promise<Adapter>;
+  /** What a story's play is run with (played.ts). */
+  play: () => Promise<{ playMounted: typeof playMounted }>;
   /** The app's global styles, in order, then the project's preview file. */
   shared: () => Promise<StoryStands>;
   stories: Record<string, Record<string, () => Promise<SectionModule>>>;
@@ -61,6 +69,8 @@ interface StoryAsk {
   failed?: (error: unknown) => void;
   /** Hears its drawing measured again, and whether it has come to rest once (layers.ts `Holding`). */
   holding?: Holding;
+  /** Hears it mounted and its play about to run: it stands once that has landed, which waits on the browser drawing frames of it. */
+  playing?: () => void;
   scheme: Scheme;
   /** `file:Story`, or `Story` alone where one states file of the build has it. */
   story: string;
@@ -99,9 +109,9 @@ export type MountStory = (
   ask: StoryAsk
 ) => Promise<MountedStory>;
 
-/** Its code didn't load (`load`), or it threw as it was made ready or mounted (`threw`, the error its `cause`). */
+/** Its code didn't load (`load`), it threw as it was made ready or mounted (`threw`, the error its `cause`), or its play did (`play`). */
 export class StoryRefused extends Error {
-  readonly kind: "load" | "threw";
+  readonly kind: "load" | "play" | "threw";
   constructor(
     message: string,
     { cause, kind }: { cause?: unknown; kind: StoryRefused["kind"] }
@@ -121,6 +131,38 @@ function madeFrame(): Pick<MountedStory, "body" | "frame"> {
   const body = drawingBody(document);
   frame.append(body);
   return { frame, body };
+}
+
+/** Story `name`'s play, and the story it starts at: its `from`, else itself; null for one with none. */
+function playOf(
+  { module: mod, SHEET }: SectionModule,
+  name: string
+): { play: PlayFn; start: string } | null {
+  const csf = csfOf(mod, name);
+  if (!csf?.play) {
+    return null;
+  }
+  const from = csf.from ?? SHEET.stories.find((one) => one.name === name)?.from;
+  const start = from ? String(from) : name;
+  if (!(start in mod)) {
+    throw new StoryRefused(`It starts from ${start}, which isn't here.`, {
+      kind: "play",
+    });
+  }
+  return { play: csf.play, start };
+}
+
+/** A story just mounted in `body` held in its frame: as tall as its screen where it has a width and no height of its own, as it fills a window; cut to its `crop`; and grown round what it opens. */
+function frameHeld(
+  { body, frame }: Pick<MountedStory, "body" | "frame">,
+  crop: StoryCrop | null,
+  { beside = false, holding }: StoryAsk
+) {
+  if (heightless(body)) {
+    body.style.blockSize = "100dvh";
+  }
+  const cut = crop ? holdCrop(frame, body, crop, beside) : null;
+  return { cut, held: holdLayers(frame, body, holding, beside) };
 }
 
 /** The mount a build exports: one per document, whatever it is asked. */
@@ -154,17 +196,39 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     return { file: holder, name };
   };
 
+  /** The story `played` names, just mounted as `drawn` in `body`, played to where its play leaves it; what stops it refuses the mount as the play's. */
+  const playedOut = async (
+    { play }: { play: PlayFn },
+    ask: StoryAsk,
+    on: Omit<PlayOn, "beside" | "layers">
+  ): Promise<void> => {
+    try {
+      ask.playing?.();
+      const { playMounted: run } = await loads.play();
+      await run(play, {
+        ...on,
+        beside: ask.beside ?? false,
+        layers: () => layersOf(on.body),
+      });
+    } catch (error) {
+      throw new StoryRefused(messageOf(error), { cause: error, kind: "play" });
+    }
+  };
+
   const mountNow = async (
     into: HTMLElement,
     ask: StoryAsk,
     { file, name }: { file: string; name: string },
-    { module: mod, SHEET }: SectionModule,
+    section: SectionModule,
     [adapter, stands]: [Adapter, StoryStands]
   ): Promise<MountedStory> => {
+    const { module: mod, SHEET } = section;
     const story = SHEET.stories.find((one) => one.name === name);
     if (!story) {
       throw new StoryRefused(`${file} has no story ${name}.`, { kind: "load" });
     }
+    const played = playOf(section, name);
+    const start = played?.start ?? name;
     const given: (() => unknown)[] = [];
     const cleanup = preparer.cleanupOf(given);
     const { frame, body } = madeFrame();
@@ -177,9 +241,10 @@ export function storyMounter(loads: BuiltLoads): MountStory {
     };
     try {
       await preparer.tidied();
-      const args = { ...writtenArgs(mod, name), ...askedArgs(ask) };
-      const spec = storySpec(file, mod, name, args, stands);
-      await preparer.prepare(mod, name, spec, {}, given);
+      const args = { ...writtenArgs(mod, start), ...askedArgs(ask) };
+      const spec = storySpec(file, mod, start, args, stands);
+      const loaded: Record<string, unknown> = {};
+      await preparer.prepare(mod, start, spec, loaded, given);
       bodies ??= bodyGroundIn([
         ...document.styleSheets,
         ...document.adoptedStyleSheets,
@@ -222,17 +287,17 @@ export function storyMounter(loads: BuiltLoads): MountStory {
         throw thrown[0];
       }
       hear = (error) => ask.failed?.(error);
-      // A story with a width and no height of its own is drawn as tall as its screen, as it fills a window.
-      if (heightless(body)) {
-        body.style.blockSize = "100dvh";
-      }
       const { crop } = story;
-      const cut = crop ? holdCrop(frame, body, crop, beside) : null;
-      if (cut) {
-        undo.push(cut.release);
+      const { cut, held } = frameHeld({ body, frame }, crop, ask);
+      undo.push(() => cut?.release(), held.release);
+      if (played) {
+        await playedOut(played, ask, {
+          args: spec.args,
+          body,
+          loaded,
+          update: drawn.update,
+        });
       }
-      const held = holdLayers(frame, body, ask.holding, beside);
-      undo.push(held.release);
       return {
         across: () =>
           CUT_FRAME in frame.dataset ? frame.offsetWidth : held.across(),
@@ -246,7 +311,9 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       };
     } catch (error) {
       await down();
-      throw new StoryRefused(messageOf(error), { cause: error, kind: "threw" });
+      throw error instanceof StoryRefused
+        ? error
+        : new StoryRefused(messageOf(error), { cause: error, kind: "threw" });
     }
   };
 
@@ -259,6 +326,10 @@ export function storyMounter(loads: BuiltLoads): MountStory {
       const shared = await ground;
       const section = await loads.stories[at.file]?.[at.name]?.();
       if (section) {
+        if (csfOf(section.module, at.name)?.play) {
+          // Asked for now: it is needed once the story stands. Its failure is the play's, which asks again.
+          loads.play().catch(() => undefined);
+        }
         return [section, shared];
       }
     } catch (error) {

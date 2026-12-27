@@ -42,7 +42,8 @@ import { stageScroll } from "./held-scroll";
 import { type deltaOf, keyframeEffectOf } from "./measure";
 import type { OwnModules, RunnerModule } from "./own";
 import type { PageStyle } from "./page-style";
-import type { PseudoState, Rewrite } from "./pseudo";
+import type { Rewrite } from "./pseudo";
+import type { PseudoState } from "./state-class";
 
 /** What the adapter is handed for one story (Storybook's `decorateStory` inputs). */
 export interface MountSpec {
@@ -432,6 +433,9 @@ export const frameTick = () =>
 
 /** The longest a drawing is waited on to settle, ms: one whose motion never ends (a script writing it every frame, a chain of arrivals) is read as it stands then. */
 export const SETTLE_MOST_MS = 3000;
+
+/** The quiet a drawing comes to as it mounts, ms: its own arrivals (a read-back the hub answered) have played, so what is done to it next is done to it at rest. */
+export const REST_MS = 600;
 
 /** An animation the state runs as its own: a loop, or one on a scroller's timeline. It never ends, so nothing waits on it and nothing lands it. */
 export const statesOwn = (animation: Animation) =>

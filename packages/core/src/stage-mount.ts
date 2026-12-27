@@ -37,3 +37,7 @@ export type MountInPage = (
   into: HTMLElement,
   ask: PageStoryAsk
 ) => Promise<PageStory>;
+
+/** Whether `error`, which refused a mount, is the story's play stopping (agent canvas/mount.ts `StoryRefused`, a class of the build's own). */
+export const stoppedPlay = (error: unknown): boolean =>
+  error instanceof Error && "kind" in error && error.kind === "play";

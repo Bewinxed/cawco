@@ -86,7 +86,7 @@ import { seeThrough } from "./ground";
 import { inTopLayer } from "./layers";
 import { describe, writtenAt } from "./measure";
 import { ColoursWritten, paintsAsked, type TokenAsk, tokensOf } from "./paints";
-import { forceable, stateClass } from "./pseudo";
+import { forceable, stateClass } from "./state-class";
 
 const SVG = "http://www.w3.org/2000/svg";
 

@@ -409,6 +409,9 @@ export const graphWords = {
   /** A Preview's story threw, as it mounted or since: `said` its error's first line, quoted; none where it said nothing. */
   storyThrew: (story: string, said: string) =>
     `its story ${story} threw${said ? `: ${said}` : "."}`,
+  /** A story's play stopped before the state it plays to: `said` as {@link storyThrew}'s. */
+  playThrew: (story: string, said: string) =>
+    `the play of ${story} stopped${said ? `: ${said}` : "."}`,
   tryAgain: "Try again",
   /** A Preview names stories no states file of its canvas holds, said in the Preview's place. */
   storiesMissing: (canvas: string, missing: readonly string[]) =>

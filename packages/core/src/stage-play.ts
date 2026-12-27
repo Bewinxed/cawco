@@ -46,13 +46,29 @@ const middleOf = (el: Element) => {
  */
 function standing(
   el: Element,
-  { clientX, clientY }: ReturnType<typeof middleOf>
+  { clientX, clientY }: ReturnType<typeof middleOf>,
+  roots: readonly HTMLElement[]
 ): Element {
   if (el.isConnected) {
     return el;
   }
   const hit = el.ownerDocument.elementFromPoint(clientX, clientY);
-  return hit?.closest(el.localName) ?? hit ?? el;
+  // Never what stands under a drawing no press reaches yet: a page mounts one inert until it stands, over parts of its own.
+  if (hit && roots.some((root) => root.contains(hit))) {
+    return hit.closest(el.localName) ?? hit;
+  }
+  const under = roots
+    .flatMap((root) => [...root.querySelectorAll(el.localName)])
+    .filter((one) => {
+      const { bottom, left, right, top } = one.getBoundingClientRect();
+      return (
+        clientX >= left &&
+        clientX <= right &&
+        clientY >= top &&
+        clientY <= bottom
+      );
+    });
+  return under.at(-1) ?? el;
 }
 
 /**
@@ -125,8 +141,12 @@ export interface UserEvent {
   wait: (ms: number) => Promise<void>;
 }
 
-/** Events made in script into a frame, its focus kept inside it: the person's browser's plays, which no DevTools Protocol reaches. */
-export function userEventIn(frame: HTMLElement): UserEvent {
+/** Events made in script into a frame and the layers it opened, its focus kept inside it: the person's browser's plays, which no DevTools Protocol reaches. */
+export function userEventIn(
+  frame: HTMLElement,
+  layers: () => readonly HTMLElement[] = () => []
+): UserEvent {
+  const roots = () => [frame, ...layers()];
   const key = async (target: Element, name: string) => {
     const view = viewOf(target);
     for (const type of ["keydown", "keypress", "keyup"]) {
@@ -151,7 +171,7 @@ export function userEventIn(frame: HTMLElement): UserEvent {
       const at = middleOf(el);
       el.classList.add("cawco-hover");
       await settle();
-      standing(el, at).classList.add("cawco-hover");
+      standing(el, at, roots()).classList.add("cawco-hover");
     },
     async unhover(el) {
       el.classList.remove("cawco-hover", "cawco-active");
@@ -168,7 +188,7 @@ export function userEventIn(frame: HTMLElement): UserEvent {
     async click(aimed) {
       const at = middleOf(aimed);
       await this.hover(aimed);
-      const el = standing(aimed, at);
+      const el = standing(aimed, at, roots());
       refuseDisabled(el);
       pointer(el, "pointerdown");
       pointer(el, "mousedown");

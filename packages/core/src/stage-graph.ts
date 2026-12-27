@@ -179,7 +179,8 @@ interface MoveRead {
 
 /**
  * Pane → page. The page stands at `to`: the first reach, one on another
- * states file, or one from nothing (`from` null) mounts it afresh at rest;
+ * states file, or one from nothing (`from` null) mounts it afresh as its story leaves it, its own `play`
+ * played unseen;
  * any other sets `to`'s args on the live instance, its own motion read as
  * it runs, then holds it to a fresh drawing of `to` and mounts it anew where
  * they differ. `play`: the move into `to` runs its story's `play` on the

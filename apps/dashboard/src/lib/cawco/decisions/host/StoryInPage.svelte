@@ -15,7 +15,11 @@
   import { CARDS_HOST, PAGE_OPTION } from "@cawco/core/house-root";
   import type { ReservedShape } from "@cawco/core/reserved-shape";
   import { type Scheme, storyRefOf } from "@cawco/core/stage";
-  import type { MountInPage, PageStory } from "@cawco/core/stage-mount";
+  import {
+    type MountInPage,
+    type PageStory,
+    stoppedPlay,
+  } from "@cawco/core/stage-mount";
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { graphWords } from "@cawco/core/words/graph";
   import { getContext, onDestroy, untrack } from "svelte";
@@ -82,7 +86,10 @@
     console.error(`[decision-page] story ${story} is not drawn:`, error);
     const said = error instanceof Error ? error.message : String(error);
     fault = decisionsWords.previewFailed(
-      graphWords.storyThrew(storyRefOf(story).story, said)
+      (stoppedPlay(error) ? graphWords.playThrew : graphWords.storyThrew)(
+        storyRefOf(story).story,
+        said
+      )
     );
     takeDown(standing);
     standing = null;

@@ -1836,14 +1836,17 @@ const ownProperty = (object: Node | null, key: string): Node | undefined =>
   );
 
 /**
- * The meta's `component`, where story `story` names its own: the meta's is
- * then never mounted for it, and left in, it would bring its whole
- * component into the story's chunk.
+ * The meta's `component`, where each of `stories` names its own: the meta's
+ * is then never mounted for them, and left in, it would bring its whole
+ * component into their chunk.
  */
-function metaComponentPassedBy(body: Node[], story: string): Node | undefined {
+function metaComponentPassedBy(
+  body: Node[],
+  stories: readonly string[]
+): Node | undefined {
   const scope = scopeOf(body);
-  const own = exportsOf(body).find((one) => one.name === story);
-  if (!ownProperty(own?.object ?? null, "component")) {
+  const own = exportsOf(body).filter((one) => stories.includes(one.name));
+  if (own.some(({ object }) => !ownProperty(object, "component"))) {
     return;
   }
   return ownProperty(metaObject(body, scope), "component");
@@ -1889,9 +1892,10 @@ const exportedAs = (specifier: Node): string | null => {
   return textOf(exported, "name") ?? textOf(exported, "value") ?? null;
 };
 
-/** Whether an exported name is one a cut to `story` offers: the story, the meta and Storybook's own order. */
-const offered = (name: string | null, story: string): boolean =>
-  name === story || name === "default" || name === "__namedExportsOrder";
+/** The names a cut offers: its stories', the meta's and Storybook's own order's. */
+type Offers = ReadonlySet<string | null>;
+const offersOf = (stories: readonly string[]): Offers =>
+  new Set([...stories, "default", "__namedExportsOrder"]);
 
 /** Whether `node` exports values the file may hold beside its story: `export const`, `export function`, `export { … }`; a type is none. */
 const exportsValues = (node: Node): boolean =>
@@ -1936,19 +1940,19 @@ function assignedTo(node: Node): string | null {
 }
 
 /**
- * The names each statement of `body` is kept for in a cut to `story`, or
- * null for one kept whatever reads it: the story's own export, the meta, a
+ * The names each statement of `body` is kept for in a cut that offers `offers`, or
+ * null for one kept whatever reads it: an export it offers, the meta, a
  * type, and anything that has an effect as the file loads. Another story's
  * export is kept for its name, and its `Other.play = …` along with it.
  */
-function keptFor(body: Node[], story: string): Map<Node, string[] | null> {
+function keptFor(body: Node[], offers: Offers): Map<Node, string[] | null> {
   const made = madeHere(body);
   const namesOf = (node: Node): string[] | null => {
     if (exportsValues(node)) {
       const names = child(node, "declaration")
         ? declaredBy(node)
         : children(node, "specifiers").map(exportedAs);
-      if (names.length === 0 || names.some((name) => offered(name, story))) {
+      if (names.length === 0 || names.some((name) => offers.has(name))) {
         return null;
       }
       return child(node, "declaration") ? declaredBy(node) : [];
@@ -1962,9 +1966,9 @@ function keptFor(body: Node[], story: string): Map<Node, string[] | null> {
   return new Map(body.map((node) => [node, namesOf(node)]));
 }
 
-/** The statements of `body` a cut to `story` keeps: those kept whatever reads them ({@link keptFor}), and each one they read, however far; what is under `left` reads nothing. */
-function keptWith(body: Node[], story: string, left: Set<Node>): Set<Node> {
-  const names = keptFor(body, story);
+/** The statements of `body` a cut that offers `offers` keeps: those kept whatever reads them ({@link keptFor}), and each one they read, however far; what is under `left` reads nothing. */
+function keptWith(body: Node[], offers: Offers, left: Set<Node>): Set<Node> {
+  const names = keptFor(body, offers);
   const byName = new Map<string, Node[]>();
   for (const [node, own] of names) {
     for (const name of own ?? []) {
@@ -1986,8 +1990,8 @@ function keptWith(body: Node[], story: string, left: Set<Node>): Set<Node> {
   return kept;
 }
 
-/** What takes the exports a cut to `story` doesn't offer out of a statement it keeps: the declaration stays, as the file's own. */
-function unexported(text: string, node: Node, story: string): Splice[] {
+/** What takes the exports `offers` doesn't name out of a statement it keeps: the declaration stays, as the file's own. */
+function unexported(text: string, node: Node, offers: Offers): Splice[] {
   if (!exportsValues(node)) {
     return [];
   }
@@ -1995,10 +1999,10 @@ function unexported(text: string, node: Node, story: string): Splice[] {
   const declaration = child(node, "declaration");
   if (declaration) {
     const names = declaredBy(node);
-    if (names.every((name) => offered(name, story))) {
+    if (names.every((name) => offers.has(name))) {
       return [];
     }
-    const still = names.filter((name) => offered(name, story));
+    const still = names.filter((name) => offers.has(name));
     return [
       { from, to: declaration.start ?? from, text: "" },
       ...(still.length > 0
@@ -2013,7 +2017,7 @@ function unexported(text: string, node: Node, story: string): Splice[] {
     ];
   }
   const specifiers = children(node, "specifiers");
-  const still = specifiers.filter((one) => offered(exportedAs(one), story));
+  const still = specifiers.filter((one) => offers.has(exportedAs(one)));
   if (still.length === specifiers.length) {
     return [];
   }
@@ -2024,9 +2028,79 @@ function unexported(text: string, node: Node, story: string): Splice[] {
   return [{ from, to, text: `export { ${list} }${tail}` }];
 }
 
+/** What story `name` is written with, in the order it is said: its fields, those assigned to it later (`Story.play = …`), and those of each story spread into it, as deep as they go. */
+function fieldsSaid(
+  {
+    assigned,
+    scope,
+  }: { assigned: Map<string, Map<string, Node>>; scope: Scope },
+  name: string,
+  seen: ReadonlySet<string> = new Set()
+): Map<string, Node> {
+  const said = new Map<string, Node>();
+  if (seen.has(name)) {
+    return said;
+  }
+  const object = bare(scope.get(name) ?? null);
+  for (const property of children(object ?? { type: "" }, "properties")) {
+    const spread =
+      property.type === "SpreadElement"
+        ? identifier(bare(child(property, "argument")))
+        : null;
+    const key = keyOf(property);
+    if (spread) {
+      const theirs = fieldsSaid(
+        { assigned, scope },
+        spread,
+        new Set([...seen, name])
+      );
+      for (const [field, value] of theirs) {
+        said.set(field, value);
+      }
+    } else if (key !== null) {
+      said.set(key, child(property, "value") ?? property);
+    }
+  }
+  for (const [field, value] of assigned.get(name) ?? []) {
+    said.set(field, value);
+  }
+  return said;
+}
+
+/** `story` and, where it has a play that starts from another story of the file (its `from`), that one. */
+function storiesHeld(body: Node[], story: string): string[] {
+  const names = new Set(exportsOf(body).map((one) => one.name));
+  const said = fieldsSaid(
+    { assigned: assignedOf(body), scope: scopeOf(body) },
+    localName(body, story)
+  );
+  const from = said.has("play")
+    ? literal(said.get("from") ?? null)?.value
+    : null;
+  return typeof from === "string" && from !== story && names.has(from)
+    ? [story, from]
+    : [story];
+}
+
+/** The name the file itself gives the story it exports as `story` (`export { Waiting as Asked }`). */
+function localName(body: Node[], story: string): string {
+  const specifier = body
+    .filter(exportsValues)
+    .flatMap((node) => children(node, "specifiers"))
+    .find((one) => exportedAs(one) === story);
+  return identifier(child(specifier ?? { type: "" }, "local")) ?? story;
+}
+
+/** The stories a cut of story file `file` to `story` offers ({@link storyOnly}): it, and the one its play starts from. */
+export const storiesIn = (
+  file: string,
+  text: string,
+  story: string
+): string[] => storiesHeld(parsed(file, text), story);
+
 /**
- * Story file `file`'s text cut to its meta and one story, `story`, with
- * what they read, however far: an import, a function, a variable, another
+ * Story file `file`'s text cut to its meta and one story, `story`, the one
+ * its play starts from ({@link storiesIn}), and what they read, however far: an import, a function, a variable, another
  * story whose args it takes, which stays as the file's own and is offered
  * as no story of the cut. It is what a build's chunk of that story alone
  * holds (host.ts `builtPlugin`), so a Preview of one story loads that
@@ -2035,16 +2109,18 @@ function unexported(text: string, node: Node, story: string): Splice[] {
  */
 export function storyOnly(file: string, text: string, story: string): string {
   const body = parsed(file, text);
-  const passed = metaComponentPassedBy(body, story);
+  const stories = storiesHeld(body, story);
+  const offers = offersOf(stories);
+  const passed = metaComponentPassedBy(body, stories);
   const unoffered = body
     .filter(exportsValues)
     .flatMap((node) => children(node, "specifiers"))
-    .filter((one) => !offered(exportedAs(one), story));
+    .filter((one) => !offers.has(exportedAs(one)));
   const left = new Set([...unoffered, ...(passed ? [passed] : [])]);
-  const kept = keptWith(body, story, left);
+  const kept = keptWith(body, offers, left);
   const splices = body.flatMap((node): Splice[] =>
     kept.has(node)
-      ? unexported(text, node, story)
+      ? unexported(text, node, offers)
       : [{ from: node.start ?? 0, to: node.end ?? 0, text: "" }]
   );
   if (passed) {

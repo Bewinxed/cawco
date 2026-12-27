@@ -165,6 +165,7 @@ const svelteShims = async (): Promise<string> =>
 const CANVAS = new URL("./canvas/runtime.ts", import.meta.url).pathname;
 const READER = new URL("./canvas/reader.ts", import.meta.url).pathname;
 const STORY = new URL("./canvas/story.ts", import.meta.url).pathname;
+const PLAY = new URL("./canvas/played.ts", import.meta.url).pathname;
 const PAGES = new URL("./canvas/pages.ts", import.meta.url).pathname;
 
 /**
@@ -209,15 +210,69 @@ const outputText = (
  * (`story.js`): each bundle carries only what its entry imports, so no page
  * a person uses carries the reader, and no build the canvas page.
  */
-async function canvasRuntime(entry: string, what: string): Promise<string> {
+async function canvasRuntime(
+  entry: string,
+  what: string,
+  /** Files of no disk, by their paths. */
+  files: Record<string, string> = {}
+): Promise<string> {
   const result = await bundled(what, {
     entrypoints: [entry],
     target: "browser",
     format: "esm",
     minify: true,
+    files,
   });
   await refuseSchemeLowering(what, result.outputs);
   return await outputText(what, result.outputs);
+}
+
+/** The files a play's bundle shares with a build's mount: each holds the page's one state of what it does. */
+const SHARED = /^\.\/(answer|held-focus|held-scroll|page|state-class)$/u;
+/** The mount as a build's modules name it (host.ts `stageModule`), and a file of it as the play's bundle asks it for what that file exports. */
+const MOUNT_NAME = "cawco:stage/story.js";
+const TAKEN =
+  /import\s*\{([^}]*)\}\s*from\s*"cawco:stage\/story\.js#([\w-]+)"/gu;
+const TAKEN_FROM = /cawco:stage\/story\.js#[\w-]+/gu;
+const AS = /\s+as\s+/u;
+
+/**
+ * What a build draws its stories with, as two bundles: its mount
+ * (`canvas/story.ts`), and what a story's play is run with
+ * (`canvas/played.ts`, `cawco:stage/play.js`), which only a page whose story
+ * has a play loads. The files both stand on ({@link SHARED}) are the
+ * mount's alone, whose state is the page's: the play's bundle is made first
+ * and imports what it uses of them from the mount, and the mount's exports
+ * just that beside its own.
+ */
+async function buildMount(): Promise<{ play: string; story: string }> {
+  const what = "A build's plays";
+  const plays = await bundled(what, {
+    entrypoints: [PLAY],
+    target: "browser",
+    format: "esm",
+    minify: true,
+    plugins: [
+      {
+        name: "a play's page",
+        setup(build) {
+          build.onResolve({ filter: SHARED }, ({ path }) => ({
+            external: true,
+            path: `${MOUNT_NAME}#${path.slice(2)}`,
+          }));
+        },
+      },
+    ],
+  });
+  const play = await outputText(what, plays.outputs);
+  const taken = [...play.matchAll(TAKEN)].map(([, names = "", file]) => {
+    const each = names.split(",").map((one) => one.trim().split(AS)[0]);
+    return `export { ${each.join(", ")} } from ${JSON.stringify(join(dirname(STORY), `${file}.ts`))};`;
+  });
+  const entry = `export { builtStories } from ${JSON.stringify(STORY)};\n${taken.join("\n")}`;
+  const at = join(dirname(STORY), "mount-entry.ts");
+  const story = await canvasRuntime(at, "A build's mount", { [at]: entry });
+  return { play: play.replaceAll(TAKEN_FROM, MOUNT_NAME), story };
 }
 
 /** A script a document the stage serves carries inline, bundled: a browser IIFE. A design folder's canvas (canvas/pages.ts, host.ts `servePages`). */
@@ -234,14 +289,15 @@ async function inlineScript(entry: string, what: string): Promise<string> {
 
 /** The host, bundled: its text. */
 export async function buildStageHost(): Promise<string> {
-  const [runtime, reader, story, pages, tokens, faces] = await Promise.all([
-    canvasRuntime(CANVAS, "The canvas runtime"),
-    canvasRuntime(READER, "The stage's reading runtime"),
-    canvasRuntime(STORY, "A build's mount"),
-    inlineScript(PAGES, "A design's canvas"),
-    themeVariablesCss(),
-    canvasFaces(),
-  ]);
+  const [runtime, reader, { play, story }, pages, tokens, faces] =
+    await Promise.all([
+      canvasRuntime(CANVAS, "The canvas runtime"),
+      canvasRuntime(READER, "The stage's reading runtime"),
+      buildMount(),
+      inlineScript(PAGES, "A design's canvas"),
+      themeVariablesCss(),
+      canvasFaces(),
+    ]);
   const result = await bundled("The stage host", {
     entrypoints: [HOST],
     target: "node",
@@ -255,6 +311,7 @@ export async function buildStageHost(): Promise<string> {
       __CANVAS_RUNTIME__: JSON.stringify(runtime),
       __CANVAS_READER__: JSON.stringify(reader),
       __CANVAS_STORY__: JSON.stringify(story),
+      __CANVAS_PLAY__: JSON.stringify(play),
       __PAGES_STAGE__: JSON.stringify(pages),
       __CANVAS_TOKENS__: JSON.stringify(tokens),
       __CANVAS_FACES__: JSON.stringify(faces.css),

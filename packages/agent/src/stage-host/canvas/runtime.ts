@@ -136,18 +136,11 @@ import {
   type WidthSlot,
 } from "./page";
 import { PageStyle, WINDOW_INSET } from "./page-style";
-import {
-  allClass,
-  emptyReach,
-  forceable,
-  forceableBy,
-  forceMotion,
-  type Rewrite,
-  rewriteSheet,
-} from "./pseudo";
+import { emptyReach, forceMotion, type Rewrite, rewriteSheet } from "./pseudo";
 import { onPageScheme, pageScheme } from "./scheme";
 import { holdScreen } from "./screen";
 import { bootStage } from "./stage";
+import { allClass, forceable, forceableBy } from "./state-class";
 import { csfOf, StoryPreparer, storySpec, writtenArgs } from "./story-ready";
 import "./window-events";
 

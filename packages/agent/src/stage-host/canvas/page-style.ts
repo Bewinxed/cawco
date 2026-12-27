@@ -87,6 +87,12 @@ html.cawco-stage-page .cawco-canvas:has(> [data-slot="empty"]) { padding: var(--
 @media (prefers-reduced-motion: no-preference) {
   .cawco-stage-frame[data-arriving] > .cawco-width-frame { animation: cawco-pulse var(--duration-loop) var(--ease-in-out) infinite; }
 }
+/* A story played to the state it stands at (stage.ts \`openPlayed\`): unseen until it stands there, what stands for a wait in its place past the grace. */
+.cawco-stage-frame[data-playing] > * { opacity: 0; pointer-events: none; }
+.cawco-stage-frame[data-playing]::before { content: ""; position: absolute; inset: 0; border-radius: var(--radius-sm); background: var(--color-ui);
+  opacity: 0; animation: cawco-stand 1ms var(--duration-loop) both; }
+.cawco-stage-waiting ~ .cawco-stage-frame[data-playing]::before { content: none; }
+@keyframes cawco-stand { to { opacity: 1; } }
 /* Another states file cross-fading into the drawing's frame (stage.ts \`crossFade\`): the browser's pictures of the two. */
 ::view-transition-old(cawco-stage-drawing), ::view-transition-new(cawco-stage-drawing) {
   animation-duration: var(--duration-base, 200ms); animation-timing-function: var(--ease-in-out, ease-in-out); }

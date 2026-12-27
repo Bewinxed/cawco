@@ -12,7 +12,8 @@
  * It tells that view its shape (core `CANVAS_EMBED_SIZE`) once every story
  * has mounted and laid out with its fonts, waiting on no animation frame,
  * so a page the browser draws rarely (off screen, or not shown yet) says it
- * as soon; then whether that shape is the one it rests at, which a view
+ * as soon (a story with a play stands once that has landed, which needs
+ * frames: the view is told it waits on that, `CANVAS_EMBED_PLAYING`); then whether that shape is the one it rests at, which a view
  * that knows none from this engine waits for ({@link EmbedStands}); again
  * once they have come to rest, the shape the next view reserves; and as
  * they lay out anew from then on. Until they rest it says the shape their
@@ -25,6 +26,7 @@ import { framePlaceOf, frameSaid, type PageSays } from "@cawco/core/page-wire";
 import { isA, SizeWatch } from "@cawco/core/realm";
 import {
   CANVAS_EMBED_FAILED,
+  CANVAS_EMBED_PLAYING,
   CANVAS_EMBED_SIZE,
   type EmbedStands,
   type Scheme,
@@ -99,7 +101,10 @@ function whyNot(ref: string, error: unknown): string {
   if (error instanceof StoryRefused && error.kind === "load") {
     return `${graphWords.sectionFailed.page(sectionName(null, null, file ?? story))}.`;
   }
-  return graphWords.storyThrew(story, quote(saidBy(error)));
+  const said = quote(saidBy(error));
+  return error instanceof StoryRefused && error.kind === "play"
+    ? graphWords.playThrew(story, said)
+    : graphWords.storyThrew(story, said);
 }
 
 /**
@@ -336,6 +341,7 @@ export async function drawPreview(mountStory: MountStory): Promise<void> {
           scheme,
           failed: (error) => fail(whyNot(ref, error), error),
           holding: { measured: () => told(), rested },
+          playing: () => say({ type: CANVAS_EMBED_PLAYING }),
         }).catch((error: unknown) => {
           console.error(
             `[cawco] story ${ref} is not drawn:`,
