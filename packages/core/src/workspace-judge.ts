@@ -2366,8 +2366,29 @@ const loadedIn = (
 };
 
 /**
+ * Whether a harness may load `file`, whose real path is `real` where that is
+ * known, into a session's context by itself: one `policy` lets the session
+ * read, in the workspace's clone or in a place the policy names to be read
+ * (`allowRead`). A tool may read what no entry of the policy is over, as the
+ * session's own commands do; what is loaded unasked is the workspace's own.
+ */
+const judgeLoaded = (policy: Policy, file: string, real?: string): Verdict => {
+  const verdict =
+    real === undefined
+      ? judge(policy, file, "read")
+      : judgeReal(policy, file, real, "read");
+  if (!verdict.ok) {
+    return verdict;
+  }
+  const at = real ?? realOrWhy(policy, file);
+  return deepest([policy.clone, ...policy.allowRead], at) === undefined
+    ? refused(`${file} (${at}) lies outside what a session here loads from.`)
+    : ALLOWED;
+};
+
+/**
  * The first of `files` that the harness may not put in the model's context:
- * one `policy` does not let the session read, unless the person leads it
+ * one that is not a session's to load ({@link judgeLoaded}), unless the person leads it
  * there themselves ({@link personLeads}). What each it may leads to comes
  * next. None is there when nothing is at its path, as each is reached
  * through its own folder.
@@ -2383,11 +2404,7 @@ const firstUnread = (
       continue;
     }
     seen.add(file);
-    const verdict =
-      real === undefined
-        ? judge(policy, file, "read")
-        : judgeReal(policy, file, real, "read");
-    if (!(verdict.ok || personLeads(policy, one))) {
+    if (!(judgeLoaded(policy, file, real).ok || personLeads(policy, one))) {
       return { ...one, real: real ?? realOrWhy(policy, file) };
     }
     const unread = one.leadsTo && firstUnread(policy, one.leadsTo(), seen);
@@ -2405,7 +2422,7 @@ const linkOut = (policy: Policy, file: string): string | undefined =>
         policy,
         join(realIn(policy, dirname(path)), basename(path))
       );
-      return lstatSync(at).isSymbolicLink() && !judge(policy, path, "read").ok;
+      return lstatSync(at).isSymbolicLink() && !judgeLoaded(policy, path).ok;
     } catch {
       return false;
     }
@@ -2496,7 +2513,7 @@ const isInClone = (policy: Policy, file: string): boolean => {
 export const instructionRead = (policy: Policy, file: string): boolean =>
   policy.protectConfig !== undefined ||
   !isInClone(policy, file) ||
-  judge(policy, file, "read").ok ||
+  judgeLoaded(policy, file).ok ||
   personLeads(policy, { file, theirs: true });
 
 /**
@@ -2533,7 +2550,7 @@ export interface InstructionsAt {
  * Whether the instruction files `at.harness` reads from the workspace's
  * clone, and all else it loads from it by itself ({@link Loaded}), are files
  * the workspace reads: each, and each file it includes or names, at its real
- * path, by {@link judge}. The first that is not refuses, in words that name
+ * path, by {@link judgeLoaded}. The first that is not refuses, in words that name
  * it, where it leads, and the link to mend. In a folder workspace the folder is
  * a person's, whose own instruction files go where they lead them, as in a
  * place: only what the delegate wrote, a link anywhere on the way included,
@@ -2621,8 +2638,11 @@ export const judgeInstructions = (
       ? `Have it name one inside ${policy.clone}.`
       : `Put the file or folder in the place of the link ${link}, or have it lead to one inside ${policy.clone}.`;
   const where = real === file ? "" : `it leads to ${real}, and `;
+  const why = judge(policy, file, "read").ok
+    ? "no session here loads anything from there"
+    : "this workspace does not read that";
   return refused(
-    `cawco: ${at.refusing} was refused: ${what}, but ${where}this workspace does not read that. ${wayOut}`
+    `cawco: ${at.refusing} was refused: ${what}, but ${where}${why}. ${wayOut}`
   );
 };
 
