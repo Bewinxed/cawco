@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * What the tasks further down wait on, while its own rows are scrolled away:
-   * each pinned by name under the card's title, its mark on the rail and its
+   * each pinned by name under the card's title, its
    * lines running down from it into the list's own; and last, in the titles'
    * ink, the task the rows under them belong to. It stands over the list,
    * so nothing in it moves as one comes or goes, and a name is never said
@@ -9,7 +9,6 @@
    * screen reader hears what a task waits on in the task's own row.
    */
   import { unbroken } from "@cawco/core/words/unbroken";
-  import PlanTaskMark from "./PlanTaskMark.svelte";
   import { CLEAR, joinOf, laneAt, STRANDS, WEIGHT } from "./plan-lines";
   import { PIN_FADE, PIN_ROW, type PlanPinned } from "./plan-pins.svelte";
 
@@ -53,19 +52,16 @@
     data-slot="plan-pins"
     style:--lines={pinned.gutter}
   >
-    <div class="row-inset row-under relative flex flex-col ps-0">
+    <div class="relative flex flex-col">
       {#each pinned.pins as { heads, task } (task.id)}
         <span
           class={[
-            "relative flex h-5 items-center px-items type-meta transition-opacity starting:opacity-0",
+            "row-inset flex h-5 items-center type-meta transition-opacity starting:opacity-0",
             heads ? "text-tx" : "text-tx-2",
           ]}
           data-heads={heads || undefined}
           data-pin={task.id}
         >
-          <span class="absolute inset-y-0 -start-4 flex items-center type-body">
-            <PlanTaskMark pinned {task} />
-          </span>
           <span
             class="min-w-0 overflow-clip font-medium text-ellipsis whitespace-nowrap"
             >{unbroken(task.name)}</span
@@ -74,7 +70,7 @@
       {/each}
       <svg
         aria-hidden="true"
-        class="pointer-events-none absolute top-0 -start-4 h-px w-px overflow-visible fill-none"
+        class="pointer-events-none absolute top-0 start-inset h-px w-px overflow-visible fill-none"
         stroke-linecap="round"
         stroke-linejoin="round"
         stroke-width={WEIGHT}

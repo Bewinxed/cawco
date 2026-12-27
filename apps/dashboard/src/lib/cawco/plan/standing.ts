@@ -47,3 +47,24 @@ export const placeOf = (task: PlanTask): number =>
 export const isQuiet = (task: PlanTask): boolean =>
   (task.workers.length > 0 || doing(task).length > 0) &&
   !doing(task).some((state) => state === "working" || state === "thinking");
+
+/** Whether something under the to-do at `at` is at work or waits on the person: that one moves for it, and it stands open. */
+export const movesWithin = (
+  todos: PlanTask["todos"],
+  at: number
+): boolean => {
+  const { depth } = todos[at];
+  for (let i = at + 1; i < todos.length && todos[i].depth > depth; i += 1) {
+    if (todos[i].state === "working" || todos[i].state === "needs") {
+      return true;
+    }
+  }
+  return false;
+};
+
+/** Whether a to-do that no session of its own has moves for the task: its session then stands still beside it, one movement for one piece of work. */
+export const todoMoves = ({ todos }: PlanTask): boolean =>
+  todos.some(
+    (todo, at) =>
+      todo.state === "working" && !todo.session && !movesWithin(todos, at)
+  );

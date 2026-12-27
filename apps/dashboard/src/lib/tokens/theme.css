@@ -1170,7 +1170,7 @@
 }
 /* A row that is one press (a plan's): `inside` round its words, and under a
    finger as tall as a control is (`control-lg`), its first line where a row
-   of one line has it. `row-tap-mark` stands a mark beside it on that line. */
+   of one line has it. */
 @utility row-tap {
   padding-block: var(--spacing-inside);
   @media (pointer: coarse) {
@@ -1180,26 +1180,21 @@
     );
   }
 }
-@utility row-tap-mark {
-  inset-block-start: var(--spacing-inside);
-  @media (pointer: coarse) {
-    inset-block-start: max(
-      var(--spacing-inside),
-      calc((var(--spacing-control-lg) - 1lh) / 2)
-    );
-  }
+/* A row of the plan's card, a task's name or a part of it: one press, lit as
+   every list's row is (`row-fill`). */
+@utility plan-row {
+  @apply row-inset row-fill press-tint focus-inset row-tap;
+  display: flex;
+  align-items: start;
+  column-gap: var(--spacing-items);
+  border-radius: var(--radius-sm);
+  text-align: start;
 }
 /* A to-do under another (`--depth`, how many): a mark and its gap further in for each. */
 @utility row-nested {
   padding-inline-start: calc(
     (var(--spacing-icon-16) + var(--spacing-items)) * var(--depth, 0)
   );
-}
-/* A raised row among rows with no edge (a `control`: a session on a plan's
-   task, the question it waits on): its edge comes off its padding, as a mark
-   box's does, so its mark stands on the line theirs do. */
-@utility row-raised {
-  padding-inline: calc(var(--spacing-items) - var(--box-edge));
 }
 /* A `row-inset` row with no mark, under rows that lead with one: its words
    start where theirs do, past a mark's square and `inside`. */

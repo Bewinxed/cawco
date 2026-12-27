@@ -18,23 +18,12 @@ import { minute } from "../stores/clock.svelte";
 import type { PlanWorker } from "./plan-line";
 import { doingOf, followDoing } from "./session-doing.svelte";
 
-/** Whether sessions `ids` run on more than one machine: only then does a machine's name tell anything. */
-export const onManyMachines = (ids: readonly string[]): boolean =>
-  new Set(ids.flatMap((id) => boardStore.rowOf(id)?.machineId ?? [])).size > 1;
-
 export class SessionOnTask {
-  readonly #placed: () => boolean;
   readonly #task: () => string;
   readonly #worker: () => PlanWorker;
 
   /** Made while its component initialises: it follows what the session says for as long as that stands. */
-  constructor(
-    worker: () => PlanWorker,
-    task: () => string,
-    /** Its machine is named beside its words, which then leave it out. */
-    placed: () => boolean = () => false
-  ) {
-    this.#placed = placed;
+  constructor(worker: () => PlanWorker, task: () => string) {
     this.#worker = worker;
     this.#task = task;
     $effect(() => {
@@ -81,7 +70,7 @@ export class SessionOnTask {
       case "failed":
         return sessionStatusWords.fail;
       case "away":
-        return this.machine && !this.#placed()
+        return this.machine
           ? planWords.unreachable(this.machine.hostname)
           : sessionStatusWords.away;
       case "needs":

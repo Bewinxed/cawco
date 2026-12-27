@@ -13,16 +13,16 @@ import type { WaitLine } from "./plan-graph";
 export const WEIGHT = 2;
 /** From one lane to the next. */
 const LANE = 5;
-/** The nearest lane from the marks' cell: room for its corner, its straight run and an arrowhead. */
-const NEAREST = 10;
+/** From a line's end to the name: the row's own padding, so the line ends on the edge its fill has. */
+const GAP = 8;
+/** The nearest lane from the names: that, and room for its corner, its straight run and an arrowhead. */
+const NEAREST = GAP + 9;
 /** The gutter `lanes` take before a row's own inset: the outermost line stands on that inset, where the card's title and its field start; none without a line. */
 export const gutterOf = (lanes: number): string =>
   lanes > 0 ? `${(lanes - 1) * LANE + NEAREST + WEIGHT / 2}px` : "0px";
 
 /** The clear ground each side of a line that crosses over another. */
 export const CLEAR = 1.5;
-/** From a line's end to the mark's cell. */
-const GAP = 2;
 /** An arrowhead's reach back from its tip, and to each side. */
 const HEAD = 2.5;
 /** Between two lines that leave one mark, and from a line that comes in to the first that leaves. */

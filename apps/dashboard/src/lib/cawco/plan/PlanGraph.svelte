@@ -1,17 +1,18 @@
 <script lang="ts">
   /**
-   * A session's plan as its graph, drawn down a list: each open task a row,
-   * what waits on the person first (plan-graph.ts `inOrder`), and for each
-   * task that waits a line in its own colour, down from every task it waits
-   * on into it, in a gutter before the marks (PlanLines). While a task it
-   * waits on is scrolled away, that one's name is pinned under the card's
-   * title (PlanPins); a screen reader hears it in the row. A
-   * held task's name is quiet, a free one's is not; where nothing waits on
-   * anything there is no gutter, and the plan is a plain list. Finished tasks
-   * stand at the foot.
+   * A session's plan as its graph, drawn down a list: each open task by its
+   * name, what waits on the person first (plan-graph.ts `inOrder`), and for
+   * each task that waits a line in its own colour, down from every task it
+   * waits on into it, in a gutter before the names (PlanLines). A task that
+   * is scrolled away while a line of it runs on is named under the card's
+   * title (PlanPins); a screen reader hears what a task waits on in its row.
+   * Where nothing waits on anything there is no gutter, and the plan is a
+   * plain list. Finished tasks stand at the foot.
    *
-   * Under a task stand the question it waits on the person for, its
-   * sessions, each the raised way into it (PlanSession), and its to-dos.
+   * Under a task lies what is in it: the question it waits on the person
+   * for, its sessions, each the way into it (PlanSession), and its to-dos.
+   * Each thing is said once, by the row it is of: the task's row has its
+   * name, the question's the "!", a session's its agent and what it is doing.
    * Of the lines, only the stretches into and out of the task under the
    * pointer or the focus keep their colour.
    */
@@ -26,7 +27,6 @@
   import PlanAsk from "./PlanAsk.svelte";
   import PlanFinished from "./PlanFinished.svelte";
   import PlanLines from "./PlanLines.svelte";
-  import PlanOpens from "./PlanOpens.svelte";
   import PlanProgress from "./PlanProgress.svelte";
   import PlanSession from "./PlanSession.svelte";
   import PlanTaskMark from "./PlanTaskMark.svelte";
@@ -41,8 +41,7 @@
     PIN_ROW,
     PIN_TOP,
   } from "./plan-pins.svelte";
-  import { onManyMachines } from "./session-on-task.svelte";
-  import { placeOf } from "./standing";
+  import { placeOf, todoMoves } from "./standing";
 
   let {
     bare = false,
@@ -70,18 +69,6 @@
 
   /** A plan of one task has its count on the button that opens it (core plan.ts `planProgress`). */
   const counted = $derived(tasks.length > 1);
-
-  /** Whether the sessions on what is open run on several machines: each row then names its own, else none does. */
-  const placed = $derived(
-    onManyMachines(
-      rows.flatMap((task) => [
-        ...task.workers.map((one) => one.id),
-        ...task.todos.flatMap((todo) =>
-          todo.session && todo.state !== "done" ? [todo.session] : []
-        ),
-      ])
-    )
-  );
 
   /** The task the pointer or the focus is on: a finger's no pointer to point with, and what it touched to scroll stayed lit after it. */
   let held = $state<string | null>(null);
@@ -226,32 +213,35 @@
   const waitsOf = (task: PlanTask) =>
     AND.formatToParts(task.waits.flatMap((id) => byId.get(id)?.name ?? []));
 
-  /** Whether a task has anything to say beside its name. */
-  const factsOf = (task: PlanTask): boolean =>
-    (bare && task.workers.some((one) => !one.ended)) ||
-    (under(task) && counted && task.todos.length > 0);
   const under = (task: PlanTask): boolean =>
     task.state !== "ahead" && task.state !== "held";
 </script>
 
-<!-- Two edges for all of it: the marks, with the lines before them, and the
-     words. Finished tasks, titles, questions, a session's mark, a to-do's and
-     what a task waits on all start on those; only the words behind a mark
-     stand one mark further in. -->
+<!-- One level: the card is the surface, and nothing in it is raised. A task
+     is its name, in the titles' weight and ink, with a group's space over it;
+     what is in it lies under it, quieter, its marks on the names' edge. The
+     only fill is the row pointed at, and the lines end on its edge. -->
 <div
   class="@container/plan flex flex-col"
+  onpointermove={(event) => {
+    // Pointing is an act too, so never two rows stand lit; a list that scrolls under a pointer at rest moves it by nothing.
+    if (event.movementX || event.movementY) {
+      linked.step = null;
+    }
+  }}
+  role="presentation"
   style:--lines={gutterOf(lines.lanes)}
   {...reflow()}
 >
   <div class="relative" {@attach reach}>
     <ul
-      class={["flex flex-col", !bare && "gap-items"]}
+      class={["flex flex-col", !bare && "gap-groups"]}
       data-slot="plan-graph"
       {...reflow()}
     >
       {#each rows as task (task.id)}
         <li
-          class="relative flex flex-col gap-inside row-lines motion-safe:transition-[padding-inline-start] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
+          class="relative flex flex-col row-lines motion-safe:transition-[padding-inline-start] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out"
           data-flip
           data-status={task.state}
           onfocusin={() => {
@@ -269,94 +259,71 @@
             held = null;
           }}
         >
-          <div class="row-inset row-under flex flex-col ps-0">
-            <button
-              class={[
-                "group/row focus-inset relative flex items-start gap-items rounded-sm px-items row-tap text-start transition-opacity",
-                // Its name stands under the card's title: what is left of it here would say it twice.
-                pinned && out.includes(task.id) && "opacity-0",
-              ]}
-              data-plan-row={task.id}
-              onclick={() => onopentask(task.id)}
-              type="button"
+          <button
+            class={[
+              "plan-row relative type-label text-tx transition-opacity",
+              // Its name stands under the card's title: what is left of it here would say it twice.
+              pinned && out.includes(task.id) && "opacity-0",
+            ]}
+            data-plan-row={task.id}
+            data-row-lit={task.id === linked.step || undefined}
+            onclick={() => onopentask(task.id)}
+            type="button"
+          >
+            <!-- Where its lines meet it: its name's first line. -->
+            <span
+              aria-hidden="true"
+              class="absolute start-items h-lh w-px"
+              data-line-at={task.id}
+            ></span>
+            <span
+              class="flex min-w-0 flex-wrap items-baseline gap-x-items"
+              data-slot="text"
             >
-              <span
-                class={[
-                  "flex min-w-0 flex-auto items-start gap-items type-label",
-                  task.state === "held" ? "text-tx-2" : "text-tx",
-                ]}
-              >
-                <!-- On the rail, before the row's words. -->
-                <span class="absolute -start-4 row-tap-mark">
-                  <PlanTaskMark {task} />
+              <span class="min-w-0 wrap-anywhere">{unbroken(task.name)}</span>
+              <PlanTaskMark {task} />
+              {#if bare}
+                <span class="flex basis-full items-center gap-items">
+                  <PlanAgents {task} />
                 </span>
-                <span
-                  class="flex min-w-0 flex-wrap items-baseline gap-x-items"
-                  data-slot="text"
+              {/if}
+              {#if under(task) && counted}
+                <PlanProgress {task} />
+              {/if}
+              {#if task.waits.length > 0}
+                <span class="sr-only" data-after
+                  >{planWords.after}
+                  {#each waitsOf(task) as part, n (n)}<span
+                      class={part.type === "element"
+                        ? "font-medium"
+                        : undefined}>{unbroken(part.value)}</span
+                    >{/each}</span
                 >
-                  <span
-                    class={[
-                      "min-w-0 wrap-anywhere underline-offset-3 can-hover:group-hover/row:text-tx can-hover:group-hover/row:underline",
-                      task.id === linked.step && "text-tx underline",
-                    ]}>{unbroken(task.name)}</span
-                  >
-                  {#if factsOf(task)}
-                    <!-- One place for all: under the name on the map and in a narrow card, beside it in a wide one. -->
-                    <span
-                      class={[
-                        "flex items-center gap-items @max-sm/plan:basis-full",
-                        bare && "basis-full",
-                      ]}
-                    >
-                      {#if bare}
-                        <PlanAgents {task} />
-                      {/if}
-                      {#if under(task) && counted}
-                        <PlanProgress {task} />
-                      {/if}
-                    </span>
-                  {/if}
-                  {#if task.waits.length > 0}
-                    <span class="sr-only" data-after
-                      >{planWords.after}
-                      {#each waitsOf(task) as part, n (n)}<span
-                          class={part.type === "element"
-                            ? "font-medium"
-                            : undefined}>{unbroken(part.value)}</span
-                        >{/each}</span
-                    >
-                  {/if}
-                </span>
-              </span>
-              <PlanOpens linked={task.id === linked.step} />
-            </button>
-          </div>
-          {#if bare && task.ask}
-            <!-- Where the sessions stand under the map, its question would be a screen down: it stands at its task until they stand beside it (PlanMap). -->
+              {/if}
+            </span>
+          </button>
+          {#if task.ask}
+            <!-- On the map the sessions stand beside it, and its question with them once there is room (PlanMap). -->
             <div
-              class="row-inset row-under ps-0 pbe-inside @phone/map:hidden"
+              class={["flex flex-col", bare && "@phone/map:hidden"]}
               data-slot="plan-on"
             >
               <PlanAsk ask={task.ask} {onopenask} />
             </div>
           {/if}
-          {#if !bare && (task.workers.length > 0 || task.ask)}
-            <div
-              class="row-inset row-under flex flex-col gap-inside ps-0"
-              data-slot="plan-on"
-            >
-              {#if task.ask}
-                <PlanAsk ask={task.ask} {onopenask} />
-              {/if}
+          {#if !bare && task.workers.length > 0}
+            <div class="flex flex-col" data-slot="plan-on">
               {#each task.workers as worker (worker.id)}
-                <PlanSession {placed} task={task.name} {worker} />
+                <PlanSession
+                  still={todoMoves(task)}
+                  task={task.name}
+                  {worker}
+                />
               {/each}
             </div>
           {/if}
           {#if !bare && under(task) && task.todos.length > 0}
-            <div class="row-inset row-under ps-0">
-              <PlanTodos brief={rows.length > 1} {onopentask} {placed} {task} />
-            </div>
+            <PlanTodos brief={rows.length > 1} {onopentask} {task} />
           {/if}
         </li>
       {/each}
@@ -364,10 +331,8 @@
     <PlanLines lines={lines.lines} {on} {strands} />
   </div>
   {#if finished.length > 0}
-    <div class={["flex flex-col row-lines", rows.length > 0 && "pbs-items"]}>
-      <div class="row-inset row-under flex flex-col ps-0">
-        <PlanFinished folds={rows.length > 0} {onopentask} tasks={finished} />
-      </div>
+    <div class={["flex flex-col row-lines", rows.length > 0 && "pbs-groups"]}>
+      <PlanFinished folds={rows.length > 0} {onopentask} tasks={finished} />
     </div>
   {/if}
 </div>

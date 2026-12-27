@@ -1,10 +1,9 @@
 <script lang="ts">
   /**
-   * A plan's task's mark in a cell a line tall, so it stands on its words'
-   * first line, with its state in words for a screen reader. It holds still
-   * while a to-do of it moves; with every session on it silent it stands
-   * still, and one whose session waits on the person or failed is
-   * theirs to see to: it wears that.
+   * How a plan's task stands, in words for a screen reader, and as a mark
+   * beside its name only where nothing under it says so: its question, its
+   * session or its to-do at work each say it themselves. One the plan's own
+   * session has in hand, with nothing under it, says it here.
    */
   import { planWords } from "@cawco/core/words/plan";
   import {
@@ -14,47 +13,41 @@
   import type { PlanTask, PlanTaskState } from "./plan-line";
   import { isQuiet, standingOf } from "./standing";
 
-  let {
-    pinned = false,
-    task,
-  }: {
-    /** Its row is elsewhere: no line finds it here. */
-    pinned?: boolean;
-    task: PlanTask;
-  } = $props();
+  let { task }: { task: PlanTask } = $props();
 
-  const MARK: Record<PlanTaskState, TaskMarkState> = {
-    done: "done",
-    needs: "needs",
-    failed: "failed",
-    stopped: "stopped",
-    moving: "working",
-    held: "idle",
-    ahead: "idle",
-  };
   const done = $derived(
     task.todos.filter((todo) => todo.state === "done").length
   );
-  const still = $derived(
-    task.todos.some(
-      (todo) => todo.state === "working" || todo.state === "needs"
-    )
-  );
   const standing = $derived(standingOf(task));
-  /** Where it stands, its sessions' word for it over the plan's: begun, with none of them moving or reachable, it stands still, and wears the struck list of what doesn't go on. */
+  /** Where it stands, its sessions' word for it over the plan's: begun, with none of them moving or reachable, it stands still. */
   const stands = $derived.by((): PlanTaskState | "still" => {
     if (standing === "needs" || standing === "failed") {
       return standing;
     }
     return task.state === "moving" && isQuiet(task) ? "still" : task.state;
   });
-  const state = $derived(stands === "still" ? "stopped" : MARK[stands]);
+  const said = $derived(
+    task.ask !== null ||
+      task.workers.length > 0 ||
+      task.todos.some(
+        (todo) =>
+          todo.state === "working" || todo.state === "needs" || todo.session
+      )
+  );
+  const mark = $derived.by((): TaskMarkState | null => {
+    if (said) {
+      return null;
+    }
+    if (stands === "moving") {
+      return "working";
+    }
+    return stands === "needs" || stands === "failed" ? stands : null;
+  });
 </script>
 
-<span
-  class="grid h-lh w-icon-16 flex-none place-items-center"
-  data-line-at={pinned ? undefined : task.id}
->
-  <TaskMark {done} holds {state} {still} total={task.todos.length} />
-  <span class="sr-only">{planWords.state[stands]}</span>
-</span>
+<span class="sr-only">{planWords.state[stands]}</span>
+{#if mark}
+  <span class="grid h-lh w-icon-16 flex-none place-items-center">
+    <TaskMark {done} holds state={mark} total={task.todos.length} />
+  </span>
+{/if}

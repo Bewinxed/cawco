@@ -92,7 +92,7 @@
         >
           <ul
             class={[
-              "row-inset @container/plan flex-col gap-inside @max-phone/map:row-under @max-phone/map:ps-0",
+              "@container/plan flex-col",
               parts.some((part) => part.worker)
                 ? "flex"
                 : "hidden @phone/map:flex",
