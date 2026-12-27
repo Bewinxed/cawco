@@ -1181,9 +1181,14 @@
    finger as tall as a control is (`control-lg`), its first line where a row
    of one line has it. */
 @utility row-tap {
-  padding-block: var(--spacing-inside);
+  @apply row-tap-room;
+  padding-block: var(--tap);
+}
+/* That room alone, for what is placed by such a row's first line. */
+@utility row-tap-room {
+  --tap: var(--spacing-inside);
   @media (pointer: coarse) {
-    padding-block: max(
+    --tap: max(
       var(--spacing-inside),
       calc((var(--spacing-control-lg) - 1lh) / 2)
     );

@@ -1,7 +1,8 @@
 /**
- * The shape of a graph's lines (PlanLines), from where its rows stand and
- * what waits on what: pure sums, in CSS px. Each line has a lane of its own
- * beside the marks. It leaves each task it waits on, turns a small corner
+ * The shape of a graph's lines, from what waits on what: pure sums, in CSS
+ * px. Each row draws its own share of every line that passes it
+ * ({@link sharesOf}, PlanLines), so a line moves with the rows it joins
+ * whatever moves them. Each line has a lane of its own beside the marks. It leaves each task it waits on, turns a small corner
  * down into the lane, and turns out of it into the task that waits, with an
  * arrowhead: a line that goes down from a mark holds something up, one that
  * comes from above is waited for. The lanes stand close, the
@@ -14,10 +15,11 @@ const WEIGHT = 1.5;
 /** That weight on whole device pixels, `ratio` of them to a CSS one. */
 export const weightAt = (ratio: number): number =>
   Math.round(WEIGHT * ratio) / ratio;
-/** A stroke's middle at `n` in a box that stands at `from`, moved so its edges lie on whole device pixels: one rule for the list's lines and the head's, or they part where they meet. */
+/** A stroke's middle at `n` in a picture that stands at `from`, moved so its edges lie on whole device pixels, on which a browser starts the picture itself: one rule for the list's lines and the head's, or they part where they meet. */
 export const crisp = (n: number, from: number, ratio: number): number => {
   const half = weightAt(ratio) / 2;
-  return Math.round((from + n - half) * ratio) / ratio - from + half;
+  const start = Math.round(from * ratio) / ratio;
+  return Math.round((start + n - half) * ratio) / ratio - start + half;
 };
 /** From one lane to the next. */
 const LANE = 5;
@@ -25,9 +27,9 @@ const LANE = 5;
 export const GAP = 8;
 /** The nearest lane from the names: that, and room for its corner, its straight run and an arrowhead. */
 const NEAREST = GAP + 9;
-/** The gutter `lanes` take before a row's own inset: the outermost line stands on that inset, where the card's title and its field start; none without a line. */
-export const gutterOf = (lanes: number): string =>
-  lanes > 0 ? `${(lanes - 1) * LANE + NEAREST + WEIGHT / 2}px` : "0px";
+/** The gutter `lanes` take before a row's own inset, px: the outermost line stands on that inset, where the card's title and its field start; none without a line. Whole px, so a row's picture of the lines and the head's start the same part of a pixel in, wherever a browser rounds them to. */
+export const gutterOf = (lanes: number): number =>
+  lanes > 0 ? (lanes - 1) * LANE + NEAREST + Math.ceil(WEIGHT / 2) : 0;
 
 /** The clear ground each side of a line that crosses over another. */
 export const CLEAR = 1;
@@ -139,90 +141,13 @@ export function portsOf(lines: readonly WaitLine[]): Map<string, Ports> {
 /** How far a line's lane runs from the marks' cell. */
 export const laneAt = (lane: number): number => NEAREST + lane * LANE;
 
-/** A line as it is placed: how far out it runs, where it ends at its mark, and each start with how much of it shows. */
-export interface Placed {
-  into: number;
-  lane: number;
-  starts: Map<string, { at: number; shown: number }>;
-  strand: number;
-}
-
-/** `lines` as they stand at rest, each in the strand it wears. */
-export function placed(
-  lines: readonly WaitLine[],
-  strands: ReadonlyMap<string, number>
-): Map<string, Placed> {
-  const ports = portsOf(lines);
-  return new Map(
-    lines.map((line) => {
-      const { into = 0, out } = ports.get(line.of) ?? { out: null };
-      return [
-        line.of,
-        {
-          into,
-          lane: laneAt(line.lane),
-          starts: new Map(
-            line.from.map((id) => [id, { at: out?.get(id) ?? 0, shown: 1 }])
-          ),
-          strand: strands.get(line.of) ?? 0,
-        },
-      ];
-    })
-  );
-}
-
-const mix = (a: number, b: number, share: number): number =>
-  a + (b - a) * share;
-/** Every key of either, once. */
-const eitherOf = <T>(a?: Map<string, T>, b?: Map<string, T>): string[] => [
-  ...new Set([...(a?.keys() ?? []), ...(b?.keys() ?? [])]),
-];
-
-/** The lines `share` of the way from `before` to `after`: one in both glides, one in either alone stands where it is and shows by that much. */
-export function between(
-  before: Map<string, Placed>,
-  after: Map<string, Placed>,
-  share: number
-): Map<string, Placed> {
-  if (share >= 1) {
-    return after;
-  }
-  const at = new Map<string, Placed>();
-  for (const of of eitherOf(before, after)) {
-    const old = before.get(of);
-    const next = after.get(of);
-    const to = next ?? old;
-    if (!to) {
-      continue;
-    }
-    const from = old ?? to;
-    const starts: Placed["starts"] = new Map();
-    for (const id of eitherOf(old?.starts, next?.starts)) {
-      const a = old?.starts.get(id);
-      const b = next?.starts.get(id);
-      starts.set(id, {
-        at: mix(a?.at ?? b?.at ?? 0, b?.at ?? a?.at ?? 0, share),
-        shown: mix(a?.shown ?? 0, b?.shown ?? 0, share),
-      });
-    }
-    at.set(of, {
-      into: mix(from.into, to.into, share),
-      lane: mix(from.lane, to.lane, share),
-      starts,
-      strand: to.strand,
-    });
-  }
-  return at;
-}
-
 const px = (n: number): string => String(Math.round(n * 1000) / 1000);
 
-/** One line where it stands now: its lane, the task it ends in and each it starts at, from the top. */
-export interface Course {
+/** A line where it stands: its lane, and the task it ends in. */
+interface Course {
   end: number;
   /** The marks' cells' start edge. */
   marks: number;
-  starts: number[];
   x: number;
 }
 
@@ -256,40 +181,6 @@ function arrive({ end, marks, x }: Course, y: number): string {
   return `V${px(end - down)}C${px(x)} ${px(end - down * (1 - ROUND))} ${px(x + across * (1 - ROUND))} ${px(end)} ${px(x + across)} ${px(end)}H${px(tip)}M${px(tip - HEAD)} ${px(end - HEAD)}L${px(tip)} ${px(end)}L${px(tip - HEAD)} ${px(end + HEAD)}`;
 }
 
-/** The whole line as one path, no stretch of it drawn twice. */
-export function pathOf(course: Course): string {
-  const [first, ...rest] = course.starts;
-  const out = leave(course, first);
-  return `${out.d}${arrive(course, out.y)}${rest.map((y) => leave(course, y).d).join("")}`;
-}
-
-/** One stretch of a line: out of a start and round into the lane (`out`), or the lane on from there to the next start's join, the last into its end. */
-export interface Stretch {
-  d: string;
-  /** The first start whose way it is on: a start's way runs over its own `out` and every lane stretch from there on. */
-  from: string;
-  part: "lane" | "out";
-}
-
-/** The line as its stretches, none over another: the starts' own first, the lane's over them. */
-export function stretchesOf(
-  course: Course,
-  starts: readonly { key: string; y: number }[]
-): Stretch[] {
-  const outs = starts.map(({ key, y }) => ({ key, ...leave(course, y) }));
-  return [
-    ...outs.map(({ d, key }) => ({ d, from: key, part: "out" as const })),
-    ...outs.map(({ key, y }, n) => {
-      const next = outs.at(n + 1);
-      return {
-        d: `M${px(course.x)} ${px(y)}${next ? `V${px(Math.max(y, next.y))}` : arrive(course, y)}`,
-        from: key,
-        part: "lane" as const,
-      };
-    }),
-  ];
-}
-
 /** One start alone, down to where the line it joins begins (`to`), or into its end. */
 export function joinOf(
   course: Course,
@@ -299,3 +190,68 @@ export function joinOf(
   const out = leave(course, start);
   return `${out.d}${to === null ? arrive(course, out.y) : `V${px(Math.max(out.y, to))}`}`;
 }
+
+/** A row's share of one line: what of it is drawn beside that row. */
+export interface LineShare {
+  /** The lane comes in from the rows above, on the way of this start; null where the line starts here. */
+  above: string | null;
+  /** The lane goes on to the rows below, on the way of this start; null where the line ends here. */
+  below: string | null;
+  /** The line starts at this row, or joins here. */
+  joins: boolean;
+  lane: number;
+  /** The task that waits, whose line it is. */
+  of: string;
+}
+
+/** Each row's shares of `lines`, `rows` in the order they stand: the outer lanes last, whose curves cross over the others. */
+export function sharesOf(
+  rows: readonly string[],
+  lines: readonly WaitLine[]
+): Map<string, LineShare[]> {
+  const shares = new Map<string, LineShare[]>(rows.map((row) => [row, []]));
+  for (const { from, lane, of } of lines.toSorted((a, b) => a.lane - b.lane)) {
+    let way: string | null = null;
+    for (const row of rows) {
+      if (row === of) {
+        shares
+          .get(row)
+          ?.push({ above: way, below: null, joins: false, lane, of });
+        break;
+      }
+      const joins = from.includes(row);
+      const above = way;
+      way = joins ? row : way;
+      if (way !== null) {
+        shares.get(row)?.push({ above, below: way, joins, lane, of });
+      }
+    }
+  }
+  return shares;
+}
+
+/** Whether the stretch of line `of` on the way of its start `way` leads into the row pointed at, or out of it: a start's way runs down over every later one's. */
+export const onWay = (
+  line: WaitLine,
+  rows: readonly string[],
+  way: string,
+  on: string | null
+): boolean =>
+  line.of === on ||
+  (on !== null &&
+    line.from.includes(on) &&
+    rows.indexOf(on) <= rows.indexOf(way));
+
+/** How far over a row's mark its own curves reach, px: from there up its lanes are straight. */
+export const REACH = 14;
+
+/** A line's curves at one row, from {@link REACH} over its mark, whose cell starts at 0: the way out of the mark into the lane, and the way out of the lane into it. */
+export const joinAt = (x: number, at: number): { d: string; y: number } =>
+  leave({ end: Number.POSITIVE_INFINITY, marks: 0, x }, REACH + at);
+export const endAt = (x: number, at: number): string =>
+  `M${px(x)} 0${arrive({ end: REACH + at, marks: 0, x }, 0)}`;
+/** The clear ground a curve at `at` keeps over the lanes it crosses; null where it crosses none. */
+export const clearAt = (x: number, lane: number, at: number): string | null =>
+  lane > 0
+    ? `M${px(x + LANE / 2)} ${px(REACH + at)}H${px(-laneAt(0) + LANE / 2)}`
+    : null;

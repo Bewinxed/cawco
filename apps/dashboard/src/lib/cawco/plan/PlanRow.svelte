@@ -38,6 +38,7 @@
 <svelte:element
   this={tag}
   {...rest}
+  data-flip
   class={["plan-row", tag !== "div" && "press-tint focus-inset", className]}
   data-row-lit={lit || (tag === "div" ? "false" : undefined)}
   {href}

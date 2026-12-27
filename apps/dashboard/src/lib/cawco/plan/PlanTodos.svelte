@@ -23,7 +23,7 @@
   import PlanSession from "./PlanSession.svelte";
   import type { PlanTask, PlanTodo } from "./plan-line";
   import { getPlanLinked } from "./plan-linked.svelte";
-  import { getPlanPlace } from "./plan-place.svelte";
+  import { getPlanPlace, planClock } from "./plan-place.svelte";
   import { movesWithin } from "./standing";
 
   let {
@@ -129,7 +129,12 @@
   </span>
 {/snippet}
 
-<ul class="flex min-w-0 flex-col" data-slot="plan-todos" {...reflow()}>
+<ul
+  class="isolate flex min-w-0 flex-col"
+  data-flip
+  data-slot="plan-todos"
+  {...reflow({ clock: planClock })}
+>
   {#each list.todos as one (one.id)}
     <!-- A to-do with a session of its own is one row with it, and leads into it; a task in a task opens itself, its sessions under it. -->
     {const own = $derived(one.record !== "task" && !one.rest)}

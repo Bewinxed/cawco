@@ -34,6 +34,7 @@
   import { IconClose } from "#lib/icons.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { scrollMotion } from "#lib/platform/motion/keyed.svelte.js";
+  import { track } from "#lib/platform/track.js";
   import { untilNextAct } from "#lib/platform/until-next-act.js";
   import { goto } from "$app/navigation";
   import { taskHref } from "../links";
@@ -123,10 +124,11 @@
   /** Its card on the composer's stack: the height the person gave it, and its least, told back. */
   const hold = stackHold();
   // Its least, its title and its first rows (stack-floors.ts `FLOORS.plan`),
-  // and where it folds.
-  $effect(() =>
-    hold && section ? keepScroller(hold, section, "plan") : undefined
-  );
+  // and where it folds: anew each time it opens.
+  $effect(() => {
+    track(shown);
+    return hold && section ? keepScroller(hold, section, "plan") : undefined;
+  });
   /*
    * A plan's or a step's chip asked for this plan (reference-things.svelte.ts
    * `askPlan`; the pane opened it): once it stands open with its parts up,

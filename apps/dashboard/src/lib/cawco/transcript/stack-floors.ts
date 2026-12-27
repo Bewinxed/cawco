@@ -317,6 +317,12 @@ export type FloorKind = keyof typeof FLOORS;
 const WHOLE =
   "img, svg, canvas, video, iframe, button, input, [data-plan-row], [data-waiting-row]";
 
+/** What is drawn behind the rows, from one to the next, and no line of its own (the plan's graph): a fold may cut it. */
+const BEHIND = "[data-behind]";
+
+/** A row that slid over the others last (motion/rows): the ground it did so on is the card's own, and draws nothing. */
+const SLID = "[data-flip-over]";
+
 /** Two edges closer than this are one, px. */
 const SAME = 0.5;
 
@@ -364,6 +370,9 @@ function linesIn(scroller: HTMLElement): Line[] {
   };
   /** Takes what `node` draws itself; whether what it holds is still to take. */
   const takeBox = (node: Element): boolean => {
+    if (node.matches(BEHIND)) {
+      return false;
+    }
     const style = getComputedStyle(node);
     const { bottom, top } = node.getBoundingClientRect();
     if (node.matches(WHOLE) || style.display.startsWith("inline-")) {
@@ -374,7 +383,7 @@ function linesIn(scroller: HTMLElement): Line[] {
       for (const box of node.getClientRects()) {
         take(box.top, box.bottom);
       }
-    } else if (drawsBox(style)) {
+    } else if (drawsBox(style) && !node.matches(SLID)) {
       ground = Math.min(ground, top);
     }
     return true;

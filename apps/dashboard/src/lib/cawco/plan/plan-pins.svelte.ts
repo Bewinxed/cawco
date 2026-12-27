@@ -30,7 +30,7 @@ export const PIN_ROW = 20;
 /** How far under the card's top they start, in px: where the first row's words start at the list's top (PlanPins `top-14`). */
 export const PIN_TOP = 56;
 /** How far under them the list fades in, in px: their lines run over it, whole into the list's own. */
-export const PIN_FADE = 8;
+export const PIN_FADE = 16;
 
 /** Where a task's title stands in the list, in px from its top. */
 export interface TitlePlace {
@@ -87,10 +87,10 @@ export function namesAt(
 }
 
 export class PlanPinned {
-  /** The gutter its lines take, as the list's rows have it. */
-  gutter = $state("0px");
+  /** The gutter its lines take, px, as the list's rows have it. */
+  gutter = $state(0);
   pins = $state.raw<Pin[]>([]);
-  /** Where the names' edge stands: the card's own left in the window, and the edge in it (PlanLines). */
+  /** Where the names' edge stands: the list's own left in the window, and the edge in it (PlanGraph). */
   rail = $state.raw({ left: 0, names: 0 });
   /** A task with a line is pointed at: the lines that aren't its step back. */
   points = $state(false);

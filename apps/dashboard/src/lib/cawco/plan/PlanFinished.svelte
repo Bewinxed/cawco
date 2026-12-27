@@ -16,6 +16,7 @@
   import PlanRow from "./PlanRow.svelte";
   import { NAMED_RUN, type PlanTask } from "./plan-line";
   import { getPlanLinked } from "./plan-linked.svelte";
+  import { planClock } from "./plan-place.svelte";
 
   let {
     folds,
@@ -47,14 +48,13 @@
   }
 </script>
 
-<div class="flex flex-col" bind:this={foot} {...reflow()}>
+<div
+  class="isolate flex flex-col"
+  bind:this={foot}
+  {...reflow({ clock: planClock })}
+>
   {#if many}
-    <PlanRow
-      aria-expanded={open}
-      class="type-meta text-tx-2"
-      data-flip
-      onpress={unfold}
-    >
+    <PlanRow aria-expanded={open} class="type-meta text-tx-2" onpress={unfold}>
       <span class="grid h-lh w-icon-16 flex-none place-items-center">
         <IconChevronDown
           aria-hidden="true"
@@ -66,7 +66,7 @@
   {/if}
   {#if open || !many}
     {#each tasks as task (task.id)}
-      <PlanName class="type-meta text-tx-2" data-flip piece={task}>
+      <PlanName class="type-meta text-tx-2" piece={task}>
         {#snippet before()}
           <span class="grid h-lh w-icon-16 flex-none place-items-center">
             <!-- Under "4 finished" each is, and says so no more. -->

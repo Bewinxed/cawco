@@ -5579,6 +5579,46 @@
   border-radius: var(--radius-sm);
   text-align: start;
 }
+/* A step of the plan's graph (cawco/plan/PlanGraph): what is in it, past the
+   gutter its lines take (`--lines`), under the room that sets it apart from
+   the one before (`data-apart`), which is its own, so sliding over what comes
+   and goes it covers that too. */
+@utility plan-step {
+  --gap: 0px;
+  padding-block-start: var(--gap);
+  padding-inline-start: var(--lines);
+  @media (prefers-reduced-motion: no-preference) {
+    transition: padding-inline-start var(--duration-slow) var(--ease-in-out);
+  }
+  &[data-apart] {
+    --gap: var(--spacing-groups);
+    @media (pointer: coarse) {
+      --gap: var(--spacing-sections);
+    }
+  }
+}
+/* The step's share of the graph's lines (cawco/plan/PlanLines), in two
+   pictures that start at the names' edge: its lanes down to where the curves
+   at its name begin (`--reach` over the name's middle), and from there to its
+   foot, and over the gap it leaves as it gives up room (`--spill`). */
+@utility plan-lanes {
+  @apply row-tap-room;
+  & > svg {
+    --curves: calc(var(--gap) + var(--tap) + 1lh / 2 - var(--reach));
+    inset-inline-start: calc(var(--lines) + var(--inset));
+    @media (prefers-reduced-motion: no-preference) {
+      transition: inset-inline-start var(--duration-slow) var(--ease-in-out);
+    }
+  }
+}
+@utility plan-lanes-over {
+  inset-block-start: 0;
+  block-size: var(--curves);
+}
+@utility plan-lanes-from {
+  inset-block-start: var(--curves);
+  block-size: calc(100% - var(--curves) + var(--spill, 0px));
+}
 /* A nested list's row steps in with its `--depth`, a mark and its gap a level
    (theme.css `row-inset` reads the step). */
 @utility row-steps-by-depth {

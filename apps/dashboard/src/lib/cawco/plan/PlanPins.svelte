@@ -41,7 +41,6 @@
         const course = {
           end: foot * 2,
           marks: names,
-          starts: [y],
           x: crisp(names - laneAt(lane), left, ratio),
         };
         const line = byLine.get(of) ?? { lane, ways: [] };
@@ -62,7 +61,7 @@
     aria-hidden="true"
     class="absolute inset-x-0 top-14 z-1 flex flex-col row-lines"
     data-slot="plan-pins"
-    style:--lines={pinned.gutter}
+    style:--lines="{pinned.gutter}px"
   >
     <div class="relative flex flex-col">
       {#each pinned.pins as { heads, task } (task.id)}

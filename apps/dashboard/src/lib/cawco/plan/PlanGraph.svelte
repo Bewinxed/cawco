@@ -20,7 +20,9 @@
   import { planWords } from "@cawco/core/words/plan";
   import { unbroken } from "@cawco/core/words/unbroken";
   import type { Attachment } from "svelte/attachments";
+  import { devicePixelRatio } from "svelte/reactivity/window";
   import { frameObserver } from "#lib/platform/frame-observer.js";
+  import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { reflow } from "#lib/platform/motion/rows.svelte.js";
   import { track } from "#lib/platform/track.js";
   import PlanAsk from "./PlanAsk.svelte";
@@ -34,10 +36,15 @@
   import PlanTodos from "./PlanTodos.svelte";
   import { inOrder, linesOf } from "./plan-graph";
   import type { PlanTask } from "./plan-line";
-  import { gutterOf, portsOf, strandsOf } from "./plan-lines";
+  import { gutterOf, portsOf, sharesOf, strandsOf } from "./plan-lines";
   import { getPlanLinked } from "./plan-linked.svelte";
   import { getPlanPinned, namesAt, type TitlePlace } from "./plan-pins.svelte";
-  import { inPlace, PlanPlace, setPlanPlace } from "./plan-place.svelte";
+  import {
+    inPlace,
+    PlanPlace,
+    planClock,
+    setPlanPlace,
+  } from "./plan-place.svelte";
   import { getPlanWays } from "./plan-ways";
   import { placeOf, todoMoves } from "./standing";
 
@@ -74,6 +81,9 @@
   const rows = $derived(lists.rows);
   const lines = $derived(linesOf(rows));
   const byId = $derived(new Map(rows.map((row) => [row.id, row])));
+  const order = $derived(rows.map((row) => row.id));
+  const shares = $derived(sharesOf(order, lines.lines));
+  const ratio = $derived(devicePixelRatio.current ?? 1);
 
   /** A plan of one task has its count on the button that opens it (core plan.ts `planProgress`). */
   const counted = $derived(tasks.length > 1);
@@ -151,13 +161,27 @@
         if (!(row && title)) {
           return [];
         }
-        const from = top + row.offsetTop;
+        const from = top + row.offsetTop + title.offsetTop;
         const to = from + title.offsetHeight;
         const end = top + row.offsetTop + row.offsetHeight;
         const words =
           from + Number.parseFloat(getComputedStyle(title).paddingTop);
         return [{ end, id: task.id, to, waits: task.waits, words }];
       });
+      const row = list.querySelector("li");
+      const first = row?.querySelector("[data-line-at]");
+      if (row && first) {
+        const { left } = list.getBoundingClientRect();
+        // The gutter's own room glides to its new width (`plan-step`): the edge is read at where it goes.
+        const glides =
+          gutterOf(lines.lanes) -
+          Number.parseFloat(getComputedStyle(row).paddingInlineStart);
+        const names = first.getBoundingClientRect().left - left + glides;
+        const was = pinned.rail;
+        if (was.left !== left || was.names !== names) {
+          pinned.rail = { left, names };
+        }
+      }
     };
     const take = () => {
       const next = namesAt(titles, scroller.scrollTop);
@@ -181,6 +205,58 @@
     return () => {
       sizes.disconnect();
       scroller.removeEventListener("scroll", take);
+    };
+  };
+  /**
+   * A row that gives up room leaves a gap to the next one, which slides up
+   * to it from where it was drawn: its lanes reach over that gap until it has
+   * (PlanLines).
+   */
+  const spills: Attachment<HTMLElement> = (list) => {
+    let was = new Map<Element, { foot: number; top: number }>();
+    let over: ReturnType<typeof setTimeout> | undefined;
+    const sizes = frameObserver(null, {
+      inside: () => {
+        const steps = [...list.querySelectorAll<HTMLElement>(":scope > li")];
+        const now = new Map(
+          steps.map((step) => [
+            step,
+            {
+              foot: step.offsetTop + step.offsetHeight,
+              top: step.offsetTop,
+            },
+          ])
+        );
+        const gaps = steps.flatMap((step, n) => {
+          const before = was.get(step);
+          const after = was.get(steps[n + 1]);
+          const gap =
+            before && after ? after.top - before.top - step.offsetHeight : 0;
+          return gap > 0 ? [{ gap, step }] : [];
+        });
+        was = now;
+        return () => {
+          for (const { gap, step } of gaps) {
+            step.style.setProperty("--spill", `${gap}px`);
+          }
+          if (gaps.length > 0) {
+            clearTimeout(over);
+            over = setTimeout(() => {
+              for (const step of list.children) {
+                if (step instanceof HTMLElement) {
+                  step.style.removeProperty("--spill");
+                }
+              }
+            }, dur("--duration-slow"));
+          }
+        };
+      },
+    });
+    const stop = sizes.observeChildren(list);
+    return () => {
+      clearTimeout(over);
+      stop();
+      sizes.disconnect();
     };
   };
   const AND = new Intl.ListFormat("en", { type: "conjunction" });
@@ -228,20 +304,21 @@
     }
   }}
   role="presentation"
-  style:--lines={gutterOf(lines.lanes)}
-  {...reflow()}
+  style:--lines="{gutterOf(lines.lanes)}px"
+  {...reflow({ clock: planClock })}
 >
   <div class="relative" {@attach reach}>
-    <ul class="flex flex-col" data-slot="plan-graph" {...reflow()}>
+    <ul
+      class="isolate flex flex-col"
+      data-slot="plan-graph"
+      {@attach spills}
+      {...reflow({ clock: planClock })}
+    >
       {#each rows as task, n (task.id)}
         <li
-          class={[
-            // Each with something in it is a group; those that are a name alone are one, a list.
-            n > 0 &&
-              !(bare(task) && bare(rows[n - 1])) &&
-              "mbs-groups pointer-coarse:mbs-sections",
-            "relative flex flex-col row-lines motion-safe:transition-[padding-inline-start] motion-safe:duration-(--duration-slow) motion-safe:ease-in-out",
-          ]}
+          class="plan-step relative z-1 flex flex-col"
+          data-apart={(n > 0 && !(bare(task) && bare(rows[n - 1]))) ||
+            undefined}
           data-flip
           data-status={task.stands}
           onfocusin={(event) => {
@@ -261,6 +338,16 @@
             held = null;
           }}
         >
+          <PlanLines
+            edge={pinned.rail.left + pinned.rail.names}
+            lines={lines.lines}
+            {on}
+            {ratio}
+            row={task.id}
+            rows={order}
+            shares={shares.get(task.id) ?? []}
+            {strands}
+          />
           <PlanName
             class={[
               "relative type-label transition-opacity",
@@ -315,20 +402,12 @@
         </li>
       {/each}
     </ul>
-    <PlanLines
-      lines={lines.lines}
-      {on}
-      onplace={(rail) => {
-        const was = pinned.rail;
-        if (was.left !== rail.left || was.names !== rail.names) {
-          pinned.rail = rail;
-        }
-      }}
-      {strands}
-    />
   </div>
   {#if finished.length > 0}
-    <div class={["flex flex-col row-lines", rows.length > 0 && "pbs-groups"]}>
+    <div
+      class={["flex flex-col row-lines", rows.length > 0 && "pbs-groups"]}
+      data-flip
+    >
       <PlanFinished folds={rows.length > 0} tasks={finished} />
     </div>
   {/if}
