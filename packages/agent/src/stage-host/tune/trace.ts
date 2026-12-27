@@ -124,6 +124,7 @@ import {
   type SetterWinner,
   settersOf,
   takesWrite,
+  type WritePlace,
 } from "./setter/setters";
 import {
   type Beneath,
@@ -3742,6 +3743,13 @@ async function hitSource(
   if (Object.keys(made).length === 0) {
     throw refused(part, "no-utility", noUtilityWords(part), null);
   }
+  /** Whether a merge may stand between the literal and an element that has it: one on this element's way, or on another's that a binding or a use site gives it to. */
+  const merged = !(
+    own &&
+    hit.shared === null &&
+    part.answer?.kind === "literal" &&
+    part.answer.merges === false
+  );
   const { beside, span, write } = hitWrite(tw, hit, old, whole, band);
   const keys = banded(tw, made, beside);
   if (
@@ -3784,10 +3792,8 @@ async function hitSource(
     setter,
     hit,
     own,
-    // Joined on its every way to the element, it is on none that lacks its class.
-    beside.kind !== "none" &&
-      (hit.shared !== null ||
-        !(part.answer?.kind === "literal" && part.answer.merges === false))
+    // Joined on its every way to the elements it reaches, it is on none that lacks its class.
+    beside.kind !== "none" && merged
   );
   const preview: TunePreviewRule = whole
     ? {
@@ -4667,12 +4673,16 @@ function lineSpot(
   part: Part,
   line: LineFacts
 ): {
+  /** The classes the attribute it goes in writes there now. */
+  classes: string[];
   code: Code;
   merges: boolean | null;
   /** Whether the tag is the element's own, rather than a use site's. */
   own: boolean;
   /** Whether what the class goes in through merges it with the element's others, whatever sets the part's value; null where the walk can't tell. */
   passes: boolean | null;
+  /** The use site's prop it goes in; null on the tag the walk started at. */
+  prop: string | null;
   spot: Spot;
   tag: Node;
 } {
@@ -4705,7 +4715,9 @@ function lineSpot(
       );
     }
     return {
+      classes: use.classes,
       code,
+      prop: use.key,
       tag,
       spot: attributeSpot(part, code, tag, use.key, use.calls),
       merges: literal?.lineMerges.props[0] ?? null,
@@ -4729,39 +4741,15 @@ function lineSpot(
   // A merge knows Tailwind's own classes: whether it drops one of the project's utilities for another class isn't known.
   const known = answer?.kind === "utility" ? null : spot.merges;
   return {
+    classes: line.classes,
     code,
+    prop: null,
     tag,
     spot,
     merges: spot.merges === false ? false : (literal?.lineMerges.call ?? known),
     own: line.own,
     passes: spot.merges,
   };
-}
-
-/**
- * The classes a use site's tag writes as plain text in attribute `key`
- * (`<Mark class="size-full" />`): every element the use site draws that
- * takes them takes a class added there too, whichever component draws it
- * (a dynamic component's); none where the value isn't plain text.
- */
-function useLiteral(code: Code, tag: Node, key: string): string[] {
-  const attribute = attributesOf(tag).find(
-    (one) =>
-      (one.type === "Attribute" || one.type === "JSXAttribute") &&
-      attributeName(one) === key
-  );
-  const value = attribute?.value as unknown;
-  if (Array.isArray(value)) {
-    const parts = value as Node[];
-    return parts.every((one) => one.type === "Text")
-      ? parts.flatMap((one) => textOf(code, one).split(SPACES)).filter(Boolean)
-      : [];
-  }
-  const literal = value as { type?: string; value?: unknown } | null;
-  return (literal?.type === "Literal" || literal?.type === "StringLiteral") &&
-    typeof literal.value === "string"
-    ? literal.value.split(SPACES).filter(Boolean)
-    : [];
 }
 
 /**
@@ -4882,7 +4870,10 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
   if (Object.keys(keys).length === 0) {
     throw refused(part, "no-utility", noUtilityWords(part), "every");
   }
-  const { code, merges, own, passes, spot, tag } = lineSpot(part, line);
+  const { classes, code, merges, own, passes, prop, spot, tag } = lineSpot(
+    part,
+    line
+  );
   if (passes === null) {
     linePasses(part, line);
   }
@@ -4910,6 +4901,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     property: winner.property,
     sides: winner.sides,
     scope: "line",
+    ...(prop === null ? {} : { prop }),
   };
   // Joined, not merged, beside a class that sets it now: the new one must be written later by Tailwind's order, at every step and for a value typed by hand.
   const stays =
@@ -4933,7 +4925,8 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
           },
           stamp: ctx.ask.stamp,
           signature: [],
-          literal: useLiteral(code, tag, line.key),
+          literal: classes,
+          adds: true,
         },
     files: [file],
     note: null,
@@ -6232,26 +6225,37 @@ const askPlaced = async (
   ),
 });
 
-/** Where a plan writes, each its file and offset: a change's place, or every class a removal takes out. */
-function writtenIn(
-  host: TuneHost,
-  text: string
-): { at: number; file: string }[] {
+/** Where a plan writes: a change's place, or every class a removal takes out. */
+function writtenIn(host: TuneHost, text: string): WritePlace[] {
   const change = planOf(text);
-  const places = change ? [change] : (removePlanOf(text)?.spans ?? []);
-  return places.map(({ file, start }) => ({
-    at: start,
-    file: fileOf(host.root, file),
-  }));
+  if (!change) {
+    const removal = removePlanOf(text);
+    return (removal?.spans ?? []).map((span) => ({
+      at: span.start,
+      file: fileOf(host.root, span.file),
+      gone: removal?.property ?? null,
+      use: null,
+    }));
+  }
+  const { anchor, file, keys, prop, start } = change;
+  const [adds = ""] = Object.values(keys);
+  return [
+    {
+      at: start,
+      file: fileOf(host.root, file),
+      gone: null,
+      use: prop === undefined ? null : { adds, key: prop, tag: anchor.start },
+    },
+  ];
 }
 
-/** Which of the elements asked of take a write into the literals it stands in (setter/setters.ts `takesWrite`). */
+/** Which of the elements asked of take a write where its plan makes it (setter/setters.ts `takesWrite`). */
 async function takersIn(
   host: TuneHost,
   ask: TuneAsk,
   { els, plan }: TuneTakesAsk,
   reader: Reader
-): Promise<(boolean | null)[]> {
+): Promise<NonNullable<TuneTraced["takes"]>> {
   const places = writtenIn(host, plan);
   const tw = await tailwindOf(host, ask);
   if (places.length === 0 || !tw) {

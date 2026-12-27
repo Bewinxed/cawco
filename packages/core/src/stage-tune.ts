@@ -395,11 +395,11 @@ const WALKED = object({
   stamp: STAMP,
 });
 /**
- * What the page asks of elements it can't tell have a literal: at its places
- * but without some of its classes ({@link ADDED}), or drawn from its use
- * site at another line, with them. The write into the literal, as its plan
- * (a removal's too, whose literals are several), and each of them. The
- * answer is the trace's `takes`, and nothing else is traced.
+ * What the page asks of elements it can't tell take a write: at a literal's
+ * places but without some of its classes ({@link ADDED}), or drawn from its
+ * use site at another line. The write, as its plan (a removal's too, whose
+ * literals are several), and each of them. The answer is the trace's
+ * `takes`, and nothing else is traced.
  */
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
@@ -438,7 +438,7 @@ const ASK = object({
   reads: optional(record(string(), array(string()))),
   /** The order a change's write leaves asked of ({@link ORDERS}), in place of a trace. */
   orders: optional(ORDERS),
-  /** Which elements take a write into a literal ({@link TAKES}), in place of a trace. */
+  /** Which elements take a write ({@link TAKES}), in place of a trace. */
   takes: optional(TAKES),
   /** Where places it holds stand now ({@link SINCE}), in place of a trace. */
   since: optional(SINCE),
@@ -578,11 +578,13 @@ const REACH_RULE = union([
    * The elements drawn at `stamp` from the use site `call`: the clicked
    * one's, or those of the one the class is written on; those that carry
    * `signature`, where its literal applies under a condition. A use site
-   * whose component another line of may draw (a dynamic component,
-   * `<Mark class="…">` drawing each harness's logo) gives its `literal`
-   * (the classes written there) to every element it draws that takes it:
-   * those drawn from the use site that carry its classes as the clicked
-   * one does.
+   * may give its class to elements of other lines too: its component hands
+   * one prop to several, or is any of several (`<Mark class="…">` drawing
+   * each harness's logo). They show it by the classes written there
+   * (`literal`), carried as the clicked one carries them; where the write
+   * puts a class of its own there, beside one of those (`added`) or to the
+   * whole (`adds`), one may take it and show none. The host says which do
+   * ({@link TAKES}).
    */
   object({
     kind: literal("call"),
@@ -590,6 +592,7 @@ const REACH_RULE = union([
     stamp: STAMP,
     signature: array(string()),
     added: ADDED,
+    adds: optional(boolean()),
     literal: optional(array(string())),
   }),
   object({
@@ -891,8 +894,8 @@ const TRACED = object({
   ),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
-  /** For an ask of `takes`: whether each of its elements has the literal, or one of a removal's, whatever a merge dropped of it; null where that can't be told. */
-  takes: optional(array(nullable(boolean()))),
+  /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; null where that can't be told. */
+  takes: optional(array(nullable(union([boolean(), literal("hides")])))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),
   /**
@@ -1786,6 +1789,8 @@ export interface TunePlan extends TunePlanned {
   from: string;
   /** Each step's token, and the text it writes for `{step}`. */
   keys: Record<string, string>;
+  /** For a class added at a component's use, whose tag `anchor` is: the prop it goes in. */
+  prop?: string;
   property: TuneProperty;
   scope: TuneScope;
   sides: TuneSide[];
@@ -1829,6 +1834,7 @@ const PLAN = object({
   typed: string(),
   keys: record(string(), string()),
   from: string(),
+  prop: optional(string()),
   property: picklist(TUNE_PROPERTIES),
   sides: array(picklist(TUNE_SIDE_NAMES)),
   scope: picklist(TUNE_SCOPES),

@@ -151,6 +151,16 @@ function everyWay(ways: readonly Choice[][]): boolean {
   );
 }
 
+/** Whether `literal` is written in a tag's `attribute` of `file`. */
+export const writtenAt = (
+  literal: Pick<Literal, "end" | "file" | "start">,
+  { attribute, file }: Pick<Passage, "attribute" | "file">
+): boolean =>
+  attribute !== null &&
+  literal.file === file &&
+  attribute.start <= literal.start &&
+  literal.end <= attribute.end;
+
 /**
  * Whether a class given at a use site's prop reaches the element, of the
  * `passages` the walk made through that prop: it does (`yes`) where every
@@ -169,13 +179,7 @@ export function lands(
     ...(onElement ? activeLiterals(reach.literals, onElement) : []),
   ].map(([literal]) => literal);
   const given = active.some((literal) =>
-    passages.some(
-      ({ attribute, file }) =>
-        attribute &&
-        literal.file === file &&
-        attribute.start <= literal.start &&
-        literal.end <= attribute.end
-    )
+    passages.some((passage) => writtenAt(literal, passage))
   );
   if (given) {
     return "yes";

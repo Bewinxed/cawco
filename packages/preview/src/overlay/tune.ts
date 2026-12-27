@@ -1245,7 +1245,7 @@ const drawnFrom = (
   lineKeysAt(at, one.root).writtenAt(placeKeyOf(reach.stamp, one.root).key) &&
   drawnAtUse(at, one, reach.call);
 
-/** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link mayTakeLiteral}); none where the host gave no literal. */
+/** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link showsLiteral}); none where the host gave no literal. */
 const literalCarried = (
   el: Element,
   reach: Extract<TuneReachRule, { kind: "call" }>
@@ -1259,6 +1259,15 @@ const literalCarried = (
   }
   return carried;
 };
+
+/** The native selector of the elements that show a call reach's literal ({@link literalCarried}); empty where the chosen one carries none of it. */
+const literalSelector = (
+  el: Element,
+  reach: Extract<TuneReachRule, { kind: "call" }>
+): string =>
+  literalCarried(el, reach)
+    .map((name) => `.${CSS.escape(name)}`)
+    .join("");
 
 /**
  * The elements a reach's selector names to tell. A line's are those Svelte
@@ -1276,12 +1285,7 @@ function* candidatesSteps(
     return matching(selector);
   }
   const { at, told, unlined } = yield* linedSteps(selector);
-  const literal =
-    reach.kind === "call"
-      ? literalCarried(el, reach)
-          .map((name) => `.${CSS.escape(name)}`)
-          .join("")
-      : "";
+  const literal = reach.kind === "call" ? literalSelector(el, reach) : "";
   const { line } = reach.stamp;
   const asked = `${line} ${literal}`;
   let els = told.get(asked);
@@ -1299,28 +1303,35 @@ function* candidatesSteps(
   return els;
 }
 
-/**
- * Whether `at`, drawn at another line than the chosen element's, may take
- * the use site's literal all the same: it carries every class of it the
- * chosen one carries, and stands drawn from that use site. A component the
- * use site may draw any of (`<Mark class="…">`, each harness's logo its own
- * component) gives the literal to its own element, and a component may hand
- * it to several of its own; but one of them may carry the same classes of
- * its own literal. The page can't tell the two apart: the host does, from
- * each one's source ({@link TuneTakesAsk}).
- */
-const mayTakeLiteral = (
+/** Whether `at` carries every class of the use site's literal the chosen element carries: what an element that takes a write there shows of it. */
+const showsLiteral = (
   at: Element,
-  one: { el: Element; root: string },
+  one: { el: Element },
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean => {
   const carried = literalCarried(one.el, reach);
   return (
     carried.length > 0 &&
     carried.every((name) => at.classList.contains(name)) &&
-    drawnAtUse(at, one, reach.call)
+    carriesLiteral(at, reach) !== false
   );
 };
+
+/**
+ * Whether `at`, drawn at another line than the chosen element's, may take
+ * the use site's literal all the same: it shows it ({@link showsLiteral}),
+ * and stands drawn from that use site. A component the use site may draw
+ * any of (`<Mark class="…">`, each harness's logo its own component) gives
+ * the literal to its own element, and a component may hand it to several of
+ * its own; but one of them may carry the same classes of its own literal.
+ * The page can't tell the two apart: the host does, from each one's source
+ * ({@link TuneTakesAsk}).
+ */
+const mayTakeLiteral = (
+  at: Element,
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "call" }>
+): boolean => showsLiteral(at, one, reach) && drawnAtUse(at, one, reach.call);
 
 /**
  * `selector`'s elements by the line each is written on ({@link Lined}),
@@ -1464,7 +1475,7 @@ interface ChosenPart {
   winner: TuneWinner | null;
 }
 
-/** Who a change may move, past its reach, which the page can't tell: the elements of the literal's places without its classes, where the write adds one of its own, and those of its use site at another line with them; each one to read, and the host asked of it. `unsure` where there is none to read. */
+/** Who a change may move, past its reach, which the page can't tell: the elements of the literal's places without its classes, where the write adds one of its own, and those of its use site at another line with them; the host is asked of each ({@link TuneTakesAsk}). `unsure` where there is none to read. */
 interface MayReach {
   els: Element[];
   unsure: boolean;
@@ -1492,7 +1503,7 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
   halves: Map<Element, number>;
-  /** Each element that may take its literal ({@link MayReach}), with its reading: the host is asked of them ({@link TuneTakesAsk}). Of a change's, those with the part set there by a class, as a merge would leave it. */
+  /** Each element it may move that the host can't tell of ({@link MayReach}), with its reading. Of a change's, those with the part set there by a class, as a merge would leave it. */
   may: Map<Element, Reached>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
@@ -5426,16 +5437,6 @@ export function startTune(deps: TuneDeps) {
 
   /* Offers --------------------------------------------------------------- */
 
-  /**
-   * Whether `at` is one of the elements a reach rule moves: drawn at its
-   * line (with its classes), or from its call site, or carrying its class
-   * at one of its lines, or matched by its rule. Null for one the page
-   * can't tell: at its line without the literal's classes, where the write
-   * adds a class of its own (core `ADDED`: the literal isn't on it, or a
-   * merge dropped its class and will keep the added one); or drawn from its
-   * call site at another line, with the literal's classes
-   * ({@link mayTakeLiteral}).
-   */
   /** The element `source`'s write stands on for `part`: a class or a style the first of the chain in its reach, a rule's own place the element. */
   const standsOn = (
     one: Chosen,
@@ -5449,6 +5450,16 @@ export function startTune(deps: TuneDeps) {
         ) ?? one.el)
       : one.el;
 
+  /**
+   * Whether `at` is one of the elements a reach rule moves: drawn at its
+   * line (with its classes), or from its call site, or carrying its class
+   * at one of its lines, or matched by its rule. Null for one the page
+   * can't tell: at its line without the literal's classes, where the write
+   * adds a class of its own (core `ADDED`: the literal isn't on it, or a
+   * merge dropped its class and will keep the added one); or drawn from its
+   * call site at another line, with the literal's classes
+   * ({@link mayTakeLiteral}).
+   */
   const inReach = (
     one: Chosen,
     part: ChosenPart,
@@ -5467,9 +5478,7 @@ export function startTune(deps: TuneDeps) {
           return carriesLiteral(at, reach);
         }
         // Another line's: the host is asked of it.
-        return mayTakeLiteral(at, one, reach) && carriesLiteral(at, reach)
-          ? null
-          : false;
+        return mayTakeLiteral(at, one, reach) ? null : false;
       }
       case "stamps": {
         // One its classes can't tell (null) stays so: the host is asked of it.
@@ -6162,28 +6171,37 @@ export function startTune(deps: TuneDeps) {
     return jobMeasures(one.el, [...jobs.values()]);
   };
 
-  /** The native selector of each reach rule a part's offers name that stands on lines ({@link candidatesOf}): a rule's own reach needs no place. */
-  const lineSelectorsOf = (one: Chosen): Map<string, boolean> => {
-    const selectors = new Map<string, boolean>();
-    for (const [p, part] of one.parts.entries()) {
-      const link = part.traced?.link ?? 0;
-      for (const scope of ["line", "every"] as const) {
-        const rules = [
+  /** Each reach rule a part's offers name that stands on lines, with its part: a rule's own reach needs no place. */
+  const lineReachesOf = (
+    one: Chosen
+  ): { part: ChosenPart; rule: TuneReachRule }[] =>
+    one.parts.flatMap((part, p) =>
+      (["line", "every"] as const).flatMap((scope) =>
+        [
           ...(changeOfferOf(one, p, scope)?.sources ?? []).map(
             (source) => source.reach
           ),
           ...(removeOfferOf(one, p, scope)?.sources[0]?.reach ?? []),
-        ].filter((rule) => rule.kind !== "rule");
-        for (const rule of rules) {
-          const selector = candidatesOf(one, part, rule, link);
-          if (selector) {
-            // A use site or a variants call's stamps are told by where each element is used, which React's fibers say of a stamped one too.
-            selectors.set(
-              selector,
-              selectors.get(selector) === true || rule.kind !== "stamp"
-            );
-          }
-        }
+        ]
+          .filter((rule) => rule.kind !== "rule")
+          .map((rule) => ({ part, rule }))
+      )
+    );
+
+  /** The native selectors of the elements the offers' reaches tell by their places: each one's own ({@link candidatesOf}), and those of other lines that show a use site's literal ({@link mayTakeLiteral}). Each with whether they are told by where they are used, as a use site's or a variants call's are, which React's fibers say of a stamped one too. */
+  const lineSelectorsOf = (one: Chosen): Map<string, boolean> => {
+    const selectors = new Map<string, boolean>();
+    for (const { part, rule } of lineReachesOf(one)) {
+      const own = candidatesOf(one, part, rule, part.traced?.link ?? 0);
+      const literal = rule.kind === "call" ? literalSelector(one.el, rule) : "";
+      if (own) {
+        selectors.set(
+          own,
+          selectors.get(own) === true || rule.kind !== "stamp"
+        );
+      }
+      if (literal) {
+        selectors.set(literal, true);
       }
     }
     return selectors;
@@ -6946,15 +6964,19 @@ export function startTune(deps: TuneDeps) {
     if (typeof asked === "string" || "drawn" in asked) {
       return asked;
     }
-    // CawCo's own elements are never the page's: nothing is drawn on them. One that has left the page since the reach was found has no sheets to read it by.
-    const asks = [...asked.reach, ...asked.may.els].filter(
-      (el) => isShown(el) && !deps.own(el)
-    );
-    const roots = rootsOfReach(asks);
     const live = () => chosen.get(one.id) === one;
     const { gates } = one;
     /** Whether the page's sheets changed, or it replaced the element, while this was read: what it read stands for neither. */
     const passed = () => one.gates !== gates;
+    const { falls, plan: told } = await mayTold(one, asked);
+    if (passed()) {
+      return gateOf(one, change, hold);
+    }
+    // CawCo's own elements are never the page's: nothing is drawn on them. One that has left the page since the reach was found has no sheets to read it by.
+    const asks = [...told.reach, ...told.may.els].filter(
+      (el) => isShown(el) && !deps.own(el)
+    );
+    const roots = rootsOfReach(asks);
     if (!(await readyIn(roots, [], live))) {
       return leftWords(one);
     }
@@ -6967,7 +6989,7 @@ export function startTune(deps: TuneDeps) {
     ) {
       return leftWords(one);
     }
-    const plan: GatePlan = { ...asked, takes, variables };
+    const plan: GatePlan = { ...asked, ...told, takes, variables };
     const read = await readAsked(one, plan, asks, { hold, live });
     if (read === null) {
       return leftWords(one);
@@ -6976,11 +6998,12 @@ export function startTune(deps: TuneDeps) {
       return gateOf(one, change, hold);
     }
     const { gate, unread } = read;
-    const taking = await mayTaken(one, plan, gate);
-    if (passed()) {
-      return gateOf(one, change, hold);
-    }
-    const why = undrawnWhy({ falls: gate.untold, taking, unread });
+    const taking = untoldTaking(one, plan, gate);
+    const why = undrawnWhy({
+      falls: gate.untold + falls,
+      taking,
+      unread,
+    });
     if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
       return gateOf(one, change, hold);
@@ -7089,19 +7112,18 @@ export function startTune(deps: TuneDeps) {
         }).length;
   };
 
-  /** Which of `els` take the write of `plan` ({@link TuneTakesAsk}), asked of the host once for those alike; null for one it can't say of, or with no place to walk from. */
-  const takersOf = async (
-    one: Chosen,
-    plan: string,
+  /** `els` as the host walks each to its class, those alike together; without one that has no place to walk from. In slices: a list's rows draw thousands from one use. */
+  const alikeSteps = function* (
     els: readonly Element[]
-  ): Promise<Map<Element, boolean | null>> => {
-    const asked = new Map<
+  ): Steps<{ els: Element[]; walked: TuneTakesAsk["els"][number] }[]> {
+    const alike = new Map<
       string,
       { els: Element[]; walked: TuneTakesAsk["els"][number] }
     >();
-    // A React element's place is read off its fibers first.
-    await placesRead(els);
-    for (const el of els) {
+    for (const [index, el] of els.entries()) {
+      if (index % REACH_BATCH === REACH_BATCH - 1) {
+        yield;
+      }
       const stamp = stampOf(el);
       if (stamp) {
         const walked = {
@@ -7111,13 +7133,26 @@ export function startTune(deps: TuneDeps) {
           stamp,
         };
         const key = JSON.stringify(walked);
-        asked.set(key, {
-          els: [...(asked.get(key)?.els ?? []), el],
-          walked,
-        });
+        const had = alike.get(key);
+        if (had) {
+          had.els.push(el);
+        } else {
+          alike.set(key, { els: [el], walked });
+        }
       }
     }
-    const alike = [...asked.values()];
+    return [...alike.values()];
+  };
+
+  /** Which of `els` take the write of `plan` ({@link TuneTakesAsk}), asked of the host once for those alike; null for one it can't say of, or with no place to walk from. */
+  const takersOf = async (
+    one: Chosen,
+    plan: string,
+    els: readonly Element[]
+  ): Promise<Map<Element, boolean | "hides" | null>> => {
+    // A React element's place is read off its fibers first.
+    await placesRead(els);
+    const alike = await sliced(alikeSteps(els));
     const answer =
       one.ask && alike.length > 0
         ? await traceOf({
@@ -7133,38 +7168,114 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** The elements a change may move ({@link Gate.may}) told by the host: one that takes the write is gated as the rest of the reach. How many it can't tell, but those inside one that takes it ({@link insideTaker}). */
-  const mayTaken = async (
+  /** Those of `els` the use site at `call` draws. */
+  const drawnAtSteps = function* (
+    els: readonly Element[],
     one: Chosen,
-    plan: GatePlan,
-    gate: Gate
-  ): Promise<number> => {
-    const { removal, source } = plan;
-    const written = source?.plan ?? removal?.plan;
-    if (written === undefined || gate.may.size === 0) {
-      return 0;
-    }
-    const told = await takersOf(one, written, [...gate.may.keys()]);
-    const built = cascade.fresh(one.el.ownerDocument)?.built;
-    for (const [el, reading] of gate.may) {
-      if (told.get(el)) {
-        if (source) {
-          gateTaken(one, plan, el, reading, gate);
-        } else {
-          gateRemoval(one, plan, el, reading, gate, built);
-        }
+    call: TuneStamp
+  ): Steps<Element[]> {
+    const drawn: Element[] = [];
+    for (const [index, el] of els.entries()) {
+      if (drawnAtUse(el, one, call)) {
+        drawn.push(el);
+      }
+      if (index % REACH_BATCH === REACH_BATCH - 1) {
+        yield;
       }
     }
+    return drawn;
+  };
+
+  /**
+   * The elements the use site a write adds a class at draws round the
+   * chosen one, every line of them: the outermost it stands in that is
+   * drawn there, those beside that one that are (a component of several
+   * roots), and what they hold. A prop its component hands to another
+   * element too takes the class there with nothing on it to say so, where
+   * the use writes no class yet, or a merge drops the ones it writes.
+   */
+  const drawnRoundUse = async (
+    one: Chosen,
+    { call }: Extract<TuneReachRule, { kind: "call" }>
+  ): Promise<Element[]> => {
+    const there = (at: Element) => drawnAtUse(at, one, call);
+    const up = chainOf(one.el);
+    // A React element's use sites are read off its fibers first.
+    await placesRead(up);
+    const top = up.findLast(there) ?? one.el;
+    const beside = [...(top.parentElement?.children ?? [top])];
+    await placesRead(beside);
+    const all = beside
+      .filter(there)
+      .flatMap((root) => [root, ...root.querySelectorAll("*")]);
+    await placesRead(all);
+    return await sliced(drawnAtSteps(all, one, call));
+  };
+
+  /**
+   * A change's reach once the host has told who else it moves of those the
+   * page can't tell: what may take it by what it shows ({@link MayReach}),
+   * of which one the host can't say of is still to tell; and, of a class
+   * added at a use site, everything drawn there ({@link drawnRoundUse}), of
+   * which only those the host names take it. `falls` counts those a deletion
+   * brings another class back on that a merge had dropped, which the page
+   * can't name.
+   */
+  const mayTold = async (
+    one: Chosen,
+    {
+      may,
+      part,
+      reach,
+      removal,
+      source,
+    }: Pick<GatePlan, "may" | "part" | "reach" | "removal" | "source">
+  ): Promise<{ falls: number; plan: Pick<GatePlan, "may" | "reach"> }> => {
+    const written = source?.plan ?? removal?.plan;
+    const use = source?.reach.kind === "call" ? source.reach : null;
+    const link = part.answer.links[part.traced?.link ?? 0];
+    // A class an ancestor carries for its rule moves what is under that one ({@link borneSteps}).
+    const adds =
+      (use?.adds === true || use?.added !== undefined) &&
+      !(link && bearerOf(link));
+    const had = new Set([...reach, ...may.els]);
+    const others =
+      use && adds
+        ? (await drawnRoundUse(one, use)).filter((el) => !had.has(el))
+        : [];
+    if (written === undefined || may.els.length + others.length === 0) {
+      return { falls: 0, plan: { may, reach } };
+    }
+    const told = await takersOf(one, written, [...may.els, ...others]);
+    return {
+      falls: [...told.values()].filter((said) => said === "hides").length,
+      plan: {
+        may: {
+          ...may,
+          els: may.els.filter((el) => (told.get(el) ?? null) === null),
+        },
+        reach: [
+          ...reach,
+          ...[...may.els, ...others].filter((el) => told.get(el) === true),
+        ],
+      },
+    };
+  };
+
+  /** How many elements neither the page nor the host can tell a change moves ({@link Gate.may}), but those inside one that takes it ({@link insideTaker}). */
+  const untoldTaking = (
+    one: Chosen,
+    { removal, source }: GatePlan,
+    gate: Gate
+  ): number => {
     const takers = new Set(gate.carries);
     const reaches = source ? [source.reach] : (removal?.reach ?? []);
     return [...gate.may.keys()].filter(
-      (el) =>
-        (told.get(el) ?? null) === null &&
-        !reaches.some((reach) => insideTaker(el, one, reach, takers))
+      (el) => !reaches.some((reach) => insideTaker(el, one, reach, takers))
     ).length;
   };
 
-  /** Why a write moves elements its drawing can't show: some can't be read (tune-cascade-read.ts `unmarkedSteps`), what they fall back to can't be told ({@link Gate.untold}), or whether it moves them ({@link mayTaken}); null where it draws every one it was told of. */
+  /** Why a write moves elements its drawing can't show: some can't be read (tune-cascade-read.ts `unmarkedSteps`), what they fall back to can't be told ({@link Gate.untold}), or whether it moves them ({@link untoldTaking}); null where it draws every one it was told of. */
   const undrawnWhy = (not: {
     falls: number;
     taking: number;
@@ -7830,7 +7941,7 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** One element of a deletion's reach, or one it may move, which the host is asked of ({@link mayTaken}). */
+  /** One element of a deletion's reach, or one it may move ({@link Gate.may}). */
   const gateDeletion = (
     one: Chosen,
     plan: GatePlan,

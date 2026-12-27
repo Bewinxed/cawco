@@ -47,6 +47,7 @@ import {
   lands,
   type Proof,
   placementOf,
+  writtenAt,
 } from "./eliminate";
 import { TuneProject } from "./project";
 import type { Use } from "./scope";
@@ -70,6 +71,7 @@ import {
 import {
   type Literal,
   type Open,
+  type Passage,
   type Reach,
   type Replacing,
   type Route,
@@ -275,6 +277,8 @@ export interface LineFacts {
         kind: "expression";
         start: number;
       };
+  /** The classes the literals the walk met in that attribute write. */
+  classes: string[];
   /** The tag the walk started at: the element's own, or its nearest project use site when a library draws it. */
   file: string;
   /** The attribute its class is written in (`class`, JSX's `className`), or a class added there is given. */
@@ -294,6 +298,8 @@ export interface LineFacts {
       merges: boolean | null;
       takes: "argument" | "class-key" | null;
     }[];
+    /** The classes the literals the walk met in that attribute write. */
+    classes: string[];
     file: string;
     key: string;
     /** The spread on that tag that can give the prop in place of one written there; null for none. */
@@ -602,6 +608,22 @@ function expressionOf(attribute: Node): Node | null {
   return null;
 }
 
+/** The classes the literals the walk met in `attribute` of `file` write. */
+const classesIn = (
+  { literals }: Reach,
+  file: string,
+  attribute: Passage["attribute"]
+): string[] =>
+  attribute
+    ? [
+        ...new Set(
+          literals
+            .filter((one) => writtenAt(one, { attribute, file }))
+            .flatMap(({ tokens }) => tokens.map(({ name }) => name))
+        ),
+      ]
+    : [];
+
 /** Where This line can add a class to the walk's start tag, and the use-site props the reach passes whose value reaches its class. */
 function lineFacts(
   start: Start,
@@ -657,6 +679,7 @@ function lineFacts(
     if (landing === "yes") {
       const span = one.attribute;
       props.push({
+        classes: classesIn(reach, one.file, span),
         file: one.file,
         tag: one.tag,
         key: one.key,
@@ -683,6 +706,11 @@ function lineFacts(
     }
   }
   return {
+    classes: classesIn(
+      reach,
+      code.file,
+      attribute.kind === "none" ? null : attribute
+    ),
     file: code.file,
     key,
     mergers: reach.opens.filter((one) => one.merger),
@@ -1155,30 +1183,61 @@ const walked = Effect.fnUntraced(function* (
   return { ctx, placed };
 });
 
-/**
- * Whether a literal written in at one of `places` gives `element` its
- * classes, whether or not the element has them all: a merge may have
- * dropped one for another, and another literal may have given it the same.
- * Told by the element's own walk; null where it doesn't start or end, or a
- * branch a literal stands in isn't proven.
- */
-export const takesWrite = Effect.fn("takesWrite")(function* (
-  places: readonly { at: number; file: string }[],
-  element: SetterElement,
-  utilities: string | null
-): Effect.fn.Return<boolean | null, never, TuneProject> {
-  const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
-  const { listed, onElement, reach, start, tw } = ctx;
-  if (!(reach && start && tw)) {
-    return null;
+/** Where a write goes: into a literal at offset `at`, a class put there, or the one there taken out (`gone`, the property it sets); or, for a class added at a use site (`use`), into prop `key` of the tag that starts at `tag`: `adds`, any one of its steps' classes. */
+export interface WritePlace {
+  at: number;
+  file: string;
+  gone: TuneProperty | null;
+  use: { adds: string; key: string; tag: number } | null;
+}
+
+/** Whether the element walked takes a class added at a use site, by the `passages` it was walked through that prop by: the prop reaches its class, and no merge on the way drops the class for one of the element's that the prop didn't give, which may come after it. */
+function takesAdded(
+  passages: readonly Passage[],
+  adds: string,
+  { listed, onElement }: Pick<Context, "listed" | "onElement">,
+  reach: Reach,
+  tw: Tailwind
+): Hidden["applies"] {
+  const landing = lands(passages, reach, onElement);
+  if (
+    landing !== "yes" ||
+    passages.every(({ merges }) => merges.length === 0)
+  ) {
+    return landing;
   }
-  const given = reach.literals.filter(({ end, file, start: from }) =>
-    places.some(
-      (each) => file === each.file && from <= each.at && each.at <= end
-    )
+  const given = new Set(
+    passages.flatMap(({ attribute, file }) => classesIn(reach, file, attribute))
+  );
+  const others = new Set([...listed].filter((name) => !given.has(name)));
+  return droppedFor(tw, adds, others) ? "unsure" : "yes";
+}
+
+/** Whether the element walked takes a write at `place`: into a literal that gives it its classes, whether or not it has them all (a merge may have dropped one for another, and another literal may have given it the same), or into a use site's prop ({@link takesAdded}). */
+function takesAt(
+  { at, file, use }: WritePlace,
+  { listed, onElement }: Pick<Context, "listed" | "onElement">,
+  start: Start,
+  reach: Reach,
+  tw: Tailwind
+): Hidden["applies"] {
+  const passages = use
+    ? reach.passages.filter(
+        (one) =>
+          one.carriesClass &&
+          one.file === file &&
+          one.tag === use.tag &&
+          one.key === use.key
+      )
+    : [];
+  if (use && passages.length > 0) {
+    return takesAdded(passages, use.adds, { listed, onElement }, reach, tw);
+  }
+  const given = reach.literals.filter(
+    (one) => one.file === file && one.start <= at && at <= one.end
   );
   if (given.length === 0) {
-    return reach.opens.length > 0 ? null : false;
+    return reach.opens.length > 0 ? "unsure" : "no";
   }
   const applies = given.map((literal) =>
     appliesOn(reach, literal, {
@@ -1188,10 +1247,65 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
       onElement,
     })
   );
+  return anyApplies(applies);
+}
+
+/** Whether one of `applies` does: proven to, proven that none does, or neither. */
+const anyApplies = (
+  applies: readonly Hidden["applies"][]
+): Hidden["applies"] => {
   if (applies.includes("yes")) {
-    return true;
+    return "yes";
   }
-  return applies.includes("unsure") ? null : false;
+  return applies.includes("unsure") ? "unsure" : "no";
+};
+
+/** Whether the class taken out at `place` brings back on the element walked one that a merge dropped for it, or may ({@link hidesOf}). */
+const bringsBack = (
+  { at, file, gone }: WritePlace,
+  ctx: Context & { tw: Tailwind },
+  reach: Reach
+): boolean =>
+  gone !== null &&
+  reach.literals.some((literal) => {
+    const token = literal.tokens.find(
+      (one) => one.at <= at && at < one.at + one.name.length
+    );
+    return (
+      literal.file === file &&
+      token !== undefined &&
+      hidesOf(ctx, reach, gone, { literal, token: token.name }).some(
+        ({ applies }) => applies !== "no"
+      )
+    );
+  });
+
+/**
+ * Whether `element` takes a write at one of `places` ({@link takesAt});
+ * `hides` where it does, and a class taken out there brings back one the
+ * page can't name ({@link bringsBack}). Told by the element's own walk;
+ * null where it doesn't start or end, or a branch the place stands in isn't
+ * proven.
+ */
+export const takesWrite = Effect.fn("takesWrite")(function* (
+  places: readonly WritePlace[],
+  element: SetterElement,
+  utilities: string | null
+): Effect.fn.Return<boolean | "hides" | null, never, TuneProject> {
+  const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
+  const { reach, start, tw } = ctx;
+  if (!(reach && start && tw)) {
+    return null;
+  }
+  const taken = anyApplies(
+    places.map((place) => takesAt(place, ctx, start, reach, tw))
+  );
+  if (taken !== "yes") {
+    return taken === "unsure" ? null : false;
+  }
+  return places.some((place) => bringsBack(place, { ...ctx, tw }, reach))
+    ? "hides"
+    : true;
 });
 
 /**
