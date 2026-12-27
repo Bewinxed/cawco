@@ -505,8 +505,8 @@ const THEME_NAMESPACES = [
 ] as const;
 
 const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
-/** A multiple anywhere in a value (`space-y-4` reads `calc(calc(var(--spacing) * 4) * …)`). */
-const MULTIPLES = /calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)/gu;
+/** A multiple anywhere in a value (`space-y-4` reads `calc(calc(var(--spacing) * 4) * …)`), a negative class's too: `-mt-4`, which prints `calc(var(--spacing) * -4)`, reads step 4 as `-mx-gutter` reads its token. */
+const MULTIPLES = /calc\(var\((--[\w-]+)\)\s*\*\s*-?(\d+(?:\.\d+)?)\)/gu;
 
 /** A class that names step 1 of its namespace (`py-1`, `md:gap-x-1`). */
 const STEP_ONE = /-1!?$/u;

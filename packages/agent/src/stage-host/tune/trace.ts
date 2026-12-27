@@ -2083,6 +2083,20 @@ const drawnRemoval = (part: Part): TuneRemoval => ({
   plan: "",
 });
 
+/** Why a keep writes none of a source's steps, by why it writes each: what is said of every one of them; else what is true of them all, since one step's own words would name a step nobody chose. */
+function unkeptWhy(
+  { css, from, property }: TunePlan,
+  refusals: readonly { code: string; said: string }[]
+): Unkept {
+  const [first, ...rest] = refusals;
+  if (first && rest.every(({ said }) => said === first.said)) {
+    return { code: first.code, said: first.said };
+  }
+  return css || !first
+    ? { code: "off-step", said: words.noScale(property) }
+    : { code: first.code, said: words.noStepLike(from, property) };
+}
+
 /**
  * A source with the steps a keep writes there alone, each asked by the rule
  * the keep asks it by (step-check.ts), in a file the keep writes; or, where
@@ -2106,11 +2120,11 @@ function keepable(ctx: Ctx, source: TuneSource): TuneSource | Unkept {
   if (writes.size === checks.length) {
     return source;
   }
-  const [, refusal] = checks.find(([, check]) => "code" in check) ?? [];
   if (writes.size === 0) {
-    return refusal && "said" in refusal
-      ? { code: refusal.code, said: refusal.said }
-      : { code: "off-step", said: words.noScale(plan.property) };
+    return unkeptWhy(
+      plan,
+      checks.flatMap(([, check]) => ("code" in check ? [check] : []))
+    );
   }
   const only = <T>(of: Record<string, T>): Record<string, T> =>
     Object.fromEntries(Object.entries(of).filter(([step]) => writes.has(step)));

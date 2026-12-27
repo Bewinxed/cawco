@@ -144,6 +144,9 @@ export const tuneWords = {
   /** The text a step writes doesn't give the step (a class that reads another token). */
   notTheStep: (written: string, step: string) =>
     `${quoted(written)} doesn't give ${quoted(step)}.`,
+  /** No step's class gives its step, where each is the class that sets the value with the step in it. */
+  noStepLike: (set: string, property: string) =>
+    `No class like ${quoted(set)} gives a ${property} step.`,
   /** A value typed by hand that the property doesn't take. */
   notAValue: (value: string, property: string) =>
     `${quoted(value)} isn't a ${property} value.`,
