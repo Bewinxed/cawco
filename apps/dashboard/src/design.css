@@ -2216,9 +2216,10 @@
 }
 /* A previewed app's frame under its panel's head (preview/PreviewPane,
    page-head.svelte.ts): below the head and as tall as what is left, then,
-   raised, the well's whole height beneath it. It takes its new height before
-   it moves up and gives it back once it is down again, so its foot never
-   leaves the well's, and the app hears one resize each way. */
+   raised (never on a touch screen), the well's whole height beneath it. It
+   takes its new height before it moves up and gives it back once it is down
+   again, so its foot never leaves the well's, and the app hears one resize
+   each way. */
 @utility frame-below-head {
   inset-block-start: var(--side-room);
   block-size: calc(100% - var(--safe-bottom) - var(--side-room));

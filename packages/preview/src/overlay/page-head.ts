@@ -121,11 +121,11 @@ function paintOf(el: Element): string | null {
 /**
  * The colour at the page's very top: what the nearest box there as wide as
  * the page paints, so a head over it reads as the page's own (its bar's, its
- * hero's); scrolled away, the page's own ground, which what passes under the
- * head fades into.
+ * hero's); with the page scrolled beneath the head, the page's own ground,
+ * which what passes under the head fades into.
  */
-function groundNow(away: boolean): string {
-  if (!away) {
+function groundNow(beneath: boolean): string {
+  if (!beneath) {
     const across = document.documentElement.clientWidth;
     let at = topmostAt(innerWidth / 2, 1);
     for (; at; at = drawnBy(at)) {
@@ -139,9 +139,9 @@ function groundNow(away: boolean): string {
   return groundOf(window);
 }
 
-/** The page's top as it stands now; `away`, whether what scrolls it is off its top. */
-export function pageTopNow(away: boolean): PageTop {
-  const [r, g, b] = bytesOf(groundNow(away));
+/** The page's top as it stands now; `away`, whether what scrolls it is off its top; `covered`, whether the host's head lies over it, or stands above it. */
+export function pageTopNow(away: boolean, covered: boolean): PageTop {
+  const [r, g, b] = bytesOf(groundNow(away && covered));
   const { clientHeight, scrollHeight } =
     document.scrollingElement ?? document.documentElement;
   return {
