@@ -213,7 +213,7 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
   /** Each machine's browser listener as the hub reaches it, and the starts in flight. */
   const reached = new Map<string, Upstream>();
   const reaching = new Map<string, ReturnType<typeof listenOn>>();
-  /** Each viewer's neko session, or its refusal; `ready` once it was answered. */
+  /** Each viewer's neko session of the browser its artifact shows, or its refusal; `ready` once it was answered. */
   const viewers = new Map<
     string,
     { place: Place; ready: boolean; session: ReturnType<typeof sessionOf> }
@@ -329,7 +329,8 @@ export const createBrowserStream = (deps: BrowserStreamDeps) => {
 
   const viewerOf = (viewerId: string, place: Place) => {
     const held = viewers.get(viewerId);
-    if (held) {
+    // A session is one browser's own: the artifact may show another since.
+    if (held && placeKey(held.place) === placeKey(place)) {
       return held.session;
     }
     const session = sessionOf(place);

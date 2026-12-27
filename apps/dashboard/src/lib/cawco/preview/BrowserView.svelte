@@ -159,6 +159,8 @@
     });
   });
 
+  /** Which browser the panel shows: a sign-in's hand-back moves it to another. */
+  const shownKey = $derived(browser?.key);
   const mine = $derived(!!browser?.takeover);
   const host = $derived(browser?.host ?? null);
   const live = $derived(browser?.state === "live" && machine.online);
@@ -656,9 +658,11 @@
 
   // The stream, while the browser is live: the page's frames (a take-over
   // on either host, the local browser watched) or neko's video (the
-  // container host watched).
+  // container host watched). Opened anew as the panel moves to another
+  // browser: its address names the artifact, and the hub reads which
+  // browser that is as the stream opens.
   $effect(() => {
-    track(again);
+    track(again, shownKey);
     const kind = source;
     const screenVideo = kind === "video" ? video : undefined;
     const screenCanvas = kind === "video" ? undefined : canvas;

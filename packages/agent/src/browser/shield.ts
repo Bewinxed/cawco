@@ -1082,7 +1082,8 @@ export const browserViewers = (key: BrowserKey, count: number): void => {
  * the local host's page in front's frames alone, its input dropped
  * (cdp-watch.ts), the container host's being neko's. Closed as handed back
  * where a take-over just ended and the screen has yet to hear so; undefined
- * when a local `key` is not live or shows no page.
+ * when a take-over's view did not start, and when a local `key` is not live
+ * or shows no page.
  */
 export const cdpView = async (
   key: BrowserKey,
@@ -1115,7 +1116,10 @@ export const cdpView = async (
   }
   const cdp = take.handedBack ? undefined : await take.cdp;
   if (!cdp) {
-    return handedBack();
+    // A view that did not start, or a take-over with no page, is a failure
+    // the screen says; one that ended ({@link endView}) was handed back.
+    const failed = !take.handedBack && (take.cdp || !take.targetId);
+    return failed ? undefined : handedBack();
   }
   const leave = await cdp.attach(viewer);
   return {

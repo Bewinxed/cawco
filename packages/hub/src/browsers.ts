@@ -217,6 +217,8 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       stopped: boolean;
     }
   >();
+  /** The take-over of each browser that ended last, by when it began: its machine's frames go on naming it until its release is done, and it is the person's no more ({@link rowOf}). */
+  const endedSince = new Map<string, number>();
   /** Each ask the person was told a sign-in's page opens elsewhere for, and the keeper it was told for: asked again, they go on with it. */
   const movedAsks = new Map<string, SignInShare>();
   /** The asks whose sign-in is being given to every project now. */
@@ -238,6 +240,17 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       ...(row.handBackGaveUp ? { handBackGaveUp: true as const } : {}),
     };
     live.set(liveKey(machineId, row.key), facts);
+  };
+
+  /** `row` as its machine says it, a take-over it is still releasing left out ({@link endedSince}). */
+  const rowOf = (machineId: string, row: BrowserRow) => {
+    const kept = rowFrom(machineId, row);
+    const at = liveKey(machineId, row.key);
+    if (kept?.takeover && kept.takeover.since === endedSince.get(at)) {
+      return { ...kept, takeover: null };
+    }
+    endedSince.delete(at);
+    return kept;
   };
 
   /** `instance`'s browser artifact, made. */
@@ -306,14 +319,30 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       : sharedKeyOf(instance);
   };
 
-  /** Session `instance`'s browser artifact shows the browser it uses now, wherever it is listed or shown. */
+  /**
+   * The browser `instance`'s panel shows: the one the person holds for its
+   * ask, from their take-over until they hand it back, else the one it uses
+   * ({@link keyOf}). A sign-in is made in the browser of those who keep it,
+   * which is often not the one its agent uses.
+   */
+  const shownKeyOf = (instance: InstanceRow): BrowserKey =>
+    db.browsers
+      .list()
+      .find(
+        ({ machineId, takeover }) =>
+          machineId === instance.machineId &&
+          takeover?.requestId &&
+          deps.asks().get(takeover.requestId)?.instanceId === instance.id
+      )?.key ?? keyOf(instance);
+
+  /** Session `instance`'s browser artifact shows the browser its panel is to show now ({@link shownKeyOf}), wherever it is listed or shown. */
   const follow = (instance: InstanceRow): void => {
     const before = db.artifacts.byName(
       instance.id,
       "browser",
       BROWSER_ARTIFACT_NAME
     );
-    const key = keyOf(instance);
+    const key = shownKeyOf(instance);
     if (before && !("page" in before.source && before.source.page === key)) {
       deps.moved(artifactFor(instance, key));
     }
@@ -345,7 +374,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     deps.publish({ kind: "browser_list", browsers: browsers.list() });
 
   const keep = (machineId: string, row: BrowserRow): void => {
-    const kept = rowFrom(machineId, row);
+    const kept = rowOf(machineId, row);
     if (kept) {
       db.browsers.put(machineId, kept);
     }
@@ -482,10 +511,10 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     };
     const ask = requestId ? deps.asks().get(requestId) : undefined;
     const session = ask && deps.instance(ask.instanceId);
+    if (session) {
+      follow(session);
+    }
     if (!(requestId && signInAskOf(key))) {
-      if (session) {
-        follow(session);
-      }
       deps.asks().handedBack(machineId, key, said);
       return;
     }
@@ -503,12 +532,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
           notCarried: error instanceof Error ? error.message : String(error),
         })
       )
-      .then((outcome) => {
-        if (session) {
-          follow(session);
-        }
-        deps.asks().handedBack(machineId, key, outcome);
-      })
+      .then((outcome) => deps.asks().handedBack(machineId, key, outcome))
       .catch((error: unknown) =>
         console.warn(
           `[browser] ${key}'s session was not told of its hand-back: ${error instanceof Error ? error.message : String(error)}`
@@ -598,11 +622,23 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     }
   };
 
-  /** The one place a take-over ends on the hub: its row holds none. */
+  /**
+   * The one place a take-over ends on the hub: its row holds none. The panel
+   * of the session that asked shows the browser it uses from here, before
+   * the other goes: one made for a sign-in is removed once that is carried,
+   * and a view left on it would lose it under the person who just handed it
+   * back.
+   */
   const ended = (machineId: string, key: BrowserKey): void => {
     const row = db.browsers.get(machineId, key);
     if (row?.takeover) {
+      const ask = deps.asks().get(row.takeover.requestId ?? "");
+      const session = ask && deps.instance(ask.instanceId);
+      endedSince.set(liveKey(machineId, key), row.takeover.since);
       db.browsers.put(machineId, { ...row, takeover: null });
+      if (session) {
+        follow(session);
+      }
       told();
     }
   };
@@ -684,7 +720,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       const before = handedBackOn(machineId, now.keys());
       db.browsers.replace(
         machineId,
-        frame.browsers.flatMap((row) => rowFrom(machineId, row) ?? [])
+        frame.browsers.flatMap((row) => rowOf(machineId, row) ?? [])
       );
       if (frame.keepsSignIns) {
         keepsSignIns.add(machineId);
@@ -788,7 +824,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         db.browsers.get(instance.machineId, key) &&
         !deps.itemEnded(instance)
       ) {
-        artifactFor(instance, key);
+        artifactFor(instance, shownKeyOf(instance));
       }
     },
 
