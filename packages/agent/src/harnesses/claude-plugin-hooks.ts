@@ -98,6 +98,8 @@ const SwapSchema = z.object({
   off: z.array(z.string()),
   /** The session's own plugins root; none where no plugin is copied. */
   root: z.string().optional(),
+  /** The ids of those that run with no guard before their hooks: an administrator's settings keep them on. */
+  unjudged: z.array(z.string()).default([]),
 });
 
 /** What became of a session's plugins as it was launched. */
@@ -109,6 +111,7 @@ export const NO_SWAP: PluginSwap = {
   copies: [],
   left: [],
   off: [],
+  unjudged: [],
 };
 
 /** What became of the plugins of instance `instanceId`, as its launch kept it. */
@@ -127,6 +130,21 @@ export const leftOutOf = (
     ...swap,
     left: [...swap.left, ...ids.map((id) => ({ id, why: "late" as const }))],
     off: [...swap.off, ...ids],
+  };
+  writeLaunchPlugins(instanceId, JSON.stringify(next));
+  return next;
+};
+
+/** `swap` with `ids`, those of its plugins turned off that run nonetheless, as {@link PluginSwap.unjudged}, kept for instance `instanceId`. */
+export const unjudgedOf = (
+  instanceId: string,
+  swap: PluginSwap,
+  ids: readonly string[]
+): PluginSwap => {
+  const next: PluginSwap = {
+    ...swap,
+    left: swap.left.filter(({ id }) => !ids.includes(id)),
+    unjudged: [...ids],
   };
   writeLaunchPlugins(instanceId, JSON.stringify(next));
   return next;

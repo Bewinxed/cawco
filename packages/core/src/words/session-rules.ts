@@ -117,6 +117,9 @@ export const sessionRulesWords = {
     `${left.length === 1 ? "A plugin doesn't" : `${left.length} plugins don't`} run whole in this session. In a workspace, a plugin whose hooks can change a call runs from a copy, so the workspace can check the call as changed.\n${left
       .map(({ id, why }) => `- \`${id}\`: ${PLUGIN_LEFT_OUT[why]}.`)
       .join("\n")}`,
+  /** Plugins an administrator keeps on in the session, whose hooks run as they come (agent claude-plugin-hooks.ts `PluginSwap.unjudged`). */
+  pluginsUnjudged: (ids: readonly string[]) =>
+    `CawCo doesn't check what ${ids.length === 1 ? "a plugin's hooks change" : `the hooks of ${ids.length} plugins change`} in this session. An administrator's settings keep ${ids.length === 1 ? "it" : "them"} on.\n${ids.map((id) => `- \`${id}\``).join("\n")}`,
   /** Hooks of the session's repository that don't run in it ({@link LeftOutHook}). */
   repositoryHooks: (left: readonly LeftOutHook[]) =>
     `${left.length === 1 ? "A hook of this repository doesn't" : `${left.length} hooks of this repository don't`} run in this session. In a workspace, a repository's hook runs from its default branch, never from the workspace's files.\n${left

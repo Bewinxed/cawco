@@ -418,6 +418,7 @@ import {
   NO_SWAP,
   type PluginSwap,
   swapOf,
+  unjudgedOf,
 } from "./claude-plugin-hooks";
 import {
   type ClaudeReads,
@@ -5244,11 +5245,13 @@ class ClaudeSession implements HarnessSession {
    * Each plugin with a hook that may change a call and that the CLI says it
    * runs with no guard before it, turned off in it and named: one that came
    * to it since its launch copied those it found (claude-plugin-hooks.ts).
-   * One that stays is an administrator's, whose word is over the session's.
+   * One that stays is an administrator's, whose word is over the session's:
+   * it runs, and is named as one CawCo doesn't judge.
    */
   async #leaveOutUnguarded({ settings, swap }: SessionRules): Promise<void> {
     const found = unguardedPlugins(await this.#hooksListing());
-    if (found.length === 0) {
+    // Those known to stay are asked no more to go.
+    if (found.every((id) => swap.unjudged.includes(id))) {
       return;
     }
     const next = leftOutOf(
@@ -5259,35 +5262,32 @@ class ClaudeSession implements HarnessSession {
     await this.#hand(pluginOn(settings, next));
     await this.#answered(() => this.#handle.reloadPlugins());
     const stay = unguardedPlugins(await this.#hooksListing());
-    if (stay.length > 0) {
-      console.warn(
-        `[claude] ${this.instanceId}: an administrator's settings keep ${stay.join(", ")} on`
-      );
-    }
-    this.#sayPluginsLeft({
-      ...next,
-      left: next.left.filter(({ id }) => !stay.includes(id)),
-    });
+    this.#sayPluginsLeft(unjudgedOf(this.instanceId, next, stay));
   }
 
-  /** What was last said of its plugins ({@link #sayPluginsLeft}). */
-  #pluginsLeft: string | undefined;
+  /** What was last said of its plugins, by what it is about ({@link #sayPluginsLeft}). */
+  readonly #pluginsSaid = new Map<string, string>();
 
-  /** The plugins left out of it, said in its transcript once for each set of them. */
-  #sayPluginsLeft({ left }: PluginSwap): void {
-    const content =
-      left.length > 0 ? sessionRulesWords.pluginsLeftOut(left) : undefined;
-    if (content === undefined || content === this.#pluginsLeft) {
-      return;
+  /** The plugins left out of it and those CawCo doesn't judge, each said in its transcript once for each set of them. */
+  #sayPluginsLeft({ left, unjudged }: PluginSwap): void {
+    const said = {
+      left: left.length > 0 && sessionRulesWords.pluginsLeftOut(left),
+      unjudged:
+        unjudged.length > 0 && sessionRulesWords.pluginsUnjudged(unjudged),
+    };
+    for (const [about, content] of Object.entries(said)) {
+      if (!content || content === this.#pluginsSaid.get(about)) {
+        continue;
+      }
+      this.#pluginsSaid.set(about, content);
+      this.#ctx.frame({
+        type: "system",
+        subtype: CLI_OUTDATED,
+        uuid: `plugins-${about}-${this.instanceId}-${Bun.hash(content)}`,
+        session_id: this.sessionId ?? "",
+        content,
+      });
     }
-    this.#pluginsLeft = content;
-    this.#ctx.frame({
-      type: "system",
-      subtype: CLI_OUTDATED,
-      uuid: `plugins-left-${this.instanceId}-${Bun.hash(content)}`,
-      session_id: this.sessionId ?? "",
-      content,
-    });
   }
 
   /** A process taken back, once: what `want` lets through that it didn't (claude-rules.ts `gainedOf`), said in its transcript. */
