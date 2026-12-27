@@ -6,7 +6,7 @@ import { DatabaseHeld, lockDatabase } from "@cawco/core/db-lock";
 import { detach } from "@cawco/core/detach";
 import { sayFetchCap } from "@cawco/core/fetch-cap";
 import { keepFoldersPrivate } from "@cawco/core/folders";
-import { hubKept, keepListens } from "@cawco/core/hub-listens";
+import { hubKept, isLoopbackHost, keepListens } from "@cawco/core/hub-listens";
 import { phase } from "@cawco/core/loop-watch";
 import { unknownMigrations } from "@cawco/core/migration-state";
 import { hubStoppedPath } from "@cawco/core/paths/hub";
@@ -92,9 +92,9 @@ const main = Effect.gen(function* () {
   db.statementPlans.arm();
   server.previews.start();
   // HTTPS on the machine's tailnet name, once its preview listeners stand: a
-  // tailnet is a network like any other, and a hub that answers here alone
-  // opens nothing on it.
-  if (HUB_LISTENS !== "here") {
+  // tailnet is a network like any other, and a hub that answers here alone,
+  // by its record or by its `HOST`, opens nothing on it.
+  if (!isLoopbackHost(BIND_HOST)) {
     server.tailnet.start();
   }
   yield* Effect.log(`cawco hub ${HUB_VERSION} listening on :${HUB_PORT}`);
