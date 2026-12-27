@@ -348,6 +348,19 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
   }
 }
 
+/* A size container too short for a card's code to stand between its words
+   (PasskeyQr): with the width for all of them beside it, and without. */
+@custom-variant short-room {
+  @container (height < 600px) and (width >= 460px) {
+    @slot;
+  }
+}
+@custom-variant short-narrow-room {
+  @container (height < 600px) and (width < 460px) {
+    @slot;
+  }
+}
+
 /* The app's narrow line and its other side (is-mobile.svelte.ts
    \`NARROW_QUERY\`): under 900px wide, or a touch screen held upright. What
    the server draws before any script stands on one side or the other by
@@ -496,7 +509,7 @@ const HOUSE = `/* Hover only where a pointer can rest on it: a fine pointer that
 
 /** Names Tailwind or the house already give a variant, or begin a functional one. */
 const RESERVED =
-  /^(row-lit|row-over-lit|row-under-lit|hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|narrow|wide|folds-arrival|grown|stack-up|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
+  /^(row-lit|row-over-lit|row-under-lit|hover|can-hover|no-hover|hover-none|coarse|fine|dark|light|pressed|reduced-transparency|hit-pressed|hover-hover|unhovered|has-link-active|unhidden|glass-item|short-window|tall-window|short-room|short-narrow-room|narrow|wide|folds-arrival|grown|stack-up|aside|side-drawer|under|details-marker|reordering|details-gliding|prose-root|prose-heading|prose-block-heading|prose-item|prose-chip|theme-flip|node-focus-visible|focus-within|focus-visible|placeholder-shown|read-only|in-range|out-of-range|user-valid|user-invalid|motion-safe|motion-reduce|contrast-more|contrast-less|forced-colors|inverted-colors|pointer-.*|any-pointer-.*|details-content|(group|peer|has|not|in|data|supports|max|min|nth|nth-last|nth-of-type|nth-last-of-type)-.*)$/u;
 
 interface Pair {
   attr: string;

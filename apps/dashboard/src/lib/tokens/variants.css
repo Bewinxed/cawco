@@ -330,6 +330,19 @@
   }
 }
 
+/* A size container too short for a card's code to stand between its words
+   (PasskeyQr): with the width for all of them beside it, and without. */
+@custom-variant short-room {
+  @container (height < 600px) and (width >= 460px) {
+    @slot;
+  }
+}
+@custom-variant short-narrow-room {
+  @container (height < 600px) and (width < 460px) {
+    @slot;
+  }
+}
+
 /* The app's narrow line and its other side (is-mobile.svelte.ts
    `NARROW_QUERY`): under 900px wide, or a touch screen held upright. What
    the server draws before any script stands on one side or the other by

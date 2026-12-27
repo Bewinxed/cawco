@@ -16,14 +16,16 @@
    * scattered and lock into place; once `taken`, they pour into the head.
    *
    * `size`: `md` beside the steps that go with it (the address tray's), `lg`
-   * alone in a card (the passkey's).
+   * alone in a card (the passkey's). In a column with no room for all of it,
+   * `lg` gives way to what stands with it, down to 192px: about 3px a module
+   * for a passkey's code, which ZBar still reads off a 1x screen.
    */
   export const qrCodeVariants = tv({
-    base: "block flex-none scheme-light ground-above text-tx edge-flow",
+    base: "block scheme-light ground-above text-tx edge-flow",
     variants: {
       size: {
-        md: "size-28 rounded-sm",
-        lg: "aspect-square w-full max-w-80 rounded-lg",
+        md: "size-28 flex-none rounded-sm",
+        lg: "aspect-square min-h-48 max-w-80 shrink basis-qr-card rounded-lg",
       },
     },
     defaultVariants: { size: "md" },

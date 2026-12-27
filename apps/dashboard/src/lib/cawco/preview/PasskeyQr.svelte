@@ -9,6 +9,10 @@
    * or what keeps it from being heard; last, the passkeys on this computer
    * (passkey-here.svelte.ts), where this browser can ask for one. The store
    * lets an expired QR go.
+   *
+   * Every way to answer is in sight at once: the code gives up its size to
+   * the words, down to one a camera reads at arm's length, and stands beside
+   * them where the well is short.
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
   import { passkeyHereWords, passkeyWords } from "@cawco/core/words/browser";
@@ -92,64 +96,70 @@
      one row: a tile as tall as its two lines, a name, a fact under it. Over the code, what
      a person coming from other work needs: the site, who asks, what for. -->
 <div
-  class="absolute inset-0 z-2 grid items-center-safe justify-items-center overflow-y-auto bg-veil px-inset pt-inset fold-room-groups"
+  class="@container-size absolute inset-0 z-2 flex items-center justify-center bg-veil px-inset pt-inset fold-room-groups"
   data-slot="passkey-qr-overlay"
   transition:appear
 >
   <div
     class={elevatedVariants({
       look: "dialog",
-      class: "flex w-full max-w-88 flex-col gap-groups",
+      class:
+        "flex max-h-full w-full max-w-88 flex-col gap-groups overflow-y-auto fold-room-inset short-room:grid short-room:max-w-136 short-room:grid-cols-auto-fluid short-room:grid-rows-stack-of-three short-narrow-room:grid short-narrow-room:grid-cols-auto-fluid",
     })}
     data-slot="passkey-qr-card"
   >
-    <div class="flex items-center gap-items">
-      <IconTile size="lg">
-        <SiteIcon class="size-icon-20" host={site?.hostname} />
-      </IconTile>
-      <div class="min-w-0 flex-auto">
-        <h3 class="m-0 type-title text-pretty wrap-anywhere text-tx">
-          {title}
-        </h3>
-        {#if frame.asked?.site && site}
-          {@render fact(site.host)}
-        {/if}
+    <div
+      class="flex flex-none flex-col gap-groups short-room:col-start-2 short-narrow-room:col-span-full"
+    >
+      <div class="flex items-center gap-items">
+        <IconTile size="lg">
+          <SiteIcon class="size-icon-20" host={site?.hostname} />
+        </IconTile>
+        <div class="min-w-0 flex-auto">
+          <h3 class="m-0 type-title text-pretty wrap-anywhere text-tx">
+            {title}
+          </h3>
+          {#if frame.asked?.site && site}
+            {@render fact(site.host)}
+          {/if}
+        </div>
+        <Button
+          class="-me-inside self-start"
+          aria-label={commonWords.close}
+          onclick={onclose}
+          size="icon-xs"
+          variant="ghost"><IconClose /></Button
+        >
       </div>
-      <Button
-        class="-me-inside self-start"
-        aria-label={commonWords.close}
-        onclick={onclose}
-        size="icon-xs"
-        variant="ghost"><IconClose /></Button
-      >
+
+      {#if frame.asked}
+        <!-- Who asks, and under it their words, as wide as the code. -->
+        <div class="flex flex-col gap-items" data-slot="asker">
+          <div class="flex items-center gap-items">
+            <IconTile size="lg">
+              <AgentMark
+                agent={agent?.agent ?? ""}
+                bare
+                size="row"
+                state={agent?.state ?? "idle"}
+              />
+            </IconTile>
+            <div class="min-w-0 flex-auto">
+              <span class="block type-label text-pretty wrap-anywhere text-tx"
+                >{sessionLabel(frame.asked.instanceId)}</span
+              >
+              {@render fact(passkeyWords.asksFrom(project))}
+            </div>
+          </div>
+          <p class="m-0 type-body text-pretty wrap-anywhere text-tx">
+            {frame.asked.reason}
+          </p>
+        </div>
+      {/if}
     </div>
 
-    {#if frame.asked}
-      <!-- Who asks, and under it their words, as wide as the code. -->
-      <div class="flex flex-col gap-items" data-slot="asker">
-        <div class="flex items-center gap-items">
-          <IconTile size="lg">
-            <AgentMark
-              agent={agent?.agent ?? ""}
-              bare
-              size="row"
-              state={agent?.state ?? "idle"}
-            />
-          </IconTile>
-          <div class="min-w-0 flex-auto">
-            <span class="block type-label text-pretty wrap-anywhere text-tx"
-              >{sessionLabel(frame.asked.instanceId)}</span
-            >
-            {@render fact(passkeyWords.asksFrom(project))}
-          </div>
-        </div>
-        <p class="m-0 type-body text-pretty wrap-anywhere text-tx">
-          {frame.asked.reason}
-        </p>
-      </div>
-    {/if}
-
     <QrCode
+      class="self-center short-room:col-start-1 short-room:row-span-full short-room:row-start-1 short-room:w-56 short-room:self-start short-narrow-room:w-48"
       label={passkeyWords.qrCode}
       size="lg"
       {taken}
@@ -157,7 +167,10 @@
     />
 
     {#if next}
-      <div class="flex items-center gap-items" role="status">
+      <div
+        class="flex flex-none items-center gap-items short-room:col-start-2 short-narrow-room:flex-col short-narrow-room:items-start short-narrow-room:self-center"
+        role="status"
+      >
         <IconTile size="lg">
           {#if taken}
             <Spinner aria-hidden="true" role="presentation" />
@@ -181,7 +194,10 @@
         here.failure ??
           (here.step === "adding" ? passkeyHereWords.adding : undefined)
       )}
-      <div class="flex flex-col" data-slot="passkey-here">
+      <div
+        class="flex flex-none flex-col short-room:col-start-2 short-narrow-room:col-span-full"
+        data-slot="passkey-here"
+      >
         <Button
           icon={here.step === "asking" ? IconWindow : IconKey}
           label={here.step === "asking"

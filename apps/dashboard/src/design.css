@@ -2767,6 +2767,10 @@
   content: var(--tw-content);
 }
 /* A part at its own width before words that take the rest. */
+/* A stack beside something taller: its last row takes what is over (PasskeyQr). */
+@utility grid-rows-stack-of-three {
+  grid-template-rows: auto auto 1fr;
+}
 @utility grid-cols-auto-fluid {
   grid-template-columns: auto minmax(0, 1fr);
 }

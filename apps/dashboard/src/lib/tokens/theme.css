@@ -3780,6 +3780,11 @@
         6 + 4 * var(--spacing) * 3 + 2 * var(--border-w)
     )
   );
+  /* components/ui/qr-code/qr-code.svelte: a card's code at full size, and no wider than the card in a size container (PasskeyQr) */
+  --spacing-qr-card: min(
+    calc(var(--spacing) * 80),
+    calc(100cqw - 2 * var(--inset))
+  );
   /* cawco/project/ProjectPage.svelte: a phone pane's floor, half its column */
   --spacing-project-pane-min: 50cqb;
   /* cawco/project/ProjectPage.svelte: the same, with a sheet docked under it */
