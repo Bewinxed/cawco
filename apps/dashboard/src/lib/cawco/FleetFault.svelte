@@ -35,10 +35,10 @@
     syncFleet,
   } from "./fleet";
   import {
-    CAUSE,
     type FaultGroup,
     faultHref,
     faultLabel,
+    REMEDY,
     readToolchain,
     serverDownLine,
   } from "./fleet-faults";
@@ -64,18 +64,31 @@
     onresolved?: () => void;
   } = $props();
 
-  const copy = $derived(CAUSE[group.cause]);
-  const title = $derived(
-    (group.cause === "server-down" &&
-      serverDownLine(group.faults[0]?.detail)) ||
-      copy.title
-  );
+  const remedy = $derived(REMEDY[group.cause]);
   /** The section that settles it; none for a scope said only on its machine. */
   const href = $derived(faultHref(group.faults[0]));
   const machine = $derived(
     machines.find((one) => one.machineId === group.machineId)
   );
   const online = $derived(machine?.status === "online");
+  const machineName = $derived(
+    machine ? machineLabel(machine.hostname) : (group.machineId ?? "")
+  );
+  const copy = $derived(
+    group.cause === "unknown"
+      ? fleetFaultWords.unknown(
+          group.scope,
+          group.faults.length,
+          machineName,
+          group.faults.some((fault) => fault.detail)
+        )
+      : fleetFaultWords.causes[group.cause]
+  );
+  const title = $derived(
+    (group.cause === "server-down" &&
+      serverDownLine(group.faults[0]?.detail)) ||
+      copy.title
+  );
   const toolchain = $derived(readToolchain(machine?.fleet));
 
   /**
@@ -110,7 +123,7 @@
       await syncFleet(group.machineId);
       result = {
         tone: "done",
-        text: `Sent. This clears once ${machine ? machineLabel(machine.hostname) : "the machine"} reports back.`,
+        text: fleetFaultWords.syncing(machineName),
       };
       onresolved?.();
     } catch (error) {
@@ -147,12 +160,12 @@
         actFailed = true;
         result = {
           tone: "fail",
-          text: `${stillFailing} still would not fetch. The row says why.`,
+          text: fleetFaultWords.stillUnfetched(stillFailing),
         };
       } else {
         result = {
           tone: "done",
-          text: "Fetched. The machines are being sent the files.",
+          text: fleetFaultWords.fetched,
         };
       }
       onresolved?.();
@@ -171,10 +184,6 @@
    */
   let settling = $state<Record<string, "adopt" | "push">>({});
   let settleFailed = $state<Record<string, boolean>>({});
-  const machineName = $derived(
-    machine ? machineLabel(machine.hostname) : (group.machineId ?? "")
-  );
-
   async function settle(name: string, way: "adopt" | "push") {
     if (!group.machineId) {
       return;
@@ -188,14 +197,14 @@
         await waits.run("act", () => adoptSkill(name, machineId));
         result = {
           tone: "done",
-          text: `The fleet now keeps ${machineName}'s copy.`,
+          text: fleetFaultWords.adopted(machineName),
         };
       } else {
         const { machineId } = group;
         await waits.run("act", () => pushSkill(name, machineId));
         result = {
           tone: "done",
-          text: `${machineName} takes the fleet's copy.`,
+          text: fleetFaultWords.replaced(machineName),
         };
       }
       onresolved?.();
@@ -209,26 +218,30 @@
 
   /** What the button will do, said before it is pressed rather than after. */
   const actionLabel = $derived.by(() => {
-    if (copy.action === "resync") {
-      return "Sync this machine";
+    if (remedy.action === "resync") {
+      return fleetFaultWords.sync;
     }
-    if (copy.action === "refresh") {
+    if (remedy.action === "refresh") {
       return group.faults.length > 1
-        ? `Fetch all ${group.faults.length} again`
+        ? fleetFaultWords.fetchAll(group.faults.length)
         : commonWords.fetchAgain;
     }
     return "";
   });
-  const actionHint = $derived.by(() => {
-    if (copy.action === "resync") {
-      return "Applies the fleet’s setup to this machine again and reports what came of it.";
-    }
-    if (copy.action === "refresh") {
-      return "Downloads the content at the hub, once, then hands the bytes to every machine.";
-    }
-    return "";
-  });
 </script>
+
+{#snippet errors(named: boolean)}
+  {#each shown as fault (fault.scope + fault.key)}
+    {#if fault.detail}
+      <pre
+        class={wellVariants({
+          look: "code",
+          class: "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
+        })}>{#if named}<span class="block text-tx-2">{faultLabel(fault)}</span
+        >{/if}{fault.detail}</pre>
+    {/if}
+  {/each}
+{/snippet}
 
 <!-- The kit's alert: a compact status-tinted row, status ink on its own
      tint, no edge. A hub fault is not a machine's problem and does not wear a
@@ -314,8 +327,7 @@
           class="flex min-w-0 flex-wrap items-baseline gap-x-items gap-y-inside"
         >
           <span class="type-meta opacity-80"
-            >{fleetFaultWords.noun[group.scope]}
-            {group.faults.length === 1 ? "" : "s"}:</span
+            >{fleetFaultWords.affected(group.scope, group.faults.length)}</span
           >
           {#each shown as fault (fault.scope + fault.key)}
             <code class="type-code wrap-anywhere">{faultLabel(fault)}</code>
@@ -337,7 +349,7 @@
           {copy.why}
         </p>
 
-        {#if copy.toolchain && toolchain}
+        {#if remedy.toolchain && toolchain}
           <!-- The attribution that was missing: which binary said it, and whether a
          newer one is sitting on the same machine behind it. -->
           <div
@@ -346,7 +358,9 @@
             })}
             data-slot="tool"
           >
-            <span class="type-meta text-tx-2">claude on this machine</span>
+            <span class="type-meta text-tx-2"
+              >{fleetFaultWords.claudeCopies}</span
+            >
             {#if toolchain.used}
               <span class="flex flex-wrap items-baseline gap-items">
                 <code class="type-code font-medium wrap-anywhere text-tx"
@@ -359,7 +373,7 @@
                   class={elevatedVariants({
                     look: "panel",
                     class: "rounded-pill px-items py-0 type-meta text-tx-2",
-                  })}>ran this sync</span
+                  })}>{fleetFaultWords.claudeUsed}</span
                 >
               </span>
             {/if}
@@ -374,22 +388,15 @@
             {/each}
             {#if toolchain.shadowed}
               <p class="pt-inside type-meta text-tx">
-                A newer claude is installed on this machine and is not the one
-                PATH resolves first. Until that changes, updating again will not
-                help.
+                {fleetFaultWords.claudeShadowed}
               </p>
             {/if}
           </div>
         {/if}
 
-        {#if group.faults[0]?.detail}
+        {#if group.faults.some((fault) => fault.detail)}
           {#if group.cause === "unknown"}
-            <pre
-              class={wellVariants({
-                look: "code",
-                class:
-                  "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
-              })}>{group.faults[0].detail}</pre>
+            {@render errors(group.faults.length > 1)}
           {:else}
             <button
               aria-expanded={disclosureOpen}
@@ -402,22 +409,11 @@
               <IconChevronRight
                 class="size-icon-16 shrink-0 motion-safe:transition-[rotate] motion-safe:duration-(--duration-fast) motion-safe:ease-out group-aria-expanded/disclose:rotate-90"
               />
-              <span>What it said</span>
+              <span>{fleetFaultWords.errorDetails}</span>
             </button>
             <Fold gap="items" open={disclosureOpen}
               ><div class="flex flex-col gap-items">
-                {#each shown as fault (fault.scope + fault.key)}
-                  {#if fault.detail}
-                    <pre
-                      class={wellVariants({
-                        look: "code",
-                        class:
-                          "max-h-48 overflow-auto wrap-anywhere whitespace-pre-wrap",
-                      })}><span class="block text-tx-2"
-                        >{faultLabel(fault)}</span
-                      >{fault.detail}</pre>
-                  {/if}
-                {/each}
+                {@render errors(true)}
               </div></Fold
             >
           {/if}
@@ -428,7 +424,7 @@
         </p>
 
         <div data-slot="acts" class="flex flex-wrap items-center gap-items">
-          {#if copy.action === "resync"}
+          {#if remedy.action === "resync"}
             <Button
               disabled={!online}
               failed={actFailed}
@@ -440,12 +436,12 @@
               size="xs"
               variant="neutral"
             />
-            <span class="type-meta opacity-80"
-              >{online
-                ? actionHint
-                : "It syncs on its own the moment it comes back."}</span
-            >
-          {:else if copy.action === "refresh"}
+            {#if !online}
+              <span class="type-meta opacity-80"
+                >{fleetFaultWords.syncsWhenBack}</span
+              >
+            {/if}
+          {:else if remedy.action === "refresh"}
             <Button
               data-num
               failed={actFailed}
@@ -458,8 +454,7 @@
               size="xs"
               variant="neutral"
             />
-            <span class="type-meta opacity-80">{actionHint}</span>
-          {:else if copy.action === "settle" && group.scope === "skills"}
+          {:else if remedy.action === "settle" && group.scope === "skills"}
             {#each shown as fault (fault.key)}
               {#if group.faults.length > 1}
                 <code class="type-code wrap-anywhere">{fault.key}</code>
@@ -486,17 +481,9 @@
                 variant="neutral"
               />
             {/each}
-            <span class="type-meta opacity-80"
-              >Adopt this machine’s copy into the fleet, or overwrite it with
-              the fleet’s.</span
-            >
-          {:else if copy.action === "settle" && href}
+          {:else if remedy.action === "settle" && href}
             <Button {href} size="xs" variant="neutral"
               >Compare the two copies</Button
-            >
-            <span class="type-meta opacity-80"
-              >Adopt this machine’s copy into the fleet, or overwrite it with
-              the fleet’s.</span
             >
           {:else if href}
             <Button {href} size="xs" variant="neutral">Open the section</Button>

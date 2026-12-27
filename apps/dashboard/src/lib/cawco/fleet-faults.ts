@@ -36,149 +36,54 @@ import { type HarnessKind, harnessNamed } from "@cawco/core/harness/kinds";
 import { isHarnessConfigKind } from "@cawco/core/harness-config";
 import { fleetFaultWords } from "@cawco/core/words/fleet-faults";
 
-/**
- * What a cause means and what to do about it, in the operator's language.
- *
- * `fix` is the sentence under the raw output; `action` names the affordance
- * that is offered beside it, so the page never shows a remedy it does not also
- * provide a button for — or offers a button whose effect it has not said.
- */
-export interface CauseCopy {
+/** What the page offers for a cause; its words are core's (words/fleet-faults.ts `causes`), which name the same remedy. */
+interface CauseRemedy {
   /**
-   * Which affordance answers it:
-   * - `resync` — ask this machine to converge again.
-   * - `refresh` — re-resolve the row at the hub, so the machines are handed bytes.
-   * - `settle` — a human decision between two copies (adopt or overwrite).
-   * - `none` — nothing the dashboard can press; the fix is off-dashboard.
+   * - `resync`: ask this machine to apply the fleet's setup again.
+   * - `refresh`: fetch the row again at the hub, which sends it to the machines.
+   * - `settle`: the person picks between two copies (adopt or overwrite).
+   * - `none`: nothing the dashboard can press; the fix is elsewhere.
    */
   action: "resync" | "refresh" | "settle" | "none";
-  /** What resolves it. */
-  fix: string;
-  /** A title that names the fault, never the error text. */
-  title: string;
   /** Set when the fault is about the `claude` binary, so the toolchain is worth showing. */
   toolchain?: true;
-  /** Why this happened, in one sentence. */
-  why: string;
 }
 
-export const CAUSE: Record<FaultCause, CauseCopy> = {
-  "auth-discovery": {
-    title: "The hub could not read this server’s authorization",
-    why: "The server or its authorization metadata did not answer discovery.",
-    fix: "Check this server’s URL, then save it again to retry discovery. Its connection starts once discovery succeeds.",
-    action: "none",
-  },
-  "needs-auth": {
-    title: "This server needs sign-in",
-    why: "The fleet has no usable sign-in for this server.",
-    fix: "Open this server and sign in. Every supported agent can use it once approval finishes on the selected computer.",
-    action: "none",
-  },
+export const REMEDY: Record<FaultCause, CauseRemedy> = {
+  "auth-discovery": { action: "none" },
+  "needs-auth": { action: "none" },
   // What a gateway answers for a server that is down (core
   // fleet-fault-reason.ts `serverDownStatus`); {@link serverDownLine} titles it with the status.
-  "server-down": {
-    title: "This server isn't answering",
-    why: "Its address answers, but the server behind it is stopped or its host is down.",
-    fix: "Start the server on its host, then sync this machine again.",
-    action: "resync",
-  },
+  "server-down": { action: "resync" },
   // `runClaude`'s output for a flag the CLI does not have. The real one:
   // `claude plugin install … --scope user` against a 2.0.x CLI.
-  "cli-too-old": {
-    title: "The claude CLI on this machine is too old",
-    why: "The command CawCo ran uses an option this machine’s claude does not have, so the install never started.",
-    fix: "Check which claude this machine resolves first. A newer one installed elsewhere is no help while a stale binary comes earlier on PATH. Update or unshadow it, then sync this machine again.",
-    action: "resync",
-    toolchain: true,
-  },
+  "cli-too-old": { action: "resync", toolchain: true },
   // agent/claude-version.ts ClaudeRefused `itemState`: the MCP status read
   // (mcp-status.ts `readMcpRuntime`) found no claude to start.
-  "cli-missing": {
-    title: "No claude CLI on this machine",
-    why: "CawCo reads whether each fleet MCP server connects by starting this machine’s Claude Code, and this machine has none on any path CawCo can see.",
-    fix: "Install Claude Code on this machine, then sync it again.",
-    action: "resync",
-    toolchain: true,
-  },
+  "cli-missing": { action: "resync", toolchain: true },
   // git's own refusal of an ssh clone, as the machine's `claude plugin …`
   // reported it.
-  "ssh-refused": {
-    title: "Git fell back to ssh and had nothing to authenticate with",
-    why: "The repository is public, but the plugin manifest names an ssh remote, and this machine’s git had no key or token it would accept. An expired gh login does exactly this.",
-    fix: "The fleet does not need this machine to reach github at all: refresh the row at the hub and the bytes are carried to every machine instead. Fixing the machine’s gh login also works.",
-    action: "refresh",
-  },
+  "ssh-refused": { action: "refresh" },
   // agent/fleet.ts DRIFTED — `edited on this machine — adopt it or overwrite`.
-  drifted: {
-    title: "This machine edited its own copy",
-    why: "CawCo only ever takes back the copy it wrote. Somebody changed this one on the machine itself, so it was left exactly where it is.",
-    fix: "Decide which copy wins: adopt this machine’s into the fleet, or overwrite it with the fleet’s.",
-    action: "settle",
-  },
+  drifted: { action: "settle" },
   // The `not in …` / `not on disk` family from `fleetStatus`: a passive read
   // finding that what the sidecar claims is no longer there.
-  absent: {
-    title: "What CawCo wrote is no longer there",
-    why: "The last sync recorded writing this, and a later read could not find it, so something on the machine removed or replaced it.",
-    fix: "Sync this machine and it is written again.",
-    action: "resync",
-  },
-  unparsable: {
-    title: "A config file on this machine could not be read",
-    why: "CawCo will not overwrite a file it cannot parse, so nothing that file holds was converged.",
-    fix: "Repair the JSON named in the output on that machine, then sync it again.",
-    action: "resync",
-  },
-  unwritable: {
-    title: "A config file on this machine could not be written",
-    why: "The file was read, and the write back failed: permissions, a full disk, or a read-only home.",
-    fix: "Fix the write on that machine, then sync it again.",
-    action: "resync",
-  },
+  absent: { action: "resync" },
+  unparsable: { action: "resync" },
+  unwritable: { action: "resync" },
   // agent/fleet.ts runs (`timed out after`), Claude Code's own MCP connect
   // timeout (`MCP server "x" connection timed out after 30000ms`), OpenCode's
   // MCP request timeout (`Request timed out`), and agent/mcp-status.ts when
   // Claude Code itself never settled a server (`had not settled`).
-  "timed-out": {
-    title: "It did not answer in time",
-    why: "An MCP server, a clone or an install ran past the time allowed for it, and was given up on rather than waited for.",
-    fix: "Usually a slow or blocked network on that machine, or a server that is down. Sync it again once it can reach the source.",
-    action: "resync",
-  },
+  "timed-out": { action: "resync" },
   // agent/fleet.ts syncHooks: 'bound to a project this machine has no checkout for'.
-  "no-checkout": {
-    title: "Bound to a project this machine does not have",
-    why: "This row is scoped to a checkout, and there is no such checkout on this machine, so there was nowhere to write it.",
-    fix: "Either clone the project on this machine, or scope the row to the whole fleet instead of to that project.",
-    action: "none",
-  },
+  "no-checkout": { action: "none" },
   // agent/fleet.ts syncSkillFiles: 'the hub sent no files for this hash'.
-  "missing-bytes": {
-    title: "The hub sent no files for this version",
-    why: "The machine was told which version to hold and was not given the bytes for it. The two sides disagree about what this machine already has.",
-    fix: "Refresh the row at the hub so it is resolved and sent again.",
-    action: "refresh",
-  },
-  "unsafe-path": {
-    title: "A file in this row pointed outside its own directory",
-    why: "Content the hub fetched named a path that climbs out of the directory it belongs in, and the whole row was refused rather than written.",
-    fix: "This is a problem with the source, not with the machine. Point the row at a source you trust, or remove it.",
-    action: "none",
-  },
+  "missing-bytes": { action: "refresh" },
+  "unsafe-path": { action: "none" },
   // Hub-side: hub/plugins.ts and hub/skills.ts refusals.
-  unfetchable: {
-    title: "The hub could not fetch this",
-    why: "This never reached any machine. The hub resolves content once for the whole fleet, and this source would not resolve: a name no linked marketplace lists, a repository that is gone or private, or a form the hub does not know how to fetch.",
-    fix: "Correct the source, link the marketplace it names, then retry the fetch here at the hub.",
-    action: "refresh",
-  },
-  unknown: {
-    title: "This did not converge",
-    why: "CawCo has no reading of what came back, so the machine’s own words are below, untouched.",
-    fix: "Sync this machine again; if it says the same thing, the output is the whole of what is known.",
-    action: "resync",
-  },
+  unfetchable: { action: "refresh" },
+  unknown: { action: "resync" },
 };
 
 /** What git says when an ssh clone had nothing to authenticate with. */
