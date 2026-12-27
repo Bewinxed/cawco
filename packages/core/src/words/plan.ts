@@ -33,19 +33,19 @@ export const planWords = {
   /** What a session on a task says when nothing of it moves, by how long. */
   quietFor: (time: string) => `Quiet for ${time}`,
   /** A session whose machine does not answer, by the machine. */
-  unreachable: (machine: string) => `${machine} doesn't answer`,
+  unreachable: (machine: string) => `Can't reach ${machine}`,
   /** How many of a task's to-dos are done, beside its name. */
-  doneOf: (done: number, total: number) => `${done} of ${total}`,
+  doneOf: (done: number, total: number) => `${done}/${total} done`,
   /** The open to-dos not shown under a task, which a press shows. */
   moreTodos: (n: number) => (n === 1 ? "1 more to-do" : `${n} more to-dos`),
-  /** Folds those again. */
-  fewerTodos: "Fewer to-dos",
+  /** The same control once they show: it folds them again. */
+  fewerTodos: "Show less",
   /** Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen. */
   after: "After",
   /** Each to-do's state, for a screen reader. */
   todoState: {
     open: "Not started",
-    working: "Being worked on",
+    working: "In progress",
     needs: "Needs you",
     done: "Finished",
   },
@@ -55,8 +55,8 @@ export const planWords = {
     needs: "Needs you",
     failed: "Failed",
     stopped: "Stopped",
-    moving: "Being worked on",
-    still: "Standing still",
+    moving: "In progress",
+    still: "Stalled",
     held: "Waiting",
     ahead: "Not started",
   },

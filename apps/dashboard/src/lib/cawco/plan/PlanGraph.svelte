@@ -220,8 +220,14 @@
           ]}
           data-flip
           data-status={task.state}
-          onfocusin={() => {
-            held = task.id;
+          onfocusin={(event) => {
+            // The keyboard's: a finger's tap focuses too, and left the other lines grey behind it.
+            if (
+              event.target instanceof Element &&
+              event.target.matches(":focus-visible")
+            ) {
+              held = task.id;
+            }
           }}
           onfocusout={() => {
             held = null;

@@ -2818,12 +2818,12 @@ public enum Words {
 
         /// A session whose machine does not answer, by the machine.
         public static func unreachable(machine: String) -> String {
-            "\(machine) doesn't answer"
+            "Can't reach \(machine)"
         }
 
         /// How many of a task's to-dos are done, beside its name.
         public static func doneOf(done: Int, total: Int) -> String {
-            "\(done) of \(total)"
+            "\(done)/\(total) done"
         }
 
         /// The open to-dos not shown under a task, which a press shows.
@@ -2831,8 +2831,8 @@ public enum Words {
             (n == 1 ? "1 more to-do" : "\(n) more to-dos")
         }
 
-        /// Folds those again.
-        public static let fewerTodos = "Fewer to-dos"
+        /// The same control once they show: it folds them again.
+        public static let fewerTodos = "Show less"
 
         /// Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen.
         public static let after = "After"
@@ -2841,7 +2841,7 @@ public enum Words {
         public enum TodoState {
             public static let open = "Not started"
 
-            public static let working = "Being worked on"
+            public static let working = "In progress"
 
             public static let needs = "Needs you"
 
@@ -2861,9 +2861,9 @@ public enum Words {
 
             public static let stopped = "Stopped"
 
-            public static let moving = "Being worked on"
+            public static let moving = "In progress"
 
-            public static let still = "Standing still"
+            public static let still = "Stalled"
 
             public static let held = "Waiting"
 
