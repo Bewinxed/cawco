@@ -53,7 +53,8 @@
         class="@max-phone/table:col-span-full"
         variant="ledger-stacks"
       >
-        <div class="whitespace-normal">
+        <!-- Its own room above and below: words over a button outgrow the row's 44px. -->
+        <div class="py-items whitespace-normal @max-phone/table:py-0">
           <UpdateCell {machine} {policy} />
         </div>
       </Table.Cell>

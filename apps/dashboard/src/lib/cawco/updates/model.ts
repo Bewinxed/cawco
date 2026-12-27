@@ -8,6 +8,7 @@ import {
   type BinaryUpdatePhase,
   type BinaryUpdatePolicy,
   type BinaryUpdateState,
+  type BuildCrash,
   holdPhrases,
   hubWaitWords,
   type KeptProcess,
@@ -176,6 +177,8 @@ type CellIcon = "clock" | "download" | "spinner";
 
 export interface Cell {
   buttons: CellButton[];
+  /** What Read the error shows, where the machine's update did not fail and so holds no error of its own. */
+  error?: string;
   /** A failure: the destructive badge with the error dot. */
   fail: boolean;
   icon?: CellIcon;
@@ -274,8 +277,37 @@ export function cellFor(
   if (!u) {
     return unmanagedCell("unreported", undefined);
   }
-  return u.sessiondKept ? keptCell(u.sessiondKept) : phaseCell(u, policy);
+  if (u.sessiondKept) {
+    return keptCell(u.sessiondKept);
+  }
+  const cell = phaseCell(u, policy);
+  const crash = staysOn(u);
+  // A build that keeps crashing is said wherever the cell has nothing newer to say.
+  return crash && (cell.row === 8 || cell.row === 12)
+    ? {
+        ...EMPTY(17),
+        fail: true,
+        text: updatesWords.crashedStays,
+        buttons: ["error"],
+        error: updatesWords.stillCrashing(
+          updatesWords.crashParts[crash.part],
+          crash.how
+        ),
+      }
+    : cell;
 }
+
+/** The crash of the build this machine runs and stays on; none where it went back, or runs another by now. */
+const staysOn = (u: BinaryUpdateState): BuildCrash | undefined =>
+  u.crashed?.stays && u.crashed.version === u.installedVersion
+    ? u.crashed
+    : undefined;
+
+/** The crash this machine went back from, while that is its last update. */
+const wentBackFrom = (u: BinaryUpdateState): BuildCrash | undefined =>
+  u.crashed && !u.crashed.stays && u.crashed.version === u.failedVersion
+    ? u.crashed
+    : undefined;
 
 /**
  * Row 16: an offline machine, with what its update last said, in plain
@@ -352,18 +384,30 @@ const failedCell = (u: BinaryUpdateState, v: string, cur: string): Cell =>
         buttons: ["error"],
       };
 
+/** Row 3: a build that didn't start, or (a crash after it was kept) kept ending, and the build this machine went back to. */
+const rolledBackCell = (u: BinaryUpdateState, cur: string): Cell =>
+  wentBackFrom(u)
+    ? {
+        ...EMPTY(3),
+        fail: true,
+        text: updatesWords.crashedBack(shownVersion(u.failedVersion)),
+        // No Retry: the hub offers it to no machine.
+        buttons: ["error"],
+      }
+    : {
+        ...EMPTY(3),
+        fail: true,
+        text: `${u.failedVersion ? displayVersion(u.failedVersion) : "The update"} did not start. Rolled back to ${cur}, which is running.`,
+        buttons: ["retry", "error"],
+      };
+
 /** Rows 2 to 12, 14 and 15: the cell by the update's phase. */
 function phaseCell(u: BinaryUpdateState, policy: BinaryUpdatePolicy): Cell {
   const v = u.availableVersion ? displayVersion(u.availableVersion) : "";
   const cur = displayVersion(u.installedVersion);
   switch (u.phase) {
     case "failed-rolled-back":
-      return {
-        ...EMPTY(3),
-        fail: true,
-        text: `${u.failedVersion ? displayVersion(u.failedVersion) : "The update"} did not start. Rolled back to ${cur}, which is running.`,
-        buttons: ["retry", "error"],
-      };
+      return rolledBackCell(u, cur);
     case "failed":
       return failedCell(u, v, cur);
     case "installing":
@@ -475,6 +519,7 @@ export function attention(
       row === 4 ||
       row === 13 ||
       row === 15 ||
+      row === 17 ||
       (row === 11 && !policy.autoUpdate)
     );
   }).length;
@@ -488,7 +533,7 @@ export const installable = <T extends UpdateMachine>(
 
 // ── the notice ───────────────────────────────────────────────────────────
 
-type NoticeKind = 1 | 2 | 3 | 4 | 5 | 6 | 8 | 9;
+type NoticeKind = 1 | 2 | 3 | 4 | 5 | 6 | 8 | 9 | 10;
 
 /** What the hub refused of an install this tab asked for, or of its cancel. */
 export interface Refusal {
@@ -595,7 +640,20 @@ const stateOf = (machine: ReportingMachine): BinaryUpdateState =>
 const shownVersion = (version: string | undefined): string =>
   displayVersion(version ?? "");
 
-/** 1. A rollback nobody has seen. */
+/** Whether another machine still runs an older build than `version`, which crashed on `machine`, and so would have got it. */
+const othersWaitFor = (
+  machines: readonly ReportingMachine[],
+  machine: ReportingMachine,
+  version: string | undefined
+): boolean =>
+  machines.some((one) => {
+    const { installedVersion, phase } = stateOf(one);
+    return (
+      one !== machine && phase !== "unmanaged" && installedVersion !== version
+    );
+  });
+
+/** 1. A rollback nobody has seen, or a machine back on the build before after a crash. */
 function rolledBack({ machines, name }: Ctx): Notice | null {
   const [machine] = machines
     .filter((m) => stateOf(m).landed?.outcome === "rolled-back")
@@ -606,6 +664,23 @@ function rolledBack({ machines, name }: Ctx): Notice | null {
   const state = stateOf(machine);
   const v = shownVersion(state.landed?.version);
   const cur = displayVersion(state.installedVersion);
+  if (wentBackFrom(state)) {
+    // It is over, and nothing waits on anyone: no failure to mark.
+    return {
+      acks: landingIds([machine]),
+      kind: 1,
+      title: updatesWords.backOn(name(machine), cur),
+      failed: false,
+      lines: [{ state: "plain", text: updatesWords.wentBackWhy(v) }],
+      closing: othersWaitFor(machines, machine, state.landed?.version)
+        ? updatesWords.othersKeep(v)
+        : undefined,
+      configure: false,
+      caw: { status: "sleeping", moves: false },
+      machineIds: [machine.machineId],
+      version: v,
+    };
+  }
   return {
     acks: landingIds([machine]),
     kind: 1,
@@ -619,6 +694,49 @@ function rolledBack({ machines, name }: Ctx): Notice | null {
     ],
     configure: true,
     action: "retry",
+    caw: { status: "needs-you", moves: true },
+    machineIds: [machine.machineId],
+    version: v,
+  };
+}
+
+/** A crash's notice id: the crash itself, by its machine and when it was called. */
+const crashId = (machineId: string, at: number): string =>
+  `crashed:${machineId}:${at}`;
+
+/**
+ * 10. A build keeps crashing on a machine that can't go back from it by
+ * itself (cli binary-apply.ts `answerCrash`): what each crash costs, what
+ * ends it, and why the machine doesn't go back.
+ */
+function keepsCrashing({ input, machines, name }: Ctx): Notice | null {
+  const [machine] = machines
+    .filter((m) => {
+      const crash = staysOn(stateOf(m));
+      return crash && !input.seen.has(crashId(m.machineId, crash.at));
+    })
+    .sort(byName);
+  const crash = machine && staysOn(stateOf(machine));
+  if (!(machine && crash?.stays)) {
+    return null;
+  }
+  const v = displayVersion(crash.version);
+  const { autoUpdate } = input.policy;
+  return {
+    acks: [crashId(machine.machineId, crash.at)],
+    kind: 10,
+    title: updatesWords.keepsCrashing(v, name(machine)),
+    failed: false,
+    lines: [
+      { state: "plain", text: updatesWords.crashCosts[crash.part] },
+      {
+        state: "plain",
+        text: autoUpdate ? updatesWords.fixInstalls : updatesWords.fixWaits,
+      },
+    ],
+    closing:
+      crash.stays === "none" ? undefined : updatesWords.crashStays[crash.stays],
+    configure: false,
     caw: { status: "needs-you", moves: true },
     machineIds: [machine.machineId],
     version: v,
@@ -955,6 +1073,7 @@ export function noticeFor(
   }
   return (
     rolledBack(ctx) ??
+    keepsCrashing(ctx) ??
     keeperRestarted(ctx) ??
     refusedHere(ctx) ??
     installing(ctx) ??

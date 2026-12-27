@@ -3255,6 +3255,68 @@ public enum Words {
             "\(part) kept crashing (last time: \(how))"
         }
 
+        /// The machine went back: the notice's title, and why, under it.
+        public static func backOn(machine: String, version: String) -> String {
+            "\(machine) is back on \(version)"
+        }
+
+        public static func wentBackWhy(version: String) -> String {
+            "CawCo \(version) kept crashing. Nothing you did since the update is lost."
+        }
+
+        /// The machine stays on it: the notice's title.
+        public static func keepsCrashing(version: String, machine: String) -> String {
+            "CawCo \(version) keeps crashing on \(machine)"
+        }
+
+        /// What each crash does to the person's work, by the part.
+        public enum CrashCosts {
+            public static let agent = "Sessions there disconnect for a few seconds each time, but keep running."
+
+            public static let dashboard = "This page disconnects for a few seconds each time. Sessions keep running."
+
+            public static let hub = "You lose connection for a few seconds each time. Sessions keep running."
+
+            public static let keeper = "Running sessions there stop each time."
+
+            public static let preview = "Previews go offline for a few seconds each time. Sessions keep running."
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["agent": agent, "dashboard": dashboard, "hub": hub, "keeper": keeper, "preview": preview]
+        }
+
+        /// What ends it, by whether the fleet updates by itself.
+        public static let fixInstalls = "The next version installs by itself as soon as it's out."
+
+        public static let fixWaits = "Install the next version as soon as it's out."
+
+        /// Why the machine doesn't go back (core `CrashStay`); with no version to go back to, nothing.
+        public enum CrashStays {
+            public static let database = "Going back to the previous version would lose everything you did since the update."
+
+            public static let fleet = "Going back to the previous version would disconnect it from other machines."
+
+            /// Each word by the key it stands under, for a lookup by data value.
+            public static let byKey: [String: String] = ["database": database, "fleet": fleet]
+        }
+
+        /// Where it went back, and another machine still runs an older one.
+        public static func othersKeep(version: String) -> String {
+            "Your other machines won't get \(version)."
+        }
+
+        /// The machine's Update cell, beside the version it runs: gone back, and staying.
+        public static func crashedBack(version: String) -> String {
+            "\(version) kept crashing"
+        }
+
+        public static let crashedStays = "Keeps crashing"
+
+        /// The cause, behind its Read the error: `part` and `how` as in `keptCrashing`.
+        public static func stillCrashing(part: String, how: String) -> String {
+            "\(part) keeps crashing (\(how))"
+        }
+
         /// An update's trial whose resumed deciders each failed: the trial is ended, the machine left on the build it runs.
         public static func trialUndecided(version: String, tries: Int, why: String) -> String {
             "\(version)'s health could not be checked after \(tries) tries: \(why)."

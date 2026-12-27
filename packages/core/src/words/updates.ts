@@ -101,6 +101,43 @@ export const updatesWords = {
   /** Why a machine went back, in full, behind Read the error: `part` one of `crashParts`, `how` its last run's end ("exited with code 1"). */
   keptCrashing: (part: string, how: string) =>
     `${part} kept crashing (last time: ${how})`,
+  /** The machine went back: the notice's title, and why, under it. */
+  backOn: (machine: string, version: string) =>
+    `${machine} is back on ${version}`,
+  wentBackWhy: (version: string) =>
+    `CawCo ${version} kept crashing. Nothing you did since the update is lost.`,
+  /** The machine stays on it: the notice's title. */
+  keepsCrashing: (version: string, machine: string) =>
+    `CawCo ${version} keeps crashing on ${machine}`,
+  /** What each crash does to the person's work, by the part. */
+  crashCosts: {
+    agent:
+      "Sessions there disconnect for a few seconds each time, but keep running.",
+    dashboard:
+      "This page disconnects for a few seconds each time. Sessions keep running.",
+    hub: "You lose connection for a few seconds each time. Sessions keep running.",
+    keeper: "Running sessions there stop each time.",
+    preview:
+      "Previews go offline for a few seconds each time. Sessions keep running.",
+  },
+  /** What ends it, by whether the fleet updates by itself. */
+  fixInstalls: "The next version installs by itself as soon as it's out.",
+  fixWaits: "Install the next version as soon as it's out.",
+  /** Why the machine doesn't go back (core `CrashStay`); with no version to go back to, nothing. */
+  crashStays: {
+    database:
+      "Going back to the previous version would lose everything you did since the update.",
+    fleet:
+      "Going back to the previous version would disconnect it from other machines.",
+  },
+  /** Where it went back, and another machine still runs an older one. */
+  othersKeep: (version: string) => `Your other machines won't get ${version}.`,
+  /** The machine's Update cell, beside the version it runs: gone back, and staying. */
+  crashedBack: (version: string) => `${version} kept crashing`,
+  crashedStays: "Keeps crashing",
+  /** The cause, behind its Read the error: `part` and `how` as in `keptCrashing`. */
+  stillCrashing: (part: string, how: string) =>
+    `${part} keeps crashing (${how})`,
   /** An update's trial whose resumed deciders each failed: the trial is ended, the machine left on the build it runs. */
   trialUndecided: (version: string, tries: number, why: string) =>
     `${version}'s health could not be checked after ${tries} tries: ${why}.`,

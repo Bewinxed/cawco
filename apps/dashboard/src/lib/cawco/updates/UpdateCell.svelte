@@ -33,11 +33,18 @@
   const refused = $derived(updates.refusalOf(machine));
 </script>
 
-<div class="overflow-hidden fold-bleed" {@attach morph()}>
+<!-- The clip the words morph in stands past them, so it never cuts the badge's
+     ring or the box of a button hung from the column's edge. -->
+<div
+  class="-mx-inset -mt-edge-stroke overflow-hidden fold-bleed px-inset pt-edge-stroke"
+  {@attach morph()}
+>
   {#key cell.row}
     <div
       data-slot="swap"
-      class="flex flex-wrap items-center gap-items type-label motion-safe:animate-cell-swap motion-reduce:animate-fade-in motion-reduce:anim-dur-fast"
+      class="flex flex-wrap gap-items type-label motion-safe:animate-cell-swap motion-reduce:animate-fade-in motion-reduce:anim-dur-fast {cell.fail
+        ? 'items-baseline-last'
+        : 'items-center'}"
     >
       {#if cell.plain}
         <span class="type-meta text-tx-2">{cell.text}</span>
@@ -50,8 +57,10 @@
         {:else}
           <Badge size="cell-tall" variant={cell.fail ? "destructive" : "ghost"}>
             {#if cell.fail}
-              <span class="size-1.5 shrink-0 rounded-pill bg-danger" data-box
-              ></span>
+              <!-- On the words' first line when they wrap (mark-cell). -->
+              <span class="mark-cell">
+                <span class="size-1.5 rounded-pill bg-danger"></span>
+              </span>
             {:else if cell.icon === "clock"}
               <IconClock class="shrink-0" />
             {:else if cell.icon === "download"}
@@ -65,43 +74,56 @@
             >{cell.meta}</span
           >
         {/if}
-        {#each cell.buttons as button (button)}
-          {#if button === "retry"}
-            <Button
-              tone="muted"
-              label="Retry"
-              onclick={() => updates.installNow(machine)}
-              size="xs"
-              variant="ghost"
-            />
-          {:else if button === "error"}
-            <Button
-              aria-expanded={reading}
-              tone="muted"
-              label={reading ? "Hide the error" : "Read the error"}
-              onclick={() => {
-                reading = !reading;
-              }}
-              size="xs"
-              variant="ghost"
-            />
-          {:else if button === "cancel"}
-            <Button
-              tone="muted"
-              label="Cancel"
-              onclick={() => updates.cancel(machine)}
-              size="xs"
-              variant="ghost"
-            />
-          {:else}
-            <Button
-              label="Install now"
-              onclick={() => updates.installNow(machine)}
-              size="xs"
-              variant="neutral"
-            />
-          {/if}
-        {/each}
+        {#if cell.buttons.length > 0}
+          <!-- A failure's stand on a line of their own under its words, from
+               the column's edge; on a phone's wide line, beside them. -->
+          <div
+            data-slot="actions"
+            class="flex flex-wrap items-center gap-items {cell.fail
+              ? 'w-full @max-phone/table:w-auto @max-phone/table:ps-items'
+              : ''}"
+          >
+            {#each cell.buttons as button (button)}
+              {#if button === "retry"}
+                <Button
+                  margin="first-hang-start"
+                  tone="muted"
+                  label="Retry"
+                  onclick={() => updates.installNow(machine)}
+                  size="xs"
+                  variant="ghost"
+                />
+              {:else if button === "error"}
+                <Button
+                  aria-expanded={reading}
+                  margin="first-hang-start"
+                  tone="muted"
+                  label={reading ? "Hide the error" : "Read the error"}
+                  onclick={() => {
+                    reading = !reading;
+                  }}
+                  size="xs"
+                  variant="ghost"
+                />
+              {:else if button === "cancel"}
+                <Button
+                  tone="muted"
+                  label="Cancel"
+                  onclick={() => updates.cancel(machine)}
+                  size="xs"
+                  variant="ghost"
+                />
+              {:else}
+                <Button
+                  label="Install now"
+                  onclick={() => updates.installNow(machine)}
+                  size="xs"
+                  variant="neutral"
+                />
+              {/if}
+            {/each}
+          </div>
+        {/if}
       {/if}
     </div>
   {/key}
@@ -112,7 +134,8 @@
           look: "code",
           class:
             "mt-items max-h-40 overflow-auto wrap-anywhere whitespace-pre-wrap",
-        })}>{machine.binaryUpdate?.error ??
+        })}>{cell.error ??
+          machine.binaryUpdate?.error ??
           "The machine did not say why."}</pre></Unfold
     >
   {/if}
