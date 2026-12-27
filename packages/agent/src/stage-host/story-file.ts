@@ -1802,12 +1802,15 @@ function inert(node: Node | null): boolean {
   return true;
 }
 
-/** Every name read anywhere under `node`, `left` and what is under it aside. */
-function namesUnder(node: Node, left?: Node): Set<string> {
+/** The fields that hold a property's name, which reads nothing unless it is computed (`a.b`, `{ b: 1 }`). */
+const PROPERTY_NAME = ["key", "property"];
+
+/** Every name read anywhere under `node`, those of `left` and what is under them aside. */
+function namesUnder(node: Node, left?: Set<Node>): Set<string> {
   const found = new Set<string>();
   const queue = [node];
   for (let at = queue.pop(); at; at = queue.pop()) {
-    if (at === left) {
+    if (left?.has(at)) {
       continue;
     }
     if (at.type === "Identifier" || at.type === "JSXIdentifier") {
@@ -1816,7 +1819,12 @@ function namesUnder(node: Node, left?: Node): Set<string> {
         found.add(name);
       }
     }
-    queue.push(...nodesUnder(at));
+    const named = new Set(
+      at.computed
+        ? []
+        : PROPERTY_NAME.flatMap((field) => child(at, field) ?? [])
+    );
+    queue.push(...nodesUnder(at).filter((under) => !named.has(under)));
   }
   return found;
 }
@@ -1875,83 +1883,178 @@ function droppable(node: Node): boolean {
   }
 }
 
-/** Whether an `export` statement exports stories other than `story` alone, and nothing else. */
-function exportsOthersOnly(node: Node, story: string): boolean {
-  if (node.type !== "ExportNamedDeclaration" || node.exportKind === "type") {
-    return false;
-  }
-  const declaration = child(node, "declaration");
-  const names = declaration
-    ? declaredBy(node)
-    : children(node, "specifiers").flatMap((one) => {
-        const exported = child(one, "exported");
-        const name = textOf(exported, "name") ?? textOf(exported, "value");
-        return name ? [name] : [];
-      });
-  return (
-    names.length > 0 &&
-    names.every((name) => name !== story && name !== "__namedExportsOrder")
+/** The name an `export { … }` specifier exports by. */
+const exportedAs = (specifier: Node): string | null => {
+  const exported = child(specifier, "exported");
+  return textOf(exported, "name") ?? textOf(exported, "value") ?? null;
+};
+
+/** Whether an exported name is one a cut to `story` offers: the story, the meta and Storybook's own order. */
+const offered = (name: string | null, story: string): boolean =>
+  name === story || name === "default" || name === "__namedExportsOrder";
+
+/** Whether `node` exports values the file may hold beside its story: `export const`, `export function`, `export { … }`; a type is none. */
+const exportsValues = (node: Node): boolean =>
+  node.type === "ExportNamedDeclaration" && node.exportKind !== "type";
+
+/** The names whose value is made where they are declared, a literal, a function or CSF 2's `Template.bind({})`: writing a field of one changes nothing else. */
+function madeHere(body: Node[]): Set<string> {
+  return new Set(
+    body.flatMap((node) => {
+      const inner = child(node, "declaration") ?? node;
+      if (inner.type === "FunctionDeclaration") {
+        return declaredBy(node);
+      }
+      return inner.type === "VariableDeclaration"
+        ? declaredIn(inner, node).flatMap(({ init, name }) => {
+            const callee =
+              init?.type === "CallExpression" ? child(init, "callee") : null;
+            const binds =
+              identifier(callee && child(callee, "property")) === "bind";
+            return init?.type === "ObjectExpression" ||
+              FUNCTION_VALUE.has(init?.type ?? "") ||
+              binds
+              ? [name]
+              : [];
+          })
+        : [];
+    })
   );
 }
 
-/** The names the statements of `kept` read, each one's own declarations and `left` aside. */
-function namesRead(kept: Set<Node>, left: Node | undefined): Set<string> {
-  const read = new Set<string>();
+/** The name whose field a top-level `Name.field = …` statement writes. */
+function assignedTo(node: Node): string | null {
+  const expression =
+    node.type === "ExpressionStatement" ? child(node, "expression") : null;
+  const target =
+    expression?.type === "AssignmentExpression"
+      ? child(expression, "left")
+      : null;
+  return target?.type === "MemberExpression"
+    ? identifier(child(target, "object"))
+    : null;
+}
+
+/**
+ * The names each statement of `body` is kept for in a cut to `story`, or
+ * null for one kept whatever reads it: the story's own export, the meta, a
+ * type, and anything that has an effect as the file loads. Another story's
+ * export is kept for its name, and its `Other.play = …` along with it.
+ */
+function keptFor(body: Node[], story: string): Map<Node, string[] | null> {
+  const made = madeHere(body);
+  const namesOf = (node: Node): string[] | null => {
+    if (exportsValues(node)) {
+      const names = child(node, "declaration")
+        ? declaredBy(node)
+        : children(node, "specifiers").map(exportedAs);
+      if (names.length === 0 || names.some((name) => offered(name, story))) {
+        return null;
+      }
+      return child(node, "declaration") ? declaredBy(node) : [];
+    }
+    const target = assignedTo(node);
+    if (target && made.has(target)) {
+      return [target];
+    }
+    return droppable(node) ? declaredBy(node) : null;
+  };
+  return new Map(body.map((node) => [node, namesOf(node)]));
+}
+
+/** The statements of `body` a cut to `story` keeps: those kept whatever reads them ({@link keptFor}), and each one they read, however far; what is under `left` reads nothing. */
+function keptWith(body: Node[], story: string, left: Set<Node>): Set<Node> {
+  const names = keptFor(body, story);
+  const byName = new Map<string, Node[]>();
+  for (const [node, own] of names) {
+    for (const name of own ?? []) {
+      byName.set(name, [...(byName.get(name) ?? []), node]);
+    }
+  }
+  const kept = new Set(body.filter((node) => names.get(node) === null));
+  // A set's walk reaches what is added to it on the way.
   for (const node of kept) {
     if (node.type === "ImportDeclaration") {
       continue;
     }
-    const own = new Set(droppable(node) ? declaredBy(node) : []);
     for (const name of namesUnder(node, left)) {
-      if (!own.has(name)) {
-        read.add(name);
+      for (const read of byName.get(name) ?? []) {
+        kept.add(read);
       }
     }
   }
-  return read;
+  return kept;
 }
 
-/** Each statement of `kept` that may go and declares nothing read, taken out of it ({@link droppable}); whether any was. */
-function dropUnread(kept: Set<Node>, left: Node | undefined): boolean {
-  const read = namesRead(kept, left);
-  let dropped = false;
-  for (const node of kept) {
-    if (droppable(node) && declaredBy(node).every((name) => !read.has(name))) {
-      kept.delete(node);
-      dropped = true;
-    }
+/** What takes the exports a cut to `story` doesn't offer out of a statement it keeps: the declaration stays, as the file's own. */
+function unexported(text: string, node: Node, story: string): Splice[] {
+  if (!exportsValues(node)) {
+    return [];
   }
-  return dropped;
+  const from = node.start ?? 0;
+  const declaration = child(node, "declaration");
+  if (declaration) {
+    const names = declaredBy(node);
+    if (names.every((name) => offered(name, story))) {
+      return [];
+    }
+    const still = names.filter((name) => offered(name, story));
+    return [
+      { from, to: declaration.start ?? from, text: "" },
+      ...(still.length > 0
+        ? [
+            {
+              from: text.length,
+              to: text.length,
+              text: `\nexport { ${still.join(", ")} };\n`,
+            },
+          ]
+        : []),
+    ];
+  }
+  const specifiers = children(node, "specifiers");
+  const still = specifiers.filter((one) => offered(exportedAs(one), story));
+  if (still.length === specifiers.length) {
+    return [];
+  }
+  const source = child(node, "source");
+  const to = node.end ?? from;
+  const tail = source ? ` from ${text.slice(source.start ?? to, to)}` : ";";
+  const list = still.map((one) => sourceOf(text, one)).join(", ");
+  return [{ from, to, text: `export { ${list} }${tail}` }];
 }
 
 /**
- * Story file `file`'s text cut to its meta and one story, `story`: every
- * other story's export left out, then each import, function and variable
- * made with no effect that nothing left reads, until none is left: what a
- * build's chunk of that story alone holds (host.ts `builtPlugin`), so a
- * Preview of one story loads that story's components and no other's. A
- * statement that does anything as the file loads stays, as does the meta.
+ * Story file `file`'s text cut to its meta and one story, `story`, with
+ * what they read, however far: an import, a function, a variable, another
+ * story whose args it takes, which stays as the file's own and is offered
+ * as no story of the cut. It is what a build's chunk of that story alone
+ * holds (host.ts `builtPlugin`), so a Preview of one story loads that
+ * story's components and no other's. A statement that does anything as the
+ * file loads stays, as does the meta.
  */
 export function storyOnly(file: string, text: string, story: string): string {
   const body = parsed(file, text);
-  const kept = new Set(body.filter((node) => !exportsOthersOnly(node, story)));
   const passed = metaComponentPassedBy(body, story);
-  while (dropUnread(kept, passed)) {
-    // Each pass may leave a name read only by what it dropped.
-  }
-  const cuts = [
-    ...body.filter((node) => !kept.has(node)),
-    ...(passed ? [passed] : []),
-  ].sort((a, b) => (a.start ?? 0) - (b.start ?? 0));
-  let out = "";
-  let at = 0;
-  for (const node of cuts) {
-    out += text.slice(at, node.start ?? at);
-    at = node.end ?? at;
+  const unoffered = body
+    .filter(exportsValues)
+    .flatMap((node) => children(node, "specifiers"))
+    .filter((one) => !offered(exportedAs(one), story));
+  const left = new Set([...unoffered, ...(passed ? [passed] : [])]);
+  const kept = keptWith(body, story, left);
+  const splices = body.flatMap((node): Splice[] =>
+    kept.has(node)
+      ? unexported(text, node, story)
+      : [{ from: node.start ?? 0, to: node.end ?? 0, text: "" }]
+  );
+  if (passed) {
+    const to = passed.end ?? 0;
     // A property cut takes its comma with it.
-    if (node === passed && text[at] === ",") {
-      at += 1;
-    }
+    splices.push({
+      from: passed.start ?? 0,
+      to: text[to] === "," ? to + 1 : to,
+      text: "",
+    });
   }
-  return out + text.slice(at);
+  return splices.length > 0 ? applied(text, splices).text : text;
 }
