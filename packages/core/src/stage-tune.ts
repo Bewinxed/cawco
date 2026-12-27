@@ -1382,6 +1382,7 @@ export interface TuneKeep {
 
 /** One change the host wrote: where, which property, from → to, at which scope; what the session is told. */
 const WROTE = object({
+  change: optional(number()),
   file: string(),
   lines: object({ from: number(), to: number() }),
   property: picklist(TUNE_PROPERTIES),
@@ -1396,6 +1397,8 @@ const WROTE = object({
 export interface TuneWrote {
   /** When its file was written, epoch ms by the clock of the machine that holds it: a dev server there stamps its updates by the same one. */
   at?: number;
+  /** Which of the keep's changes it is, by its place there. */
+  change?: number;
   file: string;
   /** What stood there: the step's class or value it replaced, or the class or declaration a removal took away. */
   from: string;

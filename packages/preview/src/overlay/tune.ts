@@ -9755,26 +9755,12 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** What `changes` declare on every element they move as they will be written: a deletion's fallbacks, a step's declarations whole (its drawing may hold a radius at half the box); why one can't be told to count into `doubt`. */
-  const keptDeclaredSteps = function* (
-    one: Chosen,
-    changes: TuneChange[],
-    doubt: { why: string | null }
-  ): Steps<Map<Element, [string, string][]>> {
-    const out = new Map<Element, [string, string][]>();
-    for (const change of changes) {
-      for (const [el, declarations] of yield* declaredBySteps(
-        one,
-        change,
-        doubt
-      )) {
-        out.set(el, [...(out.get(el) ?? []), ...declarations]);
-      }
-    }
-    return out;
-  };
-
-  /** What one change declares on each element it moves as it will be written ({@link keptDeclaredSteps}), its doubt into `doubt`: an element a step. */
+  /**
+   * What one change declares on each element it moves as it will be written:
+   * a deletion's fallbacks, a step's declarations whole (its drawing may
+   * hold a radius at half the box); why one can't be told to count into
+   * `doubt`. An element a step.
+   */
   const declaredBySteps = function* (
     one: Chosen,
     change: TuneChange,
@@ -10112,24 +10098,40 @@ export function startTune(deps: TuneDeps) {
     ]);
   };
 
-  /** What a keep's changes on its other elements (`beside`) declare on each element they move, into `declared`, and the longhands they set there: those of a rule two elements were picked by land on both. */
-  const besideSteps = function* (
+  /**
+   * What a keep's `changes` of `one`, with those of its other elements
+   * (`beside`), declare on every element they move as they will be written:
+   * what a step sets over what another's Remove leaves there. With the
+   * longhands the others set on each: those of a rule two elements were
+   * picked by land on both.
+   */
+  const keepDeclaredSteps = function* (
+    { changes, one }: KeptBeside,
     beside: readonly KeptBeside[],
-    declared: Map<Element, [string, string][]>
-  ): Steps<Map<Element, Set<string>>> {
-    const set = new Map<Element, Set<string>>();
-    for (const { changes, one } of beside) {
-      for (const change of changes) {
-        const names = setNames(one, change);
-        for (const [el, theirs] of yield* declaredBySteps(one, change, {
-          why: null,
-        })) {
-          declared.set(el, [...theirs, ...(declared.get(el) ?? [])]);
-          set.set(el, new Set([...(set.get(el) ?? []), ...names]));
-        }
+    doubt: { why: string | null }
+  ): Steps<{
+    declared: Map<Element, [string, string][]>;
+    others: Map<Element, Set<string>>;
+  }> {
+    const declared = new Map<Element, [string, string][]>();
+    const others = new Map<Element, Set<string>>();
+    const all = [
+      ...beside.flatMap((each) =>
+        each.changes.map((change) => ({ change, of: each.one }))
+      ),
+      ...changes.map((change) => ({ change, of: one })),
+    ];
+    const removes = all.filter(({ change }) => isRemoveStep(change.step));
+    const steps = all.filter(({ change }) => !isRemoveStep(change.step));
+    for (const { change, of } of [...removes, ...steps]) {
+      const names = of === one ? [] : setNames(of, change);
+      const why = of === one ? doubt : { why: null };
+      for (const [el, sets] of yield* declaredBySteps(of, change, why)) {
+        declared.set(el, [...(declared.get(el) ?? []), ...sets]);
+        others.set(el, new Set([...(others.get(el) ?? []), ...names]));
       }
     }
-    return set;
+    return { declared, others };
   };
 
   /**
@@ -10147,8 +10149,11 @@ export function startTune(deps: TuneDeps) {
     beside: readonly KeptBeside[]
   ): Steps<{ check: KeptCheck; named: Named; whole: boolean }> {
     const doubt = { why: null as string | null };
-    const declared = yield* keptDeclaredSteps(one, changes, doubt);
-    const others = yield* besideSteps(beside, declared);
+    const { declared, others } = yield* keepDeclaredSteps(
+      { changes, one },
+      beside,
+      doubt
+    );
     yield;
     // What the keep's classes move by their names, every change's at once, past what it declares.
     // As the drawing that stands read it, where the keep is that drawing's.

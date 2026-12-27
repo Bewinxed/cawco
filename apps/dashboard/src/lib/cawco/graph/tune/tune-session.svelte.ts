@@ -659,36 +659,13 @@ const keptFor = (
       each.change.sides.join() === change.sides.join()
   );
 
-/** A keep's write paired with the change that made it: its plan's file, property, sides and scope. */
-function wroteOf(written: TuneWritten, one: Keeping): TuneWrote | null {
-  if (isRemoveStep(one.step)) {
-    const removal = removePlanOf(one.plan);
-    const sides = removal ? removedSides(one.step, removal.sides) : null;
-    return (
-      written.tuned.find(
-        (each) =>
-          removal !== null &&
-          each.removed === true &&
-          each.property === removal.property &&
-          each.scope === removal.scope &&
-          removal.spans.some(
-            (span) =>
-              span.file === each.file || each.file.endsWith(`/${span.file}`)
-          ) &&
-          each.sides.some((side) => sides?.includes(side))
-      ) ?? null
-    );
-  }
-  const plan = planOf(one.plan);
-  return (
-    written.tuned.find(
-      (each) =>
-        plan !== null &&
-        each.file === plan.file &&
-        each.property === plan.property &&
-        each.scope === plan.scope &&
-        each.sides.join() === plan.sides.join()
-    ) ?? null
+/** The places a change that waits is written at, each as the write it makes there but for its step: the declaration or the literal, the sides it sets and the widths it is under, or what it takes away. None for one the agent makes. */
+function writtenAt({ plan: text }: Pick<Keeping, "plan">): string[] {
+  const change = planOf(text);
+  const removal = change ? null : removePlanOf(text);
+  const { property, sides } = change ?? removal ?? {};
+  return (change ? [change] : (removal?.spans ?? [])).map(({ anchor, file }) =>
+    [file, anchor.start, property, sides, change?.write].join("\0")
   );
 }
 
@@ -1630,9 +1607,42 @@ export class TuneSession {
     const fields = takenAway ? rest : { ...rest, [key]: nextToken };
     const { [key]: _said, ...alike } = one.alike;
     this.held = { ...this.held, [at]: { ...one, fields, alike } };
+    if (!takenAway) {
+      this.#writeOver(at, key);
+    }
     this.#pressed();
     this.#preview(at);
     this.#mark();
+  }
+
+  /**
+   * The changes waiting on other elements that the one just made of field
+   * `key` of the element at `at` is written over, let go: two elements of
+   * one rule have one padding between them at a width, which holds one step,
+   * the last pressed, as a field of one element does. Kept both, one would
+   * write what the other hides.
+   */
+  #writeOver(at: string, key: FieldKey) {
+    const placesOf = (element: Held, of: FieldKey) =>
+      this.#changesOf(element, null)
+        .filter((each) => each.key === of)
+        .flatMap(writtenAt);
+    const one = this.held[at];
+    const places = new Set(one ? placesOf(one, key) : []);
+    for (const [other, each] of Object.entries(this.held)) {
+      const hidden = (Object.keys(each.fields) as FieldKey[]).filter((of) => {
+        const theirs = placesOf(each, of);
+        return theirs.length > 0 && theirs.every((place) => places.has(place));
+      });
+      if (other !== at && hidden.length > 0) {
+        const fields = { ...each.fields };
+        for (const of of hidden) {
+          delete fields[of];
+        }
+        this.held = { ...this.held, [other]: { ...each, fields } };
+        this.#preview(other);
+      }
+    }
   }
 
   /** A field moved `by` steps from where it stands; from off the steps, the first move lands on the nearest. */
@@ -2323,7 +2333,7 @@ export class TuneSession {
       written,
       [...why].map(([one, said]) => this.#handedSaid(one, said))
     );
-    this.#checkWritten(told, written);
+    this.#checkWritten(told, writing, written);
     if (told.size > 0) {
       // The files hold the writes now: an update stamped since holds them, and a page no server updates for them loads again (core TUNE_WRITTEN).
       const wrote = written.tuned.flatMap(({ at, file }) =>
@@ -2484,7 +2494,11 @@ export class TuneSession {
   }
 
   /** The keep's writes laid on the checks the page was told of ({@link #tellKept}): a change the hub refused writes nothing, so its check reads nothing of it. */
-  #checkWritten(asks: Map<number, Keeping[]>, written: TuneWritten) {
+  #checkWritten(
+    asks: Map<number, Keeping[]>,
+    writing: readonly Keeping[],
+    written: TuneWritten
+  ) {
     for (const [ask, group] of asks) {
       const check = this.#checks.get(ask);
       if (check) {
@@ -2492,7 +2506,13 @@ export class TuneSession {
           ...check,
           kept: check.kept.map((one, at) => {
             const made = group[at];
-            return { ...one, wrote: made ? wroteOf(written, made) : null };
+            return {
+              ...one,
+              wrote:
+                written.tuned.find(
+                  ({ change }) => made && change === writing.indexOf(made)
+                ) ?? null,
+            };
           }),
         });
       }

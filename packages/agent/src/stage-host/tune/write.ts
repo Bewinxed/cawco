@@ -765,7 +765,7 @@ function spliced(
     }
   }
   const lineOf = (at: number): number => out.slice(0, at).split("\n").length;
-  const wrote = [...byChange.values()].map(({ edits, told }): TuneWrote => {
+  const wrote = [...byChange].map(([change, { edits, told }]): TuneWrote => {
     // Each edit's own stretch with the text round it, found again as a plan's span is; the text it replaced put back.
     const undo = edits.map(({ edit, end, start }): PutBack => {
       const from = Math.max(0, start - UNDO_ROOM);
@@ -785,6 +785,7 @@ function spliced(
     });
     return {
       ...told,
+      change,
       file,
       lines: {
         from: lineOf(Math.min(...edits.map(({ start }) => start))),

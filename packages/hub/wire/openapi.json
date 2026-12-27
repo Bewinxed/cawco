@@ -77309,6 +77309,10 @@
             "description": "When its file was written, epoch ms by the clock of the machine that holds it: a dev server there stamps its updates by the same one.",
             "type": "number"
           },
+          "change": {
+            "description": "Which of the keep's changes it is, by its place there.",
+            "type": "number"
+          },
           "file": {
             "type": "string"
           },
