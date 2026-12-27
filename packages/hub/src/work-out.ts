@@ -80,6 +80,7 @@ export const workspaceOut = ({
   headCommit,
   headCarry,
   closingAt: _closingAt,
+  outputsTold: _outputsTold,
   putAway: _putAway,
   ...workspace
 }: WorkspaceRow) => ({

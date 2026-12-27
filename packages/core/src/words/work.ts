@@ -16,7 +16,7 @@ export type TypeChoice = Pick<
 /** The full stop a reason ends with, dropped where it stands in brackets. */
 const LAST_STOP = /\.$/u;
 
-/** Where what a closing workspace had in `$TMPDIR/outputs/` is, by its paths there. */
+/** Where what a workspace whose work is over had in `$TMPDIR/outputs/` is, by its paths there. */
 export interface OutputsSaved {
   /** Those in the `carries` on `machine`; `why` its project's folder didn't take one, with a project. */
   carried: readonly { path: string; why?: string }[];
@@ -111,11 +111,12 @@ export const workWords = {
     `${path.toWellFormed()} names no file in $TMPDIR/outputs/`,
   /** The README of a carry of outputs (agent host-scratch.ts `carryOutputs`). */
   outputsCarryReadme: (workspace: string, time: string) =>
-    `# Outputs of workspace ${workspace}\n\nNo project's folder took these files, so they were saved here on ${time}, before the workspace closed. Each is in \`outputs/\` at the path it had in the delegate's \`$TMPDIR/outputs/\`.\n`,
+    `# Outputs of workspace ${workspace}\n\nNo project's folder took these files, so they were saved here on ${time}. Each is in \`outputs/\` at the path it had in the delegate's \`$TMPDIR/outputs/\`.\n`,
   /**
-   * The notice to the parent of what a closing workspace's
-   * `$TMPDIR/outputs/` held that no report named (hub workspaces.ts
-   * `keepScratchOutputs`): `kept` in the project's folder `folder`,
+   * The notice to the parent of what a workspace's `$TMPDIR/outputs/` held
+   * that no report named, its work over (hub workspaces.ts
+   * `keepScratchOutputs`): said as the files are kept, before it is known
+   * whether the workspace goes or stays held. `kept` in the project's folder `folder`,
    * `carried` in the carries on `machine` with why each is there, and what
    * was not saved: the `links`, and the folders `remade` by their tools.
    */
@@ -131,7 +132,7 @@ export const workWords = {
     workspace,
   }: OutputsKept): string =>
     [
-      `Workspace ${workspace} of “${title}” is closing. This is what it left in $TMPDIR/outputs/.`,
+      `“${title}” left this in $TMPDIR/outputs/ of its workspace ${workspace}.`,
       ...(kept.length > 0
         ? [
             `In the project's folder, which folder_read reads:\n${kept.map((path) => `- ${folder}/${path}`).join("\n")}`,
@@ -144,7 +145,7 @@ export const workWords = {
         : []),
       ...workWords.outputsNotSaved({ links, remade }),
     ].join("\n\n"),
-  /** What of a closing workspace's outputs is not saved, a sentence each. */
+  /** What of a workspace's outputs is not saved, a sentence each. */
   outputsNotSaved: ({
     links,
     remade,

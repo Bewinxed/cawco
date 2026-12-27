@@ -1127,12 +1127,6 @@ export const createWorkspaces = ({
     );
   };
   /**
-   * What each workspace's last look at its outputs told its parent of those
-   * no folder holds ({@link keepScratchOutputs}): a close tried again finds
-   * the same carry and says nothing twice.
-   */
-  const outputsTold = new Map<string, string>();
-  /**
    * What a workspace's `$TMPDIR/outputs/` holds, kept before the workspace
    * closes, `$TMPDIR` with it ({@link closeWorkspace}): an item that ended
    * without finishing (cancelled, failed, reopened and left) collected
@@ -1261,7 +1255,7 @@ export const createWorkspaces = ({
     }
     const taken = await takeFolderFiles(item.projectId, files, {
       author: { name: item.title },
-      message: `assets: ${SCRATCH_OUTPUTS} of work item ${shortId(item.id)}, kept as its workspace closed`,
+      message: `assets: ${SCRATCH_OUTPUTS} of work item ${shortId(item.id)}, kept from its workspace`,
     });
     if (isProblem(taken)) {
       return taken;
@@ -1276,10 +1270,13 @@ export const createWorkspaces = ({
     };
   };
   /**
-   * Tells the session that started a closing workspace's work where the
-   * outputs no report named are ({@link keepScratchOutputs}); nothing when
-   * there are none, or when that session never reads ({@link
-   * startedByNoOne}).
+   * Tells the session that started a workspace's work where the outputs no
+   * report named are ({@link keepScratchOutputs}); nothing when there are
+   * none, or when that session never reads ({@link startedByNoOne}). Told
+   * once, by the workspace's row (schema.ts `outputsTold`), and again only
+   * once what is there changed: a held one is looked at for as long as it
+   * stands, each look finding the same files in the same carry. Told from
+   * the hub's memory, each start told it anew (2026-12-27, d5a7909c, twice).
    */
   const outputsNotice = (
     workspace: WorkspaceRow,
@@ -1287,28 +1284,32 @@ export const createWorkspaces = ({
     found: OutputsSaved
   ): void => {
     const { carried, carries, folder, kept, links, remade } = found;
-    const elsewhere = JSON.stringify([carried, carries, links, remade]);
-    const isNew =
-      carried.length + links.length + remade.length > 0 &&
-      outputsTold.get(workspace.id) !== elsewhere;
-    if (kept.length === 0 && !isNew) {
-      return;
-    }
-    outputsTold.set(workspace.id, elsewhere);
-    console.log(
-      `[workspaces] ${workspace.id}: of ${SCRATCH_OUTPUTS}, before it closed: ${folder === null ? "" : `${kept.length} copied into ${folder}/, `}${carried.length} in ${carries.join(", ") || "no carry"}, ${links.length} link(s) and ${remade.length} folder(s) a tool makes again left`
+    const [latest] = items;
+    const starter = startedByNoOne(workspace, items)
+      ? null
+      : (latest?.parentInstanceId ?? null);
+    const told = sha256Of(
+      Buffer.from(JSON.stringify([starter, carried, carries, links, remade]))
     );
-    if (startedByNoOne(workspace, items)) {
+    // Those its project's folder took are new each time: it holds them after.
+    if (kept.length === 0 && workspace.outputsTold === told) {
       return;
     }
-    workspaceNotice(workspace, (latest) => ({
+    db.updateWorkspace(workspace.id, { outputsTold: told });
+    console.log(
+      `[workspaces] ${workspace.id}: of ${SCRATCH_OUTPUTS}: ${folder === null ? "" : `${kept.length} copied into ${folder}/, `}${carried.length} in ${carries.join(", ") || "no carry"}, ${links.length} link(s) and ${remade.length} folder(s) a tool makes again left`
+    );
+    if (starter === null) {
+      return;
+    }
+    workspaceNotice(workspace, ({ title }) => ({
       text: workWords.outputsKeptNotice({
         ...found,
-        title: latest.title,
+        title,
         workspace: shortId(workspace.id),
       }),
       headline: workWords.outputsKeptHeadline(
-        latest.title,
+        title,
         kept.length + carried.length
       ),
     }));
