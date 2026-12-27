@@ -112,16 +112,16 @@ const KEEP_FRAMES = 12;
 export const TURN_HOLD_MS = 1000;
 
 /**
- * The reader's place (`placeAt`): the block at the view's top and how far
- * into its row, and that row's size and the scroller's width as it was read
- * (`size`, `width`), which say how far through the row it is once the row
- * wraps to another width.
+ * The reader's place (`placeAt`): the block at the view's top, or the
+ * nearest above it, and how far past the top of its row the view stands. And
+ * the row the view stands in, as it was read (`seen`): how many rows below
+ * the block's, how far into it, its size, and the scroller's width, which
+ * say how far through the row the reader is once it wraps to another width.
  */
 export interface ReaderPlace {
   block: string;
   into: number;
-  size?: number;
-  width?: number;
+  seen?: { below: number; into: number; size: number; width: number };
 }
 
 /** How long a landing's place is held once the list is drawn, ms: our own call. */
@@ -387,21 +387,30 @@ export class KeptPlace {
    * The reader's place at the view's top `top`: the first block of the row
    * there (`topRow`), or of the nearest row above it that has one (the live
    * tail's rows have none), and how far past that row's top the view stands
-   * (less than nothing when the row seen begins under the top).
+   * (less than nothing when the row seen begins under the top). The row
+   * there itself is kept with it (`seen`): a reader in a reply still coming
+   * in is in no row that has a block.
    */
   placeAt(top: number): ReaderPlace | null {
     const { list, scroller } = this.#host.pin;
     if (!list || this.#host.rowDraw.renderedRows.length === 0) {
       return null;
     }
-    for (let index = this.topRow(top); index >= 0; index -= 1) {
+    const at = this.topRow(top);
+    const past = (index: number): number =>
+      top - this.#host.pin.listStart - list.getItemOffset(index);
+    for (let index = at; index >= 0; index -= 1) {
       const block = blockOf(this.#host.rowDraw.renderedRows[index]);
       if (block) {
         return {
           block,
-          into: top - this.#host.pin.listStart - list.getItemOffset(index),
-          size: list.getItemSize(index),
-          width: scroller?.clientWidth,
+          into: past(index),
+          seen: {
+            below: at - index,
+            into: past(at),
+            size: list.getItemSize(at),
+            width: scroller?.clientWidth ?? 0,
+          },
         };
       }
     }
@@ -409,21 +418,21 @@ export class KeptPlace {
   }
 
   /**
-   * How far into the row at `index` the reader's `place` now stands: as far
-   * through it as it was, where the row has wrapped to another width since
-   * the place was read (a phone turned, its pane resized). A reply of
+   * How far into its row, now at `index`, the reader's place stands: as far
+   * through it as it was (`seen`), where the row has wrapped to another width
+   * since the place was read (a phone turned, its pane resized). A reply of
    * 3,872px read a quarter through is a quarter through at 2,288px, not
    * 908px into it, two thirds of a landscape view further on.
    */
-  #intoNow(place: ReaderPlace, index: number): number {
+  #intoNow(seen: NonNullable<ReaderPlace["seen"]>, index: number): number {
     const { list, scroller } = this.#host.pin;
     if (
-      !(list && scroller && place.size && place.width) ||
-      scroller.clientWidth === place.width
+      !(list && scroller && seen.size && seen.width) ||
+      scroller.clientWidth === seen.width
     ) {
-      return place.into;
+      return seen.into;
     }
-    return (place.into * list.getItemSize(index)) / place.size;
+    return (seen.into * list.getItemSize(index)) / seen.size;
   }
 
   /**
@@ -501,20 +510,35 @@ export class KeptPlace {
     );
   }
 
-  /** Puts the kept place back (`scrollToRow`); says whether the view moved. */
+  /**
+   * Puts the kept place back (`scrollToRow`); says whether the view moved. By
+   * the row the view stood in, not by the block's: past the end of that one
+   * there is no place in it, and a reader in a reply still coming in was put
+   * at the reply's first line as its next lines came (118-277px).
+   */
   #putPlace(): boolean {
     const place = this.keptPlace;
     if (!place) {
       return false;
     }
+    const rows = this.#host.rowDraw.renderedRows;
+    const { seen } = place;
+    const below = seen?.below ?? 0;
     // The row at the view's top first: it is the place's unless the list
     // moved under it, and the whole list is read for it only then.
-    const top = this.topRow(this.#host.pin.lastTop);
-    const index =
-      top >= 0 && blockOf(this.#host.rowDraw.renderedRows[top]) === place.block
+    const top = this.topRow(this.#host.pin.lastTop) - below;
+    const held =
+      top >= 0 && blockOf(rows[top]) === place.block
         ? top
-        : rowHolding(this.#host.rowDraw.renderedRows, place.block);
-    return index >= 0 && this.scrollToRow(index, this.#intoNow(place, index));
+        : rowHolding(rows, place.block);
+    if (held < 0) {
+      return false;
+    }
+    const index = Math.min(held + below, rows.length - 1);
+    return this.scrollToRow(
+      index,
+      seen ? this.#intoNow(seen, index) : place.into
+    );
   }
 
   /**
