@@ -27,3 +27,24 @@ export const ControlsFace = { args: { face: "dials" } };
 
 /** No controls on the drawing: the room holds its states, its map and its animation. */
 export const NoControls = { args: { dials: [] } };
+
+/** Two controls turned: the form drawn with them, each changed row's undo beside it. */
+export const TwoTurned = {
+  args: { face: "dials", turned: { radius: 4, fill: "#e8f1ee" } },
+};
+
+/** The form's props on the Controls face, written to the bench's copy of its states file. */
+export const ItsProps = { args: { face: "dials", props: true } };
+
+/** A second component on its way: the title is the components' menu. */
+export const TwoComponents = {
+  args: {
+    also: ["apps/dashboard/src/lib/cawco/routines/RoutineRow.stories.ts"],
+  },
+};
+
+/** The hub's link down: the drawing is not live. */
+export const NotLive = { args: { stale: true } };
+
+/** Two pins made in views the graph doesn't open on: Show the pin sets the graph to where each was made. */
+export const PinsElsewhere = { args: { pins: true } };

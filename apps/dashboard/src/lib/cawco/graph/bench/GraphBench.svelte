@@ -30,7 +30,7 @@
   import SideSurface from "#lib/cawco/side/SideSurface.svelte";
   /**
    * The design graph whole on the routine form's own states file, for its
-   * design run's pages (`/dev/graph-dials`, GraphBench.stories.ts): the
+   * design run's stories (GraphBench.stories.ts): the
    * real DesignGraph, its sheet read off RoutineForm.stories.ts (every
    * story, its name, its note, its width, its failure tag, the move into
    * Hub didn't answer), and in the stage's frame a stand-in for the stage
