@@ -15018,6 +15018,8 @@ export const createServer = (
   // its work once it listens (`startWork`, index.ts), each step on a turn of
   // its own, so a request is answered between them; one built only to be
   // read starts none of it.
+  /** Every one of `boot`'s steps has begun: the hub's start is over (routes/hub-info.ts `/health`). */
+  let running = false;
   const boot: { before: () => void; steps: readonly BootStep[] } = serves
     ? {
         before: warmFleetHashes,
@@ -15059,6 +15061,12 @@ export const createServer = (
                 },
                 lifetime
               ),
+          },
+          {
+            name: "machines waiting for this hub's own update",
+            run: () => {
+              lifetime.onClose(binaryUpdates.tellAsTrialEnds());
+            },
           },
           {
             name: "stream relay watch",
@@ -15403,7 +15411,7 @@ export const createServer = (
     delegationRoutes(ctx, delegationMcp),
     sessionIdentityRoutes(ctx),
     machineReads,
-    hubInfoRoutes(ctx, profiler),
+    hubInfoRoutes(ctx, profiler, () => running),
     agentListRoutes(ctx),
     instanceMediaRoutes(ctx),
     modelWindowRoutes(ctx),
@@ -17071,7 +17079,10 @@ export const createServer = (
        * The serving hub's work begun once it listens, each step on a turn of
        * its own (boot.ts `runBootSteps`); settles when every step has begun.
        */
-      startWork: () => runBootSteps(boot.steps),
+      startWork: async () => {
+        await runBootSteps(boot.steps);
+        running = true;
+      },
       keyAtStart,
       tailnet: tailnetHttps,
       // Routines made before routines were tasks, filed (routine-carry.ts):

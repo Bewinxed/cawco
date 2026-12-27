@@ -6,18 +6,18 @@
  * An apply: copy the hub's database (on the hub's machine), write the trial
  * (`trial.json`), swap `current`, restart every unit that runs from it; once
  * the new build answers, hand the session keeper over to it (its keeper
- * starts beside the one before, which keeps every session it holds), and say
- * installed (the hub keeps this machine's new session starts only while it
- * says installing); then decide. Healthy for a minute, unbroken by any
- * fault of the build's own (the hub, the dashboard and this machine's agent
- * on the new build, started after the swap, the agent holding its session
- * keeper connection; a stretch the hub says nothing in pauses the minute, and
- * a part that started again in it begins the minute again, {@link CONFIRM_MS})
- * confirms it; not healthy by the trial's deadline ({@link TRIAL_WINDOW_S})
- * rolls it back. A rollback moves every link the apply
- * moved, restores the database copy, and restarts every unit, so the machine
- * runs one build when it ends. A confirmed build is never rolled back by
- * anything.
+ * starts beside the one before, which keeps every session it holds); then
+ * decide. THE BUILD IS KEPT AT THE FIRST MOMENT EVERY PART OF IT HAS SHOWN IT
+ * WORKS ({@link everyPart}): on the hub's machine the hub on the new build,
+ * its database open, and the dashboard; this machine's agent, registered with
+ * its hub and holding its session keeper; and that keeper, the new build's
+ * own; each started after the swap. No clock is waited out: a part that has
+ * shown it works shows nothing more by standing for a minute, and what
+ * breaks later no trial would have seen. A build that has not got
+ * there by the trial's deadline ({@link TRIAL_WINDOW_S}) is rolled back. A
+ * rollback moves every link the apply moved, restores the database copy,
+ * minutes old at most, and restarts every unit, so the machine runs one
+ * build when it ends.
  *
  * The decision is written into the trial before it is carried out, and the
  * trial is removed only once it has been. A helper that dies leaves the trial
@@ -51,6 +51,7 @@ import { SessiondClient } from "@cawco/agent/sessiond-client";
 import { humanSize } from "@cawco/core/attachments";
 import { AwakeTime } from "@cawco/core/awake-time";
 import {
+  type BinaryInstallation,
   binaryRoot,
   currentDirectory,
   installationPath,
@@ -127,9 +128,9 @@ import { recordApply } from "./apply-record";
 import {
   type HealthProblem,
   HubStarts,
+  own,
   type Probed,
   probeHealth,
-  type Starts,
 } from "./binary-health";
 import { binaryLayout } from "./binary-install";
 import { installedHubDbPath, type ServiceAction, service } from "./service";
@@ -141,38 +142,16 @@ const MIGRATION_CAP_MS = 504_000;
 /** How long one service's turn with the service manager is given. */
 const SERVICE_TIMEOUT_MS = 120_000;
 /**
- * How long a build has to become healthy before it is rolled back (core
- * {@link UPDATE_TRIAL_MS}), counted from when it can be: from the end of the
- * restart onto it (or a resumed helper's start), again from where its hold
- * begins, and once more from the first break in that hold ({@link CONFIRM_MS}).
- * What the update does before each, writing and restarting the units, handing
- * the keeper over, takes a slow machine minutes that are not the build's.
+ * How long a build has to show that every part of it works before it is
+ * rolled back (core {@link UPDATE_TRIAL_MS}), counted from when it can: from
+ * the end of the restart onto it (or a resumed helper's start), and again
+ * from its keeper's handover. What the update does before each, writing and
+ * restarting the units, handing the keeper over, takes a slow machine
+ * minutes that are not the build's.
  */
 const TRIAL_WINDOW_S = timerMs(UPDATE_TRIAL_MS) / 1000;
-/**
- * THE HOLD: how long the build must stay up to be confirmed, one minute with
- * no part of it (the hub, the dashboard, this machine's agent, its session
- * keeper) going down or starting again. Where the hub is another machine's,
- * its silence pauses the minute, and so does its starting again, for as long
- * as this machine's agent has to be back on it. WHAT A BUILD THAT DOESN'T
- * STAY UP COMES TO:
- *
- * - One restart costs no update, however late it comes. The minute begins
- *   again once the part is back, and the deadline moves out to a whole trial
- *   window from the restart, which is what a slow machine has to bring it
- *   back in.
- * - A build that keeps dying is rolled back. Every break begins the minute
- *   again, whichever part's it is, so parts that die in turn come to the same
- *   as one that does; and only the first break moves the deadline, so none
- *   pushes it on. The first break past it decides: some four or five minutes
- *   in, for a part that dies every 45 s.
- * - A part that dies less often than once a minute, or that leaves one quiet
- *   minute between its deaths, is confirmed, on purpose. In the minutes a
- *   trial has, it looks the same as a part that dies once an hour, or that
- *   died once. Telling those apart takes hours, with every update unsettled
- *   for as long, and a rollback then puts back a database hours old.
- */
-const CONFIRM_MS = timerMs(60_000);
+/** How far back from its deadline a rollback's reason is looked for ({@link TrialWatch}'s `#kept`). */
+const REASON_MS = timerMs(60_000);
 /**
  * How long the hub is given after this machine wakes before any answer
  * counts against the build: the trial's deadline stands at least this far
@@ -244,7 +223,7 @@ const unansweredService = (what: string, after: number): string =>
 /**
  * A restart or install through the service manager; one it did not answer in
  * time throws saying so. The services are done one after another, so the time
- * is each one's: let go part way, the rest would restart during the hold.
+ * is each one's: let go part way, the rest would restart as the build is looked at.
  */
 const svc = async (
   action: Extract<ServiceAction, "install" | "restart" | "uninstall">,
@@ -977,53 +956,99 @@ async function decide(start: TrialMarker, awake: AwakeTime): Promise<void> {
 }
 
 /**
- * The trial from the restart to its verdict, in the order the machine needs it.
- * The update is installing (the hub keeps this machine's new session starts)
- * only until the new build answers and its keeper has been handed over to;
- * then the state says installed, with what became of the keeper, and starts
- * go through while the build is watched for the rest of its trial. The
- * verdict is the problem that decides a rollback, or `undefined` to confirm.
- * A keeper that cannot start is no verdict on the build: the keeper before
- * stays the machine's, untouched, and the state says so.
+ * One look at every part of the build on trial, and the first thing that is
+ * not up yet: the hub, the dashboard and this machine's agent (cli
+ * binary-health.ts {@link probeHealth}); once they are, the keeper handed over
+ * to the build, which has it start, answer, and be the machine's while the
+ * keeper before runs on with every session it holds ({@link handOverKeeper});
+ * and each of them again beside that keeper. A handover that failed left the
+ * keeper before the machine's, untouched, and is tried again at the next look.
  */
-async function settle(
-  start: TrialMarker,
-  awake: AwakeTime
-): Promise<RollbackReason | undefined> {
-  const hubStarts = new HubStarts(() => awake.awakeNow());
-  const up = await verify(start, 0, awake, hubStarts);
-  if (up) {
+async function everyPart(
+  watch: TrialWatch,
+  installation: BinaryInstallation,
+  hubStarts: HubStarts,
+  id: string
+): Promise<Probed> {
+  const { role, version } = watch.trial;
+  const probe = () =>
+    probeHealth({
+      installation: { ...installation, role },
+      machineId: id,
+      sinceMs: watch.startedAfterMs(),
+      ...watch.probeBy(),
+      version,
+      hubStarts,
+    });
+  const up = await probe();
+  if (up.kind !== "healthy") {
     return up;
   }
-  let trial = (await readTrial()) ?? start;
-  if (!trial.keeperDone) {
-    const move = await handOver(trial.version);
-    await say(
-      `keeper ${trial.version}: ${move.outcome}${move.outcome === "failed" ? ` (${move.error})` : ""}`
-    );
-    trial = { ...trial, keeperDone: true };
-    await writeJsonAtomic(trialPath(), trial);
-    const manifest = await readStaged(trial.version);
-    await writeState({
-      // A build that installed says no earlier failure; a keeper that could not start says its own.
-      error: undefined,
-      ...(await keeperState(move, trial.version)),
-      phase: "installed",
-      heldChildren: undefined,
-      installedVersion: trial.version,
-      availableVersion: trial.version,
-      channel: manifest.channel,
-      notes: manifest.notes,
-      landed: {
-        at: Date.now(),
-        outcome: "installed",
-        version: trial.version,
-        notes: manifest.notes,
-      },
-    });
-    await say(`installed ${trial.version}; the trial goes on to its verdict`);
+  const move = await handOver(version);
+  switch (move.outcome) {
+    // The probe above asked it: it was the machine's already.
+    case "already":
+      return up;
+    case "failed":
+      return own("keeper", move.error);
+    case "moved":
+      await say(`keeper ${version}: moved`);
+      await watch.allowWindow();
+      return await probe();
+    default:
+      unhandled("keeper move", move);
   }
-  return verify(trial, CONFIRM_MS, awake, hubStarts);
+}
+
+/**
+ * Looks at the build on trial until every part of it has shown it works
+ * ({@link everyPart}; `undefined`: it is kept), or its deadline is past (the
+ * problem that kept it from that, {@link TrialWatch}'s `#kept`). A running
+ * migration moves the deadline, up to {@link MIGRATION_CAP_MS}.
+ *
+ * It says what it waits on and how it ends, in the journal and in
+ * `apply.log`: each new answer as it changes (and again every 10s while it
+ * does not), each migration that moves the deadline, and the verdict with its
+ * time and attempt count. A rollback's reason is then in the log of the unit
+ * that decided it, not only in the update state.
+ *
+ * ITS CLOCK IS THIS MACHINE'S AWAKE TIME (`awake`, core awake-time.ts). A
+ * sleep read before an answer is weighed moves the deadline out by its
+ * length, and to at least {@link WAKE_GRACE_MS} past the wake, so the probes
+ * the network was not back for count against nothing. The sleep is written on
+ * the trial (`sleptMs`) and said. A clock set back takes the deadline back
+ * with it, and the moment of the swap every part must have started after.
+ */
+async function settle(
+  trial: TrialMarker,
+  awake: AwakeTime
+): Promise<RollbackReason | undefined> {
+  const installation = await readInstallation();
+  if (!installation) {
+    return {
+      said: "This machine has no binary installation",
+      hubSilent: false,
+    };
+  }
+  const id = await machineId();
+  const watch = new TrialWatch(trial, awake);
+  const hubStarts = new HubStarts(() => awake.awakeNow());
+  await say(
+    `verify ${trial.version}: probing ${installation.hubUrl} every 1s; kept once every part of it works, rolled back when one doesn't by ${new Date((trial.decideBy ?? 0) * 1000).toISOString()}`
+  );
+  for (;;) {
+    const stuck = await watch.followMigration();
+    if (stuck) {
+      return { said: stuck, hubSilent: false };
+    }
+    const verdict = await watch.weigh(
+      await everyPart(watch, installation, hubStarts, id)
+    );
+    if (verdict.done) {
+      return verdict.problem;
+    }
+    await Bun.sleep(1000);
+  }
 }
 
 /**
@@ -1052,73 +1077,6 @@ const causeWords = (cause: RollbackCause, trial: TrialMarker): string => {
   }
 };
 
-/**
- * Whether the trial build is healthy (see probeHealth, with the agent holding
- * its keeper connection) for `holdMs` (0: the first time it answers), unbroken
- * by a problem of its own, a part of it starting again included; a stretch the
- * hub says nothing in pauses the count:
- * `undefined` when it is, the problem that kept it from health when it is not
- * healthy at its deadline ({@link TrialWatch}'s `#kept`). A running migration
- * moves the deadline, up to {@link MIGRATION_CAP_MS}.
- *
- * Every verification says what it waits on and how it ends, in the journal
- * and in `apply.log`: each new answer as it changes (and again every 10s while
- * it does not), each migration that moves the deadline, and the verdict with
- * its time and attempt count. A rollback's reason is then in the log of the
- * unit that decided it, not only in the update state.
- *
- * ITS CLOCK IS THIS MACHINE'S AWAKE TIME (`awake`, core awake-time.ts). A
- * sleep read before an answer is weighed moves the deadline out by its
- * length, and to at least {@link WAKE_GRACE_MS} past the wake, so the probes
- * the network was not back for count against nothing; the hold counts awake
- * time only. The sleep is written on the trial (`sleptMs`) and said. A clock
- * set back takes the deadline back with it, and the moment of the swap every
- * part must have started after.
- */
-async function verify(
-  start: TrialMarker,
-  holdMs: number,
-  awake: AwakeTime,
-  hubStarts: HubStarts
-): Promise<RollbackReason | undefined> {
-  const installation = await readInstallation();
-  if (!installation) {
-    return {
-      said: "This machine has no binary installation",
-      hubSilent: false,
-    };
-  }
-  const id = await machineId();
-  const watch = new TrialWatch(start, holdMs, awake);
-  if (holdMs) {
-    await watch.allowWindow();
-  }
-  await say(
-    `verify ${start.version}: probing ${installation.hubUrl} every 1s; ${holdMs ? `healthy for ${holdMs / 1000}s confirms` : "waiting for it to answer"}, not healthy at ${new Date((watch.trial.decideBy ?? 0) * 1000).toISOString()} rolls back`
-  );
-  for (;;) {
-    const stuck = await watch.followMigration();
-    if (stuck) {
-      return { said: stuck, hubSilent: false };
-    }
-    const verdict = await watch.weigh(
-      await probeHealth({
-        installation: { ...installation, role: watch.trial.role },
-        machineId: id,
-        sinceMs: watch.trial.swappedAt * 1000 - awake.setBackMs,
-        ...watch.probeBy(),
-        version: watch.trial.version,
-        requireCustody: true,
-        hubStarts,
-      })
-    );
-    if (verdict.done) {
-      return verdict.problem;
-    }
-    await Bun.sleep(1000);
-  }
-}
-
 /** The timing inside a problem, which changes every attempt while what it says does not. */
 const TIMING = / (?:after|in) \d+ms/gu;
 
@@ -1133,28 +1091,10 @@ interface Stood {
 const sameProblem = (a: HealthProblem, b: HealthProblem): boolean =>
   a.part === b.part && a.hubSilent === b.hubSilent;
 
-/** What a part of the build is called in a line a person reads. */
-const PART: Record<keyof Starts, string> = {
-  agent: "this machine's agent",
-  dashboard: "the dashboard",
-  hub: "the hub",
-  keeper: "the process that keeps this machine's sessions running",
-};
-
-/** The part that started again between two healthy answers, when one did: both say which start of it runs, and not the same one. The keeper is named before the agent, which its service manager restarts with it. */
-const startedAgain = (was: Starts, now: Starts): keyof Starts | undefined =>
-  (["hub", "keeper", "agent", "dashboard"] as const).find(
-    (part) =>
-      was[part] !== undefined &&
-      now[part] !== undefined &&
-      was[part] !== now[part]
-  );
-
-/** One verification's running account: the trial as it stands, the streak, the problems since it was last healthy, and what was last said. */
+/** A trial's running account: the trial as it stands, the problems that stood between the build and being kept, and what was last said. */
 class TrialWatch {
   trial: TrialMarker;
   readonly #awake: AwakeTime;
-  readonly #holdMs: number;
   readonly #started: number;
   /** The clock's sleep this watch has moved the deadline for. */
   #sleptSeen: number;
@@ -1162,28 +1102,9 @@ class TrialWatch {
   #setBackSeen: number;
   #attempts = 0;
   /**
-   * The healthy streak: how long it has held, when the last healthy answer
-   * came, and whether the hub has fallen silent since. A stretch the hub
-   * says nothing in (cli binary-health.ts `hubSilent`: no answer, no
-   * connection, an answer not about the row, a hub just started again that
-   * has not heard from this machine yet) is the hub's, never the
-   * build's: it pauses the streak, and from the last healthy answer to the
-   * next counts neither toward the hold nor against it. A problem that is
-   * the build's own ends the streak, and so does a part that started again
-   * since (`starts`), which no probe need have found down ({@link #again}):
-   * either is a break in the hold ({@link #breaks}).
-   */
-  #streak:
-    | { heldMs: number; lastAt: number; paused: boolean; starts: Starts }
-    | undefined;
-  /** How many times the hold has been broken. */
-  #broken = 0;
-  /** How many times a part of the build was seen to have started again in the hold, and the last of them as it was said. */
-  #startedAgain: { last?: HealthProblem; times: number } = { times: 0 };
-  /**
-   * What stood between the build and health since it last was healthy (or
-   * since this verification began), oldest first, no further back than
-   * {@link CONFIRM_MS}: what {@link #kept} finds a rollback's reason in.
+   * What stood between the build and being kept, oldest first, no further
+   * back than {@link REASON_MS}: what {@link #kept} finds a rollback's
+   * reason in.
    */
   #stood: Stood[] = [];
   /** When this watch last heard anything of the build, in awake time. */
@@ -1191,9 +1112,8 @@ class TrialWatch {
   #lastSaid: { at: number; problem: string } | undefined;
   #migrating = false;
 
-  constructor(trial: TrialMarker, holdMs: number, awake: AwakeTime) {
+  constructor(trial: TrialMarker, awake: AwakeTime) {
     this.trial = trial;
-    this.#holdMs = holdMs;
     this.#awake = awake;
     this.#started = awake.awakeNow();
     this.#heardAt = this.#started;
@@ -1210,12 +1130,15 @@ class TrialWatch {
     }
   }
 
+  /** The moment, on this machine's clock as it stands, that every part of the build must have started after: the swap. */
+  startedAfterMs(): number {
+    return this.trial.swappedAt * 1000 - this.#awake.setBackMs;
+  }
+
   /**
    * The deadline the next probe's requests end by, once a problem stands to
-   * decide the trial with. With none (the build's last answer was healthy, or
-   * none was asked for yet) each request gets its whole quiet spell: a
-   * healthy build's hold runs past the deadline, and one slow answer there
-   * is no fault of its.
+   * decide the trial with. With none asked for yet each request gets its
+   * whole quiet spell.
    */
   probeBy(): { byMs?: number } {
     return this.#stood.length === 0 || this.trial.decideBy === undefined
@@ -1230,9 +1153,7 @@ class TrialWatch {
 
   /**
    * A sleep of `ms` just read: the deadline moves out by it, and to at least
-   * {@link WAKE_GRACE_MS} past now, and the trial says how long it slept. A
-   * healthy streak is paused: its next healthy answer goes on from where it
-   * stood, the sleep counted neither way.
+   * {@link WAKE_GRACE_MS} past now, and the trial says how long it slept.
    */
   async #slept(ms: number): Promise<void> {
     const nowS = this.#awake.now() / 1000;
@@ -1248,9 +1169,6 @@ class TrialWatch {
       sleptMs: (this.trial.sleptMs ?? 0) + ms,
     };
     await writeJsonAtomic(trialPath(), this.trial);
-    if (this.#streak) {
-      this.#streak.paused = true;
-    }
     this.#lastSaid = undefined;
     await say(
       `verify ${this.trial.version}: this machine slept ${secondsOf(ms)}s at ${this.#elapsed()} of awake time; the deadline moves to ${new Date(decideBy * 1000).toISOString()}, the hub given ${WAKE_GRACE_MS / 1000}s after the wake`
@@ -1267,18 +1185,6 @@ class TrialWatch {
     await say(
       `verify ${this.trial.version}: this machine's clock was set back ${secondsOf(ms)}s at ${this.#elapsed()}; the deadline goes back with it`
     );
-  }
-
-  /**
-   * The hold is broken: a part of the build went down, or started again. The
-   * first time, the deadline moves out to a whole window from now, for the
-   * part to come back in and hold ({@link CONFIRM_MS}).
-   */
-  async #breaks(): Promise<void> {
-    this.#broken += 1;
-    if (this.#broken === 1) {
-      await this.allowWindow();
-    }
   }
 
   /** A running migration moves the deadline; one past its cap is the answer. */
@@ -1306,7 +1212,7 @@ class TrialWatch {
     return undefined;
   }
 
-  /** One probe's answer, weighed: done with the problem that decides it, or done healthy, or not done. */
+  /** One look's answer, weighed: done with the problem that decides it, or done with every part up, or not done. */
   async weigh(
     probed: Probed
   ): Promise<{ done: boolean; problem?: HealthProblem }> {
@@ -1326,12 +1232,13 @@ class TrialWatch {
     }
     switch (probed.kind) {
       case "healthy":
-        return this.#healthy(probed.starts);
+        await say(
+          `verify ${this.trial.version}: every part of it works, ${this.#elapsed()} after ${this.#attempts} attempts`
+        );
+        return { done: true };
       case "problem":
         this.#stands(probed.problem);
         return this.#unhealthy(probed.problem);
-      case "cut":
-        return (await this.#decided(probed.said)) ?? { done: false };
       default:
         unhandled("probe", probed);
     }
@@ -1341,25 +1248,23 @@ class TrialWatch {
   #stands(problem: HealthProblem): void {
     const now = this.#awake.awakeNow();
     this.#stood = [
-      ...this.#stood.filter((one) => one.to > now - CONFIRM_MS),
+      ...this.#stood.filter((one) => one.to > now - REASON_MS),
       { from: this.#heardAt, problem, to: now },
     ];
     this.#heardAt = now;
   }
 
   /**
-   * The problem that kept the build from being confirmed: of those that stood
-   * in the last {@link CONFIRM_MS}, the time it had to be healthy for, the
-   * one that stood longest (the later of two that stood as long), as it was
-   * last said. A trial whose problem changed part way is so named by what it
-   * was left with: the hub that took a minute to start, long up, is no reason
-   * for the agent that then never registered, and neither is one bad answer
-   * at the very end for what held until then. The hub's silence stands for
-   * none of a build that started again more than once in the hold: a start is
-   * the part's own word, whatever its hub was doing.
+   * The problem that kept the build from being kept: of those that stood in
+   * the last {@link REASON_MS}, the one that stood longest (the later of two
+   * that stood as long), as it was last said. A trial whose problem changed
+   * part way is so named by what it was left with: the hub that took a
+   * minute to start, long up, is no reason for the agent that then never
+   * registered, and neither is one bad answer at the very end for what held
+   * until then.
    */
   #kept(): HealthProblem | undefined {
-    const since = this.#awake.awakeNow() - CONFIRM_MS;
+    const since = this.#awake.awakeNow() - REASON_MS;
     let longest: { ms: number; problem: HealthProblem } | undefined;
     for (const { problem } of this.#stood) {
       const ms = this.#stood
@@ -1372,8 +1277,7 @@ class TrialWatch {
         longest = { ms, problem };
       }
     }
-    const { last, times } = this.#startedAgain;
-    return longest?.problem.hubSilent && times > 1 ? last : longest?.problem;
+    return longest?.problem;
   }
 
   /**
@@ -1405,18 +1309,6 @@ class TrialWatch {
     problem: HealthProblem
   ): Promise<{ done: boolean; problem?: HealthProblem }> {
     const { version } = this.trial;
-    const streak = this.#streak;
-    if (!problem.hubSilent) {
-      if (streak) {
-        await this.#breaks();
-      }
-      this.#streak = undefined;
-    } else if (streak && !streak.paused && this.#holdMs) {
-      streak.paused = true;
-      await say(
-        `verify ${version}: the hub fell silent at ${this.#elapsed()} with ${(streak.heldMs / 1000).toFixed(1)}s of ${this.#holdMs / 1000}s held; the hold waits for it`
-      );
-    }
     const decided = await this.#decided(problem.said);
     if (decided) {
       return decided;
@@ -1435,115 +1327,51 @@ class TrialWatch {
     }
     return { done: false };
   }
-
-  /**
-   * `part` of the build started again since the last healthy answer: it was
-   * not up for the time between them, whatever both answers said, so the hold
-   * is broken ({@link #breaks}) and begins again from now. Past the deadline
-   * it decides the trial. What the update restarts itself has started before
-   * the hold begins ({@link settle}).
-   */
-  async #again(
-    part: keyof Starts,
-    streak: { heldMs: number },
-    starts: Starts
-  ): Promise<{ done: boolean; problem?: HealthProblem }> {
-    const { version } = this.trial;
-    const held = Math.round(streak.heldMs / 1000);
-    const problem: HealthProblem = {
-      part,
-      hubSilent: false,
-      said: `${PART[part]} didn't stay up: it started again ${held}s into the ${this.#holdMs / 1000}s it has to hold`,
-    };
-    this.#stands(problem);
-    this.#startedAgain = {
-      last: problem,
-      times: this.#startedAgain.times + 1,
-    };
-    await this.#breaks();
-    const decided = await this.#decided(problem.said);
-    if (decided) {
-      return decided;
-    }
-    // The build is up on this very answer: nothing stands against it now, and
-    // the next probe is waited on in full (`probeBy`).
-    this.#stood = [];
-    this.#streak = {
-      heldMs: 0,
-      lastAt: this.#awake.awakeNow(),
-      paused: false,
-      starts,
-    };
-    this.#lastSaid = undefined;
-    await say(
-      `verify ${version}: ${problem.said}, at ${this.#elapsed()}; the hold begins again`
-    );
-    return { done: false };
-  }
-
-  async #healthy(
-    starts: Starts
-  ): Promise<{ done: boolean; problem?: HealthProblem }> {
-    const { version } = this.trial;
-    const streak = this.#streak;
-    const again = streak && startedAgain(streak.starts, starts);
-    if (again) {
-      return await this.#again(again, streak, starts);
-    }
-    const now = this.#awake.awakeNow();
-    this.#stood = [];
-    this.#heardAt = now;
-    if (streak === undefined) {
-      this.#streak = { heldMs: 0, lastAt: now, paused: false, starts };
-      this.#lastSaid = undefined;
-      await say(
-        `verify ${version}: healthy at ${this.#elapsed()}, attempt ${this.#attempts}${this.#holdMs ? `; confirming once it has held for ${this.#holdMs / 1000}s` : ""}`
-      );
-    } else if (streak.paused) {
-      // The silent stretch, from the last healthy answer to this one, is the hub's.
-      await say(
-        `verify ${version}: the hub answered again at ${this.#elapsed()}, ${((now - streak.lastAt) / 1000).toFixed(1)}s after its last healthy answer, counted for nothing; ${(streak.heldMs / 1000).toFixed(1)}s of ${this.#holdMs / 1000}s held`
-      );
-      this.#streak = { ...streak, lastAt: now, paused: false };
-      this.#lastSaid = undefined;
-    } else {
-      this.#streak = {
-        ...streak,
-        heldMs: streak.heldMs + now - streak.lastAt,
-        lastAt: now,
-      };
-    }
-    if ((this.#streak?.heldMs ?? 0) < this.#holdMs) {
-      return { done: false };
-    }
-    if (this.#holdMs) {
-      await say(
-        `verify ${version}: healthy for ${this.#holdMs / 1000}s at ${this.#elapsed()}, attempt ${this.#attempts}`
-      );
-    }
-    return { done: true };
-  }
 }
 
 /**
- * The build stays: its landing and its keeper's outcome were written when it
- * answered ({@link settle}); a recorded failure it outlives ends (core
- * `failureAfterInstall`); it joins the install order, the trial ends, and
- * the prune keeps it and the one installed before it (and on the hub's
- * machine, their archives), with every build a live process still runs from.
+ * The build stays: the state says installed (from here the hub sends this
+ * machine the session starts it kept), its landing, and what became of the
+ * keeper; a recorded failure it outlives ends (core `failureAfterInstall`);
+ * it joins the install order, the trial ends, and the prune keeps it and the
+ * one installed before it (and on the hub's machine, their archives), with
+ * every build a live process still runs from. A resumed helper that finds the
+ * state saying this very landing leaves it: it is announced once.
  */
 async function confirm(trial: TrialMarker): Promise<void> {
-  // Here and not when the state says installed: a trial of the failed build
-  // that rolls back again counts on the failure it had (core `rolledBack`).
-  const { sequence } = await readStaged(trial.version);
-  await writeState(
-    failureAfterInstall((await readUpdateState()) ?? {}, sequence)
-  );
+  const { version } = trial;
+  const manifest = await readStaged(version);
+  const before = await readUpdateState();
+  const said = before?.landed;
+  const landed =
+    said?.outcome === "installed" &&
+    said.version === version &&
+    said.at >= trial.swappedAt * 1000
+      ? said
+      : {
+          at: Date.now(),
+          outcome: "installed" as const,
+          version,
+          notes: manifest.notes,
+        };
+  await writeState({
+    ...failureAfterInstall(before ?? {}, manifest.sequence),
+    phase: "installed",
+    error: undefined,
+    heldChildren: undefined,
+    installedVersion: version,
+    availableVersion: version,
+    channel: manifest.channel,
+    notes: manifest.notes,
+    keeperFailedVersion: undefined,
+    sessiondVersion: await readKeeperVersion(),
+    landed,
+  });
   // In the install order before the trial goes: a helper that stops between
   // the two resumes the confirm and records it again, to the same order.
-  await recordInstall(trial.version, trial.previous);
+  await recordInstall(version, trial.previous);
   await rm(trialPath(), { force: true });
-  await say(`confirmed ${trial.version}`);
+  await say(`confirmed ${version}`);
   // What went on for it before the swap stays on.
   await forgetPins();
   await say(`pruned: ${pruneLine(await prune())}`);

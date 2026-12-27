@@ -17,7 +17,7 @@
  * stands, and goes ahead by itself once the hub runs a build that does,
  * whichever of the hub's machine and this one took the release first.
  */
-import { readdir, readFile, rename, rm } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { type BackoffPolicy, backoffStep } from "@cawco/core/backoff";
 import {
@@ -25,12 +25,9 @@ import {
   type SignedRelease,
 } from "@cawco/core/binary-distribution";
 import {
-  ARCHIVE_ENTRY,
   type BinaryInstallation,
   binaryRoot,
-  EXECUTABLE_IN_VERSION,
   helperIsLive,
-  inUnpackFolder,
   liveHelper,
   prune,
   pruneLine,
@@ -41,7 +38,6 @@ import {
   readUpdateState,
   SERVICE_IDS,
   updateStatePath,
-  versionDirectory,
   versionExecutable,
   writeJsonAtomic,
 } from "@cawco/core/binary-installation";
@@ -68,6 +64,7 @@ import { BEAT_MS, readWithin } from "@cawco/core/bounded";
 import { timerMs } from "@cawco/core/clock";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { makeFolder } from "@cawco/core/folders";
+import { onInstallMoved } from "@cawco/core/install-watch";
 import {
   answers,
   currentKeeper,
@@ -88,7 +85,6 @@ import {
   fileMatches,
 } from "@cawco/core/resumable-download";
 import { runtimeVersion, standalone } from "@cawco/core/runtime";
-import { hostEnvironment } from "@cawco/core/session-env";
 import { readRecord } from "@cawco/core/state-file";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
@@ -135,12 +131,20 @@ import {
   removeFinishedHelpers,
 } from "./service-manager/transient-job";
 import { heldSessions } from "./sessiond-client";
+import {
+  artifactOf,
+  stageArchive,
+  stagedWhole,
+  thisTarget,
+} from "./staged-build";
 
-/** The manifest target this machine runs: the row of a release that has a build for it. */
-const thisTarget = (): string => `${process.platform}-${process.arch}`;
-
+/** How often a machine asks its hub what it offers, told or not: what a push that never came is made up for by. */
 const POLL_MS = 60_000;
-/** How often the updater watches an install's helper and trial between passes ({@link BinaryUpdater}'s `#watch`). */
+/**
+ * How often the updater tends the keepers, and looks whether an install has
+ * lost its helper or a trial its decider ({@link BinaryUpdater}'s `#watch`).
+ * What the helper writes is heard as it writes it (core install-watch.ts).
+ */
 const WATCH_MS = 10_000;
 /**
  * A failure with no sequence that a later install outlived: builds before
@@ -658,11 +662,7 @@ async function recordFailure(version: string, error: string): Promise<void> {
  * What still runs from `version`'s folder, in words, or nothing: this agent,
  * the current session keeper, or a retiring one (its endpoint beside the
  * machine's, `machine`). A folder a running process was started from is
- * never staged over, so an attempt at such a build waits until it is gone
- * (`#takeUp`): after a rollback, the rolled-back build's keeper retires
- * beside the one rolled back to, and an attempt refused for it as a failure
- * wrote "This version is one that is already running" over the rollback's
- * cause (the Mac, 2026-11-07).
+ * never staged over ({@link BinaryUpdater}'s `#waitsForRunning`).
  */
 async function runsFrom(
   version: string,
@@ -746,6 +746,8 @@ export class BinaryUpdater {
   #deferredFor: string | undefined;
   /** The pass every {@link POLL_MS}, and the watch every {@link WATCH_MS}, once started: interrupted at {@link stop}. */
   #ticks: Fiber.Fiber<unknown>[] = [];
+  /** Lets the update state's file go unheard ({@link #helperWrote}), at {@link stop}. */
+  #unhear: () => void = () => undefined;
   /** When this updater was made: no helper an agent before this one launched is younger. */
   readonly #startedAt = Date.now();
   /** When this agent last launched a helper to resume an open trial. */
@@ -828,6 +830,8 @@ export class BinaryUpdater {
       everyFixed(POLL_MS, () => this.tick()),
       everyFixed(WATCH_MS, () => this.#watch()),
     ];
+    // Before the first pass reads the state: what is written after that read is heard.
+    this.#unhear = onInstallMoved(updateStatePath(), () => this.#helperWrote());
     // The first pass reads the state file and reports it: one that does not
     // read is that pass's failure, reported and written whole again, never
     // an updater that stopped before it said anything.
@@ -848,6 +852,7 @@ export class BinaryUpdater {
   }
 
   stop(): void {
+    this.#unhear();
     for (const ticks of this.#ticks.splice(0)) {
       runFork(Fiber.interrupt(ticks));
     }
@@ -1092,26 +1097,63 @@ export class BinaryUpdater {
     await this.#setChanged(this.#keepersSaid([...said, ...unsaid]));
   }
 
+  /** A look at the state's file is to come: one that moves meanwhile asks for no other. */
+  #hearing: "to-come" | undefined;
+
   /**
-   * Every ten seconds: take up what the helper wrote, so the hub learns the
-   * phase has moved on; see that an open trial has a decider; on a build no
-   * trial is deciding, keep the service wrapper as this build writes it; hand
-   * the session keeper to this build; and tend the retiring keepers.
+   * The state's file was written: the helper's word is taken up now
+   * ({@link #takeUpHelper}), after a pass in flight, which owns the state
+   * while it runs. This agent's own writes are heard too, and move nothing.
    */
-  async #watch(): Promise<void> {
-    if (!this.#running) {
-      await this.#load();
-      if (this.#state.phase === "installing") {
-        await this.#settleLostHelper();
-      } else {
-        // The install ended, or its helper gave up before it restarted this
-        // agent and said so: the fence raised for it has nothing to wait for.
-        this.#launched = undefined;
-        if (this.#fence) {
-          await this.#lowerFence();
-        }
+  #helperWrote(): void {
+    if (this.#hearing) {
+      return;
+    }
+    this.#hearing = "to-come";
+    tickLetGo(async () => {
+      while (this.#running) {
+        await this.#running;
+      }
+      this.#hearing = undefined;
+      await this.#takeUpHelper();
+    });
+  }
+
+  /**
+   * Takes up what the update helper wrote. A phase that moved is told to the
+   * hub at once: while it says installing the hub keeps this machine's new
+   * session starts, and none waits past the install's end for a beat.
+   */
+  async #takeUpHelper(): Promise<void> {
+    if (this.#running) {
+      return;
+    }
+    const { phase } = this.#state;
+    await this.#load();
+    if (this.#state.phase === "installing") {
+      await this.#settleLostHelper();
+    } else {
+      // The install ended, or its helper gave up before it restarted this
+      // agent and said so: the fence raised for it has nothing to wait for.
+      this.#launched = undefined;
+      if (this.#fence) {
+        await this.#lowerFence();
       }
     }
+    if (this.#state.phase !== phase) {
+      // A hub that is not there hears it from the next register.
+      await this.#tellHub().catch(logFailure);
+    }
+  }
+
+  /**
+   * Every ten seconds: take up what the helper wrote; see that an open trial
+   * has a decider; on a build no trial is deciding, keep the service wrapper
+   * as this build writes it; hand the session keeper to this build; and tend
+   * the retiring keepers.
+   */
+  async #watch(): Promise<void> {
+    await this.#takeUpHelper();
     await this.#keepDecider();
     await ownWrapper();
     await this.#advanceKeeper();
@@ -1398,7 +1440,15 @@ export class BinaryUpdater {
       removed = true;
     }
     if (removed) {
-      await pruneAndSay("as a retiring keeper went");
+      await this.#keeperWent();
+    }
+  }
+
+  /** A retiring keeper is gone: its build goes unless something else keeps it, and an attempt that waited for it is made now ({@link #waitsForRunning}). */
+  async #keeperWent(): Promise<void> {
+    await pruneAndSay("as a retiring keeper went");
+    if (this.#deferredFor) {
+      tickLetGo(() => this.tick());
     }
   }
 
@@ -1781,7 +1831,7 @@ export class BinaryUpdater {
     if (!attempt || waiting) {
       return;
     }
-    if (await this.#waitsForRunning(version)) {
+    if (await this.#waitsForRunning(release)) {
       return;
     }
     this.#flags.fresh = false;
@@ -1820,16 +1870,19 @@ export class BinaryUpdater {
   }
 
   /**
-   * Whether an attempt at `version` waits for what still runs from it
-   * ({@link runsFrom}): a build a process runs from is never staged over.
-   * After a rollback that is the rolled-back build's own retiring keeper,
-   * which the watch removes once it holds nothing (#retireKeepers). The wait
-   * is said once and recorded nowhere: the rollback's cause stays what the
-   * state says, and no retry delay is spent on it.
+   * Whether an attempt at `release` waits for what still runs from its build
+   * ({@link runsFrom}): a build a process runs from is never staged over. One
+   * whose folder is the whole of what the release signed is not staged again
+   * ({@link stagedWhole}), so nothing waits: a build pressed again after its
+   * rollback, whose keeper still runs from it. Otherwise it waits for a
+   * session keeper, and the attempt is made as the watch takes that away
+   * (#retireKeepers). The wait is said once and recorded nowhere: no retry
+   * delay is spent on it.
    */
-  async #waitsForRunning(version: string): Promise<boolean> {
+  async #waitsForRunning(release: SignedRelease): Promise<boolean> {
+    const { version } = release.manifest;
     const runs = await runsFrom(version);
-    if (!runs) {
+    if (!runs || (await stagedWhole(release))) {
       this.#deferredFor = undefined;
       return false;
     }
@@ -1922,7 +1975,12 @@ export class BinaryUpdater {
     }
   }
 
-  /** Download through the hub, verify, extract into a partial folder of its own, then put it in place. */
+  /**
+   * Download through the hub, verify, extract into a partial folder of its
+   * own, then put it in place. A build whose folder is whole already, as a
+   * rollback leaves the one it rolled back while its keeper still runs from
+   * it, is staged as it stands ({@link stagedWhole}).
+   */
   async #stage(
     release: SignedRelease,
     installation: BinaryInstallation
@@ -1931,42 +1989,18 @@ export class BinaryUpdater {
     if (this.#staged === manifest.version && this.#state.phase === "ready") {
       return;
     }
-    const target = thisTarget();
-    const artifact = manifest.artifacts.find((row) => row.target === target);
-    if (!artifact) {
-      throw new Error(`This release has no build for ${target}`);
+    if (await stagedWhole(release)) {
+      this.#staged = manifest.version;
+      await this.#set({ phase: "ready", error: undefined, hubWait: undefined });
+      return;
     }
     const archive = await this.#download(
       manifest.version,
-      artifact,
+      artifactOf(release),
       installation.hubUrl
     );
-    const directory = versionDirectory(manifest.version);
     try {
-      await inUnpackFolder(manifest.version, async (work) => {
-        // On macOS the signed CawCo Agent.app, exactly as the release signed it.
-        await Bun.$`tar -xzf ${archive} -C ${work} ${ARCHIVE_ENTRY}`
-          .env(hostEnvironment())
-          .quiet();
-        const binary = join(work, EXECUTABLE_IN_VERSION);
-        const extracted = await Bun.file(binary).bytes();
-        if (
-          extracted.byteLength !== artifact.binarySize ||
-          new Bun.CryptoHasher("sha256").update(extracted).digest("hex") !==
-            artifact.binarySha256
-        ) {
-          throw new Error(
-            "The extracted binary does not match the signed manifest"
-          );
-        }
-        await Bun.$`chmod 700 ${binary}`.env(hostEnvironment()).quiet();
-        await writeJsonAtomic(join(work, "release.json"), manifest);
-        await writeJsonAtomic(join(work, "release.signature.json"), {
-          signature: release.signature,
-        });
-        await rm(directory, { recursive: true, force: true });
-        await rename(work, directory);
-      });
+      await stageArchive(release, archive);
     } finally {
       await rm(archive, { force: true });
     }

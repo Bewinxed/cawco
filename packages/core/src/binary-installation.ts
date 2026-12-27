@@ -115,7 +115,7 @@ export async function readRunningManifest(): Promise<ReleaseManifest> {
  * An update's trial: the decider's whole state, on disk from before the swap
  * until the trial is decided. The decider is the update helper (`cawco
  * binary-apply`); it stays up through the trial and either confirms the build
- * (healthy for a minute) or rolls every unit back, within minutes. A helper
+ * (every part of it has shown it works) or rolls every unit back, within minutes. A helper
  * that dies leaves this file with no live lock, and the next decider resumes
  * from it: the agent launches one within seconds, and the service wrapper
  * launches one from the previous build at any unit's start (a reboot, a
@@ -129,15 +129,13 @@ const TrialMarkerSchema = z.object({
   dbPath: z.string().optional(),
   /** A rollback has put the database copy in place: a resumed one does not do it again over the previous build's writes. */
   dbRestored: z.boolean().optional(),
-  /** Unix seconds by which the build must be healthy, or it is rolled back. A migration moves it, a sleep, the hold's start and the first break in it (cli binary-apply.ts `TrialWatch`). */
+  /** Unix seconds by which the build must be healthy, or it is rolled back. A migration moves it, a sleep, and its keeper's handover (cli binary-apply.ts `TrialWatch`). */
   decideBy: z.number().optional(),
   /**
    * Written before either is carried out, so a decider that resumes finishes
    * the one already begun rather than deciding again.
    */
   decision: z.enum(["confirm", "roll-back"]).optional(),
-  /** The keeper handover is done and the state says installed: a resumed helper does not hand it over again. */
-  keeperDone: z.boolean().optional(),
   /** The rollback's reason is the hub's silence, not the build's own fault (cli binary-health.ts `HealthProblem`). */
   hubSilent: z.literal(true).optional(),
   previous: z.string(),

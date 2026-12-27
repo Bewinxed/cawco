@@ -1,7 +1,6 @@
 /**
  * THE ONE CLOCK THE TIMED STEPS OF AN UPDATE READ THEIR LENGTHS FROM: the
- * trial window a build has to answer in, the hold that confirms it, a failed
- * attempt's retry delay, how long a retiring keeper (or a keeper job no
+ * trial window a build has to answer in, a failed attempt's retry delay, how long a retiring keeper (or a keeper job no
  * keeper runs from) must sit empty before it goes, how long a drain waits on
  * the work in flight, how far apart the hub sends the starts it kept for a
  * machine while that installed, and how often the agent reads its Claude

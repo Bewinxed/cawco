@@ -52,18 +52,18 @@ export TMPDIR
 # rigs of the update people run install: the build being replaced judges the one that replaces it (stable-base.ts).
 export STABLE=0.0.1-test.1 BASE=0.0.1-test.2 NEXT=0.0.1-test.3
 # The test's own pace for the update's timed steps (packages/core/src/clock.ts, replaced in these builds by
-# scripts/binary/test-clock.ts): the trial window (180 s), the confirm hold (60 s), the first retry delay (60 s), how
-# long a retiring keeper sits empty (20 s) and how far apart the hub sends the starts it kept (1.5 s) run this many
+# scripts/binary/test-clock.ts): the trial window (180 s), the first retry delay (2 min), how long a retiring keeper
+# sits empty (20 s) and how far apart the hub sends the starts it kept (1.5 s) run this many
 # times faster. The rigs test each step's order; the
 # lengths are the product's.
 TEST_TIME_SCALE=6
 
 # ---------------------------------------------------------------- which rigs run
 # A rig is a function rig_<name> below; its checks are its `check "<name>" …` lines.
-RIGS=(stablepaired stableopen hubself restarts rollbacks fulldisk handover)
+RIGS=(stablepaired stableopen hubself migrated undone fulldisk handover)
 # How many systemd machines each rig boots (its `machines` refuses any other count): what it holds of the host user's
 # inotify instances while it runs.
-declare -A RIG_MACHINES=([stablepaired]=1 [stableopen]=1 [hubself]=1 [restarts]=1 [rollbacks]=1 [fulldisk]=1 [handover]=2)
+declare -A RIG_MACHINES=([stablepaired]=1 [stableopen]=1 [hubself]=1 [migrated]=1 [undone]=1 [fulldisk]=1 [handover]=2)
 # THE HOST USER'S INOTIFY INSTANCES are every rig's to share. The kernel charges an instance to its user in each user
 # namespace up to the initial one, and every rootless container's namespace is the host user's, so all machines of
 # every rig, and the host user's own processes, draw on one fs.inotify.max_user_instances (384 on build-box). Run A of
@@ -273,7 +273,7 @@ orchestrate() {
   # cca90e213: "Cannot find module '../../packages/core/src/bounded' from '/shared/e2e-during-install.ts'").
   machine_helpers() {
     local dir=$1 helper
-    for helper in start-session stop-session during-install call-during-install kill-in-hold db-rows; do
+    for helper in start-session stop-session during-install call-during-install db-rows; do
       bun build "$here/e2e-$helper.ts" --target=bun --outfile "$dir/e2e-$helper.ts" || return 1
     done
   }
@@ -466,7 +466,7 @@ setup() {
   log="$rigdir/logs/setup-$(echo "$what" | tr -cs 'A-Za-z0-9' '-' | cut -c1-80).log"
   shift
   # Its own shell with -e, as a check has: inside `if`, a function's failing assertions would not stop it.
-  if ! PS4='+ [${FUNCNAME[0]:-main}:${LINENO}] ' bash -eEx -c '"$@"' _ "$@" > "$log" 2>&1 < /dev/null; then
+  if ! PS4='+ $EPOCHREALTIME [${FUNCNAME[0]:-main}:${LINENO}] ' bash -eEx -c '"$@"' _ "$@" > "$log" 2>&1 < /dev/null; then
     echo "$what (log: $log)" > "$rigdir/setup-failed"
     echo "setup failed at: $what after $((SECONDS - t0))s (log: $log)"
     say_now "setup failed at: $what after $((SECONDS - t0))s"
@@ -523,7 +523,7 @@ check() {
   } > "$log"
   # -x prints each command, the ERR trap prints each failing command's exit status (-E: inside functions too). It runs
   # in the background and is waited for, so a stop reaches this rig's cleanup at once.
-  PS4='+ [${FUNCNAME[0]:-main}:${LINENO}] ' timeout --kill-after=10 "$limit" \
+  PS4='+ $EPOCHREALTIME [${FUNCNAME[0]:-main}:${LINENO}] ' timeout --kill-after=10 "$limit" \
     bash -eEx -c "trap 'echo \"ERR: exit \$? from: \$BASH_COMMAND\" >&2' ERR; $fn" >> "$log" 2>&1 < /dev/null &
   wait $! || rc=$?
   took=$((SECONDS - t0))
@@ -914,7 +914,7 @@ export -f boot inotify_on
 # lie, is a filesystem of that size, so a check can fill it (no loop device in a rootless container); the binary root
 # and the builds' runtime trees inside it (core runtime.ts `runtimeDataDir`) are volumes of the rig's own storage,
 # which hold the builds.
-# REAL_CLAUDE (the rollbacks rig's): the home on the hub's machine is a volume too, made with what the image has there. A
+# REAL_CLAUDE (the migrated rig's): the home on the hub's machine is a volume too, made with what the image has there. A
 # delegate's view of a folder is an overlay, whose upper layer, in ~/.cawco, the kernel takes on no container's own
 # root; and the home is one filesystem, as a person's is.
 machines() {
@@ -1067,7 +1067,7 @@ export -f check_hub_dashboard_3455 hub_from_before_listens install_hub join_mach
 # ---------------------------------------------------------------- stablepaired, stableopen: the update people run. A
 # hub of the last published stable's own code (stable-base.ts), installed by its own installer, updates to this tree
 # through its own updater: it downloads the build, swaps it in, writes its units and judges its trial, on the clock it
-# shipped with (the trial window is 180 s, the confirming hold 60 s). Once with paired devices required and a browser
+# shipped with (the trial window is 180 s, and up to 0.1.24 it holds the build for a further 60 s). Once with paired devices required and a browser
 # paired, once without: 0.1.13 judged the dashboard by an address the next build had to answer only where pairing was
 # on, and rolled every update of such a hub back.
 export DASHBOARD=http://127.0.0.1:3455
@@ -1169,8 +1169,7 @@ rig_stableopen() {
 }
 
 # ---------------------------------------------------------------- hubself: the hub's own machine updates (the hub
-# restarts itself) with a child held on its keeper and sessions asked for while it installs, and its dashboard dies once
-# in the minute the build has to hold.
+# restarts itself) with a child held on its keeper and sessions asked for while it installs.
 # Before it, the machine's units are put back to what builds before the dashboard moved to 3455 wrote: the dashboard's
 # socket on 0.0.0.0:3000, its loopback socket on 127.0.0.1:3455 (and [::1]:3455 where the machine has ::1) named in the
 # dashboard's `Sockets=`, the dashboard's port in the hub's unit as `CAWCO_DASHBOARD_PORT=3000`, and the install's
@@ -1230,7 +1229,6 @@ hub_self_update() {
   wait_until 60 'session_running toolcaller'
   use_feed next
   learn
-  start_killing cawco-dashboard.service once
   run_script "$hubc" /shared/e2e-call-during-install.ts http://127.0.0.1:3456 "$hid" http://127.0.0.1:14060 \
     "$(child_pids "$hubc" toolcaller)" > "$rigdir/calls.txt" 2>&1 &
   wait_until 300 '[[ "$(build_version $hid)" == $NEXT ]]'
@@ -1243,15 +1241,6 @@ hub_starts_held() {
   need_hub
   on_exit 'end_children "$hubc" hubstart-'
   accepted_ran_once "$hid" "$hubc" hubstart "$rigdir/accepted-hub.txt"
-}
-# One restart in the hold is no reason to roll back: the hold begins again, and the build is confirmed.
-one_restart_confirms() {
-  need_hub
-  update_ends "$hubc" "$NEXT" confirmed
-  wait_until 30 'grep -q "^ended: " "$rigdir/kills.txt"'
-  killed
-  grep -qE '^holds: ([2-9]|[1-9][0-9]+), kills: 1$' "$rigdir/kills.txt" \
-    || { echo "ASSERTION FAILED: the dashboard died in the hold, and the hold did not begin again: $(grep '^holds: ' "$rigdir/kills.txt")"; return 1; }
 }
 # Every CawCo tool call the session made while its machine's agent restarted for the install came back with its
 # normal result: held through the restart's fence and carried to the next agent (agent mcp-resume.ts), the port
@@ -1323,16 +1312,15 @@ units_carried() {
     || { echo "ASSERTION FAILED: the update's record has $NEXT recording no dashboard at http://localhost:3455: $(apply_record "$hubc" 'd => JSON.stringify(d.filter(e => e.kind === "units"))')"; return 1; }
   echo "the update's record of $NEXT's units: $(apply_record "$hubc" "d => JSON.stringify(d.filter(e => e.kind === 'units' && e.version === '$NEXT'))")"
 }
-export -f units_before_3455 hub_self_update hub_starts_held calls_through_install held_survives units_carried one_restart_confirms
+export -f units_before_3455 hub_self_update hub_starts_held calls_through_install held_survives units_carried
 rig_hubself() {
   fleet base "$BASE" hub hub
-  setup "the hub's own machine updates, with a child held, sessions asked for while it installs, and its dashboard killed once" hub_self_update
+  setup "the hub's own machine updates, with a child held and sessions asked for while it installs" hub_self_update
   setup_done
   check "a session start requested while the hub's own machine installs runs once afterwards, one child, none lost" hub_starts_held 900
   check "a session's update_machines, which restarts the agent and the hub serving it, returns its answer, and every CawCo tool call the session makes over MCP while they restart returns its normal result" calls_through_install 900
   check "a child held by the session keeper survives the update on that keeper, untouched, while the new build's keeper becomes the machine's" held_survives
   check "the update moves the hub's machine from 3000 to 3455 from the build it installs, no service install run: the dashboard's socket on 0.0.0.0:3455, its loopback socket on [::1]:3455 alone (none without ::1), 3455 the dashboard and nothing on 3000, the hub's unit loses its 3000 alone, the agent's unit untouched, the install's record names localhost:3455" units_carried
-  check "a build whose dashboard died once during the hold holds again from there, and is confirmed" one_restart_confirms
 }
 
 # ---------------------------------------------------------------- what the rollbacks' checks read
@@ -1375,64 +1363,28 @@ offered_and_rolled_back() {
 # The hub of the build installed, on its own: starts with $1 as its database, on a port no unit uses. Prints what it
 # said; its exit status is the hub's.
 hub_on() { as_user "$hubc" env CAWCO_DB_PATH="$1" CAWCO_HUB_PORT=43999 CAWCO_NO_MDNS=1 timeout 60 "$DATA/binary/versions/$BASE/cawco" hub 2>&1; }
-# A killing process a check left behind, ended.
-stop_killing() { as_user "$hubc" sh -c 'pkill -f "[e]2e-kill-in-hold" || true' || true; }
-# From here, unit $1 is killed as the confirming hold (10 s on the test's clock) of the next update to NEXT begins: every
-# time it begins again until the trial is decided ($2 `always`), or the first time alone (`once`); a session of id $3,
-# when there is one, is asked for as the first hold begins. The killing is one process on the machine that reads what the
-# updater says (e2e-kill-in-hold.ts), in the background here ($killing), so no kill waits on a call from here. The unit is
-# started again by systemd at once, where a user's waits a moment, as launchd has a job back in under a second.
-start_killing() {
-  local unit=$1 times=$2 session=${3:-} from
-  as_user "$hubc" sh -c 'd="$HOME/.config/systemd/user/$1.d"; mkdir -p "$d" && printf "[Service]\nRestartSec=50ms\n" > "$d/e2e-back-at-once.conf" && systemctl --user daemon-reload' sh "$unit"
-  from=$(as_user "$hubc" sh -c 'cat "$1/binary/apply.log" 2> /dev/null | wc -l' sh "$DATA")
-  echo "$from" > "$rigdir/kills-from.txt"
-  run_script "$hubc" /shared/e2e-kill-in-hold.ts http://127.0.0.1:3456 "$unit" "$NEXT" "$from" "$times" ${session:+"$hid" "$session"} > "$rigdir/kills.txt" 2>&1 &
-  killing=$!
-}
-# What the killing process did and how the trial ended, once it has ended: `ended` reads the trial's verdict. A trial it
-# could show nothing of, a kill come late among them, is NOT RUN.
-killed() {
-  local why
-  echo "== what was killed, and how the trial ended"
-  # Without the trace of the shell that ran it.
-  grep -vE '^\++ ' "$rigdir/kills.txt" | sed 's/^NOT RUN: /it showed nothing: /'
-  echo "== what the updater said"
-  update_said
-  why=$(sed -n 's/^NOT RUN: //p' "$rigdir/kills.txt" | head -n 1)
-  [[ -z $why ]] || not_run "$why"
-}
-ended() { sed -n 's/^ended: //p' "$rigdir/kills.txt"; }
-# What the update helper wrote to apply.log since the killing began.
-update_said() { as_user "$hubc" tail -n +$(($(cat "$rigdir/kills-from.txt") + 1)) "$DATA/binary/apply.log"; }
-# A build whose dashboard keeps dying. Its socket is systemd's, which holds each request until the dashboard is back: a
-# probe finds it down only when the kill cuts the probe's own request, and when it started is the sign that it died. A
-# session started during that trial is the person's after it: the hub on the database put back has its row, and lists it
-# running, which it does only once the machine's agent took its process back. By the hold the update has handed over to
-# the new build's session keeper; rolled back, the machine's keeper is the build before's again.
-dashboard_dying_rolled_back() {
+# A build whose hub runs and whose dashboard never starts: the machine is told to start the dashboard on any build but
+# this one. The hub is up on it for the whole of the trial, so a session is asked for there, as a person would. The hub
+# keeps the start while the machine installs, in the database the trial leaves behind; the update rolled back, the hub
+# on the database put back has it, and it runs, once. The new build's keeper was never the machine's.
+dashboard_never_starts() {
   need_hub
   on_exit 'end_children "$hubc" in-trial'
+  as_user "$hubc" sh -c 'd="$HOME/.config/systemd/user/cawco-dashboard.service.d"; mkdir -p "$d" && printf "[Service]\nExecStartPre=/bin/sh -c \"readlink %s/binary/current | grep -vqxF versions/%s\"\n" "$1" "$2" > "$d/e2e-never.conf" && systemctl --user daemon-reload' sh "$DATA" "$NEXT"
   use_feed next
-  learn > /dev/null
-  on_exit stop_killing
-  start_killing cawco-dashboard.service always in-trial
-  echo "the update was asked for: $(install_now_request "$hid")"
-  wait "$killing" || { echo "ASSERTION FAILED: the killing process failed: $(tail -n 5 "$rigdir/kills.txt")"; return 1; }
-  killed
-  [[ "$(ended)" == "roll back"* ]] || { echo "ASSERTION FAILED: the dashboard was killed in every hold, the last one too, and the trial ended: $(ended)"; return 1; }
+  learn
+  wait_until 300 '[[ "$(hub_api /health | json "d => d.build?.version")" == $NEXT ]]'
+  start_session "$hid" in-trial
   update_ends "$hubc" "$NEXT" "rolled back"
   wait_until 120 'need_hub && [[ "$(field $hid failedVersion)" == $NEXT && "$(phase $hid)" == failed-rolled-back && "$(build_version $hid)" == $BASE ]]'
   echo "the rollback said: $(field $hid error)"
   [[ "$(field $hid error)" == "the dashboard "* ]] \
     || { echo "ASSERTION FAILED: the rollback doesn't name the dashboard: $(field $hid error)"; return 1; }
-  [[ "$(update_said)" == *"verify $NEXT: the dashboard didn't stay up: it started again"* ]] \
-    || { echo "ASSERTION FAILED: apply.log doesn't say the dashboard kept starting again"; return 1; }
-  wait_until 120 'session_running in-trial' || { echo "ASSERTION FAILED: the session started during the trial isn't running for the hub rolled back to"; return 1; }
-  [[ "$(child_pids "$hubc" in-trial)" =~ ^[0-9]+$ ]] || { echo "ASSERTION FAILED: the session started during the trial has processes \"$(child_pids "$hubc" in-trial)\", not one"; return 1; }
+  wait_until 120 'session_running in-trial' || { echo "ASSERTION FAILED: the session asked for during the trial isn't running for the hub rolled back to"; return 1; }
+  [[ "$(child_pids "$hubc" in-trial)" =~ ^[0-9]+$ ]] || { echo "ASSERTION FAILED: the session asked for during the trial has processes \"$(child_pids "$hubc" in-trial)\", not one"; return 1; }
   as_user "$hubc" journalctl --user --no-pager -u cawco-hub.service | grep -F "the update to $NEXT was undone: 1 session started during it kept" | tail -n 1 | grep . \
     || { echo "ASSERTION FAILED: the hub doesn't say it kept the session"; return 1; }
-  wait_until 60 '[[ "$(keeper_link "$hubc")" == "versions/$BASE" && "$(current_endpoint "$hubc")" == "$(endpoint_of $BASE)" ]]' \
+  [[ "$(keeper_link "$hubc")" == "versions/$BASE" && "$(current_endpoint "$hubc")" == "$(endpoint_of $BASE)" ]] \
     || { echo "ASSERTION FAILED: the machine's keeper is $(keeper_link "$hubc"), at $(current_endpoint "$hubc"), not $BASE's"; return 1; }
 }
 # A build with a new migration, which then fails: the database from before is back, the trial's is set aside, and the
@@ -1512,10 +1464,8 @@ reshaped_rolled_back() {
   # One moved-aside database: this rollback's took the place of the one before.
   local asides
   asides=$(data_files '^cawco\.db\.migrated-' | paste -sd ' ')
-  [[ $asides == *"cawco.db.migrated-0.0.1-test.9"* && $asides != *"test.8"* ]] \
+  [[ $asides == *"cawco.db.migrated-0.0.1-test.9"* && $asides != *"$NEXT"* ]] \
     || { echo "ASSERTION FAILED: the moved-aside files are \"$asides\", not 0.0.1-test.9's alone"; return 1; }
-  one_copy "$BASE"
-  others_kept
   ! as_user "$hubc" sh -c 'ls "$1"/cawco.db* 2> /dev/null | grep .' sh "$DATA" || { echo "ASSERTION FAILED: a database or copy is at the default path"; return 1; }
 }
 # A rollback with no room to put the copy beside the database (the filling build fills the data dir as its hub, and
@@ -1539,29 +1489,30 @@ no_room_to_put_back() {
   ! as_user "$hubc" test -e "$DB.restoring" || { echo "ASSERTION FAILED: the copy that did not fit is left beside the database"; return 1; }
   one_copy "$BASE"
 }
-export -f db_rows data_files copy_made one_copy plant_beside_database others_kept offered_and_rolled_back hub_on stop_killing start_killing killed ended update_said dashboard_dying_rolled_back migration_rolled_back reshaped_rolled_back no_room_to_put_back
-rig_restarts() {
-  fleet base "$BASE" hub hub
-  setup_done
-  check "a build whose dashboard keeps dying, its socket held by systemd so that no probe finds it down, is rolled back and says so; a session started during that trial runs on, the same hub showing it, and the keeper before is the machine's again" dashboard_dying_rolled_back 2400
-}
-rig_rollbacks() {
-  # The hub's database at a path of the installer's choosing, which only the hub's unit records.
-  export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
+export -f db_rows data_files copy_made one_copy plant_beside_database others_kept offered_and_rolled_back hub_on dashboard_never_starts migration_rolled_back reshaped_rolled_back no_room_to_put_back
+rig_migrated() {
   export AUTO_UPDATE=1 REAL_CLAUDE=1
   fleet base "$BASE" hub hub
   setup "a copy an earlier update left, and files no update writes, beside the hub's database" plant_beside_database
   setup_done
   check "a build with a new migration that fails to start is rolled back: the row from before is in the live database, the trial's is in the file the rollback names, one copy is kept, and the build rolled back to does not open the moved-aside database" migration_rolled_back 900
-  check "a build with no new migration that leaves a row its predecessor cannot read is rolled back, and the hub reads its rows from the copy, all of it where the hub's own unit names its database" reshaped_rolled_back 600
   check "a delegate workspace opens with its srt boundary, and a command through its executor cannot read a planted credential, nor the machine's account's own" workspace_opens 600
   check "a session of the real Claude Code, taken back by an agent started again under it while a delegate works in the home folder, ends when it is stopped, and leaves the agent running for the next" claude_session_ends 600 "a delegate workspace opens with its srt boundary, and a command through its executor cannot read a planted credential, nor the machine's account's own"
 }
+rig_undone() {
+  # The hub's database at a path of the installer's choosing, which only the hub's unit records.
+  export HUB_DB_PATH=/home/cawco/hub-db/cawco.db DB=/home/cawco/hub-db/cawco.db
+  export AUTO_UPDATE=1
+  fleet base "$BASE" hub hub
+  setup_done
+  check "a build whose dashboard never starts is rolled back and says so, and a session asked for during that trial runs once, the hub rolled back to showing it" dashboard_never_starts 900
+  check "a build with no new migration that leaves a row its predecessor cannot read is rolled back, and the hub reads its rows from the copy, all of it where the hub's own unit names its database" reshaped_rolled_back 600
+}
+
 # ---------------------------------------------------------------- handover: a joined machine with sessions on its
 # keeper installs a build. The new build's keeper takes a new session at once, the old sessions run on and stay
 # answerable, through an agent restart in the middle of the handover too, and when they end the old keeper goes by
-# itself. On the way, the hub's own update keeps the build its trial would restore until the trial is confirmed, and
-# a session on the new keeper carries only the CAWCO_* its tools read.
+# itself. On the way, a session on the new keeper carries only the CAWCO_* its tools read.
 env_is_clean() {
   local container=$1 id=$2 pid env extra
   pid=$(child_pids "$container" "$id")
@@ -1598,14 +1549,11 @@ handover_on_joined_machine() {
   wait_until 30 '[[ "$(as_user "$hubc" systemctl --user show -p MainPID --value cawco-test-held-runtime.service)" != 0 ]]'
   wait_until 30 '[[ "$(as_user "$hubc" systemctl --user show -p MainPID --value cawco-test-held-open.service)" != 0 ]]'
   [[ "$(builds_in "$hubc" runtime)" == *"0.0.0-stale.40 "* && "$(builds_in "$hubc" binary/versions)" == *"0.0.0-stale.40 "* ]]
-  # The new build reaches the hub's machine. While the helper decides its trial, the build it would restore is still on
-  # disk; once the build is confirmed the trial is gone, the keeper has been handed over to it, and the build before
-  # stays as one of the two installed builds the machine keeps (the install order names both).
+  # The new build reaches the hub's machine. Once it is confirmed the trial is gone, the keeper has been handed over to
+  # it, and the build before stays as one of the two installed builds the machine keeps (the install order names both).
   use_feed next
   learn
   install_now_request "$hid" > /dev/null
-  wait_until 400 '[[ "$(current_link "$hubc")" == "versions/$NEXT" ]] && has_file "$hubc" trial.json'
-  has_version "$hubc" "$old"
   update_ends "$hubc" "$NEXT" confirmed
   wait_until 120 '[[ "$(keeper_link "$hubc")" == "versions/$NEXT" && "$(current_endpoint "$hubc")" == "$(endpoint_of $NEXT)" ]]'
   wait_until 120 '[[ "$(install_order "$hubc")" == *"'"$old"' $NEXT" ]]'
@@ -1623,7 +1571,8 @@ handover_on_joined_machine() {
   learn
   wait_until 120 '[[ "$(field $jid availableVersion)" == $NEXT ]]'
   install_now_request "$jid" > /dev/null
-  wait_until 400 '[[ "$(build_version $jid)" == $NEXT && "$(phase $jid)" == installed ]]'
+  update_ends "$joinerc" "$NEXT" confirmed
+  wait_until 60 '[[ "$(build_version $jid)" == $NEXT && "$(phase $jid)" == installed ]]'
   # The new build's keeper is the joined machine's at once: the keeper link, the machine's endpoint and the update
   # state name it, and the state says the keeper before is handing over with the three sessions it holds.
   [[ "$(keeper_link "$joinerc")" == "versions/$new" ]]
@@ -1691,11 +1640,11 @@ rig_handover() {
   [[ -n $SESSION_CAWCO_ALLOWED ]]
   fleet base "$BASE" "hub joiner" "hub joiner"
   setup_done
-  check "a joined machine installs a build with sessions on its keeper: the new keeper takes a new session at once (carrying only the CAWCO_* its tools read), the old sessions run on and answer through an agent restart, the old keeper is kept while its unit holds a process CawCo did not start (its update state and Update cell name it) and goes once that ends; the hub's machine keeps the build its trial would restore until the trial is confirmed, and its confirmed update leaves in runtime/ and versions/ only the build in use, the one before it and the runtime folders a live process runs from or holds open, of the 40 stale builds it held" handover_on_joined_machine 1200
+  check "a joined machine installs a build with sessions on its keeper: the new keeper takes a new session at once (carrying only the CAWCO_* its tools read), the old sessions run on and answer through an agent restart, the old keeper is kept while its unit holds a process CawCo did not start (its update state and Update cell name it) and goes once that ends; the hub's machine's confirmed update leaves in runtime/ and versions/ only the build in use, the one before it and the runtime folders a live process runs from or holds open, of the 40 stale builds it held" handover_on_joined_machine 1200
 }
 
 # ---------------------------------------------------------------- what a machine's sessions run in: a delegate
-# workspace's boundary, and the real Claude Code. On the rollbacks rig's machine once its updates are done: the kernel
+# workspace's boundary, and the real Claude Code. On the migrated rig's machine once its updates are done: the kernel
 # layers no folder with another mount under it, so a home the fulldisk rig's small disk lies in holds no delegate.
 # A delegate's workspace, opened the product's own way: a session delegates through the
 # hub (`POST /api/work-items`, all `delegate` sends), the hub has the machine cut the clone and start its srt boundary

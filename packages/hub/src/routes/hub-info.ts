@@ -20,7 +20,9 @@ export const hubInfoRoutes = (
     registry,
     tailnetHttps,
   }: Pick<HubContext, "hubBuild" | "registry" | "tailnetHttps">,
-  profiler: LoopProfiler
+  profiler: LoopProfiler,
+  /** Whether everything a hub that serves starts once it listens has begun (boot.ts `runBootSteps`). */
+  running: () => boolean
 ) =>
   new Elysia()
     // The hub's own build rides along (NEW.md §12), so a machine's can be read
@@ -45,6 +47,10 @@ export const hubInfoRoutes = (
       // yet be rolled back, so a machine waiting for it (agent
       // binary-update.ts `hubWaitFor`) goes on only once it is confirmed.
       trial: (await readTrial()) !== undefined,
+      // Its start is over. A hub that answers and ends in its start's work
+      // has not shown it works, so an update keeps none before this (cli
+      // binary-health.ts `probeHubMachine`).
+      running: running(),
     }))
     // HTTPS on the machine's tailnet name (tailnet-https.ts): where it
     // stands, the step that needs the person while one does. Every change

@@ -31,6 +31,8 @@ import {
   hubReleasesDir,
   readInstallation,
   readRunningManifest,
+  readTrial,
+  trialPath,
   versionDirectory,
 } from "@cawco/core/binary-installation";
 import type {
@@ -39,7 +41,9 @@ import type {
   BinaryUpdateState,
   ChannelRelease,
 } from "@cawco/core/binary-updates";
+import { detach } from "@cawco/core/detach";
 import { makeFolderSync } from "@cawco/core/folders";
+import { onInstallMoved } from "@cawco/core/install-watch";
 import { hubUpdatePolicyPath } from "@cawco/core/paths/hub";
 import type { BuildInfo, DamagedHubRecord } from "@cawco/core/protocol";
 import {
@@ -337,6 +341,47 @@ export function createBinaryUpdates(options: Options) {
     updatedAt: machine.build?.startedAt ?? 0,
   });
 
+  /** Every online machine told its policy, which each takes as its cue to look at what the hub offers now; a machine that does not take it looks at its own next poll. */
+  const tellMachines = (why: string): void => {
+    const policy = policyNow();
+    for (const { machineId } of options.online()) {
+      options.configure(machineId, policy).catch((error: unknown) => {
+        console.warn(
+          `[updates] ${machineId} did not take ${why}: ${error instanceof Error ? error.message : String(error)}`
+        );
+      });
+    }
+  };
+
+  /**
+   * As this hub's own update is kept or undone, every machine looks again: one
+   * that was to install a build waited for that (agent binary-update.ts
+   * `hubWaitFor`, `trial`). Heard as the trial's file goes; a hub that starts
+   * with none tells them once, for one may have asked it in the moment before.
+   * The answer lets it go unheard.
+   */
+  const tellAsTrialEnds = (): (() => void) => {
+    let open = true;
+    const tellOnce = async (): Promise<void> => {
+      if (!open || (await readTrial())) {
+        return;
+      }
+      unhear();
+      if (!("damaged" in held)) {
+        tellMachines("the end of this hub's update");
+      }
+    };
+    const unhearFile = onInstallMoved(trialPath(), () =>
+      detach(tellOnce(), "the end of this hub's update")
+    );
+    const unhear = () => {
+      open = false;
+      unhearFile();
+    };
+    detach(tellOnce(), "the end of this hub's update");
+    return unhear;
+  };
+
   /** A new policy, written whole, and every online machine told. */
   const adopt = async (policy: BinaryUpdatePolicy) => {
     savePolicy(policy);
@@ -368,14 +413,7 @@ export function createBinaryUpdates(options: Options) {
     // that does not answer (asleep, its lid shut, restarting) held every
     // check for its 30 s timeout, past ship's announce, and looks at its own
     // next poll anyway.
-    const policy = policyNow();
-    for (const { machineId } of options.online()) {
-      options.configure(machineId, policy).catch((error: unknown) => {
-        console.warn(
-          `[updates] ${machineId} did not take the check's look: ${error instanceof Error ? error.message : String(error)}`
-        );
-      });
-    }
+    tellMachines("the check's look");
     return {
       version: found.manifest.version,
       sequence: found.manifest.sequence,
@@ -607,5 +645,5 @@ export function createBinaryUpdates(options: Options) {
       };
     }
   };
-  return { archiveRoutes, check, offered, routes };
+  return { archiveRoutes, check, offered, routes, tellAsTrialEnds };
 }
