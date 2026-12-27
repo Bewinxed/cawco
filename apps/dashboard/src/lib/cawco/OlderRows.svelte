@@ -245,14 +245,16 @@
 </Sidebar.MenuSubButton>
 {#if out}
   <!-- reflow never copies or uncovers what is inside (`data-flip-anchor`).
-         Six rows at most, scrolling in place. The edges fade only while
+         Six rows at most, scrolling in place with no scrollbar, as the
+         rail does: one took its width from these rows alone, and their
+         ends left the column of the rows above. The edges fade only while
          there is more past them: a mask on each edge (scrollEdges sets the
          attributes). Up and down only, as the rail it stands in: its
          inline axis is hidden and never overscrolls (ui/sidebar
          SidebarContent). -->
   <ul
     data-slot="older-rows-box"
-    class="kit-tree kit-tree-rail flex flex-col older-rows-max mt-inside overflow-x-hidden overflow-y-auto fold-room-0 not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
+    class="no-scrollbar kit-tree kit-tree-rail flex flex-col older-rows-max mt-inside overflow-x-hidden overflow-y-auto fold-room-0 not-data-more-below:data-more-above:mask-(--fade-above) not-data-more-above:data-more-below:mask-(--fade-below) data-more-above:data-more-below:mask-(--fade-both)"
     data-flip-anchor
     style:--fade="var(--spacing-icon-16)"
     style:--fade-above={"linear-gradient(transparent, var(--color-tx) var(--fade))"}

@@ -30,22 +30,39 @@ export const takesFiles =
       !event.defaultPrevented && carriesFiles(event.dataTransfer)
         ? event.dataTransfer
         : null;
+    /**
+     * The draft that says a file is held over it: it is told the file has
+     * left even where `draft` answers with another one by then, or with none,
+     * as it does once the composer that held it closes.
+     */
+    let over: ComposerDraft | null = null;
+    const left = (): void => {
+      if (over) {
+        over.over = false;
+        over = null;
+      }
+    };
     const offs = [
       on(node, "dragover", (event) => {
         const data = files(event);
         if (data) {
           event.preventDefault();
           data.dropEffect = "copy";
-          draft().over = true;
+          const into = draft();
+          if (over !== into) {
+            left();
+          }
+          over = into;
+          into.over = true;
         }
       }),
       on(node, "dragleave", (event) => {
         if (!stillOver(node, event)) {
-          draft().over = false;
+          left();
         }
       }),
       on(node, "drop", (event) => {
-        draft().over = false;
+        left();
         // The window's guard has cancelled the browser's own drop already
         // (internal-drag `guardDrops`), so what is taken is told by the
         // event going no further.
@@ -57,7 +74,7 @@ export const takesFiles =
       }),
     ];
     return () => {
-      draft().over = false;
+      left();
       for (const off of offs) {
         off();
       }
