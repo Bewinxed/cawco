@@ -11,6 +11,8 @@
  *   (relay-control.ts `relayPermissionAnswer`, which answers only on a
  *   person's dashboard) and an approved action's approval;
  * - a delegate's reach ask answered from its card (reach-calls.ts `answer`);
+ * - whether an agent reads what someone outside wrote, held for the person
+ *   (outsiders.ts);
  * - a session handed to another, or taken back, from its menu (control.ts);
  * - a session's away note put away (away-notes.ts `putAway`): nothing takes
  *   the card down but their press or their words to the session;
@@ -50,6 +52,8 @@ const PERMISSION =
   "Approving a permission prompt or answering the person's ask is the person's alone.";
 const REACH =
   "Answering a delegate's reach ask from its card is the person's alone.";
+const OUTSIDER =
+  "Whether an agent reads what someone outside wrote is the person's alone to say.";
 export const PICK_WORDS = "A pick on a decision card is the person's alone.";
 const CONTROL =
   "Handing a session to another from its menu is the person's alone: a session takes charge of others with orchestrate.";
@@ -95,6 +99,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
     method: "POST",
     path: /^\/api\/delegate-asks\/[^/]+\/answer$/u,
     words: REACH,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/projects\/[^/]+\/outsiders\/answer$/u,
+    words: OUTSIDER,
   },
   {
     method: "POST",
