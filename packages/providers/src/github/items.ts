@@ -273,7 +273,8 @@ const readRun = Effect.fnUntraced(function* (at: ReadAt) {
     kind: "read",
     revision: revisionOf(at.item, {
       externalId: run.node_id,
-      title: run.name ?? "",
+      // Its workflow runs on every branch: which one says what this run is.
+      title: [run.name, run.head_branch].filter(Boolean).join(" on "),
       state,
       stateName: run.conclusion ?? run.status ?? "",
       author: null,

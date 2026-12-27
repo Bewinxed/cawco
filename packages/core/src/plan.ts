@@ -30,6 +30,7 @@
  */
 import { type ArtifactNeed, unparked } from "./artifact-needs";
 import { shortId } from "./short-id";
+import type { WaitState } from "./task-views";
 import { waitTarget } from "./wait-targets";
 
 export const PLAN_STEP_STATUSES = [
@@ -178,7 +179,12 @@ export interface PlanStep extends KeptStep, StepRecord {
   content: string;
   /** Its record is gone from the board: the task removed, or the to-do taken off it. */
   gone?: true;
+  /** What it waits on ({@link KeptStep.waitsOn}) as the hub's one resolver has it now (hub task-waits.ts): on an open step alone. */
+  wait?: StepWait;
 }
+
+/** What a step waits on, for who reads the plan: what it is called, where it stands, why nothing ends it but a person, and whether it is over: answered, say, while its session has yet to take the answer, which takes it off the step. */
+export type StepWait = Pick<WaitState, "flag" | "label" | "settled" | "state">;
 
 /** What stands on a step of a plan ({@link stepAt}), by what a step may name it by; empty for an ask, which no step names. */
 export interface StepThing {

@@ -1731,10 +1731,67 @@ const StepRecordShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type StepRecordOutput = z.output<typeof StepRecordShape>;
 
+const ConditionStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(CONDITION_STATES)
+);
+export type ConditionStateOutput = z.output<typeof ConditionStateShape>;
+
+const ConditionViewShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    checkedAt: z.number().nullable(),
+    deadline: z.number().nullable(),
+    evidence: z.string().nullable(),
+    markedMet: z.boolean(),
+    metAt: z.number().nullable(),
+    nextAt: z.number().nullable(),
+    reason: z.string().nullable(),
+    state: ConditionStateShape.unwrap(),
+    statement: z.string(),
+  })
+);
+export type ConditionViewOutput = z.output<typeof ConditionViewShape>;
+
+const WaitKindShape = /* @__PURE__ */ builtOnUse(() =>
+  z.enum(["task", "card", "pin", "pr", "run", "session", "time"])
+);
+export type WaitKindOutput = z.output<typeof WaitKindShape>;
+
+const WaitStateShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    condition: ConditionViewShape.unwrap()
+      .extend({ routineId: z.string() })
+      .optional(),
+    dropped: z.boolean(),
+    flag: z.string().nullable(),
+    href: z.string(),
+    kind: WaitKindShape.unwrap(),
+    label: z.string(),
+    settled: z.boolean(),
+    state: z.string(),
+    target: z.string(),
+    value: z.string().nullable(),
+  })
+);
+export type WaitStateOutput = z.output<typeof WaitStateShape>;
+
+const StepWaitShape = /* @__PURE__ */ builtOnUse(() =>
+  WaitStateShape.unwrap().pick({
+    flag: true,
+    label: true,
+    settled: true,
+    state: true,
+  })
+);
+export type StepWaitOutput = z.output<typeof StepWaitShape>;
+
 const PlanStepShape = /* @__PURE__ */ builtOnUse(() =>
   KeptStepShape.unwrap()
     .extend(StepRecordShape.unwrap().shape)
-    .extend({ content: z.string(), gone: z.literal(true).optional() })
+    .extend({
+      content: z.string(),
+      gone: z.literal(true).optional(),
+      wait: StepWaitShape.unwrap().optional(),
+    })
 );
 export type PlanStepOutput = z.output<typeof PlanStepShape>;
 
@@ -2071,49 +2128,6 @@ const TaskRoutineShape = /* @__PURE__ */ builtOnUse(() =>
   })
 );
 export type TaskRoutineOutput = z.output<typeof TaskRoutineShape>;
-
-const ConditionStateShape = /* @__PURE__ */ builtOnUse(() =>
-  z.enum(CONDITION_STATES)
-);
-export type ConditionStateOutput = z.output<typeof ConditionStateShape>;
-
-const ConditionViewShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({
-    checkedAt: z.number().nullable(),
-    deadline: z.number().nullable(),
-    evidence: z.string().nullable(),
-    markedMet: z.boolean(),
-    metAt: z.number().nullable(),
-    nextAt: z.number().nullable(),
-    reason: z.string().nullable(),
-    state: ConditionStateShape.unwrap(),
-    statement: z.string(),
-  })
-);
-export type ConditionViewOutput = z.output<typeof ConditionViewShape>;
-
-const WaitKindShape = /* @__PURE__ */ builtOnUse(() =>
-  z.enum(["task", "card", "pin", "pr", "run", "session", "time"])
-);
-export type WaitKindOutput = z.output<typeof WaitKindShape>;
-
-const WaitStateShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({
-    condition: ConditionViewShape.unwrap()
-      .extend({ routineId: z.string() })
-      .optional(),
-    dropped: z.boolean(),
-    flag: z.string().nullable(),
-    href: z.string(),
-    kind: WaitKindShape.unwrap(),
-    label: z.string(),
-    settled: z.boolean(),
-    state: z.string(),
-    target: z.string(),
-    value: z.string().nullable(),
-  })
-);
-export type WaitStateOutput = z.output<typeof WaitStateShape>;
 
 const TaskWaitShape = /* @__PURE__ */ builtOnUse(() =>
   WaitStateShape.unwrap().extend({ via: z.string().nullable() })

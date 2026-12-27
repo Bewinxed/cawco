@@ -9,8 +9,6 @@ import { detach } from "@cawco/core/detach";
 import { isNoteStep, type SessionPlan } from "@cawco/core/plan";
 import { untrack } from "svelte";
 import { track } from "#lib/platform/track.js";
-import { artifactNamed } from "../artifact-names.svelte";
-import { sessionLabel } from "../session-name";
 import { asksStore } from "../stores/asks.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { minute } from "../stores/clock.svelte";
@@ -72,7 +70,6 @@ export class PlanRead {
   );
   readonly tasks = $derived.by((): PlanTask[] =>
     planTasks(this.#plan, {
-      artifact: (id) => artifactNamed(id)?.title,
       asks: this.#input.waiting().map((row) => ({
         row,
         step: this.#askedAt.get(composerIdOfRow(row)),
@@ -81,7 +78,6 @@ export class PlanRead {
       items: workItemsStore.onPlanOf(this.#id),
       now: minute.now,
       own: { busy: asksStore.busyOf(this.#id), id: this.#id },
-      session: sessionLabel,
       tasks: this.projectId ? (projectTasksStore.of(this.projectId) ?? []) : [],
     })
   );

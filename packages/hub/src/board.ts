@@ -996,12 +996,16 @@ const make = ({
       // A session ending ends its artifacts' asks (Needs you's rule 4):
       // the lane hears which sessions moved, and reads again only for one
       // it read.
+      const sessionsMoved = [
+        ...written,
+        ...(changes.sessions?.upserts.map((row) => row.id) ?? []),
+        ...(changes.sessions?.removed ?? []),
+      ];
       syncSection("publish: artifact lane moved", () =>
-        keepersNow().followers.laneSessionsMoved([
-          ...written,
-          ...(changes.sessions?.upserts.map((row) => row.id) ?? []),
-          ...(changes.sessions?.removed ?? []),
-        ])
+        keepersNow().followers.laneSessionsMoved(sessionsMoved)
+      );
+      syncSection("publish: plans' waits renamed", () =>
+        keepersNow().followers.planSessionsMoved(sessionsMoved)
       );
     }
     // An artifact's tab hears what moved of its own session, every one the

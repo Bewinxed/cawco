@@ -675,7 +675,7 @@ import {
   type PlanTold,
   planChangeRoutes,
 } from "./plan-changes";
-import { createPlans, planRoutes, waitWords } from "./plans";
+import { createPlans, type Plans, planRoutes, waitWords } from "./plans";
 import { machinesUpdatedWords } from "./presenters/hub";
 import {
   createPreviewListeners,
@@ -8933,6 +8933,8 @@ export const createServer = (
   // The board read whole, once everything it lays its rows from is made;
   // from here on each keeper's word and each write moves only its entries.
   // What it is handed of a keeper made below is read when it publishes.
+  /** Every session's plan, made further down: the board says which sessions moved from its start. */
+  const plansPort = portOf<Plans | undefined>("plans", undefined);
   board.start({
     rows: {
       queuedSends: (instanceId) => sendsPending.count(instanceId),
@@ -8978,6 +8980,7 @@ export const createServer = (
       toolsMoved: (ids) => toolsMovedPort.now()(ids),
       ruleFactsMoved: () => ruleEngine.forgetFacts(),
       laneSessionsMoved: (ids) => artifactLane.sessionsMoved(ids),
+      planSessionsMoved: (ids) => plansPort.now()?.sessionsMoved(ids),
       storedRowsMoved: (ids, machines) => storedRecent.rowsMoved(ids, machines),
       tabMoved: (move) => artifactSessions.moved(move),
     },
@@ -12060,6 +12063,7 @@ export const createServer = (
   // Every session's plan (§5.2): the tasks and to-dos it works on, an attempt's to-dos,
   // live to the session's followers (plans.ts).
   const plans = createPlans({
+    continuationNow,
     db,
     lifetime,
     tasks,
@@ -12080,6 +12084,7 @@ export const createServer = (
     },
     waitsWritten: (instanceId) => stepWaitsPort.now()?.written(instanceId),
   });
+  plansPort.fill(plans);
   // The waits each session sets on its plan's steps, and the wake at their
   // end (step-waits.ts), for every session, read from the database.
   const stepWaits = createStepWaits({

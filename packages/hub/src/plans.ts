@@ -62,6 +62,7 @@ import {
   stepAt,
   stepHandle,
   stepRecord,
+  stepWaitsFor,
 } from "@cawco/core/plan";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { artifactLink, stepLink } from "@cawco/core/references";
@@ -75,6 +76,7 @@ import { Elysia, ElysiaStatus, problem } from "elysia";
 import { createPatch } from "rfc6902";
 import type { DbShape } from "./db";
 import type { PlanChangeRow } from "./db/session-plans";
+import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
 import { overTurns } from "./next-turn";
 import { recordsProjectOf } from "./records-project";
@@ -89,6 +91,8 @@ import {
 } from "./tasks";
 
 export interface PlansDeps {
+  /** The session a wait's session goes on in now, by the id it was written with (sends.ts `continuationNow`). */
+  continuationNow: (instanceId: string) => string;
   db: Pick<
     DbShape,
     | "artifacts"
@@ -116,7 +120,7 @@ export interface PlansDeps {
    * Called before its followers hear the plan.
    */
   stepsWritten: (instanceId: string) => void;
-  tasks: Pick<Tasks, "words" | "todos" | "update">;
+  tasks: Pick<Tasks, "todos" | "update" | "waitStates" | "words">;
   /** A session's steps were written whole, or one was done or opened again elsewhere: step-waits.ts reads their waits again. */
   waitsWritten: (instanceId: string) => void;
 }
@@ -886,6 +890,7 @@ const keptOf = ({
   gone: _gone,
   task: _task,
   todo: _todo,
+  wait: _wait,
   ...kept
 }: PlanStep): KeptStep => kept;
 
@@ -971,6 +976,44 @@ export const createPlans = (deps: PlansDeps) => {
       db.sessionPlan(row.id)?.steps ?? []
     );
 
+  /** `steps` with what each open one waits on, as the one resolver has it now (tasks.ts `waitStates`). */
+  const withWaits = Effect.fnUntraced(function* (
+    projectId: string,
+    steps: readonly PlanStep[]
+  ) {
+    const waiting = steps.flatMap(({ id, status, waitsOn }) =>
+      waitsOn === undefined || status === "completed" ? [] : [{ id, waitsOn }]
+    );
+    const states = yield* Effect.promise(() =>
+      deps.tasks.waitStates(
+        projectId,
+        waiting.map((one) => one.waitsOn)
+      )
+    );
+    if (states instanceof ElysiaStatus && states.status !== 404) {
+      return states;
+    }
+    // A project the hub has no more names none of them.
+    if (states instanceof ElysiaStatus) {
+      return [...steps];
+    }
+    const waits = new Map(waiting.map(({ id }, at) => [id, states[at]]));
+    return steps.map((step): PlanStep => {
+      const on = waits.get(step.id);
+      return on
+        ? {
+            ...step,
+            wait: {
+              flag: on.flag,
+              label: on.label,
+              settled: on.settled,
+              state: on.state,
+            },
+          }
+        : step;
+    });
+  });
+
   /** The plan as it stands now: the session's own steps, read from their records, and an attempt's to-dos. */
   const compute = Effect.fnUntraced(function* (row: InstanceRow) {
     const own = db.sessionPlan(row.id);
@@ -978,11 +1021,12 @@ export const createPlans = (deps: PlansDeps) => {
     if (attempt instanceof ElysiaStatus) {
       return attempt;
     }
-    const steps = yield* readSteps(
-      deps.tasks,
-      recordsProjectOf(db, row),
-      own?.steps ?? []
-    );
+    const projectId = recordsProjectOf(db, row);
+    const read = yield* readSteps(deps.tasks, projectId, own?.steps ?? []);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const steps = yield* withWaits(projectId, read);
     if (steps instanceof ElysiaStatus) {
       return steps;
     }
@@ -1622,6 +1666,29 @@ export const createPlans = (deps: PlansDeps) => {
       return held.get(instanceId)?.plan.steps;
     },
 
+    /**
+     * These sessions moved (board.ts, on every write of one): a plan with a
+     * step that waits for one of them, by a name it no longer has, is read
+     * again.
+     */
+    sessionsMoved(ids: Iterable<string>): void {
+      const moved = new Set(ids);
+      const stale = ({ wait, waitsOn }: PlanStep): boolean => {
+        const target = wait && waitsOn ? waitTarget(waitsOn) : undefined;
+        if (target?.kind !== "session") {
+          return false;
+        }
+        const now = deps.continuationNow(target.instanceId);
+        const [row] = moved.has(now) ? db.getInstancesByIds([now]) : [];
+        return row !== undefined && boardTitle(row) !== wait?.label;
+      };
+      for (const [instanceId, { plan }] of held) {
+        if (plan.steps.some(stale)) {
+          settleQuietly(instanceId);
+        }
+      }
+    },
+
     /** The plan's followers hear its changes' new state (told, or reaching no one). */
     changed(instanceId: string): void {
       settleQuietly(instanceId);
@@ -1631,7 +1698,7 @@ export const createPlans = (deps: PlansDeps) => {
      * A project's tasks changed: an attempt's to-dos may have ticked, and a
      * task or to-do a step names may have moved, been reworded or ticked.
      * Each plan it may have moved is read again, so its steps stand as their
-     * records do: every session's not over, followed or not, and any other
+     * records do and name what they wait for as it is called now: every session's not over, followed or not, and any other
      * held for its followers. What its steps wait on is step-waits.ts's: a
      * wait it takes off a step reads the plan again ({@link Plans.changed}).
      */
@@ -1641,7 +1708,12 @@ export const createPlans = (deps: PlansDeps) => {
         ...db.planSessionsNaming(event.id),
         ...plans
           .filter(([, { plan }]) =>
-            plan.steps.some(({ task }) => task === (event.id ?? task))
+            plan.steps.some(
+              (step) =>
+                step.task === (event.id ?? step.task) ||
+                (step.wait !== undefined &&
+                  stepWaitsFor(step, { task: event.id }))
+            )
           )
           .map(([instanceId]) => instanceId),
       ]);

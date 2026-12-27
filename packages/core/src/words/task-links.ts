@@ -71,8 +71,8 @@ export const taskLinkWords = {
   /** Why a project cannot wait on a pull or merge request or run: no connection reads its forge (`GitHub`, `GitLab`, `Gitea`). */
   noForge: (service: string): string =>
     `the project has no ${service} connection. Connect ${service} first.`,
-  /** What a wait's row calls an Actions run whose title is not known, before its number. */
-  run: "Actions run",
+  /** What a wait calls an Actions run GitHub has not said the name of yet. */
+  run: "an Actions run",
   /** What a wait's row calls a pull request (GitHub, Gitea) or a merge request (GitLab), before its `#12` or `!7`. */
   changeRequest: (provider: ForgeId): string =>
     provider === "gitlab" ? "MR" : "PR",

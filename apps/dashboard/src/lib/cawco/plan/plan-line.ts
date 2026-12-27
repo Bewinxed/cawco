@@ -13,6 +13,7 @@ import {
   type PlanStep,
   planGroups,
   type SessionPlan,
+  type StepWait,
 } from "@cawco/core/plan";
 import {
   type SessionStanding,
@@ -24,7 +25,7 @@ import {
   stepStanding,
 } from "@cawco/core/plan-standing";
 import type { WorkItemSummary } from "@cawco/core/protocol";
-import type { TaskSummary, TaskWait } from "@cawco/core/task-views";
+import type { TaskSummary } from "@cawco/core/task-views";
 import {
   type WaitTarget,
   waitHandle,
@@ -110,8 +111,6 @@ export const NAMED_RUN = 3;
 
 /** What the page holds of a plan's session, its delegates and its project. */
 export interface PlanRecords {
-  /** What the person calls an artifact; undefined while its name is not known. */
-  artifact: (id: string) => string | undefined;
   /** What waits on the person in the conversation, each with the step of the plan the hub stamped it with. */
   asks: readonly { row: WaitingRow; step?: string }[];
   /** How a session stands now, as its mark has it. */
@@ -121,8 +120,6 @@ export interface PlanRecords {
   now: number;
   /** The plan's own session, and whether a turn of its own runs. */
   own: { busy: boolean; id: string };
-  /** What a session is called. */
-  session: (id: string) => string;
   /** The project's tasks; empty while they are not read. */
   tasks: readonly TaskSummary[];
 }
@@ -201,73 +198,54 @@ const asksFor = (target: WaitTarget | undefined, row: WaitingRow): boolean =>
   !isAsk(row) &&
   row.key === `${target.artifactId}/card:${target.card}`;
 
-/** A wait for what is called `name`, in words. */
-const waitingFor = (name: string): Pick<PlanHold, "name" | "words"> => ({
-  name,
-  words: changingWords.waitingFor(name),
-});
-
-/** What a wait's target is called, and where it opens; a time that has passed holds nothing. */
-const holdOf = (
-  target: WaitTarget | undefined,
-  records: PlanRecords
-): Omit<PlanHold, "key"> | null => {
-  switch (target?.kind) {
+/** Where a press on a wait for `target` goes; null for a time. */
+const opensOf = (target: WaitTarget): HoldOpens | null => {
+  switch (target.kind) {
     case "time":
-      return target.at > records.now
-        ? {
-            name: null,
-            opens: null,
-            words: changingWords.waitingUntil(target.at),
-          }
-        : null;
-    case "pr":
-      return {
-        opens: { kind: "url", url: target.url },
-        ...waitingFor(
-          `${taskLinkWords.changeRequest(target.provider)} ${target.ref}`
-        ),
-      };
-    case "run":
-      return {
-        opens: { kind: "url", url: target.url },
-        ...waitingFor(`${taskLinkWords.run} ${target.id}`),
-      };
-    case "session":
-      return {
-        opens: { id: target.instanceId, kind: "session" },
-        ...waitingFor(records.session(target.instanceId)),
-      };
-    case "task":
-      return {
-        opens: { kind: "task", step: target.id },
-        ...waitingFor(
-          records.tasks.find((task) => task.id === target.id)?.title ??
-            target.id
-        ),
-      };
-    case "card":
-    case "pin": {
-      const name = records.artifact(target.artifactId);
-      return name === undefined
-        ? null
-        : {
-            opens: {
-              at:
-                target.kind === "card"
-                  ? { card: target.card }
-                  : { pin: target.number },
-              id: target.artifactId,
-              kind: "artifact",
-            },
-            ...waitingFor(name),
-          };
-    }
-    case undefined:
       return null;
+    case "pr":
+    case "run":
+      return { kind: "url", url: target.url };
+    case "session":
+      return { id: target.instanceId, kind: "session" };
+    case "task":
+      return { kind: "task", step: target.id };
+    case "card":
+      return {
+        at: { card: target.card },
+        id: target.artifactId,
+        kind: "artifact",
+      };
+    case "pin":
+      return {
+        at: { pin: target.number },
+        id: target.artifactId,
+        kind: "artifact",
+      };
     default:
       return target satisfies never;
   }
+};
+
+/** A wait for `target` in words, by what the hub calls it (`said`); a time that has passed holds nothing. */
+const holdOf = (
+  target: WaitTarget,
+  { flag, label }: Pick<StepWait, "flag" | "label">,
+  now: number
+): Omit<PlanHold, "key"> | null => {
+  const opens = opensOf(target);
+  if (target.kind === "time") {
+    return target.at > now
+      ? { name: null, opens, words: changingWords.waitingUntil(target.at) }
+      : null;
+  }
+  return {
+    name: label,
+    opens,
+    words: flag
+      ? taskLinkWords.blocked(label, flag)
+      : changingWords.waitingFor(label),
+  };
 };
 
 const recordOf = (step: PlanStep): PlanPiece["record"] => {
@@ -308,56 +286,41 @@ const waitsOn = (
     asks,
     drawn,
     given,
-    records,
+    now,
   }: {
     asks: readonly WaitingRow[];
     drawn: (task: string) => boolean;
     given: readonly Given[];
-    records: PlanRecords;
+    now: number;
   }
 ): { holds: PlanHold[]; waits: string[] } => {
-  const settling = new Map(
-    (task?.waits ?? [])
-      .filter((wait) => !wait.settled)
-      .map((wait) => [wait.target, wait])
+  const waits = new Map(
+    [
+      ...(step.waitsOn && step.wait
+        ? [{ ...step.wait, target: step.waitsOn }]
+        : []),
+      ...(task?.waits ?? []),
+    ]
+      .filter((said) => !said.settled)
+      .flatMap((said) => {
+        const target = waitTarget(said.target);
+        return target ? [[waitHandle(target), { said, target }] as const] : [];
+      })
   );
-  const handles = [
-    ...new Map(
-      [...(step.waitsOn ? [step.waitsOn] : []), ...settling.keys()].map(
-        (written) => {
-          const target = waitTarget(written);
-          const handle = target ? waitHandle(target) : written;
-          return [handle, { handle, target }] as const;
-        }
-      )
-    ).values(),
-  ];
-  const shown = (target: WaitTarget | undefined): boolean =>
+  const drawnFrom = [...waits.values()].flatMap(({ target }) =>
+    target.kind === "task" && drawn(target.id) ? [target.id] : []
+  );
+  const shown = (target: WaitTarget): boolean =>
     asks.some((row) => asksFor(target, row)) ||
-    (target?.kind === "session" &&
+    (target.kind === "task" && drawnFrom.includes(target.id)) ||
+    (target.kind === "session" &&
       given.some((one) => one.id === target.instanceId));
-  const wordsOf = (
-    wait: TaskWait | undefined
-  ): Partial<Pick<PlanHold, "name" | "words">> => {
-    if (wait?.flag) {
-      const { flag, label } = wait;
-      return { name: label, words: taskLinkWords.blocked(label, flag) };
-    }
-    return wait && wait.kind !== "time" ? waitingFor(wait.label) : {};
-  };
-  const isDrawn = (target: WaitTarget | undefined): string[] =>
-    target?.kind === "task" && drawn(target.id) ? [target.id] : [];
   return {
-    holds: handles.flatMap(({ handle, target }) => {
-      const hold =
-        isDrawn(target).length > 0 || shown(target)
-          ? null
-          : holdOf(target, records);
-      return hold
-        ? [{ ...hold, key: handle, ...wordsOf(settling.get(handle)) }]
-        : [];
+    holds: [...waits].flatMap(([key, { said, target }]) => {
+      const hold = shown(target) ? null : holdOf(target, said, now);
+      return hold ? [{ ...hold, key }] : [];
     }),
-    waits: [...new Set(handles.flatMap(({ target }) => isDrawn(target)))],
+    waits: drawnFrom,
   };
 };
 
@@ -422,7 +385,7 @@ export function planTasks(
     const asks = asksOn(step);
     const { holds, waits } = done
       ? { holds: [], waits: [] }
-      : waitsOn(step, task, { asks, drawn, given, records });
+      : waitsOn(step, task, { asks, drawn, given, now: records.now });
     const moved = begun && workers.length === 0 && over.includes("moving");
     return {
       piece: {

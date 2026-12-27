@@ -356,14 +356,18 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
     deps.lifetime.fork("step waits read", lookNow(instanceId, sent));
   };
 
-  /** Each session with an open wait that `which` picks, looked at again. */
-  const lookWhere = (which: (wait: OpenPlanWait) => boolean): void => {
-    for (const instanceId of new Set(
+  /** Each session with an open wait that `which` picks. */
+  const waitingWhere = (which: (wait: OpenPlanWait) => boolean): Set<string> =>
+    new Set(
       db
         .openPlanWaits()
         .filter(which)
         .map((wait) => wait.instanceId)
-    )) {
+    );
+
+  /** Each session with an open wait that `which` picks, looked at again. */
+  const lookWhere = (which: (wait: OpenPlanWait) => boolean): void => {
+    for (const instanceId of waitingWhere(which)) {
       look(instanceId);
     }
   };
@@ -425,15 +429,19 @@ export const createStepWaits = (deps: StepWaitsDeps) => {
       });
     },
 
-    /** Page `artifactId`'s picks or pins moved: each session waiting on a card or pin of it looks again. */
+    /** Page `artifactId`'s picks or pins moved: each session waiting on a card or pin of it looks again, and its plan names it as it is asked now. */
     pageMoved(artifactId: string): void {
-      lookWhere((wait) => {
+      const waiting = waitingWhere((wait) => {
         const target = waitTarget(wait.waitsOn);
         return (
           (target?.kind === "card" || target?.kind === "pin") &&
           target.artifactId === artifactId
         );
       });
+      for (const instanceId of waiting) {
+        look(instanceId);
+        deps.planChanged(instanceId);
+      }
     },
 
     /** Page `artifactId`'s Send goes to `instanceId`: its waits on the page end with it, riding it. */

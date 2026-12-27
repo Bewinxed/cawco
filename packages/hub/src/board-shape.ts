@@ -54,6 +54,8 @@ export interface BoardKeepers {
     ruleFactsMoved: () => void;
     /** A session ending ends its artifacts' asks: the lane hears which sessions moved (artifacts/lane.ts). */
     laneSessionsMoved: (ids: Iterable<string>) => void;
+    /** A session renamed: a plan whose step waits for it says its name (plans.ts `sessionsMoved`). */
+    planSessionsMoved: (ids: Iterable<string>) => void;
     /**
      * What these sessions are laid from moved, whether the board lists them
      * or not, or the sessions of these machines (their presence): Recent's

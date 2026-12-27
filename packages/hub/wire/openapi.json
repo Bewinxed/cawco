@@ -65975,6 +65975,10 @@
           "todo": {
             "type": "string"
           },
+          "wait": {
+            "$ref": "#/components/schemas/StepWait",
+            "description": "What it waits on ({@link KeptStep.waitsOn}) as the hub's one resolver has it now (hub task-waits.ts): on an open step alone."
+          },
           "waitsOn": {
             "description": "What it waits on, set by the session (`todo_write`'s `waitsOn`, or its\n`within` alone, a time): a task, a card, a pin, a pull request, a run,\na session or a date, as a task's `waits_on` keeps it\n(wait-targets.ts), read by the hub's one resolver (hub task-waits.ts).\nIts end (settled, flagged, or {@link waitsUntil} passed) wakes the\nsession and takes it off the step (hub step-waits.ts).",
             "type": "string"
@@ -73097,6 +73101,32 @@
         "required": [
           "id",
           "name"
+        ]
+      },
+      "StepWait": {
+        "description": "What a step waits on, for who reads the plan: what it is called, where it stands, why nothing ends it but a person, and whether it is over: answered, say, while its session has yet to take the answer, which takes it off the step.",
+        "type": "object",
+        "properties": {
+          "flag": {
+            "description": "Why it is blocked for good until someone removes or re-points it (`closed unmerged`); null when it is not.",
+            "type": "string"
+          },
+          "label": {
+            "description": "What it is called: a task's title, a card's question, what a pin stands on, `PR #418`.",
+            "type": "string"
+          },
+          "settled": {
+            "type": "boolean"
+          },
+          "state": {
+            "description": "Where it stands, in a word or two: `doing`, `open`, `picked`, `merged`, `red`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "settled",
+          "state"
         ]
       },
       "StopPayload": {
