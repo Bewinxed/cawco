@@ -9,7 +9,16 @@
    * screen reader hears what a task waits on in the task's own row.
    */
   import { unbroken } from "@cawco/core/words/unbroken";
-  import { CLEAR, inkOf, joinOf, laneAt, WEIGHT } from "./plan-lines";
+  import { devicePixelRatio } from "svelte/reactivity/window";
+  import {
+    CLEAR,
+    crisp,
+    GAP,
+    inkOf,
+    joinOf,
+    laneAt,
+    weightAt,
+  } from "./plan-lines";
   import { PIN_FADE, PIN_ROW, type PlanPinned } from "./plan-pins.svelte";
 
   let { pinned }: { pinned: PlanPinned } = $props();
@@ -20,17 +29,20 @@
     key: string;
   }
   const foot = $derived(pinned.pins.length * PIN_ROW);
+  const ratio = $derived(devicePixelRatio.current ?? 1);
+  const weight = $derived(weightAt(ratio));
   /** Each line's ways from its marks down to the list, the outer lanes last: they cross over the others, as in the list. */
   const drawn = $derived.by(() => {
     const byLine = new Map<string, { lane: number; ways: Way[] }>();
     for (const [n, { lines, task }] of pinned.pins.entries()) {
       for (const { at, lane, lit, of, strand } of lines) {
-        const y = PIN_ROW * (n + 0.5) + at;
+        const { left, names } = pinned.rail;
+        const y = crisp(PIN_ROW * (n + 0.5) + at, 0, ratio);
         const course = {
           end: foot * 2,
-          marks: 0,
+          marks: names,
           starts: [y],
-          x: -laneAt(lane),
+          x: crisp(names - laneAt(lane), left, ratio),
         };
         const line = byLine.get(of) ?? { lane, ways: [] };
         line.ways.push({
@@ -68,28 +80,35 @@
           >
         </span>
       {/each}
-      <svg
-        aria-hidden="true"
-        class="pointer-events-none absolute top-0 start-inset h-px w-px overflow-visible fill-none"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-        stroke-width={WEIGHT}
-      >
-        {#each drawn as line (line.lane)}
-          <!-- A line's clear ground first, whole: it parts the others, never the line itself. -->
-          {#each line.ways as way (way.key)}
-            <path
-              class="stroke-ground-here"
-              d={way.d}
-              stroke-linecap="butt"
-              stroke-width={WEIGHT + CLEAR * 2}
-            />
-          {/each}
-          {#each line.ways as way (way.key)}
-            <path class={way.ink} d={way.d} />
-          {/each}
-        {/each}
-      </svg>
     </div>
+    <svg
+      aria-hidden="true"
+      class="pointer-events-none absolute top-0 start-0 h-px w-px overflow-visible fill-none"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+      stroke-width={weight}
+    >
+      <!-- Under the fade the list's own lines are blurred with its rows: the ground covers them there, and these run over it. -->
+      <rect
+        class="fill-ground-here"
+        height={PIN_FADE}
+        width={Math.max(0, pinned.rail.names - GAP)}
+        y={foot}
+      />
+      {#each drawn as line (line.lane)}
+        <!-- A line's clear ground first, whole: it parts the others, never the line itself. -->
+        {#each line.ways as way (way.key)}
+          <path
+            class="stroke-ground-here"
+            d={way.d}
+            stroke-linecap="butt"
+            stroke-width={weight + CLEAR * 2}
+          />
+        {/each}
+        {#each line.ways as way (way.key)}
+          <path class={way.ink} d={way.d} />
+        {/each}
+      {/each}
+    </svg>
   </div>
 {/if}

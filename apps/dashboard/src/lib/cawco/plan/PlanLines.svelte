@@ -28,6 +28,7 @@
     between,
     CLEAR,
     type Course,
+    crisp,
     inkOf,
     joinOf,
     laneAt,
@@ -36,17 +37,20 @@
     placed,
     type Stretch,
     stretchesOf,
-    WEIGHT,
+    weightAt,
   } from "./plan-lines";
 
   let {
     lines,
     on,
+    onplace,
     strands,
   }: {
     lines: WaitLine[];
     /** The row pointed at: the lines' stretches into it and out of it keep their colour, and the rest step back. */
     on: string | null;
+    /** Told where the names' edge stands in the window and in this box, whenever that moves: the head draws its part of the lines from there (PlanPins). */
+    onplace?: (rail: { left: number; names: number }) => void;
     /** The strand each line wears (plan-lines.ts `strandsOf`). */
     strands: ReadonlyMap<string, number>;
   } = $props();
@@ -68,7 +72,7 @@
   /** How far down the list runs. */
   let tall = $state(0);
   /** The lines' weight, on whole device pixels. */
-  let weight = $state(WEIGHT);
+  let weight = $state(weightAt(1));
   const id = $props.id();
 
   /** The placing the lines leave, the one they go to, and when they set off: null while the rows' batch has not started. */
@@ -115,14 +119,11 @@
   function draw(box: Element, still: boolean): void {
     const origin = box.getBoundingClientRect();
     const ratio = window.devicePixelRatio || 1;
-    weight = Math.round(WEIGHT * ratio) / ratio;
-    const half = weight / 2;
+    weight = weightAt(ratio);
     tall = origin.height;
     /** A stroke's middle with its edges on whole device pixels, once it rests. */
     const snap = (n: number, from: number): number =>
-      still
-        ? Math.round((from + n - half) * ratio) / ratio - from + WEIGHT / 2
-        : n;
+      still ? crisp(n, from, ratio) : n;
     const next: Drawn[] = [];
     // The outer lanes last: theirs are the curves that cross the others.
     const all = [...between(before, after, shareNow())].sort(
@@ -164,7 +165,8 @@
         strand: line.strand,
         stretches: stretchesOf(course, whole),
       });
-      lanesEnd = end.x - laneAt(0) + half + CLEAR;
+      lanesEnd = end.x - laneAt(0) + weight / 2 + CLEAR;
+      onplace?.({ left: origin.left, names: end.x });
     }
     drawn = next;
   }

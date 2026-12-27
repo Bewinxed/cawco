@@ -10,11 +10,19 @@
 import type { WaitLine } from "./plan-graph";
 
 /** A line's weight: thinner than a letter's stem, so the names stay over it. */
-export const WEIGHT = 1.5;
+const WEIGHT = 1.5;
+/** That weight on whole device pixels, `ratio` of them to a CSS one. */
+export const weightAt = (ratio: number): number =>
+  Math.round(WEIGHT * ratio) / ratio;
+/** A stroke's middle at `n` in a box that stands at `from`, moved so its edges lie on whole device pixels: one rule for the list's lines and the head's, or they part where they meet. */
+export const crisp = (n: number, from: number, ratio: number): number => {
+  const half = weightAt(ratio) / 2;
+  return Math.round((from + n - half) * ratio) / ratio - from + half;
+};
 /** From one lane to the next. */
 const LANE = 5;
 /** From a line's end to the name: the row's own padding, so the line ends on the edge its fill has. */
-const GAP = 8;
+export const GAP = 8;
 /** The nearest lane from the names: that, and room for its corner, its straight run and an arrowhead. */
 const NEAREST = GAP + 9;
 /** The gutter `lanes` take before a row's own inset: the outermost line stands on that inset, where the card's title and its field start; none without a line. */

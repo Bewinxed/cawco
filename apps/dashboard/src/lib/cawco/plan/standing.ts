@@ -48,7 +48,7 @@ export const isQuiet = (task: PlanTask): boolean =>
   (task.workers.length > 0 || doing(task).length > 0) &&
   !doing(task).some((state) => state === "working" || state === "thinking");
 
-/** Whether something under the to-do at `at` is at work or waits on the person: that one moves for it, and it stands open. */
+/** Whether something under the to-do at `at` is at work or waits on the person: that one moves for it, and it stands still. */
 export const movesWithin = (
   todos: PlanTask["todos"],
   at: number

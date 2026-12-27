@@ -308,7 +308,17 @@
         </li>
       {/each}
     </ul>
-    <PlanLines lines={lines.lines} {on} {strands} />
+    <PlanLines
+      lines={lines.lines}
+      {on}
+      onplace={(rail) => {
+        const was = pinned?.rail;
+        if (pinned && (was?.left !== rail.left || was.names !== rail.names)) {
+          pinned.rail = rail;
+        }
+      }}
+      {strands}
+    />
   </div>
   {#if finished.length > 0}
     <div class={["flex flex-col row-lines", rows.length > 0 && "pbs-groups"]}>

@@ -52,26 +52,23 @@
   const now = $derived(
     open.filter((todo, at) => moves(todo) || movesWithin(open, at))
   );
-  /** How a to-do's mark stands: one at work through a to-do under it leaves that one to move. */
-  const markOf = (at: number): TodoMarkState =>
-    open[at].state === "working" && movesWithin(open, at)
-      ? "open"
-      : open[at].state;
+  /** A to-do at work through one under it: that one moves, and this stands still in the same mark. */
+  const leads = (todo: PlanTask["todos"][number]): boolean =>
+    todo.state === "working" && movesWithin(open, open.indexOf(todo));
   // One more takes the row that would say so.
   const folds = $derived(brief && open.length - now.length > 1);
   const todos = $derived(folds && !whole ? now : open);
 </script>
 
-{#snippet words(state: TodoMarkState, text: string)}
+{#snippet words(state: TodoMarkState, text: string, stands: boolean)}
   <span class="grid h-lh w-icon-16 flex-none place-items-center">
-    <TodoMark {state} {still} />
+    <TodoMark {state} still={still || stands} />
   </span>
   <span class="min-w-0 wrap-anywhere">{unbroken(text)}</span>
 {/snippet}
 
 <ul class="flex min-w-0 flex-col" data-slot="plan-todos" {...reflow()}>
   {#each todos as one (one.id)}
-    {const mark = $derived(markOf(open.indexOf(one)))}
     <li
       class="flex flex-col row-nested"
       data-flip
@@ -88,7 +85,7 @@
           worker={{ id: one.session, since: 0, ended: null }}
         >
           {#snippet todo()}
-            {@render words(mark, one.text)}
+            {@render words(one.state, one.text, leads(one))}
           {/snippet}
         </PlanSession>
       {:else}
@@ -100,7 +97,7 @@
           type="button"
         >
           <span class="sr-only">{planWords.todoState[one.state]}</span>
-          {@render words(mark, one.text)}
+          {@render words(one.state, one.text, leads(one))}
         </button>
       {/if}
     </li>

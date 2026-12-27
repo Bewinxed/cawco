@@ -90,6 +90,8 @@ export class PlanPinned {
   /** The gutter its lines take, as the list's rows have it. */
   gutter = $state("0px");
   pins = $state.raw<Pin[]>([]);
+  /** Where the names' edge stands: the card's own left in the window, and the edge in it (PlanLines). */
+  rail = $state.raw({ left: 0, names: 0 });
   /** A task with a line is pointed at: the lines that aren't its step back. */
   points = $state(false);
 }
