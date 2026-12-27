@@ -1634,7 +1634,7 @@ export const createWorkItems = ({
    * Keeps what `item`'s session handed in with a finish_item until a report
    * carries it to its parent, whatever becomes of this finish: stored before
    * anything can send it back, so a hub that restarts still has it. The same
-   * one again counts once, as the latest.
+   * one again counts once, as the latest. What the one before came to is over.
    */
   const keepHandedIn = (item: WorkItemRow, asked: WorkItemSubmission): void => {
     const before = db.workItemTexts(item.id).handedIn ?? [];
@@ -3772,8 +3772,11 @@ export const createWorkItems = ({
     }
     // Continuing a held workspace ends its hold: its work is live again.
     const workspace = workspaces.continued(claimed.workspace);
+    // One transaction, as a new session's is ({@link spawnIn}): never the item on record without its brief on the way.
     return previous && session?.sessionId
-      ? continueIn(workspace, previous, session, parent, request, inputs)
+      ? db.atomically(() =>
+          continueIn(workspace, previous, session, parent, request, inputs)
+        )
       : workspace;
   };
 
@@ -5316,7 +5319,7 @@ export const createWorkItems = ({
     };
     const { machineId } = workspace;
     if (
-      db.owesSpawn(instanceId) &&
+      db.startStands(instanceId) &&
       (!online(machineId) || olderBuild(machineId) !== undefined)
     ) {
       handInsHeld.set(instanceId, { itemId: item.id, go: handAndBrief });
@@ -5341,12 +5344,28 @@ export const createWorkItems = ({
     return true;
   };
 
-  /** {@link spawnNow}, in one transaction when the caller lets go of something with it ({@link WorkItemRequest.briefed}). */
+  /**
+   * {@link spawnNow} in one transaction: a hub that ends in the middle of it
+   * leaves the item with its session's start and its brief on record, each to
+   * go from there, or none of them. What it throws undoes it only where the
+   * caller lets go of something with it ({@link WorkItemRequest.briefed}).
+   */
   const spawnIn = (...spawned: Parameters<typeof spawnNow>) => {
     const [, , , { briefed }] = spawned;
-    return briefed
-      ? db.atomically(() => spawnNow(...spawned))
-      : spawnNow(...spawned);
+    const ran = db.atomically(() => {
+      try {
+        return { started: spawnNow(...spawned) };
+      } catch (error) {
+        if (briefed) {
+          throw error;
+        }
+        return { error };
+      }
+    });
+    if ("error" in ran) {
+      throw ran.error;
+    }
+    return ran.started;
   };
 
   /**
