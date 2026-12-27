@@ -3564,17 +3564,22 @@ function hitKeys(
  * or under a band the old class kept and the step's added after it with
  * the band's variant (story 8: from the breakpoint on screen up), or under
  * the narrowest band the step written and the old class kept from the next
- * breakpoint up. A class for the part's sides alone goes after the old one.
- * `beside` is the band the step's own class is written under.
+ * breakpoint up; but beside the old one there too where a merge may stand
+ * after the literal (`merged`): on an element another class took the old
+ * one's place on (`<Button className="px-2">`), the old one kept from a
+ * breakpoint up is no longer the class it dropped, and would show there. A
+ * class for the part's sides alone goes after the old one. `beside` is the
+ * band the step's own class is written under.
  */
 function hitWrite(
   tw: Tailwind,
   hit: Hit,
   old: string,
   whole: boolean,
-  band: Band
+  band: Band,
+  merged: boolean
 ): { beside: Band; span: { end: number; start: number }; write: string } {
-  if (!whole || band.kind === "up") {
+  if (!whole || band.kind === "up" || (band.kind === "narrow" && merged)) {
     return {
       beside: band,
       span: { start: hit.end, end: hit.end },
@@ -3750,7 +3755,7 @@ async function hitSource(
     part.answer?.kind === "literal" &&
     part.answer.merges === false
   );
-  const { beside, span, write } = hitWrite(tw, hit, old, whole, band);
+  const { beside, span, write } = hitWrite(tw, hit, old, whole, band, merged);
   const keys = banded(tw, made, beside);
   if (
     hit.directive &&
