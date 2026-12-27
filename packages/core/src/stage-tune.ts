@@ -395,10 +395,11 @@ const WALKED = object({
   stamp: STAMP,
 });
 /**
- * What the page asks of elements at a literal's places that lack some of
- * its classes ({@link ADDED}): the write into the literal, as its plan, and
- * each of them. The answer is the trace's `takes`, and nothing else is
- * traced.
+ * What the page asks of elements it can't tell have a literal: at its places
+ * but without some of its classes ({@link ADDED}), or drawn from its use
+ * site at another line, with them. The write into the literal, as its plan
+ * (a removal's too, whose literals are several), and each of them. The
+ * answer is the trace's `takes`, and nothing else is traced.
  */
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
@@ -890,7 +891,7 @@ const TRACED = object({
   ),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
-  /** For an ask of `takes`: whether each of its elements has the literal, whatever a merge dropped of it; null where that can't be told. */
+  /** For an ask of `takes`: whether each of its elements has the literal, or one of a removal's, whatever a merge dropped of it; null where that can't be told. */
   takes: optional(array(nullable(boolean()))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),

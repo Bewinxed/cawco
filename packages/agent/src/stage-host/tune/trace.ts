@@ -33,6 +33,7 @@ import {
   plannedText,
   planOf,
   planText,
+  removePlanOf,
   removePlanText,
   SCALE_OF,
   sidesInOrder,
@@ -121,7 +122,7 @@ import {
   type SetterElement,
   type SetterWinner,
   settersOf,
-  takesLiteral,
+  takesWrite,
 } from "./setter/setters";
 import {
   type Beneath,
@@ -6217,29 +6218,38 @@ const askPlaced = async (
   ),
 });
 
-/** Which of the elements asked of take a write into the literal its plan names (setter/setters.ts `takesLiteral`). */
+/** Where a plan writes, each its file and offset: a change's place, or every class a removal takes out. */
+function writtenIn(
+  host: TuneHost,
+  text: string
+): { at: number; file: string }[] {
+  const change = planOf(text);
+  const places = change ? [change] : (removePlanOf(text)?.spans ?? []);
+  return places.map(({ file, start }) => ({
+    at: start,
+    file: fileOf(host.root, file),
+  }));
+}
+
+/** Which of the elements asked of take a write into the literals it stands in (setter/setters.ts `takesWrite`). */
 async function takersIn(
   host: TuneHost,
   ask: TuneAsk,
-  { els, plan: text }: TuneTakesAsk,
+  { els, plan }: TuneTakesAsk,
   reader: Reader
 ): Promise<(boolean | null)[]> {
-  const plan = planOf(text);
+  const places = writtenIn(host, plan);
   const tw = await tailwindOf(host, ask);
-  if (!(plan && tw)) {
+  if (places.length === 0 || !tw) {
     return els.map(() => null);
   }
-  const at = {
-    file: fileOf(host.root, plan.file),
-    start: plan.anchor.start,
-  };
   const standing = await Promise.all(
     els.map((one) => righted(host.root, reader, one))
   );
   return await runPromise(
     Effect.forEach(standing, ({ attributeClasses, calls, classes, stamp }) =>
-      takesLiteral(
-        at,
+      takesWrite(
+        places,
         { attributeClasses, classes, place: stamp, uses: calls },
         tw.entry
       )

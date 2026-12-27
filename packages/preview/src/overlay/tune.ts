@@ -1054,11 +1054,16 @@ const holdsPlace = (
   return vue !== undefined && keys.includes(vue);
 };
 
-/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', a Vue one with no line by its file. */
-const drawnAtUse = (at: Element, root: string, place: TuneStamp): boolean => {
-  const keys = lineKeysAt(at, root);
-  const { file, key } = placeKeyOf(place, root);
-  return keys.usedAt(key) || keys.bareIn(file) !== undefined;
+/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', or, where the chosen element's Vue use site in that file has no line, that one, by its file and its component's (another component used there draws none of it). */
+const drawnAtUse = (
+  at: Element,
+  one: { el: Element; root: string },
+  place: TuneStamp
+): boolean => {
+  const keys = lineKeysAt(at, one.root);
+  const { file, key } = placeKeyOf(place, one.root);
+  const vue = lineKeysAt(one.el, one.root).bareIn(file);
+  return keys.usedAt(key) || (vue !== undefined && keys.usedAt(vue));
 };
 
 /** Whether `at`, an element of a literal's place, has the literal, by the classes of it the chosen one carries (none where it is on every element there); null for one without them, where the write adds a class of its own, which a merge keeps. */
@@ -1232,13 +1237,14 @@ const takesRendered = (
 /** Whether `at` is drawn at a call reach's line, from its use site. */
 const drawnFrom = (
   at: Element,
-  root: string,
+  one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean =>
-  lineKeysAt(at, root).writtenAt(placeKeyOf(reach.stamp, root).key) &&
-  drawnAtUse(at, root, reach.call);
+  lineKeysAt(at, one.root).writtenAt(
+    placeKeyOf(reach.stamp, one.root).key
+  ) && drawnAtUse(at, one, reach.call);
 
-/** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link takesLiteral}); none where the host gave no literal. */
+/** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link mayTakeLiteral}); none where the host gave no literal. */
 const literalCarried = (
   el: Element,
   reach: Extract<TuneReachRule, { kind: "call" }>
@@ -1257,7 +1263,7 @@ const literalCarried = (
  * The elements a reach's selector names to tell. A line's are those Svelte
  * writes on it, and those it says nothing of, whose place only their keys
  * tell; a use site's literal, each element that carries it as the chosen one
- * does too ({@link takesLiteral}). Found once a pass for each line and
+ * does too ({@link mayTakeLiteral}). Found once a pass for each line and
  * literal: many sources ask for the same.
  */
 function* candidatesSteps(
@@ -1293,13 +1299,16 @@ function* candidatesSteps(
 }
 
 /**
- * Whether `at`, drawn at another line than the chosen element's, takes the
- * use site's literal all the same: a component the use site may draw any
- * of (`<Mark class="…">`, each harness's logo its own component) gives the
- * literal to its own element, which carries every class of it the chosen
- * one carries, and stands drawn from that use site.
+ * Whether `at`, drawn at another line than the chosen element's, may take
+ * the use site's literal all the same: it carries every class of it the
+ * chosen one carries, and stands drawn from that use site. A component the
+ * use site may draw any of (`<Mark class="…">`, each harness's logo its own
+ * component) gives the literal to its own element, and a component may hand
+ * it to several of its own; but one of them may carry the same classes of
+ * its own literal. The page can't tell the two apart: the host does, from
+ * each one's source ({@link TuneTakesAsk}).
  */
-const takesLiteral = (
+const mayTakeLiteral = (
   at: Element,
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
@@ -1308,7 +1317,7 @@ const takesLiteral = (
   return (
     carried.length > 0 &&
     carried.every((name) => at.classList.contains(name)) &&
-    drawnAtUse(at, one.root, reach.call)
+    drawnAtUse(at, one, reach.call)
   );
 };
 
@@ -1456,7 +1465,7 @@ interface ChosenPart {
   winner: TuneWinner | null;
 }
 
-/** Who a write that adds a class of its own may move, past its reach, which the page's classes can't tell: the elements of the literal's places without its classes, each one to read; and `unsure` where there is none to read. */
+/** Who a change may move, past its reach, which the page can't tell: the elements of the literal's places without its classes, where the write adds one of its own, and those of its use site at another line with them; each one to read, and the host asked of it. `unsure` where there is none to read. */
 interface MayReach {
   els: Element[];
   unsure: boolean;
@@ -1484,7 +1493,7 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
   halves: Map<Element, number>;
-  /** For a change: each element at its literal's places without its classes, set there by a class of its own as a merge would leave it, with its reading: the host is asked of them ({@link TuneTakesAsk}). */
+  /** Each element that may take its literal ({@link MayReach}), with its reading: the host is asked of them ({@link TuneTakesAsk}). Of a change's, those with the part set there by a class, as a merge would leave it. */
   may: Map<Element, Reached>;
   /** What each element it may move computes for its part's longhands with nothing drawn on it: what a change has to differ from to move it. */
   rest: Map<Element, Map<string, string>>;
@@ -5421,10 +5430,12 @@ export function startTune(deps: TuneDeps) {
   /**
    * Whether `at` is one of the elements a reach rule moves: drawn at its
    * line (with its classes), or from its call site, or carrying its class
-   * at one of its lines, or matched by its rule. Null for one at its line
-   * without the literal's classes, where the write adds a class of its own
-   * (core `ADDED`): the literal isn't on it, or a merge dropped its class
-   * and will keep the added one.
+   * at one of its lines, or matched by its rule. Null for one the page
+   * can't tell: at its line without the literal's classes, where the write
+   * adds a class of its own (core `ADDED`: the literal isn't on it, or a
+   * merge dropped its class and will keep the added one); or drawn from its
+   * call site at another line, with the literal's classes
+   * ({@link mayTakeLiteral}).
    */
   /** The element `source`'s write stands on for `part`: a class or a style the first of the chain in its reach, a rule's own place the element. */
   const standsOn = (
@@ -5452,11 +5463,15 @@ export function startTune(deps: TuneDeps) {
         const { key } = placeKeyOf(reach.stamp, root);
         return lineKeysAt(at, root).writtenAt(key) && carriesLiteral(at, reach);
       }
-      case "call":
-        return (
-          (drawnFrom(at, root, reach) || takesLiteral(at, one, reach)) &&
-          carriesLiteral(at, reach)
-        );
+      case "call": {
+        if (drawnFrom(at, one, reach)) {
+          return carriesLiteral(at, reach);
+        }
+        // Another line's: the host is asked of it.
+        return mayTakeLiteral(at, one, reach) && carriesLiteral(at, reach)
+          ? null
+          : false;
+      }
       case "stamps": {
         // One its classes can't tell (null) stays so: the host is asked of it.
         const told = atStamps(one, reach, at);
@@ -5597,11 +5612,12 @@ export function startTune(deps: TuneDeps) {
     }
     const { added } = reach;
     const setter = part.answer.links[link];
-    if (added && setter && bearerOf(setter)) {
-      // The class styles what is under the elements that carry it: what is under one without it, its rule doesn't name.
+    if (setter && bearerOf(setter)) {
+      // The class styles what is under the elements that carry it: what is under one without it, its rule doesn't name, nor what is under one that may not take it.
       may.unsure ||=
         others.length > 0 ||
-        found.some((el) => !el.classList.contains(added.beside));
+        (added !== undefined &&
+          found.some((el) => !el.classList.contains(added.beside)));
     } else {
       const on = new Set(found);
       may.els.push(...others.filter((el) => !insideTaker(el, one, reach, on)));
@@ -7124,21 +7140,28 @@ export function startTune(deps: TuneDeps) {
     plan: GatePlan,
     gate: Gate
   ): Promise<number> => {
-    const { source } = plan;
-    if (!source || gate.may.size === 0) {
+    const { removal, source } = plan;
+    const written = source?.plan ?? removal?.plan;
+    if (written === undefined || gate.may.size === 0) {
       return 0;
     }
-    const told = await takersOf(one, source.plan, [...gate.may.keys()]);
+    const told = await takersOf(one, written, [...gate.may.keys()]);
+    const built = cascade.fresh(one.el.ownerDocument)?.built;
     for (const [el, reading] of gate.may) {
       if (told.get(el)) {
-        gateTaken(one, plan, el, reading, gate);
+        if (source) {
+          gateTaken(one, plan, el, reading, gate);
+        } else {
+          gateRemoval(one, plan, el, reading, gate, built);
+        }
       }
     }
     const takers = new Set(gate.carries);
+    const reaches = source ? [source.reach] : (removal?.reach ?? []);
     return [...gate.may.keys()].filter(
       (el) =>
         (told.get(el) ?? null) === null &&
-        !insideTaker(el, one, source.reach, takers)
+        !reaches.some((reach) => insideTaker(el, one, reach, takers))
     ).length;
   };
 
@@ -7574,7 +7597,7 @@ export function startTune(deps: TuneDeps) {
     for (const [el, reading] of readings) {
       yield;
       if (deletes) {
-        gateRemoval(one, plan, el, reading, gate, built);
+        gateDeletion(one, plan, el, reading, gate, built);
       } else {
         gateChange(one, plan, el, reading, gate);
       }
@@ -7808,7 +7831,23 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** One element of a deletion's reach: drawn, where the declaration goes from it, on what it falls back to. */
+  /** One element of a deletion's reach, or one it may move, which the host is asked of ({@link mayTaken}). */
+  const gateDeletion = (
+    one: Chosen,
+    plan: GatePlan,
+    el: Element,
+    reading: Reached,
+    gate: Gate,
+    built: Built | undefined
+  ): void => {
+    if (plan.may.els.includes(el)) {
+      gate.may.set(el, reading);
+    } else {
+      gateRemoval(one, plan, el, reading, gate, built);
+    }
+  };
+
+  /** An element a deletion goes from: drawn, where the declaration goes from it, on what it falls back to. */
   const gateRemoval = (
     one: Chosen,
     plan: GatePlan,

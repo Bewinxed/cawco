@@ -1156,13 +1156,14 @@ const walked = Effect.fnUntraced(function* (
 });
 
 /**
- * Whether a literal (`at`, its file and offset) gives `element` its classes,
- * one of which the element lacks: a merge may have dropped it for another.
+ * Whether a literal written in at one of `places` gives `element` its
+ * classes, whether or not the element has them all: a merge may have
+ * dropped one for another, and another literal may have given it the same.
  * Told by the element's own walk; null where it doesn't start or end, or a
- * branch it stands in isn't proven.
+ * branch a literal stands in isn't proven.
  */
-export const takesLiteral = Effect.fn("takesLiteral")(function* (
-  at: { file: string; start: number },
+export const takesWrite = Effect.fn("takesWrite")(function* (
+  places: readonly { at: number; file: string }[],
   element: SetterElement,
   utilities: string | null
 ): Effect.fn.Return<boolean | null, never, TuneProject> {
@@ -1171,19 +1172,26 @@ export const takesLiteral = Effect.fn("takesLiteral")(function* (
   if (!(reach && start && tw)) {
     return null;
   }
-  const literal = reach.literals.find(
-    (one) => one.file === at.file && one.start === at.start
+  const given = reach.literals.filter(({ end, file, start: from }) =>
+    places.some(
+      (each) => file === each.file && from <= each.at && each.at <= end
+    )
   );
-  if (!literal) {
+  if (given.length === 0) {
     return reach.opens.length > 0 ? null : false;
   }
-  const applies = appliesOn(reach, literal, {
-    absence: !start.drawnByLibrary,
-    droppable: (name) => droppedFor(tw, name, listed),
-    listed,
-    onElement,
-  });
-  return applies === "unsure" ? null : applies === "yes";
+  const applies = given.map((literal) =>
+    appliesOn(reach, literal, {
+      absence: !start.drawnByLibrary,
+      droppable: (name) => droppedFor(tw, name, listed),
+      listed,
+      onElement,
+    })
+  );
+  if (applies.includes("yes")) {
+    return true;
+  }
+  return applies.includes("unsure") ? null : false;
 });
 
 /**
