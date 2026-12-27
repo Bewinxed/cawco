@@ -124,6 +124,8 @@ const saidIn = (
       closed.resolve();
     }
   });
+  // Closed before it was listened for.
+  chrome.windows.get(windowId).catch(() => closed.resolve());
   chrome.runtime.onMessage.addListener((said: Yes) => {
     if (said.type === "yes" && said.ceremony === ceremony) {
       yes.resolve(said);
@@ -207,15 +209,21 @@ const onRequest = async (asked: Request): Promise<void> => {
   }
   const under: SignIn = { ceremony, over: Promise.withResolvers() };
   current = under;
-  if ((await standingOf()) === "elsewhere") {
-    return;
+  // However it ends, the next press starts afresh.
+  try {
+    if ((await standingOf()) === "elsewhere") {
+      // Connected to another since this frame opened: said again, and nothing of the request answered.
+      tell({ type: "cawco:passkey_ready", connected: "elsewhere" });
+      return;
+    }
+    const came = await cameOf(asked, under).catch((error: unknown): Came => {
+      console.error(error);
+      return { failed: "site" };
+    });
+    tell({ type: "cawco:passkey_answer", ceremony, ...came });
+  } finally {
+    current = undefined;
   }
-  const came = await cameOf(asked, under).catch((error: unknown): Came => {
-    console.error(error);
-    return { failed: "site" };
-  });
-  current = undefined;
-  tell({ type: "cawco:passkey_answer", ceremony, ...came });
 };
 
 const onOver = (ceremony: string): void => {
