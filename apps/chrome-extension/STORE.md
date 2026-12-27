@@ -19,37 +19,26 @@ The store gives an extension its id from a key of its own, and the dashboard fin
 
 **Description**
 
-> CawCo runs AI agents on your own computers. An agent can use a web browser, and sometimes a site there asks for a passkey to sign in. You can answer from your phone. With this extension, you can answer from the computer in front of you too.
+> Seamless collaboration between you and your agents in CawCo.
 >
-> You need CawCo first. Get it at https://cawco.dev.
+> When an agent needs a passkey to sign in, answer from the browser you're already using.
 >
-> It works with the passkeys your browser can use: the ones in a password manager such as Bitwarden, the ones on your computer, and the ones on a security key.
->
-> How it goes:
-> 1. A site in your agent's browser asks for a passkey, and CawCo shows you. Press "Use a passkey on this computer".
-> 2. A small window names the site. Press Continue.
-> 3. Your password manager or your computer asks you to approve, as it does when you sign in yourself.
-> 4. The site signs the agent's browser in.
->
-> The first time, the extension asks whether the CawCo that's asking is yours. After that it answers only that one. Your browser also asks you to allow each new site once.
->
-> Your passkeys stay where they are. CawCo never gets a passkey's private key, a password or anything else in your password manager. It gets one signed answer, which works for that one sign-in.
+> You need CawCo: https://cawco.dev
 
 **Category**: Tools. **Language**: English. **Website**: https://cawco.dev. **Support**: support@cawco.dev.
 
-**Single purpose**: Answers a passkey request from your own CawCo with a passkey on this computer.
+**Single purpose**: Enables seamless collaboration between the user and their agents in CawCo, by relaying an agent's passkey request to the user's browser.
 
 ## Why each permission
 
-- **Access to sites (`https://*/*`, optional)**: A passkey works only on its own site, so the extension has to open that site to use it. It can't know in advance which site that will be. It asks for the one site when the person signs in to it, and gives the access back when its window closes. It has access to no site at install.
-- **scripting**: Makes the passkey request on the site's page in the extension's own window, and covers that page while it waits. It runs in no other tab.
-- **declarativeNetRequestWithHostAccess**: Applies to the extension's own window alone, by its tab. The site's page opens there without the person's cookies, follows no redirect, and runs and loads nothing. Response headers are changed only there, for that.
-- **storage**: Keeps the address of the CawCo the person connected.
+- **scripting**: Makes the passkey request in the extension's own window. A passkey only works on its own site, so access is asked for one site at a time.
+- **declarativeNetRequestWithHostAccess**: Stops the site's page from running or loading anything in the extension's own window.
+- **storage**: Remembers which CawCo the user connected.
 - **Remote code**: none.
 
 ## Privacy
 
-**Data use form**: Authentication information: a passkey's signed answer, sent to the person's own CawCo when they approve a sign-in. Nothing else is collected. It isn't sold, used for anything but the single purpose, or used for credit.
+**Data use form**: Authentication information is ticked, and nothing else: Google counts transmitting as handling, and the extension relays the signed answer to the person's own CawCo. The three certifications are ticked.
 
 **Privacy policy**: https://cawco.dev/privacy#extension, the section "The browser extension" of the one policy (`site/privacy.html`). It has to be live before the draft is submitted.
 
