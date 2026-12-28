@@ -122,39 +122,38 @@ export const paddingBox = (style: CSSStyleDeclaration, box: Edges): Edges => ({
 
 const SCROLLS = /auto|scroll/u;
 
-/** What element `el`, its border box `box`, shows its content in: its padding box, less the scrollbars that stand in it. */
+/** What element `el`, its border box `box`, shows its content in: its padding box, less the scrollbars that stand in it, at the scale it is drawn at. */
 function scrollport(
   el: Element,
   style: CSSStyleDeclaration,
   box: Edges
 ): Edges {
   const inner = paddingBox(style, box);
-  if (!(
-    isA(el, "HTMLElement") &&
-    SCROLLS.test(`${style.overflowX} ${style.overflowY}`)
-  )) {
+  if (
+    !isA(el, "HTMLElement") ||
+    el.offsetWidth === 0 ||
+    el.offsetHeight === 0
+  ) {
     return inner;
   }
+  // Its box is as drawn, its borders and scrollbars as laid out.
+  const sx = (box.right - box.left) / el.offsetWidth;
+  const sy = (box.bottom - box.top) / el.offsetHeight;
+  const left = widthOf(style.borderLeftWidth);
+  const top = widthOf(style.borderTopWidth);
+  const right = widthOf(style.borderRightWidth);
+  const bottom = widthOf(style.borderBottomWidth);
+  const scrolls = SCROLLS.test(`${style.overflowX} ${style.overflowY}`);
   // The engine gives whole px: less than one is its rounding, no scrollbar.
-  const bar = (px: number) => (px >= 1 ? px : 0);
-  const start = bar(el.clientLeft - widthOf(style.borderLeftWidth));
-  const across = bar(
-    el.offsetWidth -
-      el.clientWidth -
-      widthOf(style.borderLeftWidth) -
-      widthOf(style.borderRightWidth)
-  );
-  const down = bar(
-    el.offsetHeight -
-      el.clientHeight -
-      widthOf(style.borderTopWidth) -
-      widthOf(style.borderBottomWidth)
-  );
+  const bar = (px: number) => (scrolls && px >= 1 ? px : 0);
+  const start = bar(el.clientLeft - left);
+  const end = bar(el.offsetWidth - el.clientWidth - left - right - start);
+  const foot = bar(el.offsetHeight - el.clientHeight - top - bottom);
   return {
-    left: inner.left + start,
-    top: inner.top,
-    right: inner.right - bar(across - start),
-    bottom: inner.bottom - down,
+    left: box.left + (left + start) * sx,
+    top: box.top + top * sy,
+    right: box.right - (right + end) * sx,
+    bottom: box.bottom - (bottom + foot) * sy,
   };
 }
 
@@ -250,7 +249,7 @@ export const showsAll = (window: Edges): Shows => ({
 });
 
 /** What of `held` lets element `el` show, by its own place. */
-function placedIn(
+export function placedIn(
   el: Element,
   { position }: CSSStyleDeclaration,
   held: Shows
@@ -272,24 +271,6 @@ export const showsOf = (
   held: Shows
 ): Edges => shapedTo(el, style, box, placedIn(el, style, held));
 
-/** What element `el`, its border box `box`, lets show of what it holds, `held` letting it show itself. */
-export function showsIn(
-  el: Element,
-  style: CSSStyleDeclaration,
-  box: Edges,
-  held: Shows
-): Shows {
-  if (style.display === "contents") {
-    return held;
-  }
-  const flow = clippedTo(el, style, box, placedIn(el, style, held));
-  // Asked only where its clip is another than what such a box in it has already.
-  const fixed = flow !== held.fixed && holdsFixed(style) ? flow : held.fixed;
-  const absolute =
-    flow !== held.absolute && places(style) ? flow : held.absolute;
-  return { absolute, fixed, flow, top: held.top };
-}
-
 /** Whether `el`'s overflow is its window's: its document's root's, and its body's while the root's is visible (CSS Overflow, "propagated to the viewport"). */
 function isWindows(el: Element): boolean {
   const { body, documentElement: root } = el.ownerDocument;
@@ -298,6 +279,24 @@ function isWindows(el: Element): boolean {
   }
   const { x, y } = clipsOf(styleOf(root));
   return !(x || y);
+}
+
+/** What element `el`, its border box `box`, lets show of what it holds, `held` letting it show itself. */
+export function showsIn(
+  el: Element,
+  style: CSSStyleDeclaration,
+  box: Edges,
+  held: Shows
+): Shows {
+  if (style.display === "contents" || isWindows(el)) {
+    return held;
+  }
+  const flow = clippedTo(el, style, box, placedIn(el, style, held));
+  // Asked only where its clip is another than what such a box in it has already.
+  const fixed = flow !== held.fixed && holdsFixed(style) ? flow : held.fixed;
+  const absolute =
+    flow !== held.absolute && places(style) ? flow : held.absolute;
+  return { absolute, fixed, flow, top: held.top };
 }
 
 /** One reading of what elements of a document are let show, `window` of it seen, each worked out once: every box in the document's own viewport. */
@@ -315,7 +314,7 @@ export class Clips {
   }
 
   #within(el: Element | null): Shows {
-    if (!el || isWindows(el)) {
+    if (!el) {
       return this.#window;
     }
     let shows = this.#shows.get(el);

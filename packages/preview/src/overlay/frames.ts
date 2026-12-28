@@ -185,7 +185,15 @@ export const mapped = (to: Mapping, box: DOMRect): DOMRect =>
     box.height * to.sy
   );
 
-/** `box`, in the top viewport, in the viewport `to` maps: {@link mapped} back. */
+/** {@link mapped}, for a box that may have no end on a side. */
+export const mappedEdges = (to: Mapping, box: Edges): Edges => ({
+  left: to.x + box.left * to.sx,
+  top: to.y + box.top * to.sy,
+  right: to.x + box.right * to.sx,
+  bottom: to.y + box.bottom * to.sy,
+});
+
+/** `box`, in the top viewport, in the viewport `to` maps: {@link mappedEdges} back. */
 export const unmapped = (to: Mapping, box: Edges): Edges => ({
   left: (box.left - to.x) / to.sx,
   top: (box.top - to.y) / to.sy,
@@ -265,6 +273,21 @@ export const rectOf = (el: Element): DOMRect =>
 /** Past any page, px: where a clip that cuts on one axis alone ends on the other, for a box has no infinite side. */
 const FAR = 1e6;
 
+/** What a clip lets show, as a box; null where it cuts nothing. */
+export const clipBox = (clip: Edges): DOMRect | null => {
+  if (!Object.values(clip).some(Number.isFinite)) {
+    return null;
+  }
+  const left = Math.max(clip.left, -FAR);
+  const top = Math.max(clip.top, -FAR);
+  return new DOMRect(
+    left,
+    top,
+    Math.max(0, Math.min(clip.right, FAR) - left),
+    Math.max(0, Math.min(clip.bottom, FAR) - top)
+  );
+};
+
 /**
  * The part of the top viewport where a mark on `el` may be seen: what lets
  * it show in its own document (clips.ts), what lets each frame it stands in
@@ -278,12 +301,7 @@ export const clipOf = (el: Element, own = false): DOMRect | null => {
   let to = TOP;
   let shown = UNCUT;
   const take = (box: Edges) => {
-    shown = cut(shown, {
-      left: to.x + box.left * to.sx,
-      top: to.y + box.top * to.sy,
-      right: to.x + box.right * to.sx,
-      bottom: to.y + box.bottom * to.sy,
-    });
+    shown = cut(shown, mappedEdges(to, box));
   };
   for (const frame of framesOf(el)) {
     take(new Clips(UNCUT).on(frame));
@@ -293,17 +311,7 @@ export const clipOf = (el: Element, own = false): DOMRect | null => {
   }
   const clips = new Clips(UNCUT);
   take(own ? clips.within(el) : clips.round(el));
-  if (!Object.values(shown).some(Number.isFinite)) {
-    return null;
-  }
-  const left = Math.max(shown.left, -FAR);
-  const top = Math.max(shown.top, -FAR);
-  return new DOMRect(
-    left,
-    top,
-    Math.max(0, Math.min(shown.right, FAR) - left),
-    Math.max(0, Math.min(shown.bottom, FAR) - top)
-  );
+  return clipBox(shown);
 };
 
 /**

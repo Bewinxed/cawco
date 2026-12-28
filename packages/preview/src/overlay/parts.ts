@@ -25,17 +25,30 @@
 
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
 import { drawnBy } from "@cawco/core/realm";
-import { holdsFixed, inTopLayer } from "./clips";
+import {
+  cut,
+  type Edges,
+  holdsFixed,
+  inTopLayer,
+  placedIn,
+  type Shows,
+  showsAll,
+  showsIn,
+  UNCUT,
+} from "./clips";
 import {
   type Box,
+  clipBox,
   type FrameElement,
   frameDocument,
   into,
   isFrame,
   type Mapping,
   mapped,
+  mappedEdges,
   mappingOf,
   meets,
+  unmapped,
 } from "./frames";
 import { drawnIn, insides } from "./trees";
 
@@ -97,8 +110,8 @@ export interface Part extends Around {
 /** {@link Around} as the walk carries it: what an element hands to each kind of child. */
 interface Within {
   alpha: number;
-  /** What clips a child in the flow, one whose containing block is the nearest positioned ancestor, and a fixed one. */
-  clips: { absolute: Box | null; fixed: Box | null; flow: Box | null };
+  /** What lets a child show, by how it is placed (clips.ts), in its document's own px. */
+  clips: Shows;
   /** The order of what is painted in the flow here, and of what stacks (the stacking context's). */
   flow: readonly number[];
   held: Held;
@@ -117,25 +130,18 @@ const holds = (outer: Box, inner: Box) =>
   inner.x + inner.w <= outer.x + outer.w &&
   inner.y + inner.h <= outer.y + outer.h;
 
-/** What both boxes show; either may be null, for everywhere. */
-const both = (a: Box | null, b: Box | null): Box | null => {
-  if (!(a && b)) {
-    return a ?? b;
-  }
-  const x = Math.max(a.x, b.x);
-  const y = Math.max(a.y, b.y);
-  return {
-    x,
-    y,
-    w: Math.max(0, Math.min(a.x + a.w, b.x + b.w) - x),
-    h: Math.max(0, Math.min(a.y + a.h, b.y + b.h) - y),
-  };
-};
-
 /** `rect`, in the viewport `map` places, in the top page's px. */
 const inPage = (map: Mapping, rect: DOMRect): Box => {
   const at = mapped(map, rect);
   return { x: at.x + scrollX, y: at.y + scrollY, w: at.width, h: at.height };
+};
+
+/** `clip`, in the viewport `map` places, in the top page's px; null where it cuts nothing. */
+const clipInPage = (map: Mapping, clip: Edges): Box | null => {
+  const at = clipBox(mappedEdges(map, clip));
+  return (
+    at && { x: at.x + scrollX, y: at.y + scrollY, w: at.width, h: at.height }
+  );
 };
 
 /** Whether `el` holds words of its own, beside its child elements: drawn whole, so its text is. */
@@ -334,76 +340,34 @@ const byPaint = (a: Part, b: Part) => {
   return a.order.length - b.order.length;
 };
 
-const UNCLIPPED = new Set(["inline", "contents", "none"]);
-
-/** `el`'s padding box in the top page's px, when its `overflow` clips what it holds; null when it clips nothing. The root's overflow is the viewport's, as is the body's while the root's is visible. */
-const clipOfBox = (
-  el: Element,
-  style: CSSStyleDeclaration,
-  { map, view }: Within
-): Box | null => {
-  const clips = ({ display, overflowX, overflowY }: CSSStyleDeclaration) =>
-    !UNCLIPPED.has(display) &&
-    (overflowX !== "visible" || overflowY !== "visible");
-  const doc = el.ownerDocument;
-  if (
-    !clips(style) ||
-    el === doc.documentElement ||
-    (el === doc.body && !clips(view.getComputedStyle(doc.documentElement)))
-  ) {
-    return null;
-  }
-  const r = el.getBoundingClientRect();
-  const { offsetWidth = 0, offsetHeight = 0 } = el as HTMLElement;
-  const sx = offsetWidth > 0 ? r.width / offsetWidth : 1;
-  const sy = offsetHeight > 0 ? r.height / offsetHeight : 1;
-  return inPage(
-    map,
-    new DOMRect(
-      r.x + el.clientLeft * sx,
-      r.y + el.clientTop * sy,
-      el.clientWidth * sx,
-      el.clientHeight * sy
-    )
-  );
-};
-
 const ITEMED = /flex|grid/u;
 /** Whether the children of an element in `style` are a flex or grid box's items; with no box of its own, they are what it is (`items`). */
 const itemsOf = ({ display }: CSSStyleDeclaration, items: boolean) =>
   display === "contents" ? items : ITEMED.test(display);
 
-/** What `el` is drawn within, and what its children are. */
+/** What `el`, its box `own` in its document's px, is drawn within, and what its children are. */
 function placed(
   el: Element,
+  own: DOMRect,
   style: CSSStyleDeclaration,
   here: Within,
   seq: number
 ): { around: Around; inside: Within } {
-  const { position } = style;
-  const positioned = position !== "static";
+  const positioned = style.position !== "static";
   const top = inTopLayer(el);
   const stacks = positioned || here.items;
-  const own = isStack(style, stacks);
+  const context = isStack(style, stacks);
   const level = stacks ? Number(style.zIndex) || 0 : 0;
   // Within a stacking context: its `z-index`, what stacks over the flow of its level, then document order.
   const order =
-    top || positioned || own
+    top || positioned || context
       ? [...here.stack, top ? Number.POSITIVE_INFINITY : level, 1, seq]
       : [...here.flow, 0, 0, seq];
-  let clip = here.clips.flow;
-  if (top || position === "fixed") {
-    clip = here.clips.fixed;
-  } else if (position === "absolute") {
-    clip = here.clips.absolute;
-  }
-  const ownClip = clipOfBox(el, style, here);
-  const flow = ownClip ? both(clip, ownClip) : clip;
-  const fixed = holdsFixed(style);
   const turn = ownTurn(style);
   const around: Around = {
     alpha: here.alpha,
-    clip,
+    // Its own clip-path is its style's, which the part is drawn with.
+    clip: clipInPage(here.map, placedIn(el, style, here.clips)),
     item: here.items,
     order,
     turn: turn ? turned(here.turn, turn) : here.turn,
@@ -413,13 +377,9 @@ function placed(
     inside: {
       ...here,
       alpha: here.alpha * Number(style.opacity || 1),
-      clips: {
-        flow,
-        absolute: positioned || fixed ? flow : here.clips.absolute,
-        fixed: fixed ? flow : here.clips.fixed,
-      },
-      flow: top || positioned || own ? order : here.flow,
-      stack: top || own ? order : here.stack,
+      clips: showsIn(el, style, own, here.clips),
+      flow: top || positioned || context ? order : here.flow,
+      stack: top || context ? order : here.stack,
       items: itemsOf(style, here.items),
       turn: around.turn,
     },
@@ -489,20 +449,21 @@ export function partsIn(
       return;
     }
     const map = into(inside.map, frame);
-    const port = inPage(
-      map,
-      new DOMRect(0, 0, within.innerWidth, within.innerHeight)
+    const port = new DOMRect(0, 0, within.innerWidth, within.innerHeight);
+    // The frame's window, as far as the frame lets what it holds show.
+    const shown = cut(
+      port,
+      unmapped(map, mappedEdges(inside.map, inside.clips.flow))
     );
-    const clip = both(around.clip, port);
     const colour = groundOf(frame, within);
     if (colour) {
       seq += 1;
       parts.push({
         ...around,
         alpha: inside.alpha,
-        box: port,
+        box: inPage(map, port),
         boxOf: (el) => inPage(map, el.getBoundingClientRect()),
-        clip,
+        clip: clipInPage(map, shown),
         colour,
         el: frame,
         kind: "ground",
@@ -512,7 +473,7 @@ export function partsIn(
     }
     walk(inner.documentElement, {
       ...inside,
-      clips: { absolute: clip, fixed: clip, flow: clip },
+      clips: showsAll(shown),
       flow: around.order,
       held: heldIn(inner, within),
       items: false,
@@ -569,7 +530,8 @@ export function partsIn(
 
   /** `child` drawn, then its insides; `drawn` when a part it stands in already holds it. */
   const visit = (child: Element, here: Within, drawn: boolean) => {
-    const at = inPage(here.map, child.getBoundingClientRect());
+    const own = child.getBoundingClientRect();
+    const at = inPage(here.map, own);
     if (leftOut(child, at)) {
       return;
     }
@@ -580,7 +542,7 @@ export function partsIn(
     }
     seq += 1;
     const style = here.view.getComputedStyle(child);
-    const place = placed(child, style, here, seq);
+    const place = placed(child, own, style, here, seq);
     const kind =
       drawn || boxless ? null : kindOf(child, style, at, here, place);
     const { clip } = place.around;
@@ -605,7 +567,7 @@ export function partsIn(
   const from = alone ?? view.document.documentElement;
   const start: Within = {
     alpha: 1,
-    clips: { absolute: null, fixed: null, flow: null },
+    clips: showsAll(UNCUT),
     flow: [],
     held: heldIn(view.document, view),
     items: false,
