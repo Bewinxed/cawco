@@ -12,7 +12,7 @@ import { createRecordOf } from "@cawco/core/object-pool";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { type ByteRan, type Bytes, runBytes } from "./byte-names";
-import { hubGitEnv, isHubRemote } from "./git/hub-remote";
+import { originGitEnv } from "./git/hub-remote";
 import { poolFirst } from "./object-pool";
 import { textName } from "./text-names";
 
@@ -196,7 +196,7 @@ export const refreshDefaultBranch = async (
   pool: string,
   goesBy: string
 ): Promise<void> => {
-  const { origin } = (await createRecordOf(id)) ?? {};
+  const { foreign, origin } = (await createRecordOf(id)) ?? {};
   if (origin === undefined) {
     return;
   }
@@ -206,7 +206,7 @@ export const refreshDefaultBranch = async (
     id,
     origin,
     [`+refs/heads/${branch}:${at}`],
-    isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment(),
+    originGitEnv(origin, foreign),
     `the fetch of origin's default branch failed, so ${goesBy} the copy of it last fetched`
   );
 };

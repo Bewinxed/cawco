@@ -27,9 +27,10 @@
  * sets it right.
  */
 
-import { lstat, stat } from "node:fs/promises";
+import { lstat, realpath, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { gitPathOf, TOP_ASKED } from "@cawco/core/git-paths";
+import { scratchGitEnv, workspaceScratchRoot } from "@cawco/core/paths/roots";
 import { type Ran, runLive } from "@cawco/core/run-captured";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -37,6 +38,7 @@ import { secondsOf } from "@cawco/core/time";
 import { unhandled } from "@cawco/core/unhandled";
 import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { CONTROL_REPO_ROOT } from "@cawco/core/workspace/controls";
+import { hostGitProblem } from "./session-made";
 
 /**
  * git's exit for a folder in no repository: `die()` (usage.c) exits 128, and
@@ -51,11 +53,13 @@ const NOT_A_REPO_EXIT = 128;
  * The nearest `.git` at `root` or above it on its filesystem, when one is
  * there: git's 128 there is a repository it would not read (a damaged one,
  * someone else's), never a folder in none. Discovery stops where git's does,
- * at a filesystem boundary (`GIT_DISCOVERY_ACROSS_FILESYSTEM` unset): a
- * `.git` past it is one git rightly does not look for.
+ * at a filesystem boundary (`GIT_DISCOVERY_ACROSS_FILESYSTEM` unset) and at a
+ * session's scratch folder (core paths/roots.ts `scratchGitEnv`): a `.git`
+ * past either is one git rightly does not look for.
  */
 const gitAbove = async (root: string): Promise<string | undefined> => {
   const device = (await stat(root)).dev;
+  const ceiling = await realpath(workspaceScratchRoot()).catch(() => undefined);
   for (let at = root; ; at = dirname(at)) {
     if ((await stat(at).catch(() => undefined))?.dev !== device) {
       return;
@@ -64,7 +68,7 @@ const gitAbove = async (root: string): Promise<string | undefined> => {
     if (await lstat(dotGit).then(Boolean, () => false)) {
       return dotGit;
     }
-    if (dirname(at) === at) {
+    if (dirname(at) === at || dirname(at) === ceiling) {
       return;
     }
   }
@@ -74,7 +78,7 @@ const gitAbove = async (root: string): Promise<string | undefined> => {
 const gitRead = async (path: string, args: readonly string[]): Promise<Ran> => {
   const ran = await runLive(safeGitArgv(args), {
     cwd: path,
-    env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
+    env: { ...hostEnvironment(), ...scratchGitEnv(), ...SAFE_GIT_ENV },
   });
   switch (ran.kind) {
     case "answered":
@@ -102,10 +106,18 @@ const FILE_ORIGIN = "file:";
  * The top of the git checkout the folder at `path` is in, or undefined when
  * it is in no repository. Throws, naming the cause, for a folder in a
  * repository git does not read as a checkout: one whose config says it is
- * bare, the repository's own directory, a `.git` git will not read; and
+ * bare, the repository's own directory, a `.git` git will not read; for one
+ * that a session made and git must not run in (session-made.ts
+ * `hostGitProblem`), before git is asked anything there; and
  * when git cannot tell (it did not run, or went quiet).
  */
 export const repoTop = async (path: string): Promise<string | undefined> => {
+  const problem = await hostGitProblem(path);
+  if (problem) {
+    throw new Error(
+      `CawCo runs no git in ${path}, and leaves the folder as it is: ${problem}`
+    );
+  }
   const read = (args: readonly string[]): Promise<Ran> =>
     gitRead(path, args).catch((error: Error) => {
       throw new Error(

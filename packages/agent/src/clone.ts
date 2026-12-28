@@ -28,13 +28,13 @@ import { formatFlag, type PoolSource, readyPool } from "./object-pool";
  * The pool a clone of `source` (a repository's root or a linked worktree)
  * borrows from: the source's `origin` and object format, read with `run`.
  * Seeded, should it be made now, from `source` when that is the person's
- * own repository, never when `fromClone` (another workspace's clone, whose
- * refs a sandbox writes).
+ * own repository, never when `isMade` (one a session made, another workspace's
+ * clone among them, whose refs a sandbox writes).
  */
 export const poolSourceOf = async (
   source: string,
   run: Git,
-  fromClone: boolean
+  isMade: boolean
 ): Promise<PoolSource> => {
   const origin = await run(source, "remote", "get-url", "origin");
   const format = await run(source, "rev-parse", "--show-object-format");
@@ -42,7 +42,7 @@ export const poolSourceOf = async (
     format,
     origin,
     pool: poolAt(format, origin),
-    seed: fromClone ? undefined : source,
+    seed: isMade ? undefined : source,
   };
 };
 

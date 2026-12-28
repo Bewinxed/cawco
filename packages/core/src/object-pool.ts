@@ -30,11 +30,15 @@ import { readRecord, readRecordSync } from "./state-file";
  * stage clone or pin of a folder in no repository (agent stage-clone.ts
  * `copyCut`) is a copy of that folder, no clone: its record names the folder
  * (`copies`) in its first write, before its boundary starts, and it is held
- * as a plain folder ({@link copiedFolderSync}).
+ * as a plain folder ({@link copiedFolderSync}). `foreign` is on a clone whose
+ * `origin` a session named and not the person (agent workspace.ts
+ * `isForeign`), from its first write on: what that origin's branches hold is
+ * nobody's word here ({@link trustedPool}).
  */
 export const CreateRecordSchema = z.object({
   /** The folder in no repository this tree is a copy of, as a real path. */
   copies: z.string().optional(),
+  foreign: z.literal(true).optional(),
   origin: z.string().optional(),
   path: z.string().optional(),
   pool: z.string().optional(),
@@ -89,6 +93,15 @@ export const recordedPool = async (id: string): Promise<string | undefined> => {
   const pool = (await createRecordOf(id))?.pool;
   return pool && isPoolPath(pool) ? pool : undefined;
 };
+
+/**
+ * {@link recordedPool} where the default branch it holds is the person's word:
+ * what CawCo runs and has a harness load from a repository is what that
+ * branch says. Nothing for a clone whose origin is only a session's
+ * ({@link CreateRecordSchema} `foreign`).
+ */
+export const trustedPool = async (id: string): Promise<string | undefined> =>
+  (await createRecordOf(id))?.foreign ? undefined : await recordedPool(id);
 
 /** {@link recordedPool}, read synchronously, for an environment written in one step. */
 export const recordedPoolSync = (id: string): string | undefined => {

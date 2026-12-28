@@ -418,12 +418,67 @@ const indexInfo = (
   { mode, oid }: Entry = { mode: "0", oid: "0".repeat(commit.length) }
 ): Bytes => `${mode} ${oid}\t${nameBytes(path).toString("latin1")}\0`;
 
-/** What a cut has as origin's default branch does, not as its commit: the paths, and the index lines that say so, undefined with none. */
-interface PutBack {
-  index: Bytes | undefined;
+/** What of config a checkout has other than its commit does. */
+export interface LaidConfig {
+  /** The arguments and the input that have git's index say so; undefined where there is none. */
+  index: { args: readonly string[]; input: Bytes } | undefined;
+  /** `putBack`: as origin's default branch has it. `withheld`: not on the disk, and in no change git shows. */
+  is: "putBack" | "withheld";
   paths: readonly string[];
 }
-const NONE_PUT_BACK: PutBack = { index: undefined, paths: [] };
+const AS_COMMITTED: LaidConfig = {
+  index: undefined,
+  is: "putBack",
+  paths: [],
+};
+
+/**
+ * What a checkout of `commit` in `workspace` leaves off the disk: every path
+ * of harness config, where only a session named its origin (core
+ * object-pool.ts `foreign`), since then its default branch is nobody's word
+ * for what a harness loads. The commits keep it, so nothing of it is taken
+ * away from the repository. Undefined for any other workspace.
+ */
+export const configWithheld = async (
+  workspace: WorkspaceRef,
+  commit: string
+): Promise<LaidConfig | undefined> => {
+  if (!(await createRecordOf(workspace.id))?.foreign) {
+    return;
+  }
+  const judge = await judgeOf(workspace);
+  if (!judge) {
+    throw new Error(noDefaultBranch(workspace));
+  }
+  const { entries } = await treeOf(judge.clone, commit);
+  const paths = [...entries.keys()].filter(judge.isNamed).sort();
+  return paths.length === 0
+    ? AS_COMMITTED
+    : {
+        index: {
+          args: ["--skip-worktree", "--stdin"],
+          input: paths
+            .map((path) => `${nameBytes(path).toString("latin1")}\0`)
+            .join(""),
+        },
+        is: "withheld",
+        paths,
+      };
+};
+
+/** Those of `paths` that are harness config of `workspace` which it has only in its commits ({@link configWithheld}); none for a workspace that isn't held so. */
+export const withheldAmong = async (
+  workspace: WorkspaceRef,
+  paths: readonly string[]
+): Promise<string[]> => {
+  if (paths.length === 0 || !(await createRecordOf(workspace.id))?.foreign) {
+    return [];
+  }
+  return paths.filter(namesOf(await rootConfigPaths(workspace)));
+};
+
+const noDefaultBranch = ({ id }: WorkspaceRef): string =>
+  `this machine has no copy of the default branch that workspace ${id} is cut from`;
 
 /**
  * What a checkout of `commit` in `workspace`, just cut, has in place of the
@@ -436,19 +491,17 @@ const NONE_PUT_BACK: PutBack = { index: undefined, paths: [] };
 export const configPutBack = async (
   workspace: WorkspaceRef,
   commit: string | undefined
-): Promise<PutBack> => {
+): Promise<LaidConfig> => {
   if (commit === undefined) {
-    return NONE_PUT_BACK;
+    return AS_COMMITTED;
   }
   const judge = await judgeOf(workspace);
   if (!judge) {
-    throw new Error(
-      `this machine has no copy of the default branch that workspace ${workspace.id} is cut from`
-    );
+    throw new Error(noDefaultBranch(workspace));
   }
   const found = await judged(judge, commit);
   if (found.paths.length === 0) {
-    return NONE_PUT_BACK;
+    return AS_COMMITTED;
   }
   const [tip = EMPTY] = found.trusted;
   const entries = new Map(found.tree.entries);
@@ -475,9 +528,13 @@ export const configPutBack = async (
   const gone = [...put].filter(([, entry]) => !entry);
   const back = [...put].filter(([, entry]) => entry);
   return {
-    index: [...gone, ...back]
-      .map(([path, entry]) => indexInfo(commit, path, entry))
-      .join(""),
+    index: {
+      args: ["--index-info"],
+      input: [...gone, ...back]
+        .map(([path, entry]) => indexInfo(commit, path, entry))
+        .join(""),
+    },
+    is: "putBack",
     paths: [...put.keys()].sort(),
   };
 };

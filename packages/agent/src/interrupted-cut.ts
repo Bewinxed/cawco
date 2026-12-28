@@ -348,8 +348,7 @@ const notCheckedOut = async (
   start: string
 ): Promise<string[]> => {
   const tree = treeOf(await git(["ls-tree", "-r", "-z", "--full-tree", start]));
-  const foreign: string[] = [];
-  const untracked: string[] = [];
+  const unlike: string[] = [];
   const walk = async (rel: string): Promise<void> => {
     for (const name of await entriesAt(join(path, rel))) {
       const entry = rel ? `${rel}/${name}` : name;
@@ -359,22 +358,20 @@ const notCheckedOut = async (
       const kind = await entryKind(path, source, git, tree, entry);
       if (kind === "dir") {
         await walk(entry);
-      } else if (kind === "foreign") {
-        foreign.push(entry);
-      } else if (kind === "untracked") {
-        untracked.push(entry);
+      } else if (kind === "unlike") {
+        unlike.push(entry);
       }
     }
   };
   await walk("");
   // Story files a cut again put there are its carry's, which keeps them, and
   // no session has run in it to write another.
-  const others = untracked.filter((entry) => !isCawcoBelow(entry));
-  const strays =
-    others.length > 0
-      ? await straysAmong(path, await placedAsMade(path), others)
-      : [];
-  return [...foreign, ...strays];
+  // What stands in for config a cut left off the disk (own-config.ts
+  // `configWithheld`) is CawCo's, though the commit has a file there.
+  const others = unlike.filter((entry) => !isCawcoBelow(entry));
+  return others.length > 0
+    ? await straysAmong(path, await placedAsMade(path), others)
+    : [];
 };
 
 /** A commit's tree as `git ls-tree -r -z` lists it: each file by path, and the folders above them. */
@@ -405,9 +402,9 @@ const treeOf = (listed: string): Tree => {
 /**
  * What `entry` beside `.git` is to the checkout: a folder of the commit's to
  * walk (`dir`); a file of the commit as checkout writes it, an empty
- * submodule folder, or a copy of the source's secret file (`own`); one of
- * the commit's that differs, or a submodule folder with something in it
- * (`foreign`); anything else (`untracked`), CawCo's or a stray.
+ * submodule folder, or a copy of the source's secret file (`own`); anything
+ * else (`unlike`), one of the commit's that differs and a submodule folder
+ * with something in it among them: CawCo's or a stray.
  */
 const entryKind = async (
   path: string,
@@ -415,21 +412,21 @@ const entryKind = async (
   git: Git,
   tree: Tree,
   entry: string
-): Promise<"dir" | "own" | "foreign" | "untracked"> => {
+): Promise<"dir" | "own" | "unlike"> => {
   const file = join(path, entry);
   const found = await lstat(file);
   const want = tree.files.get(entry);
   if (found.isDirectory() && want?.mode === "160000") {
     // A submodule checkout leaves its folder empty.
-    return (await entriesAt(file)).length > 0 ? "foreign" : "own";
+    return (await entriesAt(file)).length > 0 ? "unlike" : "own";
   }
   if (found.isDirectory() && tree.dirs.has(entry)) {
     return "dir";
   }
   if (want) {
-    return (await asCheckedOut(file, found, want, git)) ? "own" : "foreign";
+    return (await asCheckedOut(file, found, want, git)) ? "own" : "unlike";
   }
-  return (await secretCopy(source, entry, file, found)) ? "own" : "untracked";
+  return (await secretCopy(source, entry, file, found)) ? "own" : "unlike";
 };
 
 /** The id git gives a blob of `size` bytes, read from `chunks`, in the object format of `object` (its length says which). */

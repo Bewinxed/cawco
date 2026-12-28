@@ -34,9 +34,10 @@ import { folderWorkOf } from "./folder-work";
 import { OutputOverflow, runHubCommand } from "./hub-command";
 import { NotOwn, readOwn, readOwnLink } from "./own-tree";
 import { fromPromise } from "./rejected";
+import { hostGitProblem } from "./session-made";
 import { isChanging, steady } from "./steady";
 import { mocksShown } from "./ui-mocks";
-import { cloneHolding } from "./workspace-records";
+import { workspaceHolding } from "./workspace-records";
 
 /** git's own exit code for "not a git repository". */
 const GIT_NOT_A_REPO = 128;
@@ -56,7 +57,11 @@ const PATCH_LIMIT = 64 * 1024 * 1024;
 
 /** A git command line run in `dir`, as `gitChanges` runs one; every `git` in it is the safe one. */
 async function shellIn(dir: string) {
-  const workspace = await cloneHolding(dir);
+  const workspace = await workspaceHolding(dir);
+  const problem = workspace ? undefined : await hostGitProblem(dir);
+  if (problem) {
+    throw new Error(`git did not run in ${dir}: ${problem}`);
+  }
   return (line: string, outputLimit?: number) =>
     runHubCommand(
       dir,

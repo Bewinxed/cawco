@@ -145,7 +145,7 @@ import { repoTop } from "./repo-top";
 import { placeSecrets } from "./secret-files";
 import { forgetInstalls, installProject } from "./stage-install";
 import { StageRefusal, WorkspaceNotHere } from "./stage-refusal";
-import { cloneHolding } from "./workspace-records";
+import { madeBy } from "./workspace-records";
 
 /**
  * What a copy of a folder leaves out, and what a stage clone's mirror and
@@ -532,9 +532,9 @@ interface Lending {
 const lendingPool = async (repo: string): Promise<Lending | undefined> => {
   const git = gitLive();
   const format = await git(repo, "rev-parse", "--show-object-format");
-  const holder = await cloneHolding(repo);
-  if (holder) {
-    const pool = await recordedPool(holder.id);
+  const made = await madeBy(repo);
+  if (made) {
+    const pool = made.workspace && (await recordedPool(made.workspace.id));
     return pool ? { format, pool } : undefined;
   }
   const origin = await git(repo, "remote", "get-url", "origin").catch(

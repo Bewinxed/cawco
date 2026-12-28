@@ -41,6 +41,7 @@ import { processesWithin } from "@cawco/core/live-processes";
 import {
   type CreateRecord,
   CreateRecordSchema,
+  createRecordOf,
   recordedPool,
 } from "@cawco/core/object-pool";
 import {
@@ -82,6 +83,7 @@ import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { carryWords } from "@cawco/core/words/carry";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { cutShort } from "@cawco/core/words/helpers";
+import { lfsWords } from "@cawco/core/words/lfs";
 import { ownConfigWords } from "@cawco/core/words/own-config";
 import { secretWords } from "@cawco/core/words/secret-files";
 import { workWords } from "@cawco/core/words/work";
@@ -222,7 +224,14 @@ import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { whatStandsAt } from "./found-folder";
 import { expandHome } from "./fs";
-import { hubGitEnv, hubRepo, hubRepoOf, isHubRemote } from "./git/hub-remote";
+import {
+  hubGitEnv,
+  hubRepo,
+  hubRepoOf,
+  isHubRemote,
+  originGitEnv,
+  rootCommitOf,
+} from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
 import { type DeclaredLfs, LFS_FILTERS } from "./git/lfs";
 import {
@@ -303,7 +312,14 @@ import {
   poolGitEnv,
   reclaimPools,
 } from "./object-pool";
-import { configPutBack, configRefusal, OWN_OBJECTS } from "./own-config";
+import {
+  configPutBack,
+  configRefusal,
+  configWithheld,
+  type LaidConfig,
+  OWN_OBJECTS,
+  withheldAmong,
+} from "./own-config";
 import { inRepository } from "./own-folder-git";
 import { keepUnread, newsSaid, readBefore, tellUnread } from "./read-first";
 import { fromPromise } from "./rejected";
@@ -326,7 +342,7 @@ import { isUnspoken } from "./text-names";
 import { mocksChanged } from "./ui-mocks";
 import { otherAt, ownerAt } from "./whose-folder";
 import { cutting, isBeingCut } from "./workspace-cuts";
-import { cloneHolding, workspaceRefs } from "./workspace-records";
+import { type MadeBy, madeBy, workspaceRefs } from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
@@ -473,23 +489,82 @@ const holdingSource = async <T>(
   }
 };
 
+/** The URL `origin` has in the repository at `root`; undefined where it names none, or is no repository. */
+const originAt = async (root: string): Promise<string | undefined> => {
+  const ran = await hostGit(root, ["remote", "get-url", "origin"]);
+  return ran.exitCode === 0 ? ran.text().trim() : undefined;
+};
+
+/**
+ * Whether the `origin` of the repository at `root`, which `made` made, is only
+ * a session's word, so that what it holds is trusted by nobody (core
+ * object-pool.ts `foreign`): any but the one of the workspace that session
+ * worked in, whose config no session writes, and that one too where it is
+ * foreign itself.
+ */
+const isForeign = async (
+  root: string,
+  { workspace }: MadeBy
+): Promise<boolean> => {
+  if (!workspace || (await createRecordOf(workspace.id))?.foreign) {
+    return true;
+  }
+  const own = await originAt(workspace.path);
+  return own === undefined || own !== (await originAt(root));
+};
+
+/** The hub's repository of project `projectId` for a repository that a session made at `repoRoot`: one of its own, by its root commit. The project's main one is the person's repository's ({@link hubRepoOf}). */
+const sessionHubRepo = async (
+  repoRoot: string,
+  projectId: string
+): Promise<string> => {
+  const root = await rootCommitOf(repoRoot);
+  if (!root) {
+    throw new Error(
+      `${repoRoot} has no commit yet, so no workspace is cut from it: commit there, then ask again.`
+    );
+  }
+  return hubRepo({ projectId, root });
+};
+
+const WEB_URL = /^https?:\/\//iu;
+
+/** Whether a workspace may be cut from `origin`, which only the session that made `repoRoot` named: one on the web, read as anyone reads it (git/hub-remote.ts `originGitEnv`), or the hub's own for it. */
+const mayRead = async (
+  origin: string,
+  repoRoot: string,
+  projectId: string | undefined
+): Promise<boolean> =>
+  isHubRemote(origin)
+    ? projectId !== undefined &&
+      origin === (await sessionHubRepo(repoRoot, projectId))
+    : WEB_URL.test(origin);
+
 /**
  * Readies source repository `repoRoot` for a workspace cut from it, inside
  * {@link inSource}: its `origin` (the hub's remote of it in `projectId` when
  * it has none, {@link hubRepoOf}), the hub's credential helper in its config when that is the hub and
  * `source` (another workspace's clone, whose config is that workspace's) is
- * none, and the branch the workspace starts from ({@link hubBase}). `hub` is
- * that origin's URL when it is the hub's, which every git that reaches it
- * runs under ({@link hubGitEnv}); a push of its large files, the one
+ * none, and the branch the workspace starts from ({@link hubBase}). Where a
+ * session made the repository and only it named the `origin` (`foreign`,
+ * {@link isForeign}), that is an address anyone may read on the web, or the
+ * hub's own repository for it, never the project's main one. `hub` is
+ * that origin's URL when it is the hub's, and `env` what every git that
+ * reaches `origin` runs under (git/hub-remote.ts `originGitEnv`); a push of its large files, the one
  * git-lfs run here, is held to the project's `declared` endpoint when it
  * has one, asked only then.
  */
 const readySource = (
   repoRoot: string,
   projectId: string | undefined,
-  fromClone: boolean,
+  { foreign, isMade }: Pick<Source, "foreign" | "isMade">,
   declared: () => Promise<DeclaredLfs | undefined>
-): Promise<{ hub: string | undefined; known: string | undefined }> =>
+): Promise<{
+  env: Record<string, string>;
+  hub: string | undefined;
+  known: string | undefined;
+  origin: string;
+}> =>
   inSource(repoRoot, async () => {
     const plain = gitLive();
     // A workspace starts from origin's default branch and lands there.
@@ -502,21 +577,28 @@ const readySource = (
           `${repoRoot} has no origin remote and belongs to no project, so it has no hub remote to cut a workspace from. Delegate from a session in a project, or add a remote with \`git remote add origin <url>\`, and delegate again.`
         );
       }
-      origin = hubRepo(await hubRepoOf(repoRoot, projectId));
+      origin = foreign
+        ? await sessionHubRepo(repoRoot, projectId)
+        : hubRepo(await hubRepoOf(repoRoot, projectId));
       await plain(repoRoot, "remote", "add", "origin", origin);
       console.info(
         `[workspace] ${repoRoot} had no origin: ${origin}, the hub's remote of it in project ${projectId}, is its origin now`
       );
     }
+    if (foreign && !(await mayRead(origin, repoRoot, projectId))) {
+      throw new Error(
+        `${repoRoot} is a repository that a session made or cloned, and its origin ${origin} is no address on the web that anyone may read, so no workspace is cut from it. Give it an https:// origin, or hand its files over as inputs.`
+      );
+    }
     // The person's own checkout keeps both copies of a binary file two
     // sides changed (git/keep-both.ts); another workspace's clone is that
     // workspace's own.
-    if (!fromClone) {
+    if (!isMade) {
       await keepBothIn(repoRoot, { config: true });
     }
     // A clone of a workspace's clone reaches the hub as that workspace does.
     const hub = isHubRemote(origin) ? origin : undefined;
-    if (hub && !fromClone) {
+    if (hub && !isMade) {
       useHubCredentialHelper(repoRoot);
     }
     const known = hub
@@ -524,7 +606,7 @@ const readySource = (
           gitLive(hubGitEnv(hub, [], await declared()))
         )
       : undefined;
-    return { hub, known };
+    return { env: originGitEnv(origin, foreign), hub, known, origin };
   });
 
 /**
@@ -1116,6 +1198,13 @@ const createNow = async (
     at ??
     cutOfAnswer(await readRecord(answerFile(id), WorkspaceArchivedSchema));
   const found = await kindAt(dir);
+  if (found.kind === "folder" && found.isMade) {
+    // A view of it would go on showing what that session puts there, the
+    // config a harness loads outside any boundary among it.
+    throw new Error(
+      `${found.folder} is a folder that a session made, and no git repository, so it cannot have a workspace. Hand its files over as inputs, or name a folder of the person's.`
+    );
+  }
   if (found.kind === "folder") {
     return await makeFolderLayer(id, found.folder, cut, asked);
   }
@@ -1124,7 +1213,7 @@ const createNow = async (
       workWords.notMadeAgain(shortId(id), found.folder, cut.carry)
     );
   }
-  return await cutClone(id, found.folder, cut, asked);
+  return await cutClone(id, found, cut, asked);
 };
 
 /** `path` at its real path, links followed; as given when it does not exist. Refused where a name on the way is no UTF-8: the hub, which names it from here on, would name another folder. */
@@ -1149,11 +1238,12 @@ const realFolder = async (path: string): Promise<string> => {
  * folder in a repository git does not read as a checkout (its config says
  * bare, its `.git` unreadable) or that git could not answer for (it went quiet):
  * none of those is a plain folder, whose workspace is a view of the live
- * folder itself.
+ * folder itself. THE ONE CHOICE TOO OF WHAT THAT FOLDER IS TRUSTED WITH: the
+ * person's own is taken at its word, and one a session made is not, wherever
+ * it stands ({@link Source}). git runs in that one only once its config was
+ * looked at (session-made.ts `hostGitProblem`).
  */
-const kindAt = async (
-  dir: string
-): Promise<{ folder: string; kind: WorkspaceKind }> => {
+const kindAt = async (dir: string): Promise<Source> => {
   await refuseAwayAt(placeAway(dir));
   const real = await realFolder(dir);
   const info = await stat(real).catch(unlessGone(undefined));
@@ -1164,8 +1254,25 @@ const kindAt = async (
     throw new Error(`${dir} is not a folder, so it cannot have a workspace`);
   }
   const top = await repoTop(real);
-  return top ? { kind: "repo", folder: top } : { kind: "folder", folder: real };
+  const folder = top ?? real;
+  const made = await madeBy(folder);
+  return {
+    folder,
+    foreign: made !== undefined && (await isForeign(folder, made)),
+    isMade: made !== undefined,
+    kind: top ? "repo" : "folder",
+  };
 };
+
+/** What a workspace is made of ({@link kindAt}). */
+interface Source {
+  folder: string;
+  /** Whether a repository's `origin` is only a session's word ({@link isForeign}). */
+  foreign: boolean;
+  /** Whether a session made it (workspace-records.ts `madeBy`), and not the person. */
+  isMade: boolean;
+  kind: WorkspaceKind;
+}
 
 /**
  * A repository workspace: a clone of its own of `repoRoot` (clone.ts
@@ -1184,13 +1291,17 @@ const kindAt = async (
  * nowhere refuses it ({@link bringHead}), since a cut anywhere else would
  * leave it behind. Something already at the path
  * refuses any cut, and is left as it is, unless it is this workspace's own
- * cut cut short ({@link clearOwnCut}). The cut is marked under way before it
+ * cut cut short ({@link clearOwnCut}). One of a repository that a session
+ * made, whose `origin` is only that session's word ({@link isForeign}), is
+ * marked so in its record before anything is there: that origin is read as
+ * anyone reads it, and the config its branches hold for a coding agent is
+ * neither laid nor run (own-config.ts `configWithheld`). The cut is marked under way before it
  * writes anything at the path, and unmarked once it is whole
  * (interrupted-cut.ts).
  */
 const cutClone = async (
   id: string,
-  repoRoot: string,
+  { folder: repoRoot, foreign, isMade }: Source,
   cut: WorkspaceCut | undefined,
   { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
@@ -1198,19 +1309,6 @@ const cutClone = async (
   const path = expandHome(`~/.worktrees/${basename(repoRoot)}-${id8}`);
   await refusePlacesAway(path, cut, [objectPoolsDir()]);
   const plain = gitLive();
-  // A workspace cut from another workspace's clone: that clone's config is
-  // the other workspace's to write. A place is a person's own repo,
-  // whose config is theirs.
-  const source = await cloneHolding(repoRoot);
-  const problem = source
-    ? await repositoryConfigProblem(
-        join(source.path, ".git"),
-        await recordedPool(source.id)
-      )
-    : undefined;
-  if (problem) {
-    throw new Error(`${repoRoot} cannot have a workspace: ${problem}`);
-  }
   // Where the project's large files live is asked of the hub only once a
   // tree marks some ({@link marksLfs}): a repository with none needs no
   // endpoint, and asks nothing a machine may not be answered.
@@ -1219,14 +1317,14 @@ const cutClone = async (
     asked ??= declaredLfs(projectId);
     return asked;
   };
-  const { hub, known } = await readySource(
+  const ready = await readySource(
     repoRoot,
     projectId,
-    Boolean(source),
+    { foreign, isMade },
     declared
   );
-  const remoteEnv = hub ? hubGitEnv(hub) : hostEnvironment();
-  const authed = hub ? gitLive(remoteEnv) : plain;
+  const { hub, known, env: remoteEnv } = ready;
+  const authed = gitLive(remoteEnv);
   const branch = branchOf(id);
   const state = join(workspacesDir(), id);
   const started = Date.now();
@@ -1246,7 +1344,13 @@ const cutClone = async (
     // Before anything at the path: a cut this agent's end cuts short is
     // found its own and cleared, at its start or the next cut.
     await markCut(id, { path, source: repoRoot, at: marked });
-    const pooled = await poolSourceOf(repoRoot, plain, Boolean(source));
+    const pooled = await poolSourceOf(repoRoot, plain, isMade);
+    if (pooled.origin !== ready.origin) {
+      throw new Error(
+        `the origin of ${repoRoot} changed from ${ready.origin} to ${pooled.origin} while a workspace was cut from it. Ask again.`
+      );
+    }
+    const marks = foreign ? ({ foreign } as const) : {};
     beginStores(id);
     // Written before the clone: archive-by-id survives a lost reply or an
     // agent restart, and the pool it borrows is on record before anything
@@ -1254,7 +1358,11 @@ const cutClone = async (
     // alternates file, the pools' reclaim).
     await writeStateFile(
       workspaceCreateFile(id),
-      JSON.stringify({ path, pool: pooled.pool } satisfies CreateRecord)
+      JSON.stringify({
+        ...marks,
+        path,
+        pool: pooled.pool,
+      } satisfies CreateRecord)
     );
     const base = await prepareClone(
       pooled,
@@ -1281,6 +1389,7 @@ const cutClone = async (
     await writeStateFile(
       workspaceCreateFile(id),
       JSON.stringify({
+        ...marks,
         path,
         origin: await plain(path, "remote", "get-url", "origin"),
         pool: pooled.pool,
@@ -1301,21 +1410,18 @@ const cutClone = async (
       });
     }
     const start = head ?? `origin/${base}`;
-    const checkout = (await marksLfs(authed, path, start))
-      ? await lfsCheckout({
+    const { config, untold } = await laidOut({ id, path }, authed, {
+      foreign,
+      head,
+      lfs: async () =>
+        await lfsCheckout({
           declared: await declared(),
           hub,
           path,
           plain,
           projectId,
           start,
-        })
-      : authed;
-    // What a session committed: the paths its harness loads outside any
-    // boundary come as origin's default branch has them.
-    const putBack = await configPutBack({ id, path }, head);
-    await checkOut(path, checkout, {
-      instead: putBack.index,
+        }),
       // On the branch it was on, or on none as it was.
       on: carried ? carried.branch : branch,
       start,
@@ -1338,10 +1444,10 @@ const cutClone = async (
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary({ id, path });
     const back = await allPutBack({ id, path }, repoRoot, carried, {
-      kept: putBack.paths,
+      kept: config.paths,
       placed,
     });
-    for (const line of toTell(lacking, putBack.paths)) {
+    for (const line of [...toTell(lacking, config), ...untold]) {
       await tell(id, line);
     }
     const left = [
@@ -1791,32 +1897,32 @@ const carryRefused = (
     : [];
 };
 
-/** What the session of a workspace just cut is told of its files: the secrets it `lacks`, and the config that isn't as its commits have it (own-config.ts). */
+/** What the session of a workspace just cut is told of its files: the secrets it `lacks`, and the config that isn't as its commits have it (own-config.ts `LaidConfig`). */
 const toTell = (
   lacks: readonly Parameters<typeof secretWords.left>[0][],
-  putBack: readonly string[]
+  { is, paths }: LaidConfig
 ): string[] => [
   ...lacks.map((one) => secretWords.left(one)),
-  ...(putBack.length > 0 ? [ownConfigWords.putBack(putBack)] : []),
+  ...(paths.length > 0 ? [ownConfigWords[is](paths)] : []),
 ];
 
-/** The new clone at `path` checked out at `start` by `git`, on the new branch `on` or on none, that branch tracking `upstream` when given; with what `instead` names as it has it (own-config.ts `configPutBack`), not as the commit does. */
+/** The new clone at `path` checked out at `start` by `git`, on the new branch `on` or on none, that branch tracking `upstream` when given; with what `config` names as it has it (own-config.ts `LaidConfig`), not as the commit does. */
 const checkOut = async (
   path: string,
   git: Git,
   {
-    instead,
+    config,
     on,
     start,
     upstream,
   }: {
-    instead: Bytes | undefined;
+    config: LaidConfig;
     on: string | undefined;
     start: string;
     upstream: string | undefined;
   }
 ): Promise<void> => {
-  if (instead === undefined) {
+  if (config.index === undefined) {
     await git(
       path,
       "checkout",
@@ -1825,8 +1931,8 @@ const checkOut = async (
       start
     );
   } else {
-    // Never on the disk as the commit has them. They stay staged so: git
-    // shows each, and a commit has them.
+    // Never on the disk as the commit has them. What is put back stays staged
+    // so: git shows each, and a commit has them.
     if (on) {
       await git(path, "branch", "--quiet", "--no-track", on, start);
       await git(path, "symbolic-ref", "HEAD", `refs/heads/${on}`);
@@ -1836,14 +1942,49 @@ const checkOut = async (
     await git(path, "read-tree", start);
     await inRepository(
       join(path, ".git"),
-      ["update-index", "-z", "--index-info"],
-      instead
+      ["update-index", "-z", ...config.index.args],
+      config.index.input
     );
     await git(path, "checkout-index", "--all", "--force", "--quiet", "--index");
   }
   if (upstream && on) {
     await git(path, "branch", "--quiet", `--set-upstream-to=${upstream}`, on);
   }
+};
+
+/**
+ * The clone of `workspace`, just cut, checked out ({@link checkOut}): with
+ * `lfs`'s git where the commit marks large files. The paths its harness loads
+ * outside any boundary come as origin's default branch has them, not as a
+ * session committed them; of a `foreign` origin, none does (own-config.ts
+ * `configWithheld`), and this host's logins go to no server it names, so its
+ * large files stay pointers. Answers that config, and what its session is
+ * still to be told.
+ */
+const laidOut = async (
+  workspace: WorkspaceRef,
+  git: Git,
+  {
+    foreign,
+    head,
+    lfs,
+    ...to
+  }: Omit<Parameters<typeof checkOut>[2], "config"> & {
+    foreign: boolean;
+    head: string | undefined;
+    lfs: () => Promise<Git>;
+  }
+): Promise<{ config: LaidConfig; untold: string[] }> => {
+  const { path } = workspace;
+  const isLarge = await marksLfs(git, path, to.start);
+  const config =
+    (await configWithheld(workspace, to.start)) ??
+    (await configPutBack(workspace, head));
+  await checkOut(path, isLarge && !foreign ? await lfs() : git, {
+    config,
+    ...to,
+  });
+  return { config, untold: isLarge && foreign ? [lfsWords.pointers] : [] };
 };
 
 /** What the session that goes on is told of a carry someone deleted: `folder`, where it was. */
@@ -2068,7 +2209,9 @@ export const workspaceBundle = async (
  * checkout smudged them before. A commit whose own commits change harness
  * project config (own-config.ts) is never checked
  * out: the host would write it into a worktree a session's harness loads
- * outside any boundary.
+ * outside any boundary. In a workspace whose origin only a session named, the
+ * commit's config stays off the disk, as at its cut (own-config.ts
+ * `configWithheld`).
  */
 export const workspaceAt = async (
   ...[workspace, , { head, bundle }, source]: ControlArgs<
@@ -2125,7 +2268,15 @@ export const workspaceAt = async (
     );
     await requireNoConfig();
     const env = { GIT_LFS_SKIP_SMUDGE: "1", ...OWN_OBJECTS };
-    await host(["checkout", "--quiet", "--force", "--detach", head], { env });
+    const withheld = await configWithheld(workspace, head);
+    await (withheld
+      ? checkOut(workspace.path, (_, ...args) => host(args, { env }), {
+          config: withheld,
+          on: undefined,
+          start: head,
+          upstream: undefined,
+        })
+      : host(["checkout", "--quiet", "--force", "--detach", head], { env }));
     await host(["clean", "-ffdq"], { env });
   });
   // Running again, as the hub found it, for the gate's first command.
@@ -2198,15 +2349,21 @@ const originNow = async (
   if (!origin) {
     return;
   }
-  const env = isHubRemote(origin) ? hubGitEnv(origin) : hostEnvironment();
+  const env = originGitEnv(origin, record.foreign);
   const pool = await poolFirst(
     workspace.id,
     origin,
     [FETCH_ORIGIN_BRANCHES],
     env
   );
+  // The pool is a folder of this machine: no login opens it, and `env` may
+  // keep git to the web.
   return pool
-    ? { env, from: pool, refspec: TAKE_ORIGIN_BRANCHES }
+    ? {
+        env: hostEnvironment(),
+        from: pool,
+        refspec: TAKE_ORIGIN_BRANCHES,
+      }
     : { env, from: origin, refspec: FETCH_ORIGIN_BRANCHES };
 };
 /** The refspec that takes `origin`'s branches as another repository of the same origin fetched them. */
@@ -2516,9 +2673,12 @@ const outermost = (paths: readonly Bytes[]): Bytes[] => {
  * directory, files git is told to pass over, submodules with something in
  * them (git-rest.ts). The repositories of their own that `listed`, its
  * status, names among the untracked are counted there already, as one
- * change each, and are only copied.
+ * change each, and are only copied. Config that its cut left off the disk
+ * (own-config.ts `configWithheld`) is nothing it holds while nothing but
+ * CawCo's stands there.
  */
 const unseenIn = async (
+  { id, path: at }: WorkspaceRef,
   clone: string,
   git: ClosedGit,
   listed: readonly Bytes[]
@@ -2535,7 +2695,20 @@ const unseenIn = async (
   ]);
   const flaggedBy = (how: "assumed" | "flagged" | "skipped"): Bytes[] =>
     [...index].flatMap(([path, entry]) => (entry[how] ? [path] : []));
-  const flagged = flaggedBy("flagged");
+  const skipped = flaggedBy("skipped");
+  const withheld = new Set(
+    await withheldAmong({ id, path: at }, skipped.map(textOf))
+  );
+  const own = cawcoWrote(clone);
+  const left = await Promise.all(
+    skipped.map(
+      async (path) =>
+        withheld.has(textOf(path)) &&
+        (own(textOf(path)) || !(await statAt(pathIn(top, path))))
+    )
+  );
+  const cutLeft = new Set(skipped.filter((_, n) => left[n]));
+  const flagged = flaggedBy("flagged").filter((path) => !cutLeft.has(path));
   const filled = await filledSubmodules(top, index);
   const nested = listed.flatMap((entry) =>
     entry.startsWith("?? ") && entry.endsWith("/")
@@ -2555,7 +2728,7 @@ const unseenIn = async (
       })),
       ...unrested.map((path): Apart => ({ from: "git", path })),
     ],
-    flagged: { assumed: flaggedBy("assumed"), skipped: flaggedBy("skipped") },
+    flagged: { assumed: flaggedBy("assumed"), skipped },
     index,
   };
 };
@@ -2805,7 +2978,7 @@ const holding = async (
     await Promise.all([
       excludedIn(workspace.path, git, entries),
       declaredIn(clone, entries, declared),
-      unseenIn(clone, git, entries),
+      unseenIn(workspace, clone, git, entries),
       holdsAny ? workIn(workspace, git, clone, base, mocks.changed) : undefined,
       placedSecrets(workspace.id),
     ]);

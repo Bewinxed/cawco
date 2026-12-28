@@ -365,6 +365,7 @@ import {
   startedWay,
 } from "./session-credential";
 import { errorText, warn } from "./session-log";
+import { hostGitProblem } from "./session-made";
 import { sessionServers } from "./session-servers";
 import {
   endProc,
@@ -398,7 +399,11 @@ import {
 } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
 import { beingCutIn, cutEnded } from "./workspace-cuts";
-import { cloneHolding, cloneRemoved } from "./workspace-records";
+import {
+  cloneHolding,
+  cloneRemoved,
+  workspaceHolding,
+} from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
 const serverAdapters = (registry: HarnessRegistry): ServerHarness[] =>
@@ -752,14 +757,19 @@ const IDLE_SWEEP_MS = 60_000;
  * {@link CONTROL_GIT_CHANGES}: exactly two read-only git commands in `cwd`.
  * `git status` refusing (exit 128: no work tree here) answers `{ repo: false }`;
  * a call that ran out or failed any other way answers `{ repo: "unread" }`.
- * In a workspace's clone they run inside its boundary, as every git call
- * there does (`safe-git.ts`): its config and hooks are the workspace's to
+ * In a workspace's clone, and in what its session made elsewhere
+ * (workspace-records.ts `madeBy`), they run inside its boundary, as every git
+ * call there does (`safe-git.ts`): its config and hooks are the workspace's to
  * write, and `git status` runs what they name (an fsmonitor, a filter). A
  * place is a person's own folder, whose protected config its boundary
  * cannot write (core workspace-policy.ts): there they run on the host.
  */
 const gitChanges = async (dir: string, since: string): Promise<GitChanges> => {
-  const workspace = await cloneHolding(dir);
+  const workspace = await workspaceHolding(dir);
+  const problem = workspace ? undefined : await hostGitProblem(dir);
+  if (problem) {
+    throw new Error(`git did not run in ${dir}: ${problem}`);
+  }
   const git = async (args: string) =>
     workspace
       ? await runHubCommand(

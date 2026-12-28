@@ -36,6 +36,7 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { signalGroup, spawnedPid } from "@cawco/core/signal";
 import { DAY_MS, secondsOf } from "@cawco/core/time";
+import { ownConfigWords } from "@cawco/core/words/own-config";
 import { queueWords } from "@cawco/core/words/queue";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { systemProgram } from "@cawco/core/workspace-needs";
@@ -49,7 +50,7 @@ import { agentCommandStarted } from "./boundary/work";
 import { runPromise } from "./daemon-runtime";
 import { fillLanded } from "./host-store-fill";
 import { copyPathSync, inCopySync, viewRunning } from "./layer";
-import { configRefusal, OWN_OBJECTS } from "./own-config";
+import { configRefusal, OWN_OBJECTS, withheldAmong } from "./own-config";
 import { fromPromise } from "./rejected";
 import { denyPathspecs, shimPaths } from "./worktree-guard";
 
@@ -795,7 +796,8 @@ const namesIn = (out: string): string[] =>
  * Either way, a move that ends 0 with a deny path the worktree holds other
  * than its HEAD does fails, naming them: nothing is dropped quietly. Before
  * any of it, a move of a HEAD or to a commit whose own commits change
- * harness project config (own-config.ts) does not run.
+ * harness project config (own-config.ts) does not run, nor does one that
+ * would lay config from an origin only a session named.
  */
 const movedCommand = async (
   cwd: string,
@@ -837,6 +839,14 @@ const movedCommand = async (
     return { exitCode: 1, stdout: "", stderr: touched.why };
   }
   const writes = namesIn(touched.out);
+  const unlaid = await withheldAmong(workspace, writes);
+  if (unlaid.length > 0) {
+    return {
+      exitCode: 1,
+      stdout: "",
+      stderr: `CawCo: the move did not run: ${ownConfigWords.unlaid(unlaid)}.\n`,
+    };
+  }
   const { moves: _moved, ...plain } = run;
   const ran =
     writes.length === 0

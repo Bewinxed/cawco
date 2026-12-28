@@ -1,3 +1,4 @@
+import { devNull } from "node:os";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { type HubRepoKey, hubRepoSegment } from "@cawco/core/hub-repo";
 import { GIT_LOCALE } from "@cawco/core/safe-git";
@@ -84,6 +85,47 @@ export const hubGitEnv = (
 });
 
 /**
+ * git's environment for a command on this host that reads `origin`, a
+ * repository that only a session named (core object-pool.ts `foreign`): as
+ * anyone reads it, over http(s) alone. A folder of this machine, a key, a
+ * login the person's git or a `.netrc` holds are none of the session's, so
+ * their config is not read, and no helper is asked.
+ */
+const strangerGitEnv = (): Record<string, string> => {
+  const host = hostEnvironment();
+  return {
+    ...host,
+    ...GIT_LOCALE,
+    ...configEnv([["credential.helper", ""]], host),
+    GIT_ALLOW_PROTOCOL: "http:https",
+    GIT_CONFIG_GLOBAL: devNull,
+    GIT_TERMINAL_PROMPT: "0",
+    HOME: devNull,
+  };
+};
+
+/** git's environment for a command on this host that reaches `origin`, that of a workspace or one being cut: whether it is `foreign` is its record's word (core object-pool.ts). */
+export const originGitEnv = (
+  origin: string,
+  foreign: boolean | undefined
+): Record<string, string> => {
+  if (isHubRemote(origin)) {
+    return hubGitEnv(origin);
+  }
+  return foreign ? strangerGitEnv() : hostEnvironment();
+};
+
+/** The root commit that keys the repository at `repoRoot` on the hub (core hub-repo.ts); empty while it has no commit. */
+export const rootCommitOf = (repoRoot: string): Promise<string> =>
+  gitLive()(
+    repoRoot,
+    "rev-list",
+    "--max-parents=0",
+    "--first-parent",
+    "HEAD"
+  ).catch(() => "");
+
+/**
  * The ref of a project's main hub repository naming the repository that took
  * it before it had a branch: a blob holding that one's root commit. Pushed
  * create-only, so of two repositories that ask at once, git's receive-pack
@@ -117,13 +159,7 @@ export const hubRepoOf = async (
 ): Promise<HubRepoKey> => {
   const plain = gitLive();
   const main: HubRepoKey = { projectId };
-  const root = await plain(
-    repoRoot,
-    "rev-list",
-    "--max-parents=0",
-    "--first-parent",
-    "HEAD"
-  ).catch(() => "");
+  const root = await rootCommitOf(repoRoot);
   if (!root) {
     return main;
   }

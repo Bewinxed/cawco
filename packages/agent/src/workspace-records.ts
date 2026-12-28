@@ -10,6 +10,8 @@ import { join, relative, sep } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { sharedWorkspaceWrites } from "@cawco/core/paths/host-policy";
+import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
   workspaceBorrowedObjectsFile,
   workspacePlaceFoldersFile,
@@ -278,3 +280,53 @@ export const cloneHolding = async (
     }
   }
 };
+
+/** Who made what stands in a folder that sessions write. */
+export interface MadeBy {
+  /** The workspace whose session did; undefined for one in no workspace, for one that is gone, and where any may write. */
+  workspace: WorkspaceRef | undefined;
+}
+
+/**
+ * WHOSE A FOLDER IS, a session's or the person's: what a session made is never
+ * the person's own, wherever it stands. A session's is all that is in a
+ * workspace's copy ({@link cloneHolding}), in the scratch folder of a
+ * workspace or of a session with none (core paths/roots.ts
+ * `workspaceScratchRoot`), whether or not that one still stands, and where
+ * every workspace writes (core paths/host-policy.ts `sharedWorkspaceWrites`).
+ * Undefined for the person's: everything else, a place among it, whose guard
+ * takes away the config of a repository made there (boundary/place-guard.ts).
+ *
+ * As with a clone, a scratch folder whose workspace's records are damaged
+ * throws that damage.
+ */
+export const madeBy = async (path: string): Promise<MadeBy | undefined> => {
+  const workspace = await cloneHolding(path);
+  if (workspace) {
+    return { workspace };
+  }
+  const at = await realOf(path);
+  const under = async (root: string): Promise<string | undefined> => {
+    const real = await realOf(root);
+    return at.startsWith(`${real}/`) ? relative(real, at) : undefined;
+  };
+  const inScratch = await under(workspaceScratchRoot());
+  if (inScratch !== undefined) {
+    const [name] = inScratch.split(sep);
+    const { refs, unread } = await scan();
+    const damaged = unread.find(({ id }) => shortId(id) === name);
+    if (damaged) {
+      throw damaged.damage;
+    }
+    return { workspace: refs.find(({ id }) => shortId(id) === name) };
+  }
+  const shared = await Promise.all(sharedWorkspaceWrites().map(under));
+  return shared.some((way) => way !== undefined)
+    ? { workspace: undefined }
+    : undefined;
+};
+
+/** The workspace whose session made what stands at `path` ({@link madeBy}): what runs there runs in its boundary. */
+export const workspaceHolding = async (
+  path: string
+): Promise<WorkspaceRef | undefined> => (await madeBy(path))?.workspace;

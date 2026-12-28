@@ -198,10 +198,10 @@ export interface FolderLook {
 }
 
 /**
- * The delegation workspace whose clone holds a folder, by the machine's own
- * workspace records: the boundary a spawn naming no workspace would run in
- * there (agent workspace-records.ts `cloneHolding`), or null when none
- * does. What a host-scope delegate's folder is refused for (hub
+ * The delegation workspace whose session made a folder (it is in the
+ * workspace's clone or its scratch folder), by the machine's own
+ * workspace records (agent workspace-records.ts `workspaceHolding`), or null
+ * when none did. What a host-scope delegate's folder is refused for (hub
  * work-items.ts `startHost`). Reads only. Args `[path]`. Answers
  * `WorkspaceRef | null`. Machine-scoped.
  */

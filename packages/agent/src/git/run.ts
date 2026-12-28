@@ -4,12 +4,9 @@
  * fetched into a checkout.
  */
 
-import { join } from "node:path";
 import { QUIET_MS } from "@cawco/core/bounded";
-import { recordedPool } from "@cawco/core/object-pool";
 import { runLive } from "@cawco/core/run-captured";
 import {
-  repositoryConfigProblem,
   SAFE_GIT_ENV,
   SAFE_GIT_FLAGS,
   safeGitArgv,
@@ -18,16 +15,15 @@ import { hostEnvironment } from "@cawco/core/session-env";
 import { secondsOf } from "@cawco/core/time";
 import { gitWaitWords } from "@cawco/core/words/git-waits";
 import { Schema } from "effect";
-import { cloneHolding } from "../workspace-records";
+import { hostGitProblem } from "../session-made";
 import { withoutCredential } from "./hub-credential";
 
 /**
  * git in `dir`, on this host, as every git call there runs (`safe-git.ts`).
- * In a workspace's clone it refuses to run while the clone's own config
- * holds a key past the allowlist, or its alternates file names a store but
- * its recorded object pool: the workspace writes both. A
- * place is a person's own folder, whose config is theirs, and
- * is never refused. `stdin`, text or a file, is fed to git when given. For
+ * In a repository a session made, a workspace's clone among them, it refuses
+ * to run while that one's config, alternates or `.git` is more than a checkout
+ * needs (session-made.ts `hostGitProblem`). A person's own, a place among
+ * them, is never refused. `stdin`, text or a file, is fed to git when given. For
  * git's local commands: one that reaches a remote is waited on by
  * {@link gitLive}, which lets a silent one go.
  */
@@ -36,13 +32,7 @@ export const hostGit = async (
   args: readonly string[],
   stdin?: string | Blob
 ) => {
-  const workspace = await cloneHolding(dir);
-  const problem = workspace
-    ? await repositoryConfigProblem(
-        join(workspace.path, ".git"),
-        await recordedPool(workspace.id)
-      )
-    : undefined;
+  const problem = await hostGitProblem(dir);
   if (problem) {
     throw new Error(`git did not run in ${dir}: ${problem}`);
   }

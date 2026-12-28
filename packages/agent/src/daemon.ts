@@ -518,7 +518,7 @@ import {
   workspaceOutputs,
   worktreeFolders,
 } from "./workspace";
-import { cloneHolding } from "./workspace-records";
+import { workspaceHolding } from "./workspace-records";
 
 /** How often the machine's interfaces are compared, for a network change (our call: a minute's stale address is a minute's wrong relay candidate). */
 const NETWORK_CHECK_MS = 30_000;
@@ -3795,10 +3795,10 @@ const startDaemon = (rediscover = false) =>
     );
     // The checkout a folder is in, as a workspace cut there reads it: read only.
     supervisor.declareControl(CONTROL_REPO_ROOT, (path) => repoRoot(path));
-    // The clone a folder is inside, as a spawn there would be bounded to it: read only.
+    // The workspace whose session made a folder, which no session runs in outside its boundary: read only.
     supervisor.declareControl(
       CONTROL_CLONE_HOLDING,
-      async (path) => (await cloneHolding(path)) ?? null
+      async (path) => (await workspaceHolding(path)) ?? null
     );
     // A place published to GitHub goes through the hub's remote first.
     supervisor.declareFencedControl(

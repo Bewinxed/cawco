@@ -15,6 +15,12 @@ export const ownConfigWords = {
   /** The session of a workspace cut again at such a commit. */
   putBack: (paths: readonly string[]) =>
     `Your commits change ${everyName(paths)}: config that your coding agent loads outside any boundary, which no workspace's commit changes. So your files there are as origin's default branch has them. Your branch and its commits are as you left them, and the difference is staged. Commit it before you hand in: a branch that keeps the change is refused.`,
+  /** A move in a workspace whose origin only a session named, to a commit that has other config. */
+  unlaid: (paths: readonly string[]) =>
+    `it brings other config that a coding agent loads outside any boundary: ${everyName(paths)}. This workspace was cut from a repository that a session made or cloned, so CawCo lays none of its config`,
+  /** The session of a workspace whose origin only a session named. */
+  withheld: (paths: readonly string[]) =>
+    `This workspace was cut from a repository that a session made or cloned, so the config in it that a coding agent loads outside any boundary is not among your files: ${everyName(paths)}. Git knows, shows no change there, and your commits keep each as it is. To read one, use \`git show HEAD:<path>\`.`,
   /** A machine that can't tell. */
   unknown:
     "this machine has no copy of origin's default branch, so it can't tell whether its commits change config that a coding agent loads outside any boundary",

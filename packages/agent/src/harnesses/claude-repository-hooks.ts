@@ -3,7 +3,9 @@
  * default branch declares, as origin has it (../default-branch.ts). They go
  * in the session's plugin with CawCo's, the fleet's and the person's
  * (claude-hooks-lock.ts). Nothing of them is read from the workspace, whose
- * files, branch and commits are a session's to write.
+ * files, branch and commits are a session's to write; and one cut from a
+ * repository that only a session named takes none (core object-pool.ts
+ * `trustedPool`).
  *
  * What one runs is the branch's too: each file it runs or reads is copied
  * from the branch to a folder beside the pool's objects ({@link copiesDir}),
@@ -27,7 +29,7 @@ import { frontMatterBlock } from "@cawco/core/fleet";
 import { makeFolder } from "@cawco/core/folders";
 import type { HookHandler } from "@cawco/core/hooks";
 import { isRecord } from "@cawco/core/is-record";
-import { recordedPool } from "@cawco/core/object-pool";
+import { trustedPool } from "@cawco/core/object-pool";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { unhandled } from "@cawco/core/unhandled";
 import type { LeftOutHook } from "@cawco/core/words/session-rules";
@@ -426,7 +428,7 @@ export const repositoryHooks = async (
   const pool =
     workspace === undefined || at.startsWith("..")
       ? undefined
-      : await recordedPool(workspace);
+      : await trustedPool(workspace);
   const tip = pool && (await defaultTip(pool));
   if (!(workspace && pool && tip)) {
     return (await declaresHooks(cwd))
