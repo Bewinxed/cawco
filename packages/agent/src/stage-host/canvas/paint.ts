@@ -149,7 +149,10 @@ const spills = (el: Element, display: string): boolean =>
  * API answers it, so it is worked out from its used values and the padding
  * box of what it is placed `against`.
  */
-function pseudoBox(style: CSSStyleDeclaration, against: Against): Edges | null {
+export function pseudoBox(
+  style: CSSStyleDeclaration,
+  against: Against
+): Edges | null {
   if (
     style.position !== "absolute" ||
     style.content === "none" ||

@@ -8,18 +8,20 @@ import { childElements } from "@cawco/core/realm";
 /** A legacy comma colour's alpha: `rgba(0, 0, 0, 0)`. */
 const LEGACY_ALPHA = /^(?:rgba|hsla)\((?:[^,]+,){3}\s*([\d.]+)\s*\)$/u;
 
-/** Whether a computed colour is see-through. */
-export function seeThrough(color: string): boolean {
+/** How opaque a computed colour is: 0 see-through, 1 opaque. */
+export function alphaOf(color: string): number {
   if (color === "transparent") {
-    return true;
+    return 0;
   }
   const slash = color.lastIndexOf("/");
   if (slash >= 0) {
-    return Number.parseFloat(color.slice(slash + 1)) === 0;
+    return Number.parseFloat(color.slice(slash + 1));
   }
-  const comma = color.match(LEGACY_ALPHA);
-  return comma ? Number.parseFloat(comma[1] ?? "1") === 0 : false;
+  return Number.parseFloat(color.match(LEGACY_ALPHA)?.[1] ?? "1");
 }
+
+/** Whether a computed colour is see-through. */
+export const seeThrough = (color: string): boolean => alphaOf(color) === 0;
 
 /** `el`'s background colour as computed in its scheme; null when it paints none. */
 export function paintedBy(el: Element): string | null {

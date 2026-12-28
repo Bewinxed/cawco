@@ -13,6 +13,7 @@ import { mappingOf, rectOf } from "@cawco/preview/overlay/frames";
 import { derivedName } from "@cawco/providers/derived-name";
 import { describe, drawnBy, goesBy, partsOf, writtenAt } from "./measure";
 import { wordsOf } from "./names";
+import { everyElementMet } from "./opaque";
 
 /** A name with the number of the one meant: `LiveDot#2`. An id never starts with a digit, so no selector ends so. */
 const NUMBERED = /^(.+)#(\d+)$/u;
@@ -113,14 +114,12 @@ function standingAt(
   const zoomed = Number(frame.style.zoom) || 1;
   const map = mappingOf(drawing);
   // A glyph that lets a press through to its button is still what stands there.
-  const seen = doc.createElement("style");
-  seen.textContent = "* { pointer-events: auto !important; }";
-  doc.head.append(seen);
+  const met = everyElementMet(doc);
   const hits = doc.elementsFromPoint(
     (at.left + x * zoomed - map.x) / map.sx,
     (at.top + y * zoomed - map.y) / map.sy
   );
-  seen.remove();
+  met.remove();
   return (
     hits.find(
       (el) =>
