@@ -57,17 +57,21 @@ export const conversationMissing = (
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/**
- * Why `root`, a harness's folder of conversations, can't say one is not in
- * it. Each conversation is a file `isOne` says, up to `depth` folders down.
- */
-export const folderUnread = async (
-  root: string,
-  depth: number,
-  isOne: (name: string) => boolean
-): Promise<Unread> => {
+/** A harness's folder of conversations: each is a file `isOne` says, up to `depth` folders down `root`. */
+export interface StoreFolder {
+  depth: number;
+  isOne: (name: string) => boolean;
+  root: string;
+}
+
+/** What a look through a store's folder met: whether it holds a conversation, and why some of it did not read. */
+const lookThrough = async ({
+  root,
+  depth,
+  isOne,
+}: StoreFolder): Promise<{ fault: Unread; holds: boolean }> => {
   let holds = false;
-  let unread: Unread;
+  let fault: Unread;
   const look = async (dir: string, left: number): Promise<void> => {
     let entries: Dirent[];
     try {
@@ -75,7 +79,7 @@ export const folderUnread = async (
     } catch (error) {
       // A link to a file is no folder of conversations.
       if (errnoCode(error) !== "ENOTDIR") {
-        unread ??= wordsOf(error);
+        fault ??= wordsOf(error);
       }
       return;
     }
@@ -88,8 +92,18 @@ export const folderUnread = async (
     }
   };
   await look(root, depth);
-  return unread ?? (holds ? undefined : holdsNone(root));
+  return { fault, holds };
 };
+
+/** Why `store` can't say a conversation is not in it. */
+export const folderUnread = async (store: StoreFolder): Promise<Unread> => {
+  const { fault, holds } = await lookThrough(store);
+  return fault ?? (holds ? undefined : holdsNone(store.root));
+};
+
+/** Why some of `store` does not read; nothing for one that reads and is empty, as a harness never used here leaves it. */
+export const folderFault = async (store: StoreFolder): Promise<Unread> =>
+  (await lookThrough(store)).fault;
 
 /** Whether `entry` of folder `dir` is a folder, a link that leads to one too. */
 export const isFolder = async (

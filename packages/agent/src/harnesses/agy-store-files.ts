@@ -324,9 +324,11 @@ export const conversationDatabase = (store: AgyStore, id: string): string =>
 
 /** Why store `store` can't say a conversation is not in it (conversation-store.ts): its databases, one a conversation. */
 export const agyStoreUnread = (store: AgyStore): Promise<Unread> =>
-  folderUnread(join(store.dir, "conversations"), 0, (name) =>
-    name.endsWith(".db")
-  );
+  folderUnread({
+    root: join(store.dir, "conversations"),
+    depth: 0,
+    isOne: (name) => name.endsWith(".db"),
+  });
 
 /**
  * Every file agy, and CawCo beside it, keeps of conversation `id` in store

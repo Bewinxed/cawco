@@ -7,17 +7,57 @@
  * another config dir (docs/advice/conversation-carry-proof.md §2).
  */
 import { readdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 import type { FolderCarrySession } from "@cawco/core/folder-move";
 import { projectSlug, sessionConfigDir } from "@cawco/core/paths/claude";
-import { sessionEntriesIn, transcriptIn, withSession } from "../claude-entries";
+import {
+  configDirUnread,
+  sessionEntriesIn,
+  transcriptIn,
+  withSession,
+} from "../claude-entries";
 import { bringBack, dropKept } from "../claude-kept";
+import { provenAbsent } from "../conversation-store";
 import { fileAt, fileReceived, stands } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
 
 const configOf = (one: FolderCarrySession): string =>
   sessionConfigDir({ accountId: one.accountId });
+
+/** The session's transcript in `config`; null when it has none there, and thrown while that dir can't say so (conversation-store.ts). */
+const transcriptOf = async (
+  config: string,
+  one: FolderCarrySession
+): Promise<string | null> => {
+  const transcript = await transcriptIn(config, one.sessionId, one.from);
+  if (!transcript) {
+    provenAbsent("claude", await configDirUnread(config));
+  }
+  return transcript;
+};
+
+const noConversation = (config: string, one: FolderCarrySession): Error =>
+  new Error(`Claude Code has no conversation ${one.sessionId} in ${config}`);
+
+/** Every entry `config` holds of the session whose transcript is `transcript`, by its path there: one in a project folder that is a link too, which the index of a dir leaves out. */
+const entriesWith = async (
+  config: string,
+  one: FolderCarrySession,
+  transcript: string | null
+): Promise<string[]> => {
+  const entries = await sessionEntriesIn(config, one.sessionId);
+  const rel = transcript && relative(config, transcript);
+  if (!rel || entries.includes(rel)) {
+    return entries;
+  }
+  const side = join(dirname(rel), one.sessionId);
+  return [
+    ...entries,
+    rel,
+    ...((await stands(join(config, side))) ? [side] : []),
+  ];
+};
 
 /** An entry's place in `config` for the folder `to`: one under `projects/<slug>/` goes under the new folder's name. */
 const filedFor = (config: string, rel: string, to: string): string => {
@@ -38,11 +78,9 @@ export const claudeFolderCarry: FolderCarry = {
       const config = configOf(one);
       const into = join(config, "projects", projectSlug(one.to));
       await bringBack(config, one.sessionId);
-      const transcript = await transcriptIn(config, one.sessionId, one.from);
+      const transcript = await transcriptOf(config, one);
       if (!transcript) {
-        throw new Error(
-          `Claude Code has no conversation ${one.sessionId} in ${config}`
-        );
+        throw noConversation(config, one);
       }
       const from = dirname(transcript);
       if (from === into) {
@@ -65,7 +103,11 @@ export const claudeFolderCarry: FolderCarry = {
     withSession(one.sessionId, async () => {
       const config = configOf(one);
       await bringBack(config, one.sessionId);
-      return (await sessionEntriesIn(config, one.sessionId)).map((rel) => ({
+      const transcript = await transcriptOf(config, one);
+      if (!transcript) {
+        throw noConversation(config, one);
+      }
+      return (await entriesWith(config, one, transcript)).map((rel) => ({
         from: join(config, rel),
         name: rel,
       }));
@@ -87,7 +129,8 @@ export const claudeFolderCarry: FolderCarry = {
   drop: (one) =>
     withSession(one.sessionId, async () => {
       const config = configOf(one);
-      for (const rel of await sessionEntriesIn(config, one.sessionId)) {
+      const transcript = await transcriptOf(config, one);
+      for (const rel of await entriesWith(config, one, transcript)) {
         await removeTree(join(config, rel));
       }
       await dropKept(one.sessionId);

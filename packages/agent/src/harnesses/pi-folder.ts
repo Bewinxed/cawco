@@ -6,36 +6,48 @@
  * folder, here or on another machine. Proven by run on 1.5.2
  * (docs/advice/conversation-carry-proof.md §4).
  */
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import type { FolderCarrySession } from "@cawco/core/folder-move";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { provenAbsent } from "../conversation-store";
 import { fileAt, fileReceived } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
-import { piSessionPath } from "./pi-services";
+import { piSessionPath, piStoreUnread } from "./pi-services";
 
 /** The folder pi keeps the sessions of `cwd` in. */
 const sessionDirOf = (cwd: string): string =>
   SessionManager.create(cwd).getSessionDir();
 
-const noSession = (sessionId: string, cwd: string): Error =>
-  new Error(`pi has no conversation ${sessionId} under ${cwd}`);
+/** The session's file, whichever folder holds it; undefined when pi has none, and thrown while its store can't say so (conversation-store.ts). */
+const fileOf = async (one: FolderCarrySession): Promise<string | undefined> => {
+  const file = await piSessionPath(one.sessionId, one.from);
+  if (!file) {
+    provenAbsent("pi", await piStoreUnread());
+  }
+  return file;
+};
+
+/** {@link fileOf} a session that is to be carried: one pi has none of is thrown. */
+const fileToCarry = async (one: FolderCarrySession): Promise<string> => {
+  const file = await fileOf(one);
+  if (!file) {
+    throw new Error(`pi has no conversation ${one.sessionId}`);
+  }
+  return file;
+};
 
 export const piFolderCarry: FolderCarry = {
   here: async (one) => {
-    const file = await piSessionPath(one.sessionId, one.from);
-    if (!file) {
-      if (await piSessionPath(one.sessionId, one.to)) {
-        return;
-      }
-      throw noSession(one.sessionId, one.from);
+    const file = await fileToCarry(one);
+    const into = sessionDirOf(one.to);
+    // There already: this carry ran before, or a start filed it.
+    if (dirname(file) !== into) {
+      await fileAt(file, join(into, basename(file)));
     }
-    await fileAt(file, join(sessionDirOf(one.to), basename(file)));
   },
   tops: async (one) => {
-    const file = await piSessionPath(one.sessionId, one.from);
-    if (!file) {
-      throw noSession(one.sessionId, one.from);
-    }
+    const file = await fileToCarry(one);
     return [{ from: file, name: basename(file) }];
   },
   take: (one, mine) =>
@@ -45,7 +57,7 @@ export const piFolderCarry: FolderCarry = {
       (rel) => join(sessionDirOf(one.to), rel)
     ),
   drop: async (one) => {
-    const file = await piSessionPath(one.sessionId, one.from);
+    const file = await fileOf(one);
     if (file) {
       await removeTree(file);
     }

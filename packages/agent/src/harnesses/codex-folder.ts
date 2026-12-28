@@ -12,25 +12,33 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { codexStoreDir } from "@cawco/core/paths/harnesses";
+import { isFolder, provenAbsent } from "../conversation-store";
 import { fileReceived } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
+import { codexStoreUnread } from "./codex-history";
 
 const sessionsDir = (): string => join(codexStoreDir(), "sessions");
 
-/** A thread's rollout file in this machine's store, by its id: its path under `sessions/`. */
+/** A thread's rollout file in this machine's store, by its id: its path under `sessions/`, a folder each for its year, month and day. */
 const rolloutOf = async (
   threadId: string,
   dir = sessionsDir(),
-  under = ""
+  under = "",
+  left = 3
 ): Promise<string | undefined> => {
   const entries = await readdir(dir, { withFileTypes: true }).catch(
     unlessGone<Dirent[]>([])
   );
   for (const entry of entries) {
     const rel = under ? `${under}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      const found = await rolloutOf(threadId, join(dir, entry.name), rel);
+    if (left > 0 && (await isFolder(dir, entry))) {
+      const found = await rolloutOf(
+        threadId,
+        join(dir, entry.name),
+        rel,
+        left - 1
+      );
       if (found) {
         return found;
       }
@@ -40,10 +48,19 @@ const rolloutOf = async (
   }
 };
 
+/** {@link rolloutOf} thread `threadId`; undefined when Codex has none, and thrown while its store can't say so (conversation-store.ts). */
+const storedRollout = async (threadId: string): Promise<string | undefined> => {
+  const rel = await rolloutOf(threadId);
+  if (!rel) {
+    provenAbsent("codex", await codexStoreUnread());
+  }
+  return rel;
+};
+
 export const codexFolderCarry: FolderCarry = {
   here: () => Promise.resolve(),
   tops: async (one) => {
-    const rel = await rolloutOf(one.sessionId);
+    const rel = await storedRollout(one.sessionId);
     if (!rel) {
       throw new Error(`Codex has no thread ${one.sessionId} on this machine`);
     }
@@ -56,7 +73,7 @@ export const codexFolderCarry: FolderCarry = {
       (rel) => join(sessionsDir(), rel)
     ),
   drop: async (one) => {
-    const rel = await rolloutOf(one.sessionId);
+    const rel = await storedRollout(one.sessionId);
     if (rel) {
       await removeTree(join(sessionsDir(), ...rel.split("/")));
     }
