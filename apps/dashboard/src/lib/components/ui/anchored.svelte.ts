@@ -200,11 +200,10 @@ function triggerOf(surface: HTMLElement): Element | null {
  * Where the last context menu was asked for: a right press or the menu key
  * (`contextmenu`), or a finger or pen pressed on a context menu's trigger,
  * where bits-ui's long press opens it if the press is held
- * (`ContextMenuTriggerState`, patches/bits-ui). A menu takes it as it
- * opens (`seek`). A `contextmenu` while a menu stands open asks it again
- * (a second right press moves it there); a press asks nothing of a menu
- * already open, so a finger's tap on an open menu's item leaves the menu
- * standing where it opened.
+ * (`ContextMenuTriggerState`). A menu takes it as it opens (`seek`). A
+ * `contextmenu` while a menu stands open asks it again (a second right press
+ * moves it there); a press asks nothing of a menu already open, so a finger's
+ * tap on an open menu's item leaves the menu standing where it opened.
  */
 let pointer: { x: number; y: number } | null = null;
 /** Every open-at-the-pointer layer's point, moved with each `contextmenu`. */
