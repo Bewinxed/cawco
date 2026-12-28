@@ -2203,6 +2203,11 @@ export const instancesDb = (core: DbCore): InstancesDb => {
               endAttempts: 0,
               // Ended, it starts no more, however long its machine is away.
               ...NO_START,
+              // A start that waited said that the session goes on by itself:
+              // with the wait, its words go.
+              ...(row.lastErrorKind === "not-written"
+                ? { lastError: null, lastErrorKind: null }
+                : {}),
               keepAliveEnabled: false,
               keepAliveTurn: null,
               keepAliveStopped: null,

@@ -6879,7 +6879,11 @@ export const createWorkItems = ({
           return;
         }
         const reason = workWords.cutAgainWaits(ws, message);
-        console.info(`[workspaces] ${instanceId}: ${reason}`);
+        // Said once for each reason, not at every try: its row holds the last one.
+        const [now] = db.getInstancesByIds([instanceId]);
+        if (now?.lastError !== reason) {
+          console.info(`[workspaces] ${instanceId}: ${reason}`);
+        }
         recutWaits?.(instanceId, reason);
         cutTries.notYet(instanceId, stop === "away", ask);
       };
