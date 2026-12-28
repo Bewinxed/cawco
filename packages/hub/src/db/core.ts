@@ -5,7 +5,7 @@
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
 import { CLAUDE } from "@cawco/core/harness/claude";
-import { and, eq, isNotNull, not, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   isReadonlyArrayNonEmpty,
@@ -19,6 +19,7 @@ import { inArray } from "./in-array";
 import { walkOwned } from "./owned-rows";
 import {
   artifacts,
+  designProposals,
   fleetDeniedTools,
   instanceAliases,
   instanceConversations,
@@ -207,7 +208,19 @@ export const dbCore = (
     // went); and what their credentials granted ends.
     walkOwned(
       "drop",
-      { session_identities: () => revokeIdentities(tx, list) },
+      {
+        design_proposals: () => {
+          tx.delete(designProposals)
+            .where(
+              and(
+                inArray(designProposals.instanceId, list),
+                isNull(designProposals.approvedIn)
+              )
+            )
+            .run();
+        },
+        session_identities: () => revokeIdentities(tx, list),
+      },
       ({ column, drop }) => {
         const name = column.table;
         const by = sql.identifier(column.name);

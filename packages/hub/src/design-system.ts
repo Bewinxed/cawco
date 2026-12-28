@@ -60,7 +60,10 @@
  * Needs you with its diff (core permission-presentation.ts, the memory
  * proposal's card), kept in `design_proposals` and parked again when the hub
  * starts. Approve writes it through `design_write` where it was proposed and
- * commits it as the person; Deny leaves design/ as it was. The proposing
+ * commits it as the person; Deny leaves design/ as it was. One approved into
+ * a clone is kept until its change is on the default branch, and the hub
+ * writes it there itself when the clone's work item ends without having
+ * brought it ({@link createDesignSystem}'s `bring`). The proposing
  * session is told either way. The person's own edits are theirs, never
  * proposals; Caw's folder_write refuses design/ (memory.ts `personsTier`).
  */
@@ -92,7 +95,7 @@ import {
 import { resolverFiles, tokensIn } from "@cawco/design-tokens/dtcg-resolver";
 import { readTailwindTheme } from "@cawco/design-tokens/tailwind-theme";
 import { namedAndMore } from "@cawco/providers/names";
-import { Effect, Predicate } from "effect";
+import { Effect, Predicate, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import { parsers } from "prettier/plugins/babel";
 import { printers } from "prettier/plugins/estree";
@@ -100,8 +103,9 @@ import { format } from "prettier/standalone";
 import type { DbShape } from "./db";
 import type { DesignProposalRow } from "./db/design-checks";
 import type { WorkItemRow } from "./db/project-work";
+import type { PlaceRow } from "./db/projects";
 import { boardTitle } from "./labels";
-import { LANDED_BRANCH } from "./landed-branch";
+import { LANDED_BRANCH, onlineCheckouts } from "./landed-branch";
 import type { HubLifetimeShape } from "./lifetime";
 import { awayProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
@@ -1569,6 +1573,43 @@ const landedStore = (
   };
 };
 
+/** The trailer naming the proposal a commit of design/ carries out: a landing's rebase, which makes the commit anew, keeps it. */
+const PROPOSAL_TRAILER = "Proposal";
+
+/**
+ * Whether the default branch of the repository at `at`, fetched now, holds
+ * the commit that carried out proposal `id`, by its trailer; a problem when
+ * it could not be read. Read from the branch's own commits, as no record of
+ * a landing holds every way there: an item stopped between its push and its
+ * record keeps none (landing-run.ts `LANDING_ENDED`), nor does a pull
+ * request merged later.
+ */
+const landedHolds = async (run: Run, at: RepositoryAt, id: string) => {
+  const result = await runIn(
+    run,
+    at
+  )(
+    [
+      `${SAFE_GIT_SHELL}set -u`,
+      LANDED_BRANCH,
+      `[ "$f" = 1 ] || { echo "origin could not be fetched: $e" >&2; exit 4; }`,
+      `git log -1 --format=%H --fixed-strings --grep=${shellQuote(`${PROPOSAL_TRAILER}: ${id}`)} "refs/remotes/origin/$b"`,
+    ].join("\n")
+  );
+  return result.exitCode === 0
+    ? result.stdout.trim() !== ""
+    : problem(502, {
+        code: "design-history-unread",
+        detail: failedWords(
+          `the default branch of ${at.root}'s origin could not be read`,
+          result
+        ),
+      });
+};
+
+/** How often a change the person approved that is not on the default branch yet is tried again. */
+const BRING_EVERY_MS = 5 * 60_000;
+
 /** The trailer naming the session whose proposal a folder commit of design/ is. */
 const SESSION_TRAILER = "Session";
 
@@ -1863,6 +1904,7 @@ export const createDesignSystem = (deps: {
     DbShape,
     | "designChecks"
     | "getInstancesByIds"
+    | "machineKnown"
     | "namedMachines"
     | "project"
     | "projectAttempts"
@@ -1907,6 +1949,20 @@ export const createDesignSystem = (deps: {
     line: string,
     personSaid?: string[]
   ) => boolean;
+  /** Tells the sessions above a proposal's what became of its approval (delegate-waits.ts `afterApproval`), each once. */
+  tellAbove: (
+    ask: { delegate: string; requestId: string; what: string },
+    mark: "approval-owed" | "approval-over",
+    line: string,
+    how: string
+  ) => void;
+  /** Tells the person, wherever they are, that a change they approved closed (push.ts `approvalClosed`). */
+  approvalClosed: (closed: {
+    instanceId: string;
+    line: string;
+    projectId: string;
+    proposal: string;
+  }) => void;
 }) => {
   /** Open proposals, by id. */
   const open = new Set<string>();
@@ -2068,9 +2124,22 @@ export const createDesignSystem = (deps: {
         `The project's checkout is on ${machineName(deps.db, checkout.machineId)}, which is offline. Try again once it is back.`
       );
     }
+    const repo = await repositoryOf(checkout);
+    if (repo instanceof ElysiaStatus) {
+      return repo;
+    }
+    const place: ProposalPlace = { repo };
+    return place;
+  };
+
+  /** The repository a checkout of the project is in, by its top. */
+  const repositoryOf = async ({
+    machineId,
+    path,
+  }: Pick<PlaceRow, "machineId" | "path">) => {
     const top = await deps.run(
-      checkout.machineId,
-      checkout.path,
+      machineId,
+      path,
       `${SAFE_GIT_SHELL}git ${TOP_ASKED.join(" ")}`,
       COMMAND_MS
     );
@@ -2078,13 +2147,11 @@ export const createDesignSystem = (deps: {
     if (top.exitCode !== 0 || !root) {
       return problem(409, {
         code: "design-no-repository",
-        detail: `The project's checkout ${checkout.path} is not a repository, so design/ has no root to go at. Work from the project's folder.`,
+        detail: `The project's checkout ${path} is not a repository, so design/ has no root to go at. Work from the project's folder.`,
       });
     }
-    const place: ProposalPlace = {
-      repo: { machineId: checkout.machineId, root },
-    };
-    return place;
+    const repo: RepositoryAt = { machineId, root };
+    return repo;
   };
 
   /** What `item`'s own task landed while it is open ({@link ownLandings}). */
@@ -2218,6 +2285,8 @@ export const createDesignSystem = (deps: {
       files: based,
       preview,
       toolUseId: toolUseId ?? null,
+      approvedIn: null,
+      approvedRepository: null,
       createdAt: new Date(),
     };
     deps.db.designChecks.propose(row);
@@ -2396,28 +2465,25 @@ export const createDesignSystem = (deps: {
       : Promise.resolve();
   };
 
-  /** Approve: `files` written through design_write at `place`, and committed. Answers the commit and where it is. */
+  /** What the commit that carries out `row` says. */
+  const messageOf = (row: DesignProposalRow): string =>
+    `design: ${row.why}\n\n${PROPOSAL_TRAILER}: ${row.id}`;
+
+  /** The store at `place` that carries out `row`: read to judge it and written once it applies, so nothing is written over a change it did not read. */
+  const storeFor = (row: DesignProposalRow, place: ProposalPlace) =>
+    storeAt(row.projectId, place, row.instanceId, YOU.name, messageOf(row));
+
+  /** `files`, the changes of `row` that apply to `store`, written through design_write and committed. Answers the commit and where it is. */
   const apply = async (
     row: DesignProposalRow,
-    place: ProposalPlace,
+    store: DesignStore,
     files: DesignFile[]
   ) => {
-    const message = `design: ${row.why}\n\nProposal: ${row.id}`;
-    const store = storeAt(
-      row.projectId,
-      place,
-      row.instanceId,
-      YOU.name,
-      message
-    );
-    if (store instanceof ElysiaStatus) {
-      return store;
-    }
     const written = await writeDesign(store, files, true);
     if (written instanceof ElysiaStatus) {
       return written;
     }
-    const sha = await store.commit(message);
+    const sha = await store.commit(messageOf(row));
     return sha instanceof ElysiaStatus ? sha : { sha, where: store.where };
   };
 
@@ -2447,7 +2513,7 @@ export const createDesignSystem = (deps: {
     if (place instanceof ElysiaStatus) {
       return place;
     }
-    const store = storeAt(row.projectId, place, row.instanceId, YOU.name);
+    const store = storeFor(row, place);
     if (store instanceof ElysiaStatus) {
       return store;
     }
@@ -2471,12 +2537,228 @@ export const createDesignSystem = (deps: {
         ),
       });
     }
-    const committed = await apply(row, place, applies.files);
+    const committed = await apply(row, store, applies.files);
     if (committed instanceof ElysiaStatus) {
       return committed;
     }
+    const own = place.repo?.workspace && workspaceOfSession(row.instanceId);
+    if (own) {
+      deps.db.designChecks.approveProposal(
+        row.id,
+        own.item.id,
+        rootCommitOf(row.projectId, own.workspace)
+      );
+      // The item may have ended while this was being committed.
+      bringOwed();
+    } else {
+      deps.db.designChecks.dropProposal(row.id);
+    }
     await recheckAt(place);
     return committed;
+  };
+
+  /** The root commit of the project's checkout `workspace` was cut from; null when it is none of the project's, or was not read. */
+  const rootCommitOf = (
+    projectId: string,
+    { machineId, repoRoot }: { machineId: string; repoRoot: string }
+  ): string | null =>
+    deps.db
+      .project(projectId)
+      ?.places.find(
+        (place) => place.machineId === machineId && place.path === repoRoot
+      )?.root ?? null;
+
+  /** What a proposal's session and those above it read of the commit that carried it out. */
+  const writtenWords = ({ sha, where }: { sha: string; where: string }) =>
+    `it is written and committed as ${shortSha(sha)}: ${where}.`;
+
+  /** `row`'s ask, as the sessions above its proposer are told of it. */
+  const askOf = (row: DesignProposalRow) => ({
+    delegate: row.instanceId,
+    requestId: row.id,
+    what: row.why,
+  });
+
+  /**
+   * Where an approval goes once its clone's item is over: the repository the
+   * clone was cut from; with that machine away or removed, another checkout
+   * of the same repository. "waits" while the item may still land it, or
+   * while every machine that can write it is away; a problem when none can.
+   */
+  const placeOfApproval = async (row: DesignProposalRow) => {
+    const item = row.approvedIn ? deps.db.workItem(row.approvedIn) : undefined;
+    const [workspace] = item ? deps.db.workspacesNamed(item.workspaceId) : [];
+    const known = workspace && deps.db.machineKnown(workspace.machineId);
+    if (known && item && isLive(item.state)) {
+      return "waits" as const;
+    }
+    if (known && deps.online(workspace.machineId)) {
+      return {
+        machineId: workspace.machineId,
+        root: workspace.repoRoot,
+      } satisfies RepositoryAt;
+    }
+    const project = deps.db.project(row.projectId);
+    // Forgotten with its project, which the trash can bring back.
+    if (!project) {
+      return "waits" as const;
+    }
+    const same = project.places.filter(
+      (place) =>
+        place.kind === "checkout" &&
+        row.approvedRepository !== null &&
+        place.root === row.approvedRepository
+    );
+    const [checkout] = onlineCheckouts({ places: same }, deps.online);
+    if (checkout) {
+      return await repositoryOf(checkout);
+    }
+    return known || same.length > 0
+      ? ("waits" as const)
+      : problem(409, {
+          code: "design-no-checkout",
+          detail:
+            "the checkout its clone was cut from is gone, and the project has no other of that repository.",
+        });
+  };
+
+  /**
+   * An approval that no longer applies on the default branch: the person
+   * answered it already, so each who counts on it is told here that it closed.
+   */
+  const closeApproved = (row: DesignProposalRow, closing: Closing): void => {
+    deps.tell(row.instanceId, closing.told, closing.line);
+    deps.tellAbove(
+      askOf(row),
+      "approval-over",
+      closing.line,
+      `${closing.why}.`
+    );
+    deps.approvalClosed({
+      instanceId: row.instanceId,
+      line: closing.line,
+      projectId: row.projectId,
+      proposal: row.id,
+    });
+    deps.db.designChecks.dropProposal(row.id);
+    console.log(
+      `[design] ${row.projectId}: ${row.id} was approved and closed, ${closing.why}`
+    );
+  };
+
+  /**
+   * A CHANGE THE PERSON APPROVED REACHES THE DEFAULT BRANCH: an approval
+   * committed in a clone, once the clone's item is over. On the branch
+   * already, by its commit ({@link landedHolds}) or by what design/ says
+   * there, it is done; else the hub writes it there, by the one rule an
+   * unanswered proposal is held to; no longer applying, it closes and is
+   * said so. Safe to run twice: a run cut off after its push finds its own
+   * commit. A problem leaves it owed.
+   */
+  const bring = async (row: DesignProposalRow) => {
+    const repo = await placeOfApproval(row);
+    if (repo === "waits" || repo instanceof ElysiaStatus) {
+      return repo;
+    }
+    const held = await landedHolds(deps.run, repo, row.id);
+    if (held instanceof ElysiaStatus) {
+      return held;
+    }
+    const done = () => deps.db.designChecks.dropProposal(row.id);
+    if (held) {
+      return done();
+    }
+    const store = landedStore(deps.run, repo, messageOf(row));
+    const applies = await appliesAt(store, row.files);
+    if (applies instanceof ElysiaStatus) {
+      return applies;
+    }
+    if (!applies) {
+      return closeApproved(row, unbased(row));
+    }
+    if ("stale" in applies) {
+      return closeApproved(row, staleAt(row, applies.stale));
+    }
+    const left = await previewDesign(store, applies.files);
+    if (left instanceof ElysiaStatus) {
+      return left;
+    }
+    if (left.length === 0) {
+      return done();
+    }
+    const committed = await apply(row, store, applies.files);
+    if (committed instanceof ElysiaStatus) {
+      return committed;
+    }
+    console.log(
+      `[design] ${row.projectId}: ${row.id} was approved in a clone that never landed it, committed as ${shortSha(committed.sha)}: ${committed.where}`
+    );
+    tellWritten(row, committed);
+    deps.tellAbove(
+      askOf(row),
+      "approval-over",
+      noticeWords.askAnswered.ran,
+      writtenWords(committed)
+    );
+    done();
+    await recheckAt({ repo });
+  };
+
+  /** One run of {@link bring} at a time, so no approval is written twice. */
+  const bringing = Semaphore.makeUnsafe(1);
+
+  /** Each approval still owed to the default branch brought there ({@link bring}); one that can't be now stays owed, and is tried again. */
+  const bringOwed = (): void => {
+    if (deps.db.designChecks.approvals().length === 0) {
+      return;
+    }
+    const each = Effect.fn("design.bring")(function* (row: DesignProposalRow) {
+      const refused = yield* Effect.tryPromise(() => bring(row)).pipe(
+        Effect.map((came) =>
+          came instanceof ElysiaStatus ? came.response.detail : undefined
+        ),
+        // The hub's command runner throws when a machine does not answer.
+        Effect.catch(({ cause }) =>
+          Effect.succeed(
+            `${cause instanceof Error ? cause.message : String(cause)}.`
+          )
+        )
+      );
+      if (refused !== undefined) {
+        console.warn(
+          `[design] ${row.projectId}: ${row.id} was approved and is not on the default branch yet: ${refused}`
+        );
+        deps.tellAbove(
+          askOf(row),
+          "approval-owed",
+          askWords.proposalOwedLine,
+          askWords.proposalOwed(refused)
+        );
+      }
+    });
+    deps.lifetime.fork(
+      "approved design changes brought to the default branch",
+      bringing.withPermits(1)(
+        Effect.suspend(() =>
+          Effect.forEach(deps.db.designChecks.approvals(), each, {
+            discard: true,
+          })
+        )
+      )
+    );
+  };
+
+  /** Its session told that `row`, which the person approved, is committed. */
+  const tellWritten = (
+    row: DesignProposalRow,
+    committed: { sha: string; where: string }
+  ): void => {
+    const files = row.preview.map((file) => file.path).join(", ");
+    deps.tell(
+      row.instanceId,
+      `The person approved your design proposal ${row.id} (${files}): ${writtenWords(committed)}`,
+      noticeWords.askAnswered.ran
+    );
   };
 
   /** Its session told how the person answered `row`: denied, or approved and committed as `sha` at `where`. */
@@ -2486,8 +2768,8 @@ export const createDesignSystem = (deps: {
       | { denied: Extract<PermissionResult, { behavior: "deny" }> }
       | { sha: string; where: string }
   ): void => {
-    const files = row.preview.map((file) => file.path).join(", ");
     if ("denied" in answer) {
+      const files = row.preview.map((file) => file.path).join(", ");
       const { denied } = answer;
       const reason = denied.message.trim();
       deps.tell(
@@ -2496,18 +2778,13 @@ export const createDesignSystem = (deps: {
         noticeWords.askAnswered.declined,
         reason ? [`: “${reason}”`] : undefined
       );
+      deps.db.designChecks.dropProposal(row.id);
     } else {
-      const { sha, where } = answer;
       console.log(
-        `[design] ${row.projectId}: ${row.id} approved, committed as ${shortSha(sha)}`
+        `[design] ${row.projectId}: ${row.id} approved, committed as ${shortSha(answer.sha)}`
       );
-      deps.tell(
-        row.instanceId,
-        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)}: ${where}.`,
-        noticeWords.askAnswered.ran
-      );
+      tellWritten(row, answer);
     }
-    deps.db.designChecks.dropProposal(row.id);
   };
 
   return {
@@ -2573,10 +2850,16 @@ export const createDesignSystem = (deps: {
 
     /**
      * A work item ended: each open proposal made in its own clone goes on
-     * waiting on the person, for the default branch ({@link settled}).
+     * waiting on the person, for the default branch ({@link settled}), and
+     * each approved in it is brought there ({@link bring}).
      */
-    itemEnded: (): Promise<void> =>
-      recheck((row) => leftClone(row) !== undefined),
+    itemEnded: (): Promise<void> => {
+      bringOwed();
+      return recheck((row) => leftClone(row) !== undefined);
+    },
+
+    /** A machine registered: what is approved and owed may go now ({@link bring}). */
+    machineOnline: bringOwed,
 
     /**
      * A session folded into `to`, the one it went on in (db `foldContinued`
@@ -2663,6 +2946,12 @@ export const createDesignSystem = (deps: {
       deps.lifetime.fork(
         "design proposals read again as the hub starts",
         Effect.tryPromise(() => recheck(() => true))
+      );
+      bringOwed();
+      deps.lifetime.every(
+        "approved design changes owed to the default branch",
+        BRING_EVERY_MS,
+        bringOwed
       );
     },
   };

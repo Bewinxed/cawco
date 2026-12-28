@@ -131,6 +131,14 @@ export const askWords = {
   proposalUnbasedTold: (id: string) =>
     `Your design proposal ${id} is closed: it was made before CawCo kept what a proposal is made against, so whether it still applies can't be told. Nothing was written, and it no longer waits on the person. If the change is still wanted, propose it again.`,
   proposalUnbasedLine: "Proposal closed: made before CawCo kept its base",
+  /**
+   * A design change the person approved that the hub could not write on the
+   * default branch yet, said to the sessions above its proposer: the line,
+   * and what follows "ended:" (`why`: the refusal, a sentence).
+   */
+  proposalOwedLine: "Approved change isn't on the default branch yet",
+  proposalOwed: (why: string) =>
+    `the person approved it, and it isn't on the default branch yet: ${why} CawCo keeps trying.`,
   /** While the session's machine is offline. */
   connectOffline: "The machine is offline, so it can't connect yet.",
   /**

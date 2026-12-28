@@ -2043,6 +2043,45 @@ export const createPush = ({
     },
 
     /**
+     * A design change the person approved closed instead of reaching the
+     * default branch (design-system.ts): their answer took its ask off every
+     * screen, so this says it. It opens the session that proposed it, else
+     * the project. The file goes sealed.
+     */
+    approvalClosed(closed: {
+      instanceId: string;
+      line: string;
+      projectId: string;
+      proposal: string;
+    }): void {
+      const { projectId } = closed;
+      const [row] = db.getInstancesByIds([closed.instanceId]);
+      const project = projectName(projectId);
+      arrive({
+        ask: false,
+        instanceId: row?.id ?? null,
+        landedAt: new Date(),
+        still: () => true,
+        notification: {
+          shown: alertOf(DESIGN_PROPOSAL_NAME, project),
+          sealed: alertOf(DESIGN_PROPOSAL_NAME, project, closed.line),
+          category: row ? PUSH_CATEGORIES.turn : PUSH_CATEGORIES.needs,
+          collapseId: askCollapseId(closed.proposal),
+          group: projectId,
+          data: row
+            ? {
+                kind: "turn",
+                instanceId: row.id,
+                machineId: row.machineId,
+                projectId,
+              }
+            : { kind: "project", projectId },
+        },
+      });
+      console.log(`[push] ${closed.proposal}: an approved change closed`);
+    },
+
+    /**
      * A defect the hub found in its own code is on no task (law-tasks.ts
      * `unwritten`): the board does not show it, so this does. It opens the
      * defect's open task, else the project. Why goes sealed: it may name a

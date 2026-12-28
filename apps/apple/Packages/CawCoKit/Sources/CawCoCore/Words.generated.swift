@@ -1790,6 +1790,13 @@ public enum Words {
 
         public static let proposalUnbasedLine = "Proposal closed: made before CawCo kept its base"
 
+        /// A design change the person approved that the hub could not write on the default branch yet, said to the sessions above its proposer: the line, and what follows "ended:" (`why`: the refusal, a sentence).
+        public static let proposalOwedLine = "Approved change isn't on the default branch yet"
+
+        public static func proposalOwed(why: String) -> String {
+            "the person approved it, and it isn't on the default branch yet: \(why) CawCo keeps trying."
+        }
+
         /// While the session's machine is offline.
         public static let connectOffline = "The machine is offline, so it can't connect yet."
 

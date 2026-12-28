@@ -69,7 +69,13 @@ import type { AskClosed } from "./pending";
 
 /** What a notice tells of its ask, by which its send is named: each is told once. */
 export type NoticeMark =
-  "waits" | "persons-now" | "ended" | "handed-back" | "ended-with-hub";
+  | "waits"
+  | "persons-now"
+  | "ended"
+  | "handed-back"
+  | "ended-with-hub"
+  | "approval-owed"
+  | "approval-over";
 
 /**
  * The name of a delegate-wait notice's send: its ask
@@ -416,6 +422,33 @@ export const createDelegateWaits = (deps: DelegateWaitsDeps) => {
           delegateWaitWords.handedBack(origin)
         )
       );
+    },
+
+    /**
+     * What became of the ask `requestId` of `delegate` after the person
+     * approved it (design-system.ts): its change is still owed to the
+     * default branch, or that is over, written or closed. Each is told once.
+     */
+    afterApproval(
+      {
+        delegate,
+        requestId,
+        what,
+      }: Record<"delegate" | "requestId" | "what", string>,
+      mark: Extract<NoticeMark, "approval-owed" | "approval-over">,
+      line: string,
+      how: string
+    ): void {
+      const pair = pairOf(delegate);
+      if (pair) {
+        tellUp(
+          pair,
+          { mark, requestId, what },
+          true,
+          line,
+          delegateWaitWords.ended(deps.link(pair.asker), what, how)
+        );
+      }
     },
 
     /**

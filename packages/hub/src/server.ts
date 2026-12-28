@@ -13231,6 +13231,9 @@ export const createServer = (
     settle: settleParked,
     tell: (instanceId, text, line, personSaid) =>
       tellProposer(instanceId, text, line, personSaid),
+    tellAbove: (ask, mark, line, how) =>
+      delegateWaits.afterApproval(ask, mark, line, how),
+    approvalClosed: (closed) => push.approvalClosed(closed),
   });
   // The task store's hold is words: a task or folder the design system could
   // not read holds the approval in the problem's own words.

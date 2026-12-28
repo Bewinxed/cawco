@@ -6281,7 +6281,8 @@ export const designChecks = sqliteTable(
  * (design-system.ts): the call's files as it made them, applied through
  * `design_write` on Approve, at the place it was proposed, or on the default
  * branch once the work item whose clone that was has ended. Deleted once
- * answered.
+ * denied, closed, or on the default branch: one approved into a clone stays
+ * (`approvedIn`) until its change is there.
  */
 export const designProposals = sqliteTable("design_proposals", {
   id: text("id").primaryKey(),
@@ -6312,6 +6313,18 @@ export const designProposals = sqliteTable("design_proposals", {
   preview: storedJson(z.array(DesignProposalFileSchema))("preview").notNull(),
   /** The `design_write` call that made it: where its card is drawn in the session. */
   toolUseId: text("tool_use_id"),
+  /**
+   * The work item whose clone the person's approval was committed in, its
+   * change not known to be on the default branch yet. Null while it waits on
+   * the person. No reference: the approval outlives the item's row.
+   */
+  approvedIn: text("approved_in"),
+  /**
+   * The root commit of the repository that clone was cut from (project_places
+   * `root`), by which another checkout of it is known while the clone's
+   * machine is away or removed. Null: not approved, or that checkout's was not read.
+   */
+  approvedRepository: text("approved_repository"),
   createdAt: timestamp("created_at").notNull(),
 });
 

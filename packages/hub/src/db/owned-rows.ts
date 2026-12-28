@@ -322,11 +322,12 @@ export const OWNED_ROWS = [
   { column: previewPasses.instanceId, fold: "move", carry: "move" },
   // The files of its changes the person marked viewed.
   { column: sessionViewed.instanceId, fold: "once", carry: "once" },
+  // One the person approved stays until its change is on the default branch.
   {
     column: designProposals.instanceId,
     fold: "move",
     carry: "move",
-    drop: "delete",
+    drop: "custom",
   },
   // A session of its own takes on what is still open.
   {

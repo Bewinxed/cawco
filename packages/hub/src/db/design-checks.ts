@@ -1,4 +1,4 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, isNotNull, isNull } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { designChecks, designProposals } from "./schema";
 
@@ -7,6 +7,14 @@ export type DesignProposalRow = typeof designProposals.$inferSelect;
 
 /** Design checks (design-verify.ts) and design proposals (design-system.ts). */
 export interface DesignChecksDb {
+  /** Each proposal approved into a clone, its change owed to the default branch still. */
+  readonly approvals: () => DesignProposalRow[];
+  /** A proposal's approval was committed in work item `itemId`'s clone, cut from `repository`. */
+  readonly approveProposal: (
+    id: string,
+    itemId: string,
+    repository: string | null
+  ) => void;
   /** Every check a verifier works on now. */
   readonly checking: () => DesignCheckRow[];
   readonly dropProposal: (id: string) => void;
@@ -18,6 +26,7 @@ export interface DesignChecksDb {
   readonly ofVerifier: (verifierItemId: string) => DesignCheckRow | undefined;
   readonly open: (row: DesignCheckRow) => void;
   readonly proposal: (id: string) => DesignProposalRow | undefined;
+  /** Each proposal waiting on the person. */
   readonly proposals: () => DesignProposalRow[];
   readonly propose: (row: DesignProposalRow) => void;
   readonly set: (
@@ -55,7 +64,25 @@ export const designChecksDb = (db: BunSQLiteDatabase): DesignChecksDb => ({
   proposal: (id) =>
     db.select().from(designProposals).where(eq(designProposals.id, id)).get(),
   proposals: () =>
-    db.select().from(designProposals).orderBy(designProposals.createdAt).all(),
+    db
+      .select()
+      .from(designProposals)
+      .where(isNull(designProposals.approvedIn))
+      .orderBy(designProposals.createdAt)
+      .all(),
+  approvals: () =>
+    db
+      .select()
+      .from(designProposals)
+      .where(isNotNull(designProposals.approvedIn))
+      .orderBy(designProposals.createdAt)
+      .all(),
+  approveProposal: (id, itemId, repository) => {
+    db.update(designProposals)
+      .set({ approvedIn: itemId, approvedRepository: repository })
+      .where(eq(designProposals.id, id))
+      .run();
+  },
   propose: (row) => {
     db.insert(designProposals).values(row).run();
   },

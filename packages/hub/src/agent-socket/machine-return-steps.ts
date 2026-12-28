@@ -35,6 +35,7 @@ export type MachineReturnContext = Pick<
   | "db"
   | "decideCustody"
   | "delegateWaits"
+  | "designSystem"
   | "dispatcher"
   | "offersWaiting"
   | "routines"
@@ -157,6 +158,8 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // A checkout coming online can be where a ready task's
     // workspace is cut.
     ctx.dispatcher.machineOnline(message.machineId);
+    // A design change approved in a clone there is owed to the default branch.
+    ctx.designSystem.machineOnline();
     // What a project held while none of its machines was online starts now
     // (triggers.ts `rerunHeld`).
     const { triggers } = ctx;
