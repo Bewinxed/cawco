@@ -677,7 +677,11 @@ interface Landing {
   /** What went from its place where nothing tells whether a program still writes in it: beside its place yet ({@link lookedAgain}). */
   readonly late: Late[];
   /** The record as it was written before anything was touched. */
-  readonly layer: Layer & { going: Going[]; staging: string };
+  readonly layer: Layer & {
+    going: Going[];
+    makes: Record<string, number>;
+    staging: string;
+  };
   readonly left: string[];
   /** Each folder it made in F, its owner's alone until the files in it have landed, with the permissions the delegate's has ({@link opened}). */
   readonly made: FolderMode[];
@@ -708,7 +712,7 @@ const keeperOf =
   async (over, aside) => {
     const carry = await saveAside(id, layer.folder, rel, { aside, over });
     kept.push({ carry, paths: [rel] });
-    await writeLayer(id, { ...layer, ...withKept(layer, kept) });
+    await noteOnWay({ id, kept, layer });
   };
 
 /** The place of F's `rel` in the folder it is in, which `stands` may go from. */
@@ -795,15 +799,11 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
   for (const [at] of parts.entries()) {
     const path = parts.slice(0, at + 1).join("/");
     if (!(await inF(landing, path, (over, entry) => over.stat(entry)))) {
-      const mode = await delegateMode(landing.layer, path);
+      const mode = await noteMaking(landing, path);
       await inFolder(landing, folderOf(path), () =>
-        inF(landing, path, (over, entry) =>
-          over.makeFolder(entry, mode === undefined ? undefined : MADE_MODE)
-        )
+        inF(landing, path, (over, entry) => over.makeFolder(entry, MADE_MODE))
       );
-      if (mode !== undefined) {
-        landing.made.push({ mode, path });
-      }
+      landing.made.push({ mode, path });
       await noteFolder(landing, path);
     }
   }
@@ -811,6 +811,32 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
 
 /** What a folder a landing makes has until its files are in it: nobody but its owner reaches it. */
 const MADE_MODE = 0o700;
+
+/** What F's folder `rel`, which the landing is to make, gets in the end: the delegate's own permissions, and none but its owner's where that has none any more. */
+const makingMode = async (layer: Layer, rel: string): Promise<number> =>
+  (await delegateMode(layer, rel)) ?? MADE_MODE;
+
+/** The permissions F's folder `rel` gets in the end, on record before it is made (layer.ts `makes`): one that went from F since the landing began isn't yet. */
+const noteMaking = async (landing: Landing, rel: string): Promise<number> => {
+  const { layer } = landing;
+  const known = layer.makes[rel];
+  if (known !== undefined) {
+    return known;
+  }
+  const mode = await makingMode(layer, rel);
+  layer.makes[rel] = mode;
+  await noteOnWay(landing);
+  return mode;
+};
+
+/** The record a landing began with, as what it met on its way changed it, with what it has `kept` by now. */
+const noteOnWay = async ({
+  id,
+  kept,
+  layer,
+}: Pick<Landing, "id" | "kept"> & { layer: Layer }): Promise<void> => {
+  await writeLayer(id, { ...layer, ...withKept(layer, kept) });
+};
 
 /** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too. One that has others by now than were to go keeps them. */
 const opened = async (
@@ -838,12 +864,12 @@ const opened = async (
   }
 };
 
-/** The folders of F that `steps` write into and it lacks, those a folder of the delegate's takes a file's place at, and those of `made`: each is made for its owner alone ({@link MADE_MODE}), and one a landing cut short left so is the landing's own to open. */
+/** The folders of F that `steps` write into and it lacks, those a folder of the delegate's takes a file's place at, and those of `made`: each with the permissions it gets in the end ({@link makingMode}), as it goes on record (layer.ts `makes`). */
 const toMake = async (
-  folder: string,
+  layer: Layer,
   steps: readonly Step[],
   made: readonly string[]
-): Promise<string[]> => {
+): Promise<Record<string, number>> => {
   const making = new Set(
     steps.flatMap(({ change, isReplaced }) => (isReplaced ? [change.path] : []))
   );
@@ -853,13 +879,17 @@ const toMake = async (
   for (const inner of [...into, ...made]) {
     for (
       let over = inner;
-      over && !making.has(over) && !(await entryIn(folder, over));
+      over && !making.has(over) && !(await entryIn(layer.folder, over));
       over = folderOf(over)
     ) {
       making.add(over);
     }
   }
-  return [...making];
+  const makes: Record<string, number> = {};
+  for (const path of making) {
+    makes[path] = await makingMode(layer, path);
+  }
+  return makes;
 };
 
 /** `act` on a name of F's folder `rel`; where that is closed to its owner, as one the delegate or the person made read-only is, with it open for that long. */
@@ -1064,14 +1094,14 @@ const readAsPut = (
 
 /** On record what comes to F's `rel`, where the delegate has written another there since the landing read it: before anything is moved for it. */
 const noteComing = async (
-  { id, layer }: Landing,
+  landing: Landing,
   rel: string,
   coming: Version
 ): Promise<void> => {
-  const noted = layer.going.find(({ path }) => path === rel);
+  const noted = landing.layer.going.find(({ path }) => path === rel);
   if (noted && noted.id !== coming) {
     noted.id = coming;
-    await writeLayer(id, layer);
+    await noteOnWay(landing);
   }
 };
 
@@ -1352,21 +1382,40 @@ const isPut = async (
   now === (id ?? landedAs(await delegateVersion(layer, path))) &&
   (now === GONE || (await calledOtherwise(layer.folder, path)) === undefined);
 
-/** Those of the folders `making` that a landing cut short had made in F, each as it is there: closed to all but its owner yet, or open already as the delegate's is. */
-const madeOf = async (
-  layer: Layer,
-  making: readonly string[]
-): Promise<Record<string, Version>> => {
+/**
+ * What F is to have at each folder that a landing cut short had made there:
+ * what it has, closed to all but its owner yet or as it was to be in the end,
+ * and otherwise that, since the permissions it has are someone else's then,
+ * and the folder is the landing's all the same. That is on record from before
+ * it was made, so what the delegate has there by now says nothing of it, nor
+ * whether someone made one there first: what is in such a one is not as F is
+ * to have it, and stays with it (layer.ts `takenWith`). Of a
+ * build before that was (layer.ts `making`), what the delegate has is all
+ * there is to go by.
+ */
+const madeOf = async (layer: Layer): Promise<Record<string, Version>> => {
+  const { folder, makes = {}, making = [] } = layer;
   const made: Record<string, Version> = {};
-  for (const path of making) {
-    const now = await versionAt(layer.folder, path);
-    const mode = folderModeOf(now);
-    if (
-      mode !== undefined &&
-      [MADE_MODE, await delegateMode(layer, path)].includes(mode % 0o1000)
-    ) {
-      made[path] = now;
+  const note = async (
+    path: string,
+    mode: number | undefined,
+    otherwise?: Version
+  ): Promise<void> => {
+    const now = await versionAt(folder, path);
+    const has = folderModeOf(now);
+    if (has !== undefined) {
+      const isAsLeft = [MADE_MODE, mode].includes(has % 0o1000);
+      const version = isAsLeft ? now : otherwise;
+      if (version !== undefined) {
+        made[path] = version;
+      }
     }
+  };
+  for (const [path, mode] of Object.entries(makes)) {
+    await note(path, mode, folderVersion(mode));
+  }
+  for (const path of making) {
+    await note(path, await delegateMode(layer, path));
   }
   return made;
 };
@@ -1379,7 +1428,13 @@ const madeOf = async (
  * others stay `going`, until a landing ends whole.
  */
 const cutShort = async (id: string, layer: Layer): Promise<Layer> => {
-  const { going = [], landings = NOTHING_DONE, making = [], ...rest } = layer;
+  const {
+    going = [],
+    landings = NOTHING_DONE,
+    makes: _,
+    making: __,
+    ...rest
+  } = layer;
   const kept = await asidesRighted(id, layer);
   await halvesCleared(id, layer);
   const went: ChangedPath[] = [];
@@ -1401,7 +1456,7 @@ const cutShort = async (id: string, layer: Layer): Promise<Layer> => {
       went.push({ change, path });
     }
   }
-  Object.assign(noted.placed, await madeOf(layer, making));
+  Object.assign(noted.placed, await madeOf(layer));
   const there = new Set(went.map(({ path }) => path));
   const behind = [
     ...(layer.behind ?? []),
@@ -1415,7 +1470,7 @@ const cutShort = async (id: string, layer: Layer): Promise<Layer> => {
     ...withKept(layer, kept),
     landings: { ...landings, changed: [...landings.changed, ...went] },
   };
-  return layer.staging !== undefined || going.length + making.length > 0
+  return layer.staging !== undefined || going.length > 0
     ? await writeLayer(id, now)
     : now;
 };
@@ -1537,7 +1592,7 @@ export const landChanges = async (
       ...layer,
       landings: { ...done, back: [...(done.back ?? []), ...backBy(read)] },
       going: [...anew, ...(await comingOf(layer, steps))],
-      making: await toMake(folder, steps, set.made),
+      makes: await toMake(layer, steps, set.made),
       staging,
     },
     // What of F's own is replaced that is not what the work began with.
@@ -1600,7 +1655,7 @@ export const landChanges = async (
       : withoutTaken(saved, landing.gone)),
     going: isWhole ? undefined : still(),
     ...withKept(saved, kept),
-    making: undefined,
+    makes: undefined,
     staging: isWhole ? undefined : staging,
     landed,
     landings: {

@@ -245,7 +245,9 @@ const HISTORY = {
    * next one counts what of them went when that one was cut short.
    */
   going: z.array(GoingSchema).optional(),
-  /** The folders that landing makes in F, for its owner alone until the files in each are there. */
+  /** The folders that landing makes in F, each with the permissions it gets once the files in it are there, its owner's alone until then: by this it is the landing's own whatever became of it since. */
+  makes: z.record(z.string(), z.number()).optional(),
+  /** Those of a build before {@link HISTORY.makes}, by path alone. Another shape under this name would be a damaged record to that one, which an update rolled back brings back. */
   making: z.array(z.string()).optional(),
   /** What the files that landing is putting there are called until each is whole ({@link stagingName}), and what they take the place of while it is read ({@link asideName}). */
   staging: z.string().optional(),
