@@ -42,6 +42,17 @@ const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
 /** Whether nothing tells if the folder changed there at all, or had the file. */
 const isUnsure = ({ unsure }: WorkspaceConflict): boolean => unsure === true;
 
+/** Whether the disk is what keeps it from the folder, and no one's change. */
+const isStuck = ({ stuck }: WorkspaceConflict): boolean => stuck === true;
+
+/** The permissions of both versions, where they are not the same. */
+const modesWords = ({ modes }: WorkspaceConflict, folder: string): string => {
+  const said = (mode: number): string => mode.toString(8).padStart(3, "0");
+  return modes
+    ? `\n\nTheir permissions differ: ${said(modes.yours)} in ${folder}, ${said(modes.delegate)} in yours.`
+    : "";
+};
+
 /** Why nothing tells that ({@link isUnsure}). */
 const NOT_KEPT =
   "CawCo has no full record of the folder as it was when you started, so what may have happened can't be told for certain.";
@@ -269,8 +280,11 @@ export const folderConflictWords = {
     folder: string,
     landed: readonly ChangedPath[],
     part: LandedPart | undefined
-  ): string =>
-    [
+  ): string => {
+    if (conflicts.some(isStuck)) {
+      return folderConflictWords.stuck(conflicts, folder, landed, part);
+    }
+    return [
       landed.length > 0
         ? `${folderConflictWords.landedPart(part ?? { there: landed.length }, folder)} Then ${alsoChanged(conflicts, "there")} as it was being landed, so it and the rest were left.`
         : `Not landed: ${alsoChanged(conflicts, `in ${folder}`)} since you started, so nothing ${part ? "more " : ""}was written there.${conflicts.some(isUnsure) ? ` ${NOT_KEPT}` : ""}${part ? ` ${folderConflictWords.landedPart(part, folder)}` : ""}`,
@@ -293,7 +307,22 @@ export const folderConflictWords = {
             ]),
       ].join(" "),
       folderConflictWords.versions(conflicts, folder),
-    ].join("\n\n"),
+    ].join("\n\n");
+  },
+  /** What a delegate reads where the folder's disk takes no file safely: that it was left out, and how it gets there all the same. */
+  stuck: (
+    conflicts: readonly WorkspaceConflict[],
+    folder: string,
+    landed: readonly ChangedPath[],
+    part: LandedPart | undefined
+  ): string => {
+    const there = part ?? (landed.length > 0 ? { there: landed.length } : null);
+    return [
+      `Not landed: ${conflicts.map(({ path }) => pathWords(path)).join(", ")}. The disk ${folder} is on can't put a file in a place, or take one away, without the chance of replacing what someone saves there at that moment, so CawCo doesn't there.`,
+      ...(there ? [folderConflictWords.landedPart(there, folder)] : []),
+      `Calling finish_item again comes to the same, for this and for every other file you changed. Copy those to $TMPDIR/outputs/, take your changes to them back in your workspace, and say in your summary which they are, and which you deleted: someone with access to the computer has to put them in ${folder}.`,
+    ].join(" ");
+  },
   /** How far a landing came that is not whole; `total` is not known of an agent from before it was counted. */
   landedPart: (
     { there, total }: Pick<LandedPart, "there"> & Partial<LandedPart>,

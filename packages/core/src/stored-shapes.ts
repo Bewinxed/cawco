@@ -1351,6 +1351,7 @@ const WorkspaceConflictShape = /* @__PURE__ */ builtOnUse(() =>
       again: z.literal(true).optional(),
       delegate: ChangeVersionShape.unwrap(),
       path: z.string(),
+      stuck: z.literal(true).optional(),
       unsure: z.literal(true).optional(),
       yours: ChangeVersionShape.unwrap(),
     }),

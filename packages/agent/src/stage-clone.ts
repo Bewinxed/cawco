@@ -1760,6 +1760,8 @@ const UNWRITTEN: Record<NotOwnWhy, (path: string) => string> = {
   large: (path) => stageWriteWords.large(path, SOURCE_MOST_MB),
   link: stageWriteWords.linked,
   names: stageWriteWords.hardLinked,
+  open: stageWriteWords.changing,
+  over: stageWriteWords.noFile,
   stands: stageWriteWords.noFile,
 };
 

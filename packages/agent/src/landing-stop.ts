@@ -51,6 +51,9 @@ const sortOf = (
   path: string,
   own: "closed" | "link" | undefined
 ): LandingStopSort => {
+  if (error instanceof NotOwn && error.why === "open") {
+    return "used";
+  }
   if (isChanging(error)) {
     return "writing";
   }

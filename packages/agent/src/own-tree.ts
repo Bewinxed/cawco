@@ -9,8 +9,8 @@
  * the file with it, to where whoever moved it may write anyway. macOS has no
  * such names: there one open refuses a link anywhere on its way
  * (`O_NOFOLLOW_ANY`), and what is made, renamed or taken away in a folder is
- * so by the handle of that folder (mkdirat(2), renameatx_np(2), symlinkat(2),
- * unlinkat(2)). Where another folder of the tree's own is put in the place of
+ * so by the handle of that folder (linkat(2), mkdirat(2), renameatx_np(2),
+ * symlinkat(2), unlinkat(2)). Where another folder of the tree's own is put in the place of
  * one on the way there, what gets the name may be a file of whoever did that.
  *
  * An entry is made beside its place and renamed into it, so its place never
@@ -43,6 +43,7 @@ import {
   chmod,
   copyFile,
   type FileHandle,
+  link,
   lstat,
   mkdir,
   open,
@@ -89,7 +90,7 @@ const FOLDER =
 /** Linux: whatever a name is, to be given permissions, a link among it, which takes none (chmod(2): EOPNOTSUPP). */
 const ITSELF = O_PATH | constants.O_NOFOLLOW;
 const OWN = isLinux ? constants.O_NOFOLLOW : O_NOFOLLOW_ANY;
-const READ = constants.O_RDONLY | constants.O_NONBLOCK | OWN;
+export const READ = constants.O_RDONLY | constants.O_NONBLOCK | OWN;
 const WRITE = constants.O_WRONLY | constants.O_NONBLOCK | OWN;
 const NEW = constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | OWN;
 const MORE = constants.O_WRONLY | constants.O_APPEND | OWN;
@@ -105,6 +106,8 @@ const WHY = {
   large: "it is too large",
   link: "it is a link, or something on the way to it is no folder",
   names: "the file has another name elsewhere",
+  open: "a program has it open to write",
+  over: "its disk puts no file in a place without the chance of replacing what someone saves there at that moment",
   stands: "something stands there",
 };
 export type NotOwnWhy = keyof typeof WHY;
@@ -161,6 +164,10 @@ const openSystem = () =>
       args: [FFIType.i32, NAME, FFIType.i32, FFIType.i32] as const,
       returns: FFIType.i32,
     },
+    linkat: {
+      args: [FFIType.i32, NAME, FFIType.i32, NAME, FFIType.i32] as const,
+      returns: FFIType.i32,
+    },
     mkdirat: {
       args: [FFIType.i32, NAME, FFIType.i32] as const,
       returns: FFIType.i32,
@@ -196,6 +203,8 @@ export interface Folder {
   exchange: (one: string, other: string) => Promise<void>;
   /** The descriptor it is open by. */
   fd: number;
+  /** The file or link `entry` by the name `to` too, only where nothing is. */
+  link: (entry: string, to: string) => Promise<void>;
   /** What is in it, by name. */
   list: () => Promise<string[]>;
   /** The folder `entry`, made where nothing is. */
@@ -253,6 +262,7 @@ const onLinux = (folder: FileHandle): Folder => {
     ...all,
     exchange: (one, other) =>
       settled(exchange(nameIn(way, one), nameIn(way, other)), other),
+    link: (entry, to) => link(at(entry), at(to)),
     makeFolder: (entry, mode) =>
       mkdir(at(entry), { mode }).then(noop, unless("EEXIST")),
     moveTo: (entry, other, to) => rename(at(entry), other.at(to)),
@@ -281,6 +291,7 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
   const {
     __error,
     fchmodat,
+    linkat,
     mkdirat,
     readlinkat,
     renameatx_np,
@@ -297,6 +308,7 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
     ...under(folder, path),
     exchange: (one, other) =>
       done(renameatx_np(fd, text(one), fd, text(other), EXCHANGE), other),
+    link: (entry, to) => done(linkat(fd, text(entry), fd, text(to), 0), to),
     makeFolder: (entry, mode = 0o777) =>
       done(mkdirat(fd, text(entry), mode), entry).catch(unless("EEXIST")),
     moveTo: (entry, other, to) =>
@@ -904,6 +916,18 @@ interface Begun {
   half: string;
 }
 
+/** The new `file`, whole, open to read alone where a lease may be asked of it later (file-lease.ts): that is refused of a file its own maker has open to write. One whose permissions let nobody read it stays as it is. */
+const asWritten = async (file: FileHandle): Promise<FileHandle> => {
+  const whole = isLinux
+    ? await open(`/proc/self/fd/${file.fd}`, constants.O_RDONLY).catch(noop)
+    : undefined;
+  if (!whole) {
+    return file;
+  }
+  await file.close();
+  return whole;
+};
+
 /** `made` whole as the entry `half` of `folder`, which isn't there yet; one that can't be made whole goes again. */
 const begun = async (
   folder: Folder,
@@ -921,7 +945,7 @@ const begun = async (
       half,
     };
   }
-  const file = await folder.open(half, NEW, 0o600);
+  let file = await folder.open(half, NEW, 0o600);
   try {
     const handed = liftOpen(file.fd);
     if (typeof made.bytes === "function") {
@@ -936,6 +960,7 @@ const begun = async (
     if (made.isFlushed) {
       await file.sync();
     }
+    file = await asWritten(file);
     const finish = async (): Promise<number> => {
       if (given !== undefined) {
         return given;
@@ -980,29 +1005,90 @@ const halfOf = async (
   }
 };
 
-/** The whole entry `half` of `folder` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
+/** What a disk answers that gives no file a second name (link(2)). */
+const NO_LINK: ReadonlySet<string | undefined> = new Set([
+  "EMLINK",
+  "ENOSYS",
+  "ENOTSUP",
+  "EOPNOTSUPP",
+  "EPERM",
+]);
+
+/** `entry` of `folder` by the name `to` too. Throws EEXIST where something has that name, and a {@link NotOwn} where the disk gives no file a second one. */
+const linked = async (
+  folder: Folder,
+  entry: string,
+  to: string
+): Promise<void> => {
+  try {
+    await folder.link(entry, to);
+  } catch (error) {
+    const code = errnoCode(error);
+    if (code === "EEXIST") {
+      // A share may say so of the very link it made (link(2), BUGS).
+      const [one, other] = [await folder.stat(entry), await folder.stat(to)];
+      if (one && other && one.ino === other.ino && one.dev === other.dev) {
+        return;
+      }
+    }
+    throw NO_LINK.has(code) ? new NotOwn(to, "over") : error;
+  }
+};
+
+/** `act`, a rename that replaces nothing; false on a disk that has none, where nothing was done. */
+const isExclusive = async (act: () => Promise<void>): Promise<boolean> => {
+  try {
+    await act();
+    return true;
+  } catch (error) {
+    if (NO_FLAG.has(errnoCode(error))) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/**
+ * The whole entry `half` of `folder`, the caller's own, called `to`: in the
+ * place of what is, or, `isNew`, only where nothing is, which throws EEXIST
+ * otherwise. A disk whose every rename replaces (a share) gives it that name
+ * as a second one, which never does, and then the first goes. One that gives
+ * no file two names has no way that is sure to replace nothing, so nothing is
+ * done there, and a {@link NotOwn} says so. What stands at `to` is never
+ * taken away here, whatever failed: it may be someone's.
+ */
 export const named = async (
   folder: Folder,
   half: string,
   to: string,
   isNew: boolean
 ): Promise<void> => {
-  try {
-    await folder.rename(half, to, isNew);
-    return;
-  } catch (error) {
-    if (!(isNew && NO_FLAG.has(errnoCode(error)))) {
-      throw error;
-    }
-  }
-  // A disk whose rename may replace: the name is taken first, by an empty file that only comes where nothing is. An agent that is ended between the two leaves that.
-  const empty = await folder.open(to, NEW, 0o600);
-  await empty.close();
-  try {
+  if (!isNew) {
     await folder.rename(half, to, false);
-  } catch (error) {
-    await folder.unlink(to).catch(noop);
-    throw error;
+    return;
+  }
+  if (!(await isExclusive(() => folder.rename(half, to, true)))) {
+    await linked(folder, half, to);
+    await halfGone(folder, half);
+  }
+};
+
+/**
+ * Someone else's `entry` of `folder` out of its place, called `aside`, a name
+ * that only the caller gives and nothing has. By one rename, whatever the
+ * disk: with a second name, and then the first gone, what someone saved at
+ * the first in between would go. Not where it could not be put back
+ * ({@link named}): that throws, with nothing moved.
+ */
+export const setAside = async (
+  folder: Folder,
+  entry: string,
+  aside: string
+): Promise<void> => {
+  if (!(await isExclusive(() => folder.rename(entry, aside, true)))) {
+    await linked(folder, entry, aside);
+    await folder.unlink(aside);
+    await folder.rename(entry, aside, false);
   }
 };
 

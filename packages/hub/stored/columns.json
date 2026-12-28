@@ -19407,6 +19407,10 @@
                 "path": {
                   "type": "string"
                 },
+                "stuck": {
+                  "type": "boolean",
+                  "const": true
+                },
                 "unsure": {
                   "type": "boolean",
                   "const": true

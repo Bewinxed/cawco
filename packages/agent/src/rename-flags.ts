@@ -36,6 +36,7 @@ const openDarwin = () =>
 let linux: ReturnType<typeof openLinux> | undefined;
 let darwin: ReturnType<typeof openDarwin> | undefined;
 
+/** As Linux and macOS number them; the same number is no two of these. */
 const ERRNO: Record<number, string> = {
   1: "EPERM",
   2: "ENOENT",
@@ -48,12 +49,14 @@ const ERRNO: Record<number, string> = {
   22: "EINVAL",
   28: "ENOSPC",
   30: "EROFS",
+  31: "EMLINK",
   38: "ENOSYS",
   39: "ENOTEMPTY",
   45: "ENOTSUP",
   66: "ENOTEMPTY",
   78: "ENOSYS",
   95: "ENOTSUP",
+  102: "ENOTSUP",
 };
 
 /** What `errno` is called. */

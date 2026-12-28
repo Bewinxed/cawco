@@ -367,6 +367,8 @@ export interface WorkspaceConflict {
   again?: true;
   delegate: ChangeVersion;
   path: string;
+  /** Whether nothing changed there, but the folder's disk has no way to put a file there, or take one away, that is sure to replace nothing: handing in again comes to the same. Absent when it has, and from an agent of before it was told apart. */
+  stuck?: true;
   /** Whether the folder changed there at all since the delegate's start isn't known, or whether it had the file: nothing on its machine says how the folder was then. Absent when it is known, and from an agent of before it was told apart. */
   unsure?: true;
   yours: ChangeVersion;
