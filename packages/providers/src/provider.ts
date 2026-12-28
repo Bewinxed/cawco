@@ -427,7 +427,7 @@ export interface PullDetails {
  * Where the follow of an item a session owns stands between reads (the hub
  * keeps it): the ETag of its last read, the time its events are read from
  * (its updated-at as the mirror holds it, ms; before its first follow, when
- * its session opened it), and the head commit, checks and review decision
+ * its session opened it or took it over), and the head commit, checks and review decision
  * the last read found, a request's alone (`head` null before its first
  * follow).
  */

@@ -63,6 +63,7 @@ import { recordsProjectOf } from "./records-project";
 import type { ProblemsOf } from "./refusal";
 import type { continueBody } from "./routes/session-bodies";
 import type { SessionItems } from "./session-items";
+import type { TakeOver } from "./take-over";
 import { sessionActor, type Tasks } from "./tasks";
 import { unreachable } from "./unreachable";
 import { titleProblem } from "./work-items";
@@ -138,6 +139,8 @@ export interface SessionCallsDeps {
   readonly settledContinuation: (
     id: string
   ) => Promise<ContinuationRow | undefined>;
+  /** A pull request or an issue no open session answers for, made a session's own (take-over.ts). */
+  readonly takeOver: TakeOver;
   /** The project's tasks (tasks.ts), as an overtaken question's evidence and what one is withdrawn until read them. */
   readonly tasks: Pick<Tasks, "get" | "keptWait">;
   /** What session `instanceId`'s next turn is priced on now (server.ts `turnFactsOf`); undefined for one the hub has no row of. */
@@ -783,6 +786,8 @@ export const sessionCalls = (deps: SessionCallsDeps) => ({
   ...continuationCalls(deps),
   ...outcomeCalls(deps),
   ...mediaCalls(deps),
+  /** `git_take_over` ({@link SessionCallsDeps.takeOver}). */
+  takeOver: deps.takeOver.take,
   ...titleCalls(deps),
   ...machinePauseCalls(deps),
   /** The artifact tools of session `instanceId` (artifacts/calls.ts). */

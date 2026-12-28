@@ -885,6 +885,7 @@ import { createStreamHub } from "./stream";
 import { createStreamRelay } from "./stream-relay";
 import { createTrackers, trackerRoutes } from "./sync";
 import { dashboardRelay, TailnetHttps } from "./tailnet-https";
+import { createTakeOver } from "./take-over";
 import { createTaskApproval } from "./task-approval";
 import { criteriaOf, normaliseTaskRef } from "./task-file";
 import { createTaskInput } from "./task-input";
@@ -1939,6 +1940,7 @@ export const createServer = (
     usageCounter: () => usageCounter,
     awaySends: () => awaySends,
     sessionItems: () => sessionItems,
+    takeOver: () => takeOver,
     changedOrigins: () => changedOrigins,
     goneStores: () => goneStores,
     keptConversations: () => keptConversations,
@@ -12930,6 +12932,15 @@ export const createServer = (
   });
   // The poll loop (clock.ts): every watch read on its interval, into the door.
   const clock = createClock({ connections, db, intake, lifetime, links });
+  // A pull request or an issue no open session answers for, made a session's
+  // own (take-over.ts).
+  const takeOver = createTakeOver({
+    clock,
+    db,
+    lifetime,
+    sessionItems,
+    triggers,
+  });
   // Self-managed GitLabs' and Giteas' hosts named before any task file is
   // read, so a link to one of their items reads as that item (forge-hosts.ts).
   clock.nameHosts();

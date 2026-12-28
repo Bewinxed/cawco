@@ -1,7 +1,8 @@
 /**
  * What a session opens on a forge or a tracker (hub session-items.ts): a
  * pull or merge request, or an issue. Each is recorded on the session that
- * opened it, which owns it: the hub follows it while it is open, and each
+ * opened it, or that took it over once no open session answered for it (hub
+ * take-over.ts), which owns it: the hub follows it while it is open, and each
  * real update on it (a person's comment, its close; a request's review,
  * merge and checks too) goes to its owner and to no one else.
  *
@@ -16,13 +17,20 @@ import { commentOfUrl, itemOfUrl } from "@cawco/providers/registry";
 import { isRecord } from "./is-record";
 import { isOneOf } from "./one-of";
 
-/** What a session opens and owns: a pull or merge request, or an issue. */
+/** What a session opens or takes over, and owns: a pull or merge request, or an issue. */
 export const OPENED_KINDS = ["pr", "issue"] as const;
 export type OpenedKind = (typeof OPENED_KINDS)[number];
 
 /** How a session opened an item it owns. */
 export const OPENED_VIA = ["git_post", "connection", "shell"] as const;
 export type OpenedVia = (typeof OPENED_VIA)[number];
+
+/** How a session came to own an item it did not open: it took it over (hub take-over.ts). */
+export const TAKEN_OVER = "taken_over";
+
+/** Every way a session comes to own an item. */
+export const OWNED_VIA = [...OPENED_VIA, TAKEN_OVER] as const;
+export type OwnedVia = (typeof OWNED_VIA)[number];
 
 /**
  * A forge CLI's command that opens each kind: GitHub's `gh pr create`,

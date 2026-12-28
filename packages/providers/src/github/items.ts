@@ -781,11 +781,11 @@ const followReview = (
  * follow never read its head, which a 304 would leave unread. Read whole,
  * it brings its merge or close, and its comments and reviews since the
  * mirror's version (comments asked `since` it, a short overlap read again);
- * its opening, which its owner made, is left out. Its head commit's checks are read on every follow while it is open, each of
+ * its opening, no news to its owner, is left out. Its head commit's checks are read on every follow while it is open, each of
  * their two reads conditional on its ETag; checks that ended (green or red)
  * on a head or a state the mark did not hold are an event. Its review
  * decision is read while it is open ({@link followReview}). A first follow
- * (the mark holds no head) reads from when its session opened it.
+ * (the mark holds no head) reads from when its session opened it or took it over.
  */
 const followPull = Effect.fnUntraced(function* (
   octokit: Octokit,
@@ -873,7 +873,7 @@ export const githubPullDetails: (
 /**
  * An issue a session owns or a task links, followed: read with its ETag, a 304 costing no
  * rate limit. Read whole, it brings its close and its comments since the
- * mark; its opening, which its owner made, and its labels are left out. An
+ * mark; its opening, no news to its owner, and its labels are left out. An
  * issue answered from another repository was transferred,
  * and is gone.
  */

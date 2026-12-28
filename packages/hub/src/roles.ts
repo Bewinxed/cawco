@@ -166,6 +166,8 @@ const DELEGATE_SESSION = [
   // An issue, a pull or merge request or a comment on any forge, as its
   // machine's sign-in there (writes.ts): what gh did inside a workspace.
   "git_post",
+  // One no open session answers for, made its own (take-over.ts).
+  "git_take_over",
   "list_delegate_types",
   "list_sessions",
   "finish_item",

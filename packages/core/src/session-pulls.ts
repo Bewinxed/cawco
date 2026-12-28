@@ -28,7 +28,7 @@ export interface SessionPull {
   head: string | null;
   /** When its follow last found it changed (its state, checks or review), ms; null before it did. */
   movedAt: number | null;
-  /** When the session opened it, ms. */
+  /** When the session opened it, or took it over, ms. */
   ownedAt: number;
   /** Why the hub could not read it, in the forge's words; null when it could. */
   problem: string | null;

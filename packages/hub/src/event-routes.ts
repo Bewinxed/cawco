@@ -14,7 +14,7 @@
  * - **A trigger** (triggers.ts) takes an event no route took, on its item
  *   (thing `event`, keyed by the item's URL): it reaches the session
  *   responsible for the item, the one that owns it (a request or an issue
- *   it opened, db session-items.ts), else the running attempt of the task
+ *   it opened or took over, db session-items.ts), else the running attempt of the task
  *   that links it, else, its owner over, the nearest open session above
  *   that one, and starts none: an event with no such session is recorded
  *   on its item, where a task that links the item shows it (its links'
@@ -44,6 +44,7 @@ import {
 } from "@cawco/core/harness/modes";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { taskLink } from "@cawco/core/references";
+import { TAKEN_OVER } from "@cawco/core/session-items";
 import { shortId } from "@cawco/core/short-id";
 import { unhandled } from "@cawco/core/unhandled";
 import type { WaitTarget } from "@cawco/core/wait-targets";
@@ -450,11 +451,14 @@ export const createEventRoutes = ({
   const itemUrl = (row: InboundEventRow, event: InboundEvent): string | null =>
     itemOf(row)?.url ?? event.url;
 
-  /** Whether a session of the project opened the event's item. */
+  /** Whether a session of the project opened the event's item; one that took it over did not. */
   const openedHere = (row: InboundEventRow, event: InboundEvent): boolean => {
     const url = itemUrl(row, event);
     return (
-      url !== null && db.sessionItems.owners(row.projectId, url).length > 0
+      url !== null &&
+      db.sessionItems
+        .owners(row.projectId, url)
+        .some(({ via }) => via !== TAKEN_OVER)
     );
   };
 
@@ -546,6 +550,11 @@ export const createEventRoutes = ({
     const routed = await trigger(row.projectId, {
       kind: "inbound-event",
       inbound: row.id,
+      // The person let it through just now: it is news to whoever answers
+      // for the item now, whenever it was written.
+      ...(event.at > 0 && row.routedTo !== LET_THROUGH
+        ? { happened: event.at }
+        : {}),
       thing: {
         kind: "event",
         id: url ?? row.id,

@@ -1,9 +1,10 @@
 /**
  * Who owns a pull request, a merge request or an issue (core
- * session-items.ts): the session that opened it. Recorded on that session
- * (db session-items.ts) whichever way it was opened, under the project its
+ * session-items.ts): the session that opened it, or took it over once no
+ * open session answered for it (take-over.ts). Recorded on that session
+ * (db session-items.ts) whichever way it came to it, under the project its
  * records live in (records-project.ts), so that project's poll of the forge
- * follows it:
+ * follows it. What a session opens is read here:
  *
  * - `git_post` (session-calls.ts), what the machine answered it made;
  * - a connection's tool that opens one (connections.ts `wrote`, core
@@ -16,7 +17,7 @@
  * read off the same stream and recorded as its write (writes.ts), as
  * `git_post`'s and a connection's are, so it never comes back to it.
  *
- * An item nobody opened through a session is nobody's, and nothing
+ * An item no session opened or took over is nobody's, and nothing
  * follows it for them. The requests opened before the hub recorded this are
  * recorded once from each machine's transcripts, each by the call that
  * opened it, any of the three ways (pull-owners-backfill.ts).
@@ -31,6 +32,7 @@ import {
   OPENED_KINDS,
   type OpenedKind,
   type OpenedVia,
+  type OwnedVia,
   openedByTool,
   openedUrlsIn,
   shellComments,
@@ -307,7 +309,7 @@ export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
 
   /**
    * `instanceId` owns the item at `url`: recorded on it, under the
-   * project its records live in, opened at `at` (now, unless told): what happens on it
+   * project its records live in, its own since `at` (now, unless told): what happens on it
    * from then is told to it. Answers whether it is new to the session;
    * a URL that names no request or issue, or no session, records
    * nothing.
@@ -315,7 +317,7 @@ export const createSessionItems = ({ commented, db }: SessionItemsDeps) => {
   const own = (
     instanceId: string,
     url: string,
-    via: OpenedVia,
+    via: OwnedVia,
     at = Date.now()
   ): boolean => {
     const ref = itemOfUrl(url);

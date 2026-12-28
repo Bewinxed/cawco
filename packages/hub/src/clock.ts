@@ -81,7 +81,9 @@ import {
   linearIngest,
 } from "@cawco/providers/linear/ingest";
 import type {
+  ForgeId,
   Ingest,
+  ItemRef,
   ItemRevision,
   Items,
   SourceEvent,
@@ -91,6 +93,7 @@ import { Cause, Effect, type Fiber, Result, Schedule } from "effect";
 import { problem } from "elysia";
 import type { Connections } from "./connections";
 import type { DbShape } from "./db";
+import type { ItemRow } from "./db/external-items";
 import type { InboundVia, WatchCursor } from "./db/stored-types";
 import {
   forgeReposOf,
@@ -113,7 +116,7 @@ import {
 import type { ForgePollView, IngressView } from "./ingress-views";
 import type { Intake } from "./intake";
 import type { HubLifetimeShape } from "./lifetime";
-import type { Links } from "./links";
+import type { Links, ReadBy } from "./links";
 
 /** What the poll says of a project that links no repository on a forge's host. */
 const noLinkOn = (host: string): string =>
@@ -280,6 +283,12 @@ interface Reader<Client, Cursor> {
   via: InboundVia;
 }
 
+/** A read of a forge's items, given its provider's reads and a client of one of its connections. */
+type ForgeRead<A> = <Client>(
+  items: Items<Client>,
+  client: Client
+) => Effect.Effect<A>;
+
 /** What one watch's read came to. */
 interface WatchPolled {
   /** The watch moved during the read: nothing was written. */
@@ -304,7 +313,7 @@ export interface ClockDeps {
   readonly db: Pick<DbShape, "ingress" | "project">;
   readonly intake: Pick<Intake, "settled" | "take">;
   readonly lifetime: HubLifetimeShape;
-  readonly links: Pick<Links, "forges" | "hasDue" | "readLinks">;
+  readonly links: Pick<Links, "forges" | "hasDue" | "readLinks" | "readNow">;
 }
 
 export const createClock = ({
@@ -518,67 +527,98 @@ export const createClock = ({
     }
   };
 
-  /**
-   * The project's linked items on `forge` due a read, each read with the
-   * client of the connection the project follows that forge by: what they
-   * say goes through the door.
-   */
-  const readForgeLinks = <Client>(
+  /** `read` run with forge `forge`'s item reads and a client of connection `name`; fails when that connection cannot sign in. */
+  const onForge = <A>(
+    { provider }: Pick<Forge, "provider">,
+    name: string,
+    read: ForgeRead<A>
+  ): Effect.Effect<A, unknown> => {
+    switch (provider) {
+      case "github":
+        return Effect.try(() => connections.githubClient(name)).pipe(
+          Effect.flatMap((client) => read(githubItems, client))
+        );
+      case "gitlab":
+        return Effect.try(() => connections.gitlabClient(name)).pipe(
+          Effect.flatMap((client) => read(gitlabItems, client))
+        );
+      case "gitea":
+        return Effect.try(() => connections.giteaClient(name)).pipe(
+          Effect.flatMap((client) => read(giteaItems, client))
+        );
+      default:
+        return unhandled("forge", provider);
+    }
+  };
+
+  /** How `items` are read with `client` for the project on `forge`: what they say goes through the door. */
+  const readsBy = <Client>(
     projectId: string,
     forge: Pick<Forge, "host" | "provider">,
     items: Items<Client>,
     client: Client
-  ) =>
-    Effect.promise(() =>
-      links.readLinks(
+  ): ReadBy<Client> => ({
+    client,
+    items,
+    requestMs,
+    store: (revisions, events) =>
+      storeReads(
         projectId,
         forge,
-        items,
-        client,
-        requestMs,
-        (revisions, events) =>
-          storeReads(
-            projectId,
-            forge,
-            store.forgeWatches(projectId, forge),
-            revisions,
-            events
-          )
-      )
-    );
+        store.forgeWatches(projectId, forge),
+        revisions,
+        events
+      ),
+  });
+
+  /** The project's linked items on `forge` due a read, read. */
+  const readDue =
+    (
+      projectId: string,
+      forge: Pick<Forge, "host" | "provider">
+    ): ForgeRead<void> =>
+    (items, client) =>
+      Effect.promise(() =>
+        links.readLinks(
+          projectId,
+          forge,
+          readsBy(projectId, forge, items, client)
+        )
+      );
 
   /**
-   * The project's linked items on `forge` due a read, read with a client
-   * of connection `name`; fails when that connection cannot sign in.
+   * `read` run through the connection the project's watches on `forge` read
+   * with; where it watches no repository there, through the one it follows
+   * that forge by, else the first by name of the fleet's that reads its API,
+   * the next tried when one cannot sign in. Why each did not, when none did.
    */
-  const readLinksWith = (
+  const readThrough = Effect.fnUntraced(function* <A>(
     projectId: string,
     forge: Pick<Forge, "host" | "provider">,
-    name: string
-  ): Effect.Effect<void, unknown> => {
-    switch (forge.provider) {
-      case "github":
-        return Effect.try(() => connections.githubClient(name)).pipe(
-          Effect.flatMap((client) =>
-            readForgeLinks(projectId, GITHUB, githubItems, client)
-          )
-        );
-      case "gitlab":
-        return Effect.try(() => connections.gitlabClient(name)).pipe(
-          Effect.flatMap((client) =>
-            readForgeLinks(projectId, forge, gitlabItems, client)
-          )
-        );
-      case "gitea":
-        return Effect.try(() => connections.giteaClient(name)).pipe(
-          Effect.flatMap((client) =>
-            readForgeLinks(projectId, forge, giteaItems, client)
-          )
-        );
-      default:
-        return unhandled("forge", forge.provider);
+    read: ForgeRead<A>
+  ): Effect.fn.Return<{ found: A } | { refused: string[] }> {
+    const watched = store.followedOn(projectId, forge);
+    const fleet = connections
+      .list()
+      .filter((one) => {
+        const reads = forgeOf(one);
+        return reads !== undefined && sameForge(reads, forge);
+      })
+      .map((one) => one.name);
+    const names =
+      watched === undefined
+        ? new Set([store.followerOn(projectId, forge) ?? [], fleet].flat())
+        : [watched];
+    const refused: string[] = [];
+    for (const name of names) {
+      const found = yield* Effect.result(onForge(forge, name, read));
+      if (Result.isSuccess(found)) {
+        return { found: found.success };
+      }
+      refused.push(`${name}: ${wordsOf(found.failure)}`);
     }
-  };
+    return { refused };
+  });
 
   /**
    * One poll of every GitHub repository the project links and watches,
@@ -619,7 +659,9 @@ export const createClock = ({
     }
     // The connection could not sign in: its watches' reads said why, and
     // the links are read on the next poll.
-    yield* readLinksWith(projectId, GITHUB, followedBy).pipe(Effect.ignore);
+    yield* onForge(GITHUB, followedBy, readDue(projectId, GITHUB)).pipe(
+      Effect.ignore
+    );
   });
 
   /**
@@ -661,7 +703,7 @@ export const createClock = ({
     }
     // A connection that could not sign in: its watches' reads said why,
     // and the links are read on the next poll.
-    yield* readLinksWith(projectId, forge, by).pipe(
+    yield* onForge(forge, by, readDue(projectId, forge)).pipe(
       Effect.catch((error) =>
         Effect.sync(() =>
           console.log(
@@ -675,9 +717,7 @@ export const createClock = ({
   /**
    * The project's linked items on a forge it watches no repository on (an
    * item its session owns, a plan step's or a task's link there), due a
-   * read: read through the connection the project follows that forge by,
-   * else the first by name of the fleet's that reads its API, the next
-   * tried when one cannot sign in. No watch is made for it.
+   * read ({@link readThrough}). No watch is made for it.
    */
   const pollLinks = Effect.fnUntraced(function* (
     projectId: string,
@@ -686,28 +726,34 @@ export const createClock = ({
     if (!(db.project(projectId) && links.hasDue(projectId, forge))) {
       return;
     }
-    const fleet = connections
-      .list()
-      .filter((one) => {
-        const reads = forgeOf(one);
-        return reads !== undefined && sameForge(reads, forge);
-      })
-      .map((one) => one.name);
-    const names = [
-      ...new Set([store.followerOn(projectId, forge) ?? [], fleet].flat()),
-    ];
-    const refused: string[] = [];
-    for (const name of names) {
-      const read = yield* Effect.result(readLinksWith(projectId, forge, name));
-      if (Result.isSuccess(read)) {
-        return;
-      }
-      refused.push(`${name}: ${wordsOf(read.failure)}`);
+    const read = yield* readThrough(
+      projectId,
+      forge,
+      readDue(projectId, forge)
+    );
+    if ("found" in read) {
+      return;
     }
+    const { refused } = read;
     console.log(
       `[clock] project ${projectId}: its links on ${forge.host} wait for a connection that reads it${refused.length > 0 ? ` (${refused.join("; ")})` : ""}`
     );
   });
+
+  /**
+   * The item `ref` names on a forge, read now as the project's poll there
+   * reads it, whether or not it is due: its mirror row, or why no connection
+   * reads it.
+   */
+  const readItem = (
+    projectId: string,
+    ref: ItemRef & { provider: ForgeId }
+  ): Effect.Effect<{ found: ItemRow } | { refused: string[] }> =>
+    readThrough(projectId, ref, (items, client) =>
+      Effect.promise(() =>
+        links.readNow(projectId, ref, readsBy(projectId, ref, items, client))
+      )
+    );
 
   /** One watch read through its reader, its outcome kept; false when its connection could not sign in. */
   const pollWith = Effect.fnUntraced(function* <Client, Cursor>(
@@ -1185,6 +1231,7 @@ export const createClock = ({
       lifetime.run(pollGitHubNow(projectId)),
     /** The promise edge of the tracker's Sync now (sync.ts). */
     pollSyncNow: (projectId: string) => lifetime.run(pollSyncNow(projectId)),
+    readItem,
     start,
   };
 };

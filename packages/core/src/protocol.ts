@@ -1512,7 +1512,7 @@ export interface InstanceRow {
    */
   projectId?: string | null;
   /**
-   * The pull and merge requests it opened, which it owns, oldest first
+   * The pull and merge requests it owns, opened or taken over, oldest first
    * (hub session-items.ts): each one's state and checks as the hub last
    * read them. Absent while it owns none.
    */

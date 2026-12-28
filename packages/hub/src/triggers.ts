@@ -14,7 +14,8 @@
  *   owner (a task's running attempt, the filer of a task the person
  *   approved, the session whose panel shows a page to the person, then its
  *   writer and up the writer's delegation chain; on an outside item, the
- *   session that owns it, a request or issue it opened, then the running
+ *   session that owns it, a request or issue it opened or took over
+ *   (take-over.ts), told of what happened since it is its own, then the running
  *   attempt of the task that links it, then, for an owner that is over, the
  *   nearest session above it that is not), each followed to the session its
  *   work goes on in (`continuedInto`), when that session is still open,
@@ -30,7 +31,7 @@
  *   ALLOWED TO HAVE THIS HAPPEN WITH NO SESSION TO BE RESPONSIBLE FOR"): with
  *   no session responsible for its item, it is kept on its item
  *   (event-routes.ts) and no fresh session is started. A session that is
- *   over is responsible for nothing: what it opened is the nearest open
+ *   over is responsible for nothing: what it owns is the nearest open
  *   session's above it. One whose session
  *   can't take it now (its continuation refused, its account signed out) is
  *   `lost`, and the door says it again (intake.ts) until that session hears
@@ -77,6 +78,7 @@ import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { ENDED_STATUSES, OVER_STATUSES } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
+import { TAKEN_OVER } from "@cawco/core/session-items";
 import type { NeutralOrigin } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { MINUTE_MS } from "@cawco/core/time";
@@ -92,11 +94,13 @@ import { unhandled } from "@cawco/core/unhandled";
 import { type HeldThing, triggerWords } from "@cawco/core/words/triggers";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
+import { followedFrom } from "@cawco/providers/reopen";
 import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
+import type { ItemOwner } from "./db/session-items";
 import type {
   OwnSaid,
   PersonsSend,
@@ -317,8 +321,8 @@ export interface TriggersDeps {
   };
   /** How long a fresh session may sit idle; {@link FRESH_IDLE_MS} unless the scratch fleet names less. */
   readonly idleMs?: number;
-  /** The sessions that own the project's outside item at `url`, a request or issue each opened, one that is over among them (db session-items.ts). */
-  readonly itemOwners: (projectId: string, url: string) => string[];
+  /** The sessions that own the project's outside item at `url`, a request or issue each opened or took over, one that is over among them (db session-items.ts). */
+  readonly itemOwners: (projectId: string, url: string) => ItemOwner[];
   readonly lifetime: Pick<HubLifetimeShape, "every" | "fork">;
   /** A machine's name as the person reads it. */
   readonly machineName: (machineId: string) => string;
@@ -378,6 +382,12 @@ export interface TriggersDeps {
     WorkItems,
     "endForHub" | "failForHub" | "startForHub"
   >;
+}
+
+/** A session that answers for an outside item: it owns it, it is the running attempt of the task that links it, or it is the nearest open session above an owner that is over. */
+export interface Answers {
+  as: "above" | "attempt" | "owner";
+  session: InstanceRow;
 }
 
 /** Where a fresh session starts: a folder on a machine that is online. */
@@ -589,10 +599,6 @@ export const createTriggers = (deps: TriggersDeps) => {
     );
   };
 
-  /** The sessions that opened the outside item `thing`, the first owner first. */
-  const openersOf = (project: ProjectRow, thing: Thing): InstanceRow[] =>
-    deps.itemOwners(project.id, thing.id).flatMap((id) => row(id) ?? []);
-
   /**
    * The first of `session` and those above it ({@link chainOf}), each as its
    * work goes on now, that is not over: one that merely can't take `thing`'s
@@ -608,24 +614,102 @@ export const createTriggers = (deps: TriggersDeps) => {
       .flatMap((one) => row(deps.continuationNow(one.id)) ?? [])
       .find((one) => !deafWhy(one, project, thing)?.over);
 
-  /** `event` as `session` is told it: one on an outside item another session opened says which. */
+  /**
+   * Who is responsible for an outside item `owners` own, in the order they
+   * are asked: each owner, the running attempt of `task`, the task that
+   * links it, then who answers for each owner that is over.
+   */
+  const responsibleFor = (
+    project: ProjectRow,
+    thing: Thing,
+    owners: readonly Pick<ItemOwner, "id">[],
+    task: string | undefined
+  ): Answers[] => {
+    const owning = owners.flatMap(({ id }) => row(id) ?? []);
+    return [
+      ...owning.map((session): Answers => ({ as: "owner", session })),
+      ...(task ? attemptsOf(project, task) : []).map((session): Answers => ({
+        as: "attempt",
+        session,
+      })),
+      ...owning
+        .flatMap((one) => nearestOpen(one, project, thing) ?? [])
+        .map((session): Answers => ({ as: "above", session })),
+    ];
+  };
+
+  /**
+   * Who answers now for the outside item at `url`, which `owners` own under
+   * project `projectId` and `task` links there ({@link responsibleFor}):
+   * each that is not over, as its work goes on now, one that only can't take
+   * input at the moment among them. What a take over asks (take-over.ts).
+   */
+  const answering = (
+    projectId: string,
+    url: string,
+    owners: readonly Pick<ItemOwner, "id">[],
+    task?: string
+  ): Answers[] => {
+    const project = db.project(projectId);
+    const thing: Thing = { kind: "event", id: url };
+    return project
+      ? responsibleFor(project, thing, owners, task).flatMap(
+          ({ as, session }) => {
+            const now = row(deps.continuationNow(session.id));
+            return now && !deafWhy(now, project, thing)?.over
+              ? [{ as, session: now }]
+              : [];
+          }
+        )
+      : [];
+  };
+
+  /** Why `session` would never hear of an outside item of project `projectId`, were it its own; undefined when it would. */
+  const neverHears = (
+    session: InstanceRow,
+    projectId: string
+  ): string | undefined => {
+    const project = db.project(projectId);
+    if (!project) {
+      return "its project is gone";
+    }
+    const deaf = deafWhy(session, project, { kind: "event", id: "" });
+    return deaf?.over ? deaf.why : undefined;
+  };
+
+  /** `event` as `session` is told it: one on an outside item other sessions own says which, and how each came to it. */
   const toldTo = (
     session: InstanceRow,
     project: ProjectRow,
     event: TriggerEvent
   ): TriggerEvent => {
-    const openers =
-      event.thing.kind === "event" ? openersOf(project, event.thing) : [];
-    return openers.length === 0 ||
-      openers.some((one) => deps.continuationNow(one.id) === session.id)
-      ? event
-      : {
-          ...event,
-          what: triggerWords.openedElsewhere(
-            openers.map((one) => sessionLink(one.id, boardTitle(one))),
-            event.what
-          ),
-        };
+    const owners = (
+      event.thing.kind === "event"
+        ? deps.itemOwners(project.id, event.thing.id)
+        : []
+    ).flatMap(({ id, via }) => {
+      const owner = row(id);
+      return owner
+        ? [{ id, link: sessionLink(id, boardTitle(owner)), via }]
+        : [];
+    });
+    if (
+      owners.length === 0 ||
+      owners.some(({ id }) => deps.continuationNow(id) === session.id)
+    ) {
+      return event;
+    }
+    const linksOf = (took: boolean): string[] =>
+      owners.flatMap(({ link, via }) =>
+        (via === TAKEN_OVER) === took ? [link] : []
+      );
+    return {
+      ...event,
+      what: triggerWords.ownedElsewhere(
+        { opened: linksOf(false), took: linksOf(true) },
+        event.what
+      ),
+    };
   };
 
   /** The sessions `thing`'s records name its owners for `event`, most specific first. */
@@ -657,15 +741,16 @@ export const createTriggers = (deps: TriggersDeps) => {
         );
       }
       case "event": {
-        // An outside item: the sessions that own it (a request or
-        // issue each opened), the running attempt of the task that links it,
-        // then who answers for each owner that is over.
-        const openers = openersOf(project, thing);
-        return [
-          ...openers,
-          ...(event.task ? attemptsOf(project, event.task) : []),
-          ...openers.flatMap((one) => nearestOpen(one, project, thing) ?? []),
-        ];
+        // An owner is told of what happened since the item is its own: what
+        // came before a take over was nobody's to hear, and is no news to
+        // the session that took it.
+        const { happened = Number.POSITIVE_INFINITY, task } = event;
+        const owners = deps
+          .itemOwners(project.id, thing.id)
+          .filter(({ toldFrom }) => followedFrom(toldFrom) <= happened);
+        return responsibleFor(project, thing, owners, task).map(
+          ({ session }) => session
+        );
       }
       case "card":
       case "cause":
@@ -1925,7 +2010,9 @@ export const createTriggers = (deps: TriggersDeps) => {
   deps.lifetime.every("fresh session sweep", SWEEP_MS, sweep);
 
   return {
+    answering,
     barred,
+    neverHears,
     rerunAll,
     route,
     routeQuietly,

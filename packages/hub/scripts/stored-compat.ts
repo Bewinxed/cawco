@@ -232,7 +232,12 @@ interface Lost {
   why: string;
 }
 
-const LOST: readonly Lost[] = [];
+const LOST: readonly Lost[] = [
+  {
+    column: "session_pulls.via",
+    why: "a request or an issue a session took over during an update's trial is no session's after a rollback, as the build before knows only the ways one is opened; the session takes it over again once updated",
+  },
+];
 
 type Schema = Record<string, unknown>;
 

@@ -12,7 +12,7 @@
 <script lang="ts">
   /**
    * The session's changes, reviewed in place: where they go first, the pull
-   * or merge requests it opened with their checks; then the changed files'
+   * or merge requests it owns with their checks; then the changed files'
    * tree (ChangesTree) and their diffs (ChangesDiffs), both Pierre's, drawn
    * from one reading of the folder's whole change (changes.svelte.ts).
    *

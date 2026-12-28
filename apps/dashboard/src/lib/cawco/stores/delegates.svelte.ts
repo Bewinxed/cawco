@@ -1,6 +1,6 @@
 /**
  * A session's children: what its tray lists (its delegates' work items, the
- * sessions it started, and the pull and merge requests it opened and owns),
+ * sessions it started, and the pull and merge requests it owns),
  * and what each delegate asked its parent and was answered, read as its card
  * comes on screen and kept by the hub's pushes.
  */

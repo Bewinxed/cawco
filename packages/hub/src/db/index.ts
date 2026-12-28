@@ -245,7 +245,7 @@ interface HubStore {
   readonly routineFindings: RoutineFindingsDb;
   /** Routines' triggers and runs (routines.ts). */
   readonly routines: TaskTriggersDb;
-  /** The pull requests, merge requests and issues each session opened and owns (session-items.ts). */
+  /** The pull requests, merge requests and issues each session owns, opened or taken over (session-items.ts). */
   readonly sessionItems: SessionItemsDb;
   /** The background tasks each Claude session's process runs now (session-tasks.ts). */
   readonly sessionTasks: SessionTasksDb;

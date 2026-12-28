@@ -92,6 +92,7 @@ import {
   imageWords,
   sessionListWords,
   startedWords,
+  tookOverWords,
 } from "./presenters/sessions";
 import type { AnyProblem } from "./refusal";
 import {
@@ -703,6 +704,28 @@ export function handoffTools(view: ToolView) {
           readOnlyHint: false,
           destructiveHint: false,
           idempotentHint: false,
+          openWorldHint: true,
+        },
+      }
+    ),
+    handoffTool(
+      "git_take_over",
+      "Open pull requests, merge requests and issues no open session answers for, made yours: what happens on each from now on comes to you, as if you had opened it. Use it when you take on one whose session is gone, or that no session opened.",
+      {
+        urls: z
+          .array(z.string().trim().min(1))
+          .min(1)
+          .describe(
+            "Each one's page, like https://github.com/owner/repo/pull/12."
+          ),
+      },
+      ({ urls }, _format, bound) => bound.actions.gitTakeOver(urls),
+      tookOverWords,
+      {
+        annotations: {
+          readOnlyHint: false,
+          destructiveHint: false,
+          idempotentHint: true,
           openWorldHint: true,
         },
       }

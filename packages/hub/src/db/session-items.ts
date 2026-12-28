@@ -1,6 +1,7 @@
 /**
  * The pull requests, merge requests and issues each session owns (schema
- * `session_pulls`, hub session-items.ts): written once as the session opens one, read by the
+ * `session_pulls`, hub session-items.ts): written once as the session opens
+ * one or takes one over (hub take-over.ts), read by the
  * poll that follows it (links.ts `readLinks`), by the router that hands an
  * update on it to its owner (event-routes.ts), and by the board, which lays
  * the requests on their session's row.
@@ -12,7 +13,7 @@
  */
 
 import { isOneOf } from "@cawco/core/one-of";
-import type { OpenedVia } from "@cawco/core/session-items";
+import { type OwnedVia, TAKEN_OVER } from "@cawco/core/session-items";
 import type { SessionPull } from "@cawco/core/session-pulls";
 import { unhandled } from "@cawco/core/unhandled";
 import {
@@ -22,9 +23,9 @@ import {
   type ProviderId,
   type ReviewDecision,
 } from "@cawco/providers/provider";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, type SQL, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
-import type { ItemRow } from "./external-items";
+import { type ItemRow, mirrorRefOf } from "./external-items";
 import { inArray } from "./in-array";
 import { itemFor } from "./intake";
 import { externalItems, instances, sessionPulls } from "./schema";
@@ -42,6 +43,14 @@ export interface ItemMark {
 /** An owned item's mark, and from when what happens on it is told, ms (schema `told_from`): where its first follow reads from. */
 export interface OwnedMark extends ItemMark {
   toldFrom: number;
+}
+
+/** A session that owns an item: under which project, how it came to, and from when what happens on it is told to it, ms (schema `told_from`). */
+export interface ItemOwner {
+  id: string;
+  projectId: string;
+  toldFrom: number;
+  via: OwnedVia;
 }
 
 /** What the board and a session's own reads say of a request's state: a pull request's alone. */
@@ -76,24 +85,31 @@ export interface SessionItemsDb {
   ) => { heard: boolean; item: ItemRow }[];
   /** Each project and forge with an item a session owns: where the poll's follows go. */
   readonly forges: () => ForgeOfProject[];
-  /** Where the follow of item `itemId` stands, and from when it is told; undefined when no session owns it. */
+  /** Where the follow of item `itemId` stands, and from when its first owner is told of it; undefined when no session owns it. */
   readonly markOf: (itemId: string) => OwnedMark | undefined;
   /** The requests each session owns, oldest first, by session; a session that owns none is left out. */
   readonly ofSessions: (ids: readonly string[]) => Map<string, SessionPull[]>;
   /**
    * `instanceId` owns the item `ref` names, kept under `projectId`, which
-   * it opened at `at`; answers whether it is new (a session that owns it
-   * already writes nothing).
+   * it opened or took over at `at`; answers whether it is new (a session
+   * that owns it already writes nothing). Where the item's follow stands is
+   * the item's, so a later owner's row starts with it.
    */
   readonly own: (input: {
     at: Date;
     instanceId: string;
     projectId: string;
     ref: ItemRef;
-    via: OpenedVia;
+    via: OwnedVia;
   }) => boolean;
-  /** The sessions that own the project's item at `url`, whether over or not, the first owner first. */
-  readonly owners: (projectId: string, url: string) => string[];
+  /**
+   * The sessions that own the project's item at `url`, whether over or not:
+   * the last to take it over first, as no open session answered for it
+   * then, then those that opened it, the first first.
+   */
+  readonly owners: (projectId: string, url: string) => ItemOwner[];
+  /** The sessions that own the item `ref` names, in any project, in the order of {@link owners}. */
+  readonly ownersAnywhere: (ref: ItemRef) => ItemOwner[];
   /** The follow of item `itemId` moved to `mark`; `moved`: what its owners' rows show of it changed, so their rows are laid again. */
   readonly setMark: (itemId: string, mark: ItemMark, moved: boolean) => void;
   /** Whether sessions own item `itemId` and each of them, and every one above it, is archived: what happens on it is told to no one. */
@@ -109,6 +125,38 @@ const heard = sql<number>`EXISTS (
   ) SELECT 1 FROM line JOIN ${instances} AS one ON one.id = line.id
     WHERE one.status <> 'discarded'
 )`;
+
+const MARK = {
+  head: sessionPulls.head,
+  checks: sessionPulls.checks,
+  checksEtag: sessionPulls.checksEtag,
+  checksFailed: sessionPulls.checksFailed,
+  review: sessionPulls.review,
+};
+
+/** The owners of the items `where` names, the last to take one over first, then its openers, the first first. */
+const ownersWhere = (
+  db: BunSQLiteDatabase,
+  where: SQL | undefined
+): ItemOwner[] =>
+  db
+    .select({
+      id: sessionPulls.instanceId,
+      projectId: sessionPulls.projectId,
+      toldFrom: sessionPulls.toldFrom,
+      via: sessionPulls.via,
+    })
+    .from(sessionPulls)
+    .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
+    .where(where)
+    .orderBy(
+      desc(
+        sql`iif(${sessionPulls.via} = ${TAKEN_OVER}, ${sessionPulls.ownedAt}, 0)`
+      ),
+      sessionPulls.ownedAt
+    )
+    .all()
+    .map((row) => ({ ...row, toldFrom: row.toldFrom.getTime() }));
 
 export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   ofSessions: (ids) => {
@@ -179,14 +227,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
       ),
   markOf: (itemId) => {
     const kept = db
-      .select({
-        toldFrom: sessionPulls.toldFrom,
-        head: sessionPulls.head,
-        checks: sessionPulls.checks,
-        checksEtag: sessionPulls.checksEtag,
-        checksFailed: sessionPulls.checksFailed,
-        review: sessionPulls.review,
-      })
+      .select({ toldFrom: sessionPulls.toldFrom, ...MARK })
       .from(sessionPulls)
       .where(eq(sessionPulls.itemId, itemId))
       .orderBy(sessionPulls.ownedAt)
@@ -194,19 +235,32 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
     return kept && { ...kept, toldFrom: kept.toldFrom.getTime() };
   },
   owners: (projectId, url) =>
-    db
-      .select({ id: sessionPulls.instanceId })
-      .from(sessionPulls)
-      .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
-      .where(
-        and(eq(sessionPulls.projectId, projectId), eq(externalItems.url, url))
+    ownersWhere(
+      db,
+      and(eq(sessionPulls.projectId, projectId), eq(externalItems.url, url))
+    ),
+  ownersAnywhere: (ref) => {
+    const { provider, host, container, kind, key } = mirrorRefOf(ref);
+    return ownersWhere(
+      db,
+      and(
+        eq(externalItems.provider, provider),
+        eq(externalItems.host, host),
+        eq(externalItems.container, container),
+        eq(externalItems.kind, kind),
+        eq(externalItems.key, key)
       )
-      .orderBy(sessionPulls.ownedAt)
-      .all()
-      .map((row) => row.id),
+    );
+  },
   own: ({ at, instanceId, projectId, ref, via }) =>
     db.transaction((tx) => {
       const item = itemFor(tx, projectId, ref);
+      const mark = tx
+        .select(MARK)
+        .from(sessionPulls)
+        .where(eq(sessionPulls.itemId, item.id))
+        .limit(1)
+        .get();
       const made = tx
         .insert(sessionPulls)
         .values({
@@ -217,6 +271,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
           via,
           ownedAt: at,
           toldFrom: at,
+          ...mark,
         })
         .onConflictDoNothing()
         .returning({ itemId: sessionPulls.itemId })

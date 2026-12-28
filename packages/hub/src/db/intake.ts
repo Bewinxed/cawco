@@ -348,6 +348,8 @@ export interface IntakeDb {
     projectId: string,
     pull: { branch: string; since: Date; url: string | null }
   ) => boolean;
+  /** The project's mirror row of the item `ref` names, made empty when it has none ({@link itemFor}). */
+  readonly named: (projectId: string, ref: MirroredRef) => ItemRow;
   /**
    * What the tracker sync read or wrote of a project's issues itself (an
    * issue it read to reconcile, opened, or changed): each revision through
@@ -396,6 +398,8 @@ export const intakeDb = (db: BunSQLiteDatabase): IntakeDb => ({
       .get() !== undefined,
   item: (id) =>
     db.select().from(externalItems).where(eq(externalItems.id, id)).get(),
+  named: (projectId, ref) =>
+    db.transaction((tx) => itemFor(tx, projectId, ref)),
   unprocessed: (projectId) =>
     db
       .select()

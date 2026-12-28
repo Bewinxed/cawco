@@ -36,7 +36,7 @@
  *   comment on it or its close reaches the task that links it, whether or
  *   not the project watches its repository ({@link markIn}).
  * - **An item a session owns** (db session-items.ts: a request or an issue
- *   it opened) is read as a link's item is, through the same poll, while it
+ *   it opened or took over) is read as a link's item is, through the same poll, while it
  *   is open, once an hour when its session and every one above it are
  *   archived ({@link QUIET_MS}): followed, where its forge's
  *   items have a follow (providers `Items.follow`), so what happened on it
@@ -59,6 +59,7 @@ import { githubSource } from "@cawco/providers/github/ingest";
 import { gitlabSource } from "@cawco/providers/gitlab/client";
 import type {
   ItemRead,
+  ItemRef,
   ItemRevision,
   Items,
   MirroredRef,
@@ -72,6 +73,7 @@ import { endedBy, followedFrom } from "@cawco/providers/reopen";
 import { Effect, Result } from "effect";
 import { ElysiaStatus } from "elysia";
 import type { ItemRow } from "./db/external-items";
+import type { IntakeDb } from "./db/intake";
 import type { ItemMark, OwnedMark, SessionItemsDb } from "./db/session-items";
 import type { ItemState } from "./db/stored-types";
 import {
@@ -107,6 +109,7 @@ const COMMENTS: ReadonlySet<string> = new Set([
 
 export interface LinksDeps {
   readonly db: {
+    readonly intake: Pick<IntakeDb, "item" | "named">;
     readonly sessionItems: Pick<
       SessionItemsDb,
       "followed" | "forges" | "markOf" | "setMark"
@@ -119,6 +122,14 @@ export interface LinksDeps {
   /** A link's state or title moved: the project's tasks look again, so a wait on it settles (tasks.ts `waitsMoved`). */
   readonly linksMoved: (projectId: string) => void;
   readonly tasks: Pick<Tasks, "comment" | "editComment" | "get" | "update">;
+}
+
+/** What reads a forge's items: its provider's reads, a client of the connection the project reads it by, the deadline on each request, and the door for what they say. */
+export interface ReadBy<Client> {
+  readonly client: Client;
+  readonly items: Items<Client>;
+  readonly requestMs: number;
+  readonly store: (revisions: ItemRevision[], events: SourceEvent[]) => void;
 }
 
 /** What filing a comment did: added it, rewrote it, or nothing (it was carried already, or has no words). */
@@ -512,7 +523,7 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
    * One owned item's follow, where its forge has one: the item read as any
    * is, what happened on it since its mark as events, and its mark now,
    * with whether what its owners' rows show of it moved. Its first follow
-   * reads from when the session opened it ({@link sinceOf}), so what
+   * reads from when its first owner opened it or took it over ({@link sinceOf}), so what
    * happened before the hub first read it is told too.
    */
   const followOne = async <Client>(
@@ -641,31 +652,22 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
   };
 
   /**
-   * The project's items on `forge` due a read ({@link dueItems}), each read
-   * once with the poll's client by the forge's provider (`items`), an
-   * item a session owns followed: what the forge said goes in through
-   * the door (`store`), revisions and events together, and a read that
-   * stopped short keeps the forge's words as the item's problem.
+   * `due`, items of a project on one forge, each read once with the poll's
+   * client by the forge's provider (`items`), an item a session owns
+   * followed: what the forge said goes in through the door (`store`),
+   * revisions and events together, and a read that stopped short keeps the
+   * forge's words as the item's problem.
    */
-  const readLinks = async <Client>(
+  const readItems = async <Client>(
     projectId: string,
-    forge: { host: string; provider: ProviderId },
-    items: Items<Client>,
-    client: Client,
-    requestMs: number,
-    store: (revisions: ItemRevision[], events: SourceEvent[]) => void
+    due: readonly ItemRow[],
+    { client, items, requestMs, store }: ReadBy<Client>
   ): Promise<void> => {
     const revisions: ItemRevision[] = [];
     const events: SourceEvent[] = [];
     const marks: { itemId: string; mark: ItemMark; moved: boolean }[] = [];
     let changed = false;
-    const due = dueItems(projectId, forge);
-    if (due.length > READS_PER_POLL) {
-      console.info(
-        `[links] ${forge.host}: read ${READS_PER_POLL} of ${due.length} due items; the next poll reads on`
-      );
-    }
-    for (const item of due.slice(0, READS_PER_POLL)) {
+    for (const item of due) {
       lastRead.set(item.id, Date.now());
       const read = await readOne(item, items, client, requestMs);
       events.push(...read.events);
@@ -691,6 +693,32 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
     if (changed) {
       linksMoved(projectId);
     }
+  };
+
+  /** The project's items on a forge due a read ({@link dueItems}), a poll's worth of them, read ({@link readItems}). */
+  const readLinks = async <Client>(
+    projectId: string,
+    forge: { host: string; provider: ProviderId },
+    by: ReadBy<Client>
+  ): Promise<void> => {
+    const due = dueItems(projectId, forge);
+    if (due.length > READS_PER_POLL) {
+      console.info(
+        `[links] ${forge.host}: read ${READS_PER_POLL} of ${due.length} due items; the next poll reads on`
+      );
+    }
+    await readItems(projectId, due.slice(0, READS_PER_POLL), by);
+  };
+
+  /** The item `ref` names, read now as the poll reads one that is due ({@link readItems}): its mirror row as it stands then. */
+  const readNow = async <Client>(
+    projectId: string,
+    ref: ItemRef,
+    by: ReadBy<Client>
+  ): Promise<ItemRow> => {
+    const item = db.intake.named(projectId, ref);
+    await readItems(projectId, [item], by);
+    return db.intake.item(item.id) ?? item;
   };
 
   /**
@@ -794,6 +822,7 @@ export const createLinks = ({ db, lifetime, linksMoved, tasks }: LinksDeps) => {
     moved,
     onEvent,
     readLinks,
+    readNow,
   };
 };
 

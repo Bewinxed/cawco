@@ -1052,6 +1052,10 @@ export interface HandoffActions {
     op: MachineWriteOp;
     repo?: string;
   }) => ReturnType<SessionCalls["gitPost"]>;
+  /** Makes each pull request or issue `urls` name this session's own, where no open session answers for it (take-over.ts). */
+  readonly gitTakeOver: (
+    urls: readonly string[]
+  ) => Promise<Awaited<ReturnType<SessionCalls["takeOver"]>>>;
   /**
    * Sends `message` to another session; `inputs` (hub handed-input.ts)
    * are written first into the target's inputs folder (its work item's
@@ -1741,6 +1745,7 @@ export const handoffActions = ({
       );
     },
     gitPost: (ask) => calls.gitPost(instanceId, ask),
+    gitTakeOver: async (urls) => await calls.takeOver(instanceId, urls),
     artifacts: calls.artifacts(instanceId, signal),
     closeAsked: (ask, closing) => calls.closeAsked(instanceId, ask, closing),
     closeUntil: (question, until) =>

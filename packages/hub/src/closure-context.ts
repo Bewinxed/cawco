@@ -1322,7 +1322,7 @@ export interface ClosureContext {
   sentFrame: (arg0: SendPayload) => SentMessage;
   sessionAsleep: (instanceId: string) => void;
   sessionIdle: (row: { id: string; machineId: string }) => Promise<boolean>;
-  /** Who owns a pull request, a merge request or an issue: the session that opened it (session-items.ts). */
+  /** Who owns a pull request, a merge request or an issue: the session that opened it or took it over (session-items.ts). */
   sessionItems: SessionItems;
   sessionName: WorkItemCallsDeps["sessionName"];
   sessionStartOf: (
@@ -1534,6 +1534,7 @@ export interface ClosureContext {
     row: ControlledRow | undefined,
     origin: NeutralOrigin
   ) => TakenUpBy | undefined;
+  takeOver: SessionCallsDeps["takeOver"];
   takeOwedMove: (row: StoredRow) => StoredRow;
   takeUpOwedMove: (
     instanceId: string,

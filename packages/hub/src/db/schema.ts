@@ -71,7 +71,7 @@ import {
   ROUTINE_VERDICTS,
   TRIGGER_HOLDS,
 } from "@cawco/core/routine-kinds";
-import { OPENED_VIA } from "@cawco/core/session-items";
+import { OWNED_VIA } from "@cawco/core/session-items";
 import { SEND_STATES } from "@cawco/core/session-messages";
 import { CHECKS_STATES, REVIEW_DECISIONS } from "@cawco/core/session-pulls";
 import {
@@ -8070,7 +8070,9 @@ export const taskLinks = sqliteTable(
 /**
  * A pull request, a merge request or an issue a session opened (core
  * session-items.ts, hub session-items.ts), which that session owns: by `git_post`, a
- * connection's tool that creates one, or a forge's CLI in its shell. Kept
+ * connection's tool that creates one, or a forge's CLI in its shell; or one
+ * it took over when no open session answered for it (hub take-over.ts),
+ * the rows of its earlier owners kept. Kept
  * under the project the session's records live in, so that project's poll
  * of the forge follows it (links.ts `readLinks`) while it is open, less
  * often once its session and every one above it are archived, and each real update on it goes
@@ -8089,9 +8091,9 @@ export const sessionPulls = sqliteTable(
       .references(() => externalItems.id, { onDelete: "cascade" }),
     /** The item's own URL, as its service says it. */
     url: text("url").notNull(),
-    via: storedEnum(z.enum(OPENED_VIA))("via").notNull(),
+    via: storedEnum(z.enum(OWNED_VIA))("via").notNull(),
     ownedAt: stampedNow("owned_at"),
-    /** From when what happens on it is told to its session: when the session opened it; the hub's update, for a request not followed yet when the hub began to tell what came before a first follow. */
+    /** From when what happens on it is told to its session: when the session opened it or took it over; the hub's update, for a request not followed yet when the hub began to tell what came before a first follow. */
     toldFrom: timestamp("told_from")
       .notNull()
       .default(sql`0`),

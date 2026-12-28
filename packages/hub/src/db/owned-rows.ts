@@ -395,7 +395,7 @@ export const OWNED_ROWS = [
   },
   // What became of the background work of its last process, not told yet.
   { column: moveEndings.instanceId, fold: "once", carry: "once" },
-  // The requests it opened: the session going on owns them; a session that
+  // The requests it opened or took over: the session going on owns them; a session that
   // goes takes its ownership with it.
   {
     column: sessionPulls.instanceId,

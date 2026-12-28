@@ -59,6 +59,8 @@ export interface TriggerEvent {
    * woken only while the stuck session's own project would start one.
    */
   gate?: string;
+  /** When what an inbound one says happened outside, ms: an owner is told only of what happened since the item is its own (triggers.ts). Left out where the service didn't say. */
+  happened?: number;
   /** The stored event an inbound one says (db ingress.ts): its door says it again should it be handed back (triggers.ts `sentBack`). */
   inbound?: string;
   /** Its kind: the skill it names (caw.ts `EVENT_SKILLS`). */

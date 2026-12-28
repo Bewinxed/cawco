@@ -8,7 +8,7 @@
  *   its machine as the conversation opens and again each time a turn of it
  *   ends (`CONTROL_FOLDER_CHANGED`); what that is, Changes reads as it is
  *   shown (changes.svelte.ts);
- * - where its changes go: the pull and merge requests it opened, on its row
+ * - where its changes go: the pull and merge requests it owns, on its row
  *   (`pulls`), with their checks.
  */
 import { detach } from "@cawco/core/detach";
@@ -96,7 +96,7 @@ export function sideData(instanceId: () => string) {
       ? change.repo !== true || change.files.length > 0
       : changedNow.get(instanceId());
   });
-  /** The pull and merge requests it opened, newest first. */
+  /** The pull and merge requests it owns, newest first. */
   const pulls = $derived<SessionPull[]>(
     [...(rowById(instanceId())?.pulls ?? [])].sort(
       (a, b) => b.ownedAt - a.ownedAt

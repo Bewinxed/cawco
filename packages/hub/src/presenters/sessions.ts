@@ -36,6 +36,7 @@ import {
   type SharedWork,
 } from "../delegation-tree";
 import type { SessionList, SessionListRow } from "../session-list";
+import type { TookOver } from "../take-over";
 import type { Step } from "../transcript-steps";
 import type { QueuedDelegate } from "../work-items";
 import { excludedNamed, type HeldWork } from "../workspaces";
@@ -522,6 +523,10 @@ const stopLine = (row: SessionListRow, now: number): string | undefined => {
       return `stopped on an error: ${quote(stop.words)}`;
   }
 };
+
+/** `git_take_over`: each URL asked, with what came of it. */
+export const tookOverWords = (items: readonly TookOver[]): string =>
+  lines(items.map(({ says, url }) => `- ${url}: ${says}`));
 
 /** One session as its lines: who and where, why it stopped, what it last read, its times. */
 const sessionRowLines = (row: SessionListRow, now: number): string[] => {
