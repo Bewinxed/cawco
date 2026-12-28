@@ -1,13 +1,14 @@
 /**
  * THE ONE WRITER of what a session's transcript shows: the hub's blocks as
- * its stream and its pages move them, merged into the rows held by id so a
- * row once shown stays where it is, with this tab's own sends and the
- * failure lines it saw placed among them.
+ * its stream and its pages move them, merged into the rows held by id, each
+ * where the conversation has it (core transcript-order.ts), with this tab's
+ * own sends and the failure lines it saw placed among them.
  */
 
 import { detach } from "@cawco/core/detach";
 import { harnessNamed } from "@cawco/core/harness/kinds";
 import type { SendRecord } from "@cawco/core/session-messages";
+import { inStoredOrder } from "@cawco/core/transcript-order";
 import type {
   TranscriptBlock,
   TranscriptBranch,
@@ -246,6 +247,22 @@ function branchState(
   };
 }
 
+/**
+ * A read's rows and the held ones, in the order the conversation is stored in
+ * (core `inStoredOrder`), as the hub places its own reads.
+ */
+const ordered = (
+  held: Rows,
+  read: Rows,
+  complete: boolean,
+  restated: (held: Message, read: Message) => Message
+): Message[] =>
+  inStoredOrder<Message>(held, read, {
+    complete,
+    dateOf: ({ timestamp }) => (timestamp ? Date.parse(timestamp) : undefined),
+    restated,
+  });
+
 /** The branch a block names, created on first sight as the hub created it. */
 function branchOf(target: SessionState, toolUseId: string): SubagentState {
   if (!target.subagents[toolUseId]) {
@@ -462,17 +479,18 @@ function noteRecord(target: SessionState, record: SendRecord): void {
   }
 }
 
-/** Whether the main transcript this view holds has a row under `id`. */
-function holdsBlock(target: SessionState, id: string): boolean {
-  return target.blocks.some((message) => message.id === id);
-}
-
 /** `rows` with `block` as the hub says it now in its row's place; null when none holds it or nothing on it moved. */
 function updatedIn(rows: Rows, block: TranscriptBlock): Rows | null {
   const at = rows.findLastIndex((message) => message.id === block.id);
   const next = at < 0 ? null : adopted(rows[at], block);
   return next && rows.with(at, next);
 }
+
+/** The hub's word that a block came in. */
+type BlockPut = Extract<
+  TranscriptEvent,
+  { type: "block.append" | "block.insert" }
+>;
 
 /** A block the hub moved, in the place of the one this view holds. */
 function updateBlock(target: SessionState, block: TranscriptBlock): void {
@@ -487,54 +505,66 @@ function updateBlock(target: SessionState, block: TranscriptBlock): void {
 }
 
 /**
- * Where a block the hub put in after `after` goes among the rows held: right
- * after that row; at the front when it is the conversation's first row and
- * the view holds the conversation's start. -1: the row before it is one this
- * view has not read yet (older than its first row), and the block comes with
- * that page. A view no page has reached holds none of the rows the hub's go
- * after (its read refused or failed, hub transcripts.ts `load`): what the
- * hub says meanwhile, a send it refused, is its rows in the order said, and
- * the page that lands later takes them in by id.
+ * Where a block the hub put in goes among `rows`, the main transcript's or
+ * its branch's: at the end (`block.append`), or right after the row it names;
+ * at the front when it is the first there is and the view holds the
+ * conversation's start (a branch's first is first of all). -1: the row before
+ * it is one this view has not read yet, and the block comes with that page. A
+ * view no page has reached holds none of the rows the hub's go after (its
+ * read refused or failed, hub transcripts.ts `load`): what the hub says
+ * meanwhile, a send it refused, is its rows in the order said, and the page
+ * that lands later takes them in by id.
  */
-function insertAt(target: SessionState, after: string | null): number {
-  if (after === null) {
-    return target.cursor === null ? 0 : -1;
+function placeFor(target: SessionState, rows: Rows, event: BlockPut): number {
+  if (event.type === "block.append") {
+    return rows.length;
   }
-  const at = target.blocks.findLastIndex((message) => message.id === after);
+  if (event.after === null) {
+    return event.block.parentToolUseId || target.cursor === null ? 0 : -1;
+  }
+  const at = rows.findLastIndex((message) => message.id === event.after);
   if (at >= 0) {
     return at + 1;
   }
-  return target.reads === 0 ? target.blocks.length : -1;
+  return target.reads === 0 ? rows.length : -1;
 }
 
 /**
- * A block the hub put in, at the end (`block.append`) or after the row it
- * names (`block.insert`), unless this view holds it already: then it takes
- * the hub's word where it stands.
+ * A block the hub put in ({@link placeFor}), unless this view holds it
+ * already: then it takes the hub's word where it stands.
  */
-function putBlock(
-  target: SessionState,
-  event: Extract<TranscriptEvent, { type: "block.append" | "block.insert" }>
-): void {
+function putBlock(target: SessionState, event: BlockPut): void {
   const { block } = event;
-  if (block.parentToolUseId) {
-    const branch = branchOf(target, block.parentToolUseId);
-    if (!branch.messages.some((one) => one.id === block.id)) {
-      branch.messages = [...branch.messages, holdBlock(block)];
-    }
-    return;
-  }
-  if (holdsBlock(target, block.id)) {
+  const branch = block.parentToolUseId
+    ? branchOf(target, block.parentToolUseId)
+    : undefined;
+  const rows = branch?.messages ?? target.blocks;
+  if (rows.some((message) => message.id === block.id)) {
     updateBlock(target, block);
     return;
   }
-  const at =
-    event.type === "block.append"
-      ? target.blocks.length
-      : insertAt(target, event.after);
-  if (at >= 0) {
+  const at = placeFor(target, rows, event);
+  if (at < 0) {
+    return;
+  }
+  if (branch) {
+    branch.messages = rows.toSpliced(at, 0, holdBlock(block));
+  } else {
     const row = take(target, block, "blocks");
-    target.blocks = target.blocks.toSpliced(at, 0, row);
+    target.blocks = rows.toSpliced(at, 0, row);
+  }
+}
+
+/** A block the hub took out, the main transcript's or a branch's: an id names one block. */
+function removeBlock(target: SessionState, id: string): void {
+  if (pull(target, "blocks", id)) {
+    return;
+  }
+  const branch = Object.values(target.subagents).find(({ messages }) =>
+    messages.some((message) => message.id === id)
+  );
+  if (branch) {
+    branch.messages = branch.messages.filter((message) => message.id !== id);
   }
 }
 
@@ -568,7 +598,7 @@ export function applyTranscript(
         updateBlock(target, event.block);
         break;
       case "block.remove":
-        pull(target, "blocks", event.id);
+        removeBlock(target, event.id);
         break;
       case "queue":
         target.queued = event.blocks.map((block) =>
@@ -631,14 +661,13 @@ function seesCompaction(page: TranscriptPage): void {
 
 /**
  * A read's rows (`read`, oldest first: the newest page and any pages read
- * before it) MERGED into the rows this view holds, by id. A ROW ONCE SHOWN
- * STAYS WHERE IT IS: a held row the read names takes the hub's word in
- * place, as the same object; a held row the read lacks stays, unless the hub
- * lists it as taken out (`removed`, the newest page's); a row the read holds
- * that is not held goes after the row before it in the read, and a run of
- * them before any held row goes before the first held row the read names
- * (none named: after every held row). The cursor is the read's when the
- * read now opens the list, the held one otherwise.
+ * before it) MERGED into the rows this view holds, by id, in the order the
+ * conversation is stored in ({@link ordered}): a held row the read names takes
+ * the hub's word, as the same object where nothing on it moved; a held row
+ * the read lacks stays, unless the hub lists it as taken out (`removed`, the
+ * newest page's); a row not held yet comes in at its place among them. The
+ * cursor is the read's when the read now opens the list, the held one
+ * otherwise.
  */
 function mergeRows(
   target: SessionState,
@@ -647,55 +676,21 @@ function mergeRows(
   removed: readonly string[]
 ): void {
   const gone = new Set(removed);
-  const heldRows = target.blocks.filter((message) => !gone.has(message.id));
-  if (heldRows.length === 0) {
-    target.blocks = read.map((block) => take(target, block, "blocks"));
-    target.cursor = readCursor;
-    return;
-  }
-  const heldIds = new Set(heldRows.map((message) => message.id));
-  const readIds = new Set(read.map((block) => block.id));
-  const firstMet = heldRows.find((message) => readIds.has(message.id))?.id;
-  /** The read's rows not held, by the held row they go after (null: before `firstMet`). */
-  const runs = new Map<string | null, TranscriptBlock[]>();
-  let anchor: string | null = null;
-  for (const block of read) {
-    if (heldIds.has(block.id)) {
-      anchor = block.id;
-      continue;
-    }
-    const run = runs.get(anchor) ?? [];
-    run.push(block);
-    runs.set(anchor, run);
-  }
-  const fresh = new Map(read.map((block) => [block.id, block]));
-  const next: Message[] = [];
-  const front = (runs.get(null) ?? []).map((block) =>
-    take(target, block, "blocks")
-  );
-  if (firstMet === undefined) {
-    next.push(...heldRows, ...front);
-  }
-  for (const message of firstMet === undefined ? [] : heldRows) {
-    if (message.id === firstMet) {
-      next.push(...front);
-    }
-    const word = fresh.get(message.id);
-    const now = word ? adopted(message, word) : null;
+  const held = target.blocks.filter((message) => !gone.has(message.id));
+  const heldIds = new Set(held.map((message) => message.id));
+  const next = ordered(held, read, readCursor === null, (was, word) => {
+    const now = adopted(was, word);
     if (now) {
       target.rev += 1;
     }
-    next.push(
-      now ?? message,
-      ...(runs.get(message.id) ?? []).map((block) =>
-        take(target, block, "blocks")
-      )
-    );
-  }
-  if (next[0] && readIds.has(next[0].id) && next[0].id !== heldRows[0]?.id) {
+    return now ?? was;
+  });
+  if (next[0]?.id === read[0]?.id) {
     target.cursor = readCursor;
   }
-  target.blocks = next;
+  target.blocks = next.map((row) =>
+    heldIds.has(row.id) ? row : take(target, row, "blocks")
+  );
 }
 
 /**
@@ -703,13 +698,17 @@ function mergeRows(
  * hub's blocks merged into the rows held ({@link mergeRows}), its branches
  * beside those held, and its waiting sends, live tail and facts. What only
  * this tab holds survives it: its own sends the hub has not taken, and the
- * failure lines it saw, each after the row it followed.
+ * failure lines it saw, each after the row it followed. `whole`: nothing is
+ * missing between the page and what was held; a page of a machine away
+ * (`away`) holds only what waits for it, and what it lacks is still to be read.
  */
 export function adoptTranscriptPage(
   target: SessionState,
-  page: TranscriptPage
+  page: TranscriptPage,
+  whole = !page.away
 ): void {
   const { where } = page;
+  target.beforeGap = whole ? null : (target.beforeGap ?? new Set());
   // The hub's word on machine and folder fills blanks only: a live row's own
   // values are already in place and are not walked back. The key is the one
   // thing a later resume is sent under, and the hub resolved it.
@@ -789,6 +788,31 @@ function pageBranch(
   return branchState(branch, blocks.map(holdBlock), streaming);
 }
 
+/**
+ * An older page's branch into the one this view holds, which the stream made
+ * of what it said since: its blocks in their place before those. The held
+ * branch's state stands where it is the newer, as the page can have been made
+ * before the stream's last word on it; finished is final.
+ */
+function foldBranch(target: SessionState, page: TranscriptPageBranch): void {
+  const held = target.subagents[page.toolUseId];
+  if (!held) {
+    target.subagents[page.toolUseId] = pageBranch(page, "");
+    return;
+  }
+  const newer =
+    held.status === "complete" ||
+    held.status === "error" ||
+    (held.lastEventAt ?? "") > (page.lastEventAt ?? "");
+  const { blocks, ...branch } = page;
+  target.subagents[page.toolUseId] = branchState(
+    newer ? held : branch,
+    ordered(held.messages, blocks.map(holdBlock), true, (was) => was),
+    held.streaming
+  );
+  target.rev += 1;
+}
+
 /** An older page, in front of what is on screen, with its branches. */
 export function prependTranscriptPage(
   target: SessionState,
@@ -805,7 +829,7 @@ export function prependTranscriptPage(
   ];
   target.cursor = page.cursor;
   for (const branch of page.branches) {
-    target.subagents[branch.toolUseId] ??= pageBranch(branch, "");
+    foldBranch(target, branch);
   }
   place(target, true);
 }

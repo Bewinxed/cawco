@@ -25,6 +25,7 @@ import {
   type SessionMessage,
   STREAM_SO_FAR,
 } from "@cawco/core/session-messages";
+import { inStoredOrder, reachesBack } from "@cawco/core/transcript-order";
 import { isMoment, isRecordAt } from "@cawco/core/transcript-place";
 import {
   applyBranchEvent,
@@ -250,15 +251,12 @@ function placeLines(
 /**
  * A held row as a read gives it: the read's, keeping what only the live
  * stream measured (how long a reasoning block ran); the held one when the
- * read says the same, or does not hold it.
+ * read says the same.
  */
 function restated(
   held: TranscriptBlock,
-  read: TranscriptBlock | undefined
+  read: TranscriptBlock
 ): TranscriptBlock {
-  if (!read || read === held) {
-    return held;
-  }
   const duration = held.metadata?.thinkingDurationMs;
   const next =
     duration !== undefined && read.metadata?.thinkingDurationMs === undefined
@@ -268,76 +266,6 @@ function restated(
         }
       : read;
   return Bun.deepEquals(next, held) ? held : next;
-}
-
-/**
- * THE ORDER OF A TRANSCRIPT READ AGAIN: the stored conversation's. The hub
- * hears a session's frames and sends as they reach it, which is not always
- * the order they happened in, nor all of them: a machine's agent killed with
- * its link down takes what it had not said with it, and the message that
- * turn read is reported only after the note that resumes it. So every row a
- * read names stands where the read has it, whatever order it was heard in,
- * and the rows it brings stand among them.
- *
- * A held row the read lacks (a turn's end, an interrupt's receipt, a hub
- * line) stays after the row it followed, past what the read brings there
- * that is dated before it ({@link clockOf}; a send still waiting for its
- * read, by when the hub took it).
- *
- * A read of a window (`complete` false) says nothing of what stands before
- * the first held row it names: those rows came with older windows, and one
- * the window names again (a send handed over a second time) stays where it
- * was first named, as {@link TranscriptBuilder.prepend} puts it.
- */
-function inStoredOrder(
-  held: readonly TranscriptBlock[],
-  read: readonly TranscriptBlock[],
-  records: Record<string, SendRecord>,
-  complete: boolean
-): TranscriptBlock[] {
-  const dateOf = (row: TranscriptBlock): number | undefined => {
-    const send = records[row.id];
-    return clockOf(row, records) ?? (send && Date.parse(send.acceptedAt));
-  };
-  const named = new Map(read.map((row) => [row.id, row]));
-  const known = new Map(held.map((row) => [row.id, row]));
-  const first = complete ? undefined : read.find(({ id }) => known.has(id));
-  const opens = first ? held.findIndex(({ id }) => id === first.id) : 0;
-  const next = held
-    .slice(0, opens)
-    .map((row) => restated(row, named.get(row.id)));
-  const older = new Set(next.map((row) => row.id));
-  // The held rows the read lacks, by the row it names that they followed;
-  // `waiting` starts as those that followed none.
-  const followers = new Map<string, TranscriptBlock[]>();
-  let waiting: TranscriptBlock[] = [];
-  let run = waiting;
-  for (const row of held.slice(opens)) {
-    if (named.has(row.id)) {
-      run = [];
-      followers.set(row.id, run);
-    } else {
-      run.push(row);
-    }
-  }
-  for (const row of read) {
-    if (older.has(row.id)) {
-      continue;
-    }
-    const was = known.get(row.id);
-    if (was) {
-      next.push(...waiting, restated(was, row));
-      waiting = followers.get(row.id) ?? [];
-      continue;
-    }
-    const at = dateOf(row) ?? Number.POSITIVE_INFINITY;
-    const later = waiting.findIndex(
-      (one) => (dateOf(one) ?? Number.NEGATIVE_INFINITY) > at
-    );
-    next.push(...waiting.splice(0, later < 0 ? waiting.length : later), row);
-  }
-  next.push(...waiting);
-  return next;
 }
 
 /** The longest run of `seq` that only ever rises, as a set of its values. */
@@ -366,6 +294,43 @@ function risingRun(seq: number[]): Set<number> {
     kept.add(seq[i]);
   }
   return kept;
+}
+
+/**
+ * What makes the rows `before` into `next`, as events: the rows kept in
+ * order stay, the rest leave and come back after the row before them, and one
+ * whose word moved is said again. `unsaid`: a row to say nothing of coming in.
+ */
+function rowEvents(
+  before: readonly TranscriptBlock[],
+  next: readonly TranscriptBlock[],
+  unsaid: (block: TranscriptBlock) => boolean = () => false
+): TranscriptEvent[] {
+  const position = new Map(next.map((block, i) => [block.id, i]));
+  const order = before.flatMap((block) => position.get(block.id) ?? []);
+  const kept = risingRun(order);
+  const keptIds = new Set([...kept].map((i) => next[i].id));
+  const events: TranscriptEvent[] = before
+    .filter((block) => !keptIds.has(block.id))
+    .map(({ id }) => ({ type: "block.remove", id }));
+  const held = new Map(before.map((block) => [block.id, block]));
+  next.forEach((block, i) => {
+    if (!keptIds.has(block.id)) {
+      if (!unsaid(block)) {
+        events.push({
+          type: "block.insert",
+          block,
+          after: i > 0 ? next[i - 1].id : null,
+        });
+      }
+      return;
+    }
+    const was = held.get(block.id);
+    if (was !== block && !Bun.deepEquals(was, block)) {
+      events.push({ type: "block.update", block });
+    }
+  });
+  return events;
 }
 
 /** Every field of a session's tail ({@link TranscriptTail}). */
@@ -536,12 +501,9 @@ export class TranscriptBuilder {
 
   /**
    * Whether a window of the stored conversation goes back to what was held
-   * before the gap, so that nothing stands between the two: it names a row
-   * held then. A row heard since says nothing, as the gap is before it; nor
-   * does a send, which a window can name again far from where it was first
-   * read (handed over a second time, {@link inStoredOrder}). The first read
-   * has nothing to go back to, and neither has a rewind's (`cut`) that
-   * names nothing held: all of it goes ({@link merge}).
+   * before the gap (core `reachesBack`). The first read has nothing to go
+   * back to, and neither has a rewind's (`cut`) that names nothing held: all
+   * of it goes ({@link merge}).
    */
   joins(entries: SessionMessage[], cut = false): boolean {
     const { beforeGap } = this;
@@ -550,7 +512,7 @@ export class TranscriptBuilder {
     }
     const { rows } = this.build(entries);
     return (
-      rows.some((row) => row.type !== "send.ref" && beforeGap.has(row.id)) ||
+      reachesBack(rows, beforeGap) ||
       (cut && !rows.some((row) => this.rowIds.has(row.id)))
     );
   }
@@ -572,7 +534,8 @@ export class TranscriptBuilder {
   /**
    * A stored transcript read from its machine, with the records of the sends
    * it holds and the hub's own lines, MERGED into what this builder holds,
-   * in the order the conversation is stored in ({@link inStoredOrder}).
+   * in the order the conversation is stored in (core `inStoredOrder`), its
+   * main transcript and each subagent's.
    *
    * - The first read is the transcript, and it says nothing: no page was
    *   served before it (hub transcripts.ts `page` reads first). What a
@@ -640,7 +603,7 @@ export class TranscriptBuilder {
       return { events: [], placed, front: true };
     }
     this.mergeRows(read, cut, complete);
-    this.mergeBranches(branches);
+    this.mergeBranches(branches, complete);
     this.setFacts({ commands, initialized });
     this.setTail({ ...blankTail(), busy: this.tail.busy });
     this.replace();
@@ -805,7 +768,7 @@ export class TranscriptBuilder {
   }
 
   /**
-   * The read's rows into the held ones ({@link inStoredOrder}). `cut`: held
+   * The read's rows into the held ones ({@link ordered}). `cut`: held
    * rows after the last one the read names, and that it lacks, go first.
    */
   private mergeRows(
@@ -819,15 +782,40 @@ export class TranscriptBuilder {
       const last = held.findLastIndex((row) => named.has(row.id));
       held = held.slice(0, last + 1);
     }
-    this.rows = inStoredOrder(held, read, this.records, complete);
+    this.rows = this.ordered(held, read, complete);
     this.rowIds = new Set(this.rows.map((row) => row.id));
   }
 
   /**
-   * The read's branches into the held ones: a branch's state as the read
-   * gives it, and each of its blocks not held yet onto it, said.
+   * A read's rows and the held ones, in the order they are stored (core
+   * `inStoredOrder`): a row dated as it shows its clock ({@link clockOf}), a
+   * send still waiting for its read by when the hub took it.
    */
-  private mergeBranches(branches: Map<string, BranchState>): void {
+  private ordered(
+    held: readonly TranscriptBlock[],
+    read: readonly TranscriptBlock[],
+    complete: boolean
+  ): TranscriptBlock[] {
+    return inStoredOrder(held, read, {
+      complete,
+      dateOf: (row) => {
+        const send = this.records[row.id];
+        return (
+          clockOf(row, this.records) ?? (send && Date.parse(send.acceptedAt))
+        );
+      },
+      restated,
+    });
+  }
+
+  /**
+   * The read's branches into the held ones: a branch's state as the read
+   * gives it, and its blocks in their stored order ({@link ordered}), said.
+   */
+  private mergeBranches(
+    branches: Map<string, BranchState>,
+    complete: boolean
+  ): void {
     for (const [toolUseId, read] of branches) {
       const held = this.branches.get(toolUseId);
       const sink = held ?? { ...read, blocks: [] };
@@ -838,11 +826,9 @@ export class TranscriptBuilder {
         Object.assign(held, branchState(read));
         this.movedBranches.add(toolUseId);
       }
-      for (const block of read.blocks) {
-        if (holdOnce(sink.blocks, block)) {
-          this.events.push({ type: "block.append", block });
-        }
-      }
+      const was = sink.blocks;
+      sink.blocks = this.ordered(was, read.blocks, complete);
+      this.events.push(...rowEvents(was, sink.blocks));
     }
   }
 
@@ -1820,48 +1806,26 @@ export class TranscriptBuilder {
 
   /**
    * Every send in its place again, and the difference from what was served
-   * as events: the rows kept in order stay, the rest leave and come back
-   * after the block before them.
+   * as events ({@link rowEvents}).
    */
   private replace(prepended = false): void {
     const { blocks: next, queued } = placeSends(this.rows, this.records);
     const before = this.placed;
-    const position = new Map(next.map((block, i) => [block.id, i]));
-    const order = before.flatMap((block) => {
-      const at = position.get(block.id);
-      return at === undefined ? [] : [at];
-    });
-    const kept = risingRun(order);
-    const keptIds = new Set([...kept].map((i) => next[i].id));
-    for (const block of before) {
-      if (!keptIds.has(block.id)) {
-        this.events.push({ type: "block.remove", id: block.id });
-      }
+    const drawn = new Set(next.map((block) => block.id));
+    const held = new Set(before.map((block) => block.id));
+    // Rows read in front of what was served are no change to it.
+    this.events.push(
+      ...rowEvents(before, next, ({ id }) => prepended && !held.has(id))
+    );
+    for (const id of held) {
       // Gone, not moved: a send replaced, a row a rewind cut.
-      if (!position.has(block.id)) {
-        this.removed.add(block.id);
+      if (!drawn.has(id)) {
+        this.removed.add(id);
       }
     }
-    const held = new Map(before.map((block) => [block.id, block]));
-    next.forEach((block, i) => {
-      this.removed.delete(block.id);
-      // Rows read in front of what was served are no change to it.
-      if (prepended && !held.has(block.id)) {
-        return;
-      }
-      if (!keptIds.has(block.id)) {
-        this.events.push({
-          type: "block.insert",
-          block,
-          after: i > 0 ? next[i - 1].id : null,
-        });
-        return;
-      }
-      const was = held.get(block.id);
-      if (was !== block && !Bun.deepEquals(was, block)) {
-        this.events.push({ type: "block.update", block });
-      }
-    });
+    for (const id of drawn) {
+      this.removed.delete(id);
+    }
     this.placed = next;
     if (!Bun.deepEquals(queued, this.queued)) {
       this.events.push({ type: "queue", blocks: queued });

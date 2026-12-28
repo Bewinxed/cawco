@@ -226,6 +226,13 @@ export const nextHistory = (): number => {
  */
 export class SessionState {
   /**
+   * The rows held as this view fell behind, by id, until a read of the hub's
+   * pages goes back to one of them (transcript-reads `readBackToMeet`): rows
+   * may be missing after these, and only after them. Empty where no page was
+   * read before; null while nothing is missing.
+   */
+  beforeGap: ReadonlySet<string> | null = null;
+  /**
    * Why the last read again over the rows held failed. The rows stay where
    * the reader has them, and the read is made again on the next event that
    * can answer it: the machine online again, the socket back, the backoff

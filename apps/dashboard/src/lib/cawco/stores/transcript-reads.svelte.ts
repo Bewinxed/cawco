@@ -8,6 +8,7 @@ import { atMost } from "@cawco/core/at-most";
 import { detach } from "@cawco/core/detach";
 import { LET_GO } from "@cawco/core/let-go";
 import { shortId } from "@cawco/core/short-id";
+import { reachesBack } from "@cawco/core/transcript-order";
 import type {
   TranscriptBlock,
   TranscriptPage,
@@ -470,6 +471,7 @@ export function readTranscript(
   const away = storedAwayOn(viewId);
   if (away) {
     const fault = awayFault(away.machineId, away.reconnectingUntil ?? null);
+    fallBehind(target);
     readFailed(target, fault);
     return Promise.resolve({ ok: false, ...fault });
   }
@@ -648,12 +650,27 @@ interface ReadBack {
 }
 
 /**
- * The newest page, and the pages before it while it does not reach a row
- * the view holds: read back only until the read meets a held row, the
- * conversation's start, or a page that cannot be read (then the strip before
- * the first row says why, {@link SessionState.olderFault}). The hub's row ids
- * are the same on every read, so rows meet by id; what the read holds is
- * merged into the rows held ({@link mergeRows}).
+ * The view may miss rows from here on, until a page is read back to the ones
+ * it holds now ({@link readBackToMeet}): its read starts, or can't be asked.
+ * Behind already, it stays behind from where it was: what the stream said
+ * since (`followUnread`) came after what is missing. Rows held with no page
+ * ever read are all such.
+ */
+function fallBehind(target: SessionState): void {
+  target.beforeGap ??= new Set(
+    target.reads === 0 ? [] : target.blocks.map((message) => message.id)
+  );
+}
+
+/**
+ * The newest page, and the pages before it until they go back to what the
+ * view held before it fell behind (core `reachesBack`), less what the hub has
+ * taken out since; held nothing then, back to its first row. Read back no
+ * further than the conversation's start, or a page that cannot be read (then
+ * the strip before the first row says why, {@link SessionState.olderFault},
+ * and the view is behind still). The hub's row ids are the same on every
+ * read, so rows meet by id; what the read holds is merged into the rows held
+ * ({@link mergeRows}).
  */
 async function readBackToMeet(
   target: SessionState,
@@ -662,18 +679,24 @@ async function readBackToMeet(
 ): Promise<ReadBack> {
   // Every row in `blocks` is one the hub placed (`take`): this tab's own
   // sends wait in `local` until it does.
-  const heldIds = new Set(target.blocks.map((message) => message.id));
+  const gone = new Set(page.removed);
+  const before = new Set(
+    [...(target.beforeGap ?? [])].filter((id) => !gone.has(id))
+  );
+  const first = target.blocks.find((message) => !gone.has(message.id))?.id;
+  const meets = (blocks: TranscriptBlock[]): boolean =>
+    before.size > 0
+      ? reachesBack(blocks, before)
+      : first === undefined || blocks.some((block) => block.id === first);
   let read = page.blocks;
   let { branches, cursor } = page;
-  while (
-    heldIds.size > 0 &&
-    cursor !== null &&
-    !read.some((block) => heldIds.has(block.id))
-  ) {
+  let met = meets(read);
+  while (!met && cursor !== null) {
     const previous = await olderPage(target.instanceId, cursor, cancel);
     if (!("blocks" in previous)) {
       return { blocks: read, branches, cursor, older: previous };
     }
+    met = meets(previous.blocks);
     const have = new Set(read.map((block) => block.id));
     read = [...previous.blocks.filter((block) => !have.has(block.id)), ...read];
     const listed = new Set(branches.map((branch) => branch.toolUseId));
@@ -851,8 +874,8 @@ function readLanded(viewId: string): void {
  * A READ AGAIN KEEPS EVERY ROW THE READER HAS. Over rows already held (a
  * resync, a retry, the socket or the machine back, the hub restarted), the
  * newest page, read back until it meets them ({@link readBackToMeet}), is
- * merged into them by id ({@link mergeRows}): every row shown stays where it
- * is, under its id, and the list keeps its place by them. Nothing held, the
+ * merged into them by id ({@link mergeRows}): what was missed comes in at its
+ * place, and the list keeps the reader's by the row they see. Nothing held, the
  * page is the transcript, and the view asks for older pages itself as its
  * reader nears the first rows ({@link readOlderPage}).
  *
@@ -872,6 +895,7 @@ async function readNewestPage(
   cancel: AbortSignal
 ): Promise<TranscriptOutcome> {
   const viewId = target.instanceId;
+  fallBehind(target);
   beginRead(streamState, viewId);
   target.loading = true;
   /** The socket the read was asked over: one reached after it is newer than its page may be. */
@@ -920,12 +944,16 @@ async function readNewestPage(
     target.readFault = null;
     target.behind = null;
     readLanded(viewId);
-    adoptTranscriptPage(target, {
-      ...answer.page,
-      blocks: back.blocks,
-      branches: back.branches,
-      cursor: back.cursor,
-    });
+    adoptTranscriptPage(
+      target,
+      {
+        ...answer.page,
+        blocks: back.blocks,
+        branches: back.branches,
+        cursor: back.cursor,
+      },
+      !(back.older || answer.page.away)
+    );
     if (back.older) {
       olderFailed(target, back.older);
     } else {
@@ -1063,7 +1091,9 @@ export async function readBackTo(
  * the read starts: the person's ask (Try again) shows the read under way at
  * once; a read again by the rules ({@link readWhatFailed}) keeps the fault
  * on the strip until its answer replaces it, so a hub that keeps failing
- * does not swap the strip for the room and back on every try.
+ * does not swap the strip for the room and back on every try. The page that
+ * failed under a view still behind is one between the rows held, not before
+ * them: the newest is read back to it again.
  */
 function readOlder(viewId: string, clear: boolean): Promise<void> {
   // The page already out answers for any ask that lands meanwhile.
@@ -1072,6 +1102,11 @@ function readOlder(viewId: string, clear: boolean): Promise<void> {
     return inFlight;
   }
   const target = sessionsState.sessions[viewId];
+  if (target?.olderFault && target.beforeGap) {
+    return readTranscript(viewId, clear ? "retry" : "backoff").then(
+      () => undefined
+    );
+  }
   const cursor = target?.cursor;
   if (!(target && cursor) || target.loading) {
     return Promise.resolve();
