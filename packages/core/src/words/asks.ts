@@ -136,28 +136,36 @@ export const askWords = {
    * default branch yet, said to the sessions above its proposer: the line,
    * and what follows "ended:" (`why`: the refusal, a sentence).
    */
-  proposalOwedLine: "Approved change isn't on the default branch yet",
+  proposalOwedLine: "Approved change isn't in the project yet",
+  /** `why` is whole sentences, its own stop included. */
   proposalOwed: (why: string) =>
-    `the person approved it, and it isn't on the default branch yet: ${why} CawCo keeps trying.`,
+    `the person approved it, but it isn't on the default branch yet. CawCo keeps trying. Reason: ${why}`,
   /**
    * The same, as the person who approved it reads it on a notification:
-   * what they approved (`what`, its proposer's one line) and why it isn't in.
+   * what they approved (`what`, its proposer's one line) and why it isn't in
+   * (`why`, one of the two below, whole sentences).
    */
   approvalNotIn: (what: string, why: string) =>
-    `You approved “${what}”. It isn't in yet: ${why}.`,
-  approvalPushRefused: "the default branch didn't take CawCo's push",
-  approvalNoCheckout: "no checkout of its repository is left to write from",
+    `“${what}” is approved, but isn't in the project yet. ${why}`,
+  approvalPushRefused:
+    "The project only takes changes through review. CawCo keeps trying, and you can make the change yourself.",
+  approvalNoCheckout:
+    "No machine has a copy of the project now. CawCo writes it once one does.",
   /**
    * A design change the person approved whose pull request was merged with
-   * the file saying something else: what the review merged stands. Its why,
-   * what its proposer reads, and its line, which the person reads too.
+   * the file saying something else: what the review merged stands. Its why
+   * (its caller ends the sentence), what its proposer reads, its line in the
+   * transcript, and the notification the person who approved it gets, naming
+   * the change (`what`, its proposer's one line).
    */
   approvalMergedWithout: (path: string) =>
-    `the pull request that carried it was merged, and ${path} says something else now`,
+    `the person approved it, but the pull request that carried it was merged with ${path} saying something else. The approved change was dropped; what the review merged stands`,
   approvalMergedWithoutTold: (id: string, path: string) =>
-    `Your design proposal ${id} is closed: the pull request that carried it was merged, and ${path} says something else now. The person approved your change, and what the review merged stands. Read ${path} as it is now; if the change is still wanted, propose it again from that.`,
+    `Your design proposal ${id} is closed: the pull request that carried it was merged, and ${path} says something else now. The person approved your change, but what the review merged stands, so it was dropped. Read ${path} as it is now; if the change is still wanted, propose it again from that.`,
   approvalMergedWithoutLine:
-    "Proposal closed: its pull request was merged without it",
+    "Approved change dropped: the review finished with a different version",
+  approvalMergedWithoutNotice: (what: string) =>
+    `“${what}” was approved, then dropped: the review finished with a different version`,
   /** While the session's machine is offline. */
   connectOffline: "The machine is offline, so it can't connect yet.",
   /**

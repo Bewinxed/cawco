@@ -1794,31 +1794,36 @@ public enum Words {
         public static let proposalUnbasedLine = "Proposal closed: made before CawCo kept its base"
 
         /// A design change the person approved that the hub could not write on the default branch yet, said to the sessions above its proposer: the line, and what follows "ended:" (`why`: the refusal, a sentence).
-        public static let proposalOwedLine = "Approved change isn't on the default branch yet"
+        public static let proposalOwedLine = "Approved change isn't in the project yet"
 
+        /// `why` is whole sentences, its own stop included.
         public static func proposalOwed(why: String) -> String {
-            "the person approved it, and it isn't on the default branch yet: \(why) CawCo keeps trying."
+            "the person approved it, but it isn't on the default branch yet. CawCo keeps trying. Reason: \(why)"
         }
 
-        /// The same, as the person who approved it reads it on a notification: what they approved (`what`, its proposer's one line) and why it isn't in.
+        /// The same, as the person who approved it reads it on a notification: what they approved (`what`, its proposer's one line) and why it isn't in (`why`, one of the two below, whole sentences).
         public static func approvalNotIn(what: String, why: String) -> String {
-            "You approved “\(what)”. It isn't in yet: \(why)."
+            "“\(what)” is approved, but isn't in the project yet. \(why)"
         }
 
-        public static let approvalPushRefused = "the default branch didn't take CawCo's push"
+        public static let approvalPushRefused = "The project only takes changes through review. CawCo keeps trying, and you can make the change yourself."
 
-        public static let approvalNoCheckout = "no checkout of its repository is left to write from"
+        public static let approvalNoCheckout = "No machine has a copy of the project now. CawCo writes it once one does."
 
-        /// A design change the person approved whose pull request was merged with the file saying something else: what the review merged stands. Its why, what its proposer reads, and its line, which the person reads too.
+        /// A design change the person approved whose pull request was merged with the file saying something else: what the review merged stands. Its why (its caller ends the sentence), what its proposer reads, its line in the transcript, and the notification the person who approved it gets, naming the change (`what`, its proposer's one line).
         public static func approvalMergedWithout(path: String) -> String {
-            "the pull request that carried it was merged, and \(path) says something else now"
+            "the person approved it, but the pull request that carried it was merged with \(path) saying something else. The approved change was dropped; what the review merged stands"
         }
 
         public static func approvalMergedWithoutTold(id: String, path: String) -> String {
-            "Your design proposal \(id) is closed: the pull request that carried it was merged, and \(path) says something else now. The person approved your change, and what the review merged stands. Read \(path) as it is now; if the change is still wanted, propose it again from that."
+            "Your design proposal \(id) is closed: the pull request that carried it was merged, and \(path) says something else now. The person approved your change, but what the review merged stands, so it was dropped. Read \(path) as it is now; if the change is still wanted, propose it again from that."
         }
 
-        public static let approvalMergedWithoutLine = "Proposal closed: its pull request was merged without it"
+        public static let approvalMergedWithoutLine = "Approved change dropped: the review finished with a different version"
+
+        public static func approvalMergedWithoutNotice(what: String) -> String {
+            "“\(what)” was approved, then dropped: the review finished with a different version"
+        }
 
         /// While the session's machine is offline.
         public static let connectOffline = "The machine is offline, so it can't connect yet."

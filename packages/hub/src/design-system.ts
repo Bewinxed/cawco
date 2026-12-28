@@ -2401,6 +2401,8 @@ export const createDesignSystem = (deps: {
   /** Why a proposal no longer applies: the reason kept, what its session reads, its transcript's line. */
   interface Closing {
     line: string;
+    /** What the person reads of it on a notification, where they can't see which change it was any other way. */
+    notice: string;
     told: string;
     why: string;
   }
@@ -2412,6 +2414,7 @@ export const createDesignSystem = (deps: {
       why: askWords.proposalClosed(at),
       told: askWords.proposalClosedTold(row.id, at),
       line: askWords.proposalClosedLine(at),
+      notice: askWords.proposalClosedLine(at),
     };
   };
 
@@ -2420,6 +2423,7 @@ export const createDesignSystem = (deps: {
     why: askWords.proposalUnbased,
     told: askWords.proposalUnbasedTold(row.id),
     line: askWords.proposalUnbasedLine,
+    notice: askWords.proposalUnbasedLine,
   });
 
   /**
@@ -2703,7 +2707,7 @@ export const createDesignSystem = (deps: {
     );
     deps.approvalNotIn({
       instanceId: row.instanceId,
-      line: closing.line,
+      line: closing.notice,
       projectId: row.projectId,
       proposal: row.id,
     });
@@ -2720,6 +2724,7 @@ export const createDesignSystem = (deps: {
       why: askWords.approvalMergedWithout(at),
       told: askWords.approvalMergedWithoutTold(row.id, at),
       line: askWords.approvalMergedWithoutLine,
+      notice: askWords.approvalMergedWithoutNotice(unstopped(row.why)),
     };
   };
 
@@ -2894,7 +2899,7 @@ export const createDesignSystem = (deps: {
           askOf(row),
           "approval-owed",
           askWords.proposalOwedLine,
-          askWords.proposalOwed(refused.detail)
+          askWords.proposalOwed(`${unstopped(refused.detail)}.`)
         );
         const why = NOT_IN_WHY[refused.code];
         if (why !== undefined && !row.refusedAt) {
