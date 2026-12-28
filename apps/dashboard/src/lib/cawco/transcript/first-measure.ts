@@ -271,6 +271,7 @@ function measure(composer: Composer): FirstStack {
   // Nothing is open over the pill before the page: what waits is what is drawn.
   const rise = top > 0 ? room.base + top : 0;
   const foot = footOf({
+    aside: 0,
     drawnRise: rise,
     find: 0,
     lift: liftHeight,

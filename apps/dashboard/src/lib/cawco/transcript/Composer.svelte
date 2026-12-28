@@ -417,6 +417,7 @@
     {
       rise: () => stack.rise,
       drawnRise: () => stack.drawnRise,
+      aside: () => (askFolded && askTold && !noteFolded ? stack.bar : 0),
       findHeight: () => stack.cardRise("find"),
       flowing: () => stack.flowing,
       onfoot: () => onfoot,
@@ -1357,15 +1358,10 @@
    * grows into it anywhere else. It is out of the row while what stands on
    * the pill shows the question itself (`askTold`).
    */
-  const askedBar = $derived(
-    !!(
-      fleet &&
-      ask &&
-      grown.askParks &&
-      (grown.minimized || ask.arriving) &&
-      !askTold
-    )
+  const askFolded = $derived(
+    !!(fleet && ask && grown.askParks && (grown.minimized || ask.arriving))
   );
+  const askedBar = $derived(askFolded && !askTold);
   /** A pick as it comes up, for a screen reader: it takes no focus, so it is said. A permission and a question the transcript says (LiveRegion `blockedNote`). */
   const pickHeard = $derived.by(() => {
     const up = grown.grownAsk;

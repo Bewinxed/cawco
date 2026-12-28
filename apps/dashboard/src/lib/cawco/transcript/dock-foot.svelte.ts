@@ -18,8 +18,9 @@ import { footOf, panelOf } from "./stack-geometry";
  * higher; `rows`, the panel as drawn (a minimized question's bar, a
  * longer draft, its attachments), the rows a transcript's last line rests
  * above; `rises`, what reaches past those rows and the tray row (the
- * composer's stack, find's places), which stands over the transcript's
- * foot and moves no row; `over`, what is drawn past them that the tray row
+ * composer's stack, find's places, the room of a bar that steps aside for the
+ * plan or the list), which stands over the transcript's foot and moves no
+ * row; `over`, what is drawn past them that the tray row
  * is not carried over, which "Jump to latest", carried with it, stands over
  * by itself; `move`, the stack's move now, whose clock the rows coming down
  * into a card's room ride (SendSlides `slideFoot`). The transcript keeps the
@@ -40,6 +41,8 @@ export interface ComposerFoot {
 }
 
 export interface DockFootParts {
+  /** How tall the pill's row of bars is while it steps aside for what the person opened (Composer `askTold`); 0 with none aside. */
+  aside: () => number;
   /** How high the composer's stack is drawn over the composer's foot, where it lands, the plan or the list of what waits in front of it or not; 0 with none up (ComposerStack `drawnRise`). */
   drawnRise: () => number;
   /** Find's places' height over the pill; 0 with none standing. Its line is a row of the pill's own, in {@link DockFoot.panel}. */
@@ -88,6 +91,7 @@ export class DockFoot {
   /** Its sizes, all told (stack-geometry.ts `footOf`). */
   readonly #foot = $derived.by(() =>
     footOf({
+      aside: this.#parts.aside(),
       drawnRise: this.#parts.drawnRise(),
       find: this.#parts.findHeight(),
       lift: this.lift,

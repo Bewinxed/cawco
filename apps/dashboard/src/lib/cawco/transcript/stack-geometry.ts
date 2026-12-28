@@ -222,6 +222,8 @@ export function panelOf(node: HTMLElement): { panel: number; track: number } {
 
 /** What makes up what the composer stands over the transcript's foot (DockFoot). */
 export interface FootParts {
+  /** The pill's row of bars, while it steps aside for what the person opened, which shows its question itself: its height, still kept clear; 0 with none aside. */
+  aside: number;
   /** How high the stack is drawn over the composer's foot, where it lands, whatever is in front on it; 0 with none up. */
   drawnRise: number;
   /** Find's places' height over the pill; 0 with none standing. Its line is in `panel`. */
@@ -244,13 +246,15 @@ export interface FootParts {
  * What the composer stands over the transcript's foot, px (DockFoot,
  * dock-foot.svelte.ts `ComposerFoot`): `standing`, all told; `drawn`, how
  * high the highest thing it draws stands over its dock's foot; `rows`, the
- * panel as drawn; `rises`, the room past those rows and the tray row for
- * what parks there, what waits and find's places; `over`,
- * what is drawn past them that nothing riding with the tray row is lifted
- * over.
+ * panel as drawn; `rises`, the room past those rows and the tray row for what
+ * parks there: what waits, the row that stepped aside and find's places;
+ * `over`, what is drawn past them that nothing riding with the tray row is
+ * lifted over. A row that steps aside is out of `rows`: what rides on the
+ * pill is carried off its new top as it leaves (ComposerStack `turnRow`), so
+ * a panel told as tall as before would stand all of it a row too high.
  */
 export function footOf(parts: FootParts) {
-  const { find, lift, panel, trayRides } = parts;
+  const { aside, find, lift, panel, trayRides } = parts;
   /** A pile's top, with the tray row riding on it. */
   const ridden = (rise: number): number =>
     rise > 0 && trayRides ? rise + lift : rise;
@@ -261,8 +265,8 @@ export function footOf(parts: FootParts) {
   return {
     drawn: Math.max(parts.track + tray, drawn),
     over: (trayRides ? 0 : past(drawn)) + find,
-    rises: past(waits) + find,
+    rises: past(waits) + aside + find,
     rows: panel,
-    standing: Math.max(panel + lift, waits),
+    standing: Math.max(panel + lift, waits) + aside,
   };
 }
