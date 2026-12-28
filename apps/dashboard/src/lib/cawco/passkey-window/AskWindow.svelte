@@ -4,7 +4,7 @@
    * that asks is the person's CawCo, the first time, and whether to use or
    * save a passkey for the site, every time. Closing the window is a no as
    * well. The first question can be raised by any page before a CawCo is
-   * connected, so neither of its answers is prominent (ActRow `led`).
+   * connected, so neither of its answers is prominent (ActRow `tone`).
    */
   import {
     newPasskeyWords,
@@ -49,7 +49,7 @@
   title={first ? words.connect.title(address) : title(site)}
 >
   <ActRow
-    led={!first}
+    tone={first ? "plain" : "prominent"}
     likely={{
       label: first ? words.connect.yes : words.ask.go,
       onclick: onyes,

@@ -3,6 +3,7 @@
   import { settingsViewWords as words } from "@cawco/core/words/settings-view";
   import Field from "#lib/cawco/config/Field.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
    * A place's step, opened under its row from its ⋯ menu: Move, Change
@@ -223,20 +224,17 @@
 
       <div class="flex justify-end gap-items">
         {#if phase === "edit"}
-          <Button
-            label={words.cancel}
-            onclick={() => onflow({ kind: "close" })}
-            size="sm"
-            type="button"
-            variant="ghost"
-          />
-          <Button
-            {primary}
-            disabled={disabled || !ready}
-            label={title}
-            pending={flow.sending}
-            size="sm"
-            type="submit"
+          <ActRow
+            likely={{
+              disabled: disabled || !ready,
+              label: title,
+              pending: flow.sending,
+              type: "submit",
+            }}
+            other={{
+              label: words.cancel,
+              onclick: () => onflow({ kind: "close" }),
+            }}
           />
         {:else if phase === "running"}
           {#if flow.run?.callOff}

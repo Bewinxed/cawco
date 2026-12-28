@@ -14,7 +14,7 @@
   } from "#lib/cawco/config/connection-form.js";
   import Field from "#lib/cawco/config/Field.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   /**
    * Repository & Git, for a code project (its repository stands in the
@@ -45,8 +45,6 @@
   import PickTiles from "./PickTiles.svelte";
   import { CARD_GROUP, GROUP_LABEL } from "./section-card";
   import WorkLands from "./WorkLands.svelte";
-
-  const primary = claimPrimary();
 
   let {
     record,
@@ -335,10 +333,19 @@
               {/if}
             </div>
             {#if lfsDirty || declaring}
-              <div class="flex justify-end gap-items">
-                <Button
-                  label={words.cancel}
-                  onclick={() => {
+              <ActRow
+                likely={{
+                  disabled:
+                    disabled ||
+                    lfsAddressDraft.trim().length === 0 ||
+                    lfsConnectionDraft.length === 0,
+                  form: `${uid}-lfs-form`,
+                  label: words.save,
+                  type: "submit",
+                }}
+                other={{
+                  label: words.cancel,
+                  onclick: () => {
                     declaring = false;
                     lfsAddressDraft =
                       record.largeFiles.kind === "declared"
@@ -348,22 +355,9 @@
                       record.largeFiles.kind === "declared"
                         ? record.largeFiles.connection
                         : (keys[0]?.name ?? "");
-                  }}
-                  size="sm"
-                  type="button"
-                  variant="ghost"
-                />
-                <Button
-                  {primary}
-                  disabled={disabled ||
-                    lfsAddressDraft.trim().length === 0 ||
-                    lfsConnectionDraft.length === 0}
-                  form="{uid}-lfs-form"
-                  label={words.save}
-                  size="sm"
-                  type="submit"
-                />
-              </div>
+                  },
+                }}
+              />
             {/if}
           </section>
         </div></Unfold

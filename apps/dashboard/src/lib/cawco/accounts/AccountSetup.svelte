@@ -34,6 +34,7 @@
     putRouting,
   } from "#lib/cawco/stores/accounts.svelte.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   /**
@@ -837,22 +838,22 @@
              (StickyFoot), so Back and Continue stand in view however long
              the step runs, the step passing under the house fade. -->
         <StickyFoot data-slot="foot" onPadding>
-          <div class="flex justify-end gap-items">
-            <Button
-              disabled={step === 0 || busy || (step === 1 && signedIn > 0)}
-              label={words.back}
-              onclick={back}
-              variant="neutral"
-            />
-            <Button
-              disabled={!canGo}
-              label={nextLabel}
-              onclick={next}
-              pending={busy}
-              pendingLabel={configureWords.saving}
-              primary={signingIn ? undefined : primary}
-            />
-          </div>
+          <ActRow
+            likely={{
+              disabled: !canGo,
+              label: nextLabel,
+              onclick: next,
+              pending: busy,
+              pendingLabel: configureWords.saving,
+            }}
+            other={{
+              disabled: step === 0 || busy || (step === 1 && signedIn > 0),
+              label: words.back,
+              onclick: back,
+            }}
+            size="default"
+            tone={signingIn ? "plain" : "prominent"}
+          />
         </StickyFoot>
       </div>
     </div>

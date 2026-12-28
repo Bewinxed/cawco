@@ -1,5 +1,6 @@
 <script lang="ts">
   import RowFault from "#lib/cawco/RowFault.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { EditTrigger } from "#lib/components/ui/edit-trigger/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -132,7 +133,7 @@
   {/if}
   {#if adding}
     <form
-      class="flex flex-wrap items-center gap-inside"
+      class="flex flex-wrap items-center gap-x-inside gap-y-items"
       onsubmit={(event) => {
         event.preventDefault();
         add();
@@ -157,14 +158,17 @@
         placeholder="value"
         bind:value={newValue}
       />
-      <Button size="xs" type="submit" variant="neutral">Add</Button>
-      <Button
-        onclick={() => {
-          adding = false;
-        }}
-        size="xs"
-        variant="ghost">Cancel</Button
-      >
+      <div class="ms-auto">
+        <ActRow
+          likely={{ label: "Add", type: "submit" }}
+          other={{
+            label: "Cancel",
+            onclick: () => {
+              adding = false;
+            },
+          }}
+        />
+      </div>
     </form>
   {:else}
     <!-- Add field's glyph on the heading's edge: the button gives back its

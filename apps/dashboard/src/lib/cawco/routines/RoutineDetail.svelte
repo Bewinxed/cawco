@@ -49,7 +49,8 @@
   import { rowHref } from "#lib/cawco/links.js";
   import Markdown from "#lib/cawco/Markdown.svelte";
   import { since } from "#lib/cawco/rules.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   import * as Table from "#lib/components/ui/table/index.js";
   import { frameObserver } from "#lib/platform/frame-observer.js";
@@ -69,8 +70,6 @@
   } from "./routines-api";
   import ScheduleStrip from "./ScheduleStrip.svelte";
   import { exactOf, scheduleOf } from "./schedule";
-
-  const primary = claimPrimary();
 
   let {
     routine,
@@ -348,26 +347,24 @@
       {/if}
       <div data-slot="acts" class="flex flex-wrap items-center gap-items">
         {#if askingMet}
-          <Button
-            label={conditions.markMet}
-            onclick={() =>
-              conditionAct(
-                "met",
-                () => markConditionMet(routine.id),
-                conditions.refusedMarkMet
-              )}
-            pending={conditionActing === "met"}
-            size="xs"
-            {primary}
-          />
-          <Button
-            disabled={conditionActing !== null}
-            label={conditions.cancel}
-            onclick={() => {
-              askingMet = false;
+          <ActRow
+            likely={{
+              label: conditions.markMet,
+              onclick: () =>
+                conditionAct(
+                  "met",
+                  () => markConditionMet(routine.id),
+                  conditions.refusedMarkMet
+                ),
+              pending: conditionActing === "met",
             }}
-            size="xs"
-            variant="ghost"
+            other={{
+              disabled: conditionActing !== null,
+              label: conditions.cancel,
+              onclick: () => {
+                askingMet = false;
+              },
+            }}
           />
         {:else}
           <!-- A timed-out condition keeps checking with no day to stop:

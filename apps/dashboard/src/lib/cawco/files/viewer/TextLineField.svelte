@@ -8,7 +8,7 @@
   import type { OfficeEdit } from "@cawco/core/office-edit";
   import { fileCardWords } from "@cawco/core/words/file-viewer";
   import { untrack } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { SendEdit } from "./file-viewer";
@@ -106,22 +106,14 @@
     </p>
   {/if}
   {#if dirty}
-    <div class="flex justify-end gap-items">
-      <Button
-        disabled={saving}
-        label={fileCardWords.cancel}
-        onclick={back}
-        size="sm"
-        variant="ghost"
-      />
-      <Button
-        label={fileCardWords.save}
-        onclick={save}
-        pending={saving}
-        pendingLabel={fileCardWords.saving}
-        size="sm"
-        variant="neutral"
-      />
-    </div>
+    <ActRow
+      likely={{
+        label: fileCardWords.save,
+        onclick: save,
+        pending: saving,
+        pendingLabel: fileCardWords.saving,
+      }}
+      other={{ disabled: saving, label: fileCardWords.cancel, onclick: back }}
+    />
   {/if}
 </div>

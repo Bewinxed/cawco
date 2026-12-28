@@ -1,6 +1,7 @@
 <script lang="ts">
   import Markdown from "#lib/cawco/Markdown.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { sectionHeadVariants } from "#lib/components/ui/section-header/index.js";
   import { Textarea } from "#lib/components/ui/textarea/index.js";
   /**
@@ -10,8 +11,6 @@
    * with the draft kept.
    */
   import { failureWords } from "#lib/platform/hub-read.js";
-
-  const primary = claimPrimary();
 
   let {
     heading,
@@ -85,25 +84,22 @@
       {#if problem}
         <p class="type-meta text-danger" role="alert">{problem}</p>
       {/if}
-      <div data-slot="actions" class="flex justify-end gap-items">
-        <Button
-          onclick={() => {
+      <ActRow
+        likely={{
+          failed: problem !== null,
+          label: "Save",
+          onclick: save,
+          pending: saving,
+          pendingLabel: "Saving…",
+        }}
+        other={{
+          label: "Cancel",
+          onclick: () => {
             draft = null;
             problem = null;
-          }}
-          size="sm"
-          variant="ghost">Cancel</Button
-        >
-        <Button
-          failed={problem !== null}
-          label="Save"
-          onclick={save}
-          pending={saving}
-          pendingLabel="Saving…"
-          size="sm"
-          {primary}
-        />
-      </div>
+          },
+        }}
+      />
     </div>
   {:else if text.trim()}
     <div class="prose prose-sm dark:prose-invert max-w-none">

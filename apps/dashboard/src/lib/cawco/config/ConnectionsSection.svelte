@@ -60,10 +60,10 @@
   import { offerUndo } from "#lib/cawco/config/undo.js";
   import { TabDraft } from "#lib/cawco/tab-draft.svelte.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import {
     Button,
-    claimPrimary,
     type PrimaryClaim,
   } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
@@ -98,9 +98,6 @@
   import { failureClause, failureWords } from "#lib/platform/hub-read.js";
   import AddConnectionForm from "./AddConnectionForm.svelte";
   import AppFields from "./AppFields.svelte";
-
-  /** The section's claim on the primary for an open form's Save. */
-  const claim = claimPrimary();
 
   const section = sectionOf("connections");
 
@@ -1021,26 +1018,23 @@
                     {callbackUrl}
                     bind:draft={rowApp}
                   />
-                  <div class="flex justify-end gap-items">
-                    <Button
-                      disabled={appPending}
-                      label={words.cancel}
-                      onclick={() => {
+                  <ActRow
+                    likely={{
+                      label: words.saveApp,
+                      pending: appPending,
+                      pendingLabel: words.saving,
+                      type: "submit",
+                    }}
+                    other={{
+                      disabled: appPending,
+                      label: words.cancel,
+                      onclick: () => {
                         appFor = null;
                         rowApp = emptyApp();
-                      }}
-                      size="xs"
-                      variant="ghost"
-                    />
-                    <Button
-                      primary={formAct === "app" ? claim : undefined}
-                      label={words.saveApp}
-                      pending={appPending}
-                      pendingLabel={words.saving}
-                      size="xs"
-                      type="submit"
-                    />
-                  </div>
+                      },
+                    }}
+                    tone={formAct === "app" ? "prominent" : "plain"}
+                  />
                 </form></Unfold
               >
             {/if}
@@ -1065,23 +1059,24 @@
                     {@attach focusOnOpen}
                     bind:value={key}
                   />
-                  <Button
-                    primary={formAct === "key" ? claim : undefined}
-                    label={words.saveKey}
-                    pending={keyPending}
-                    pendingLabel={words.saving}
-                    size="xs"
-                    type="submit"
-                  />
-                  <Button
-                    label={words.cancel}
-                    onclick={() => {
-                      keying = null;
-                      key = "";
-                    }}
-                    size="xs"
-                    variant="ghost"
-                  />
+                  <div class="ms-auto">
+                    <ActRow
+                      likely={{
+                        label: words.saveKey,
+                        pending: keyPending,
+                        pendingLabel: words.saving,
+                        type: "submit",
+                      }}
+                      other={{
+                        label: words.cancel,
+                        onclick: () => {
+                          keying = null;
+                          key = "";
+                        },
+                      }}
+                      tone={formAct === "key" ? "prominent" : "plain"}
+                    />
+                  </div>
                 </form></Unfold
               >
             {/if}

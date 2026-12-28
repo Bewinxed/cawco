@@ -34,8 +34,8 @@
   } from "#lib/cawco/hub-auth.svelte.js";
   import OpenNetwork from "#lib/cawco/OpenNetwork.svelte";
   import { network, readNetwork } from "#lib/cawco/open-network.svelte.js";
-  import { ActRow } from "#lib/components/ui/act-row/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { type Act, ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
@@ -61,8 +61,6 @@
     hubDone,
   } from "#lib/platform/hub-read.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
-
-  const primary = claimPrimary();
 
   const section = sectionOf("devices");
   const HUE = section.hue;
@@ -122,6 +120,15 @@
       findSaving = false;
     }
   }
+
+  /** Puts the question about pairing away. */
+  const cancelConfirm = $derived<Act>({
+    disabled: saving,
+    label: "Cancel",
+    onclick: () => {
+      confirming = null;
+    },
+  });
 
   async function confirm() {
     if (!confirming) {
@@ -255,25 +262,15 @@
                 </li>
                 <li>Sessions keep their tools.</li>
               </ul>
-              <div class="flex justify-end gap-items">
-                <Button
-                  disabled={saving}
-                  label="Cancel"
-                  onclick={() => {
-                    confirming = null;
-                  }}
-                  size="sm"
-                  variant="ghost"
-                />
-                <Button
-                  {primary}
-                  label="Require paired devices"
-                  onclick={confirm}
-                  pending={saving}
-                  pendingLabel="Pairing this browser…"
-                  size="sm"
-                />
-              </div>
+              <ActRow
+                likely={{
+                  label: "Require paired devices",
+                  onclick: confirm,
+                  pending: saving,
+                  pendingLabel: "Pairing this browser…",
+                }}
+                other={cancelConfirm}
+              />
             </div>
           </div></Unfold
         >
@@ -291,25 +288,16 @@
                 reaches the fleet again. The paired devices and machine keys are
                 forgotten: turning it on again starts from the device that does.
               </p>
-              <div class="flex justify-end gap-items">
-                <Button
-                  disabled={saving}
-                  label="Cancel"
-                  onclick={() => {
-                    confirming = null;
-                  }}
-                  size="sm"
-                  variant="ghost"
-                />
-                <Button
-                  label="Stop requiring paired devices"
-                  onclick={confirm}
-                  pending={saving}
-                  pendingLabel="Stopping…"
-                  size="sm"
-                  variant="grant"
-                />
-              </div>
+              <ActRow
+                likely={{
+                  label: "Stop requiring paired devices",
+                  onclick: confirm,
+                  pending: saving,
+                  pendingLabel: "Stopping…",
+                }}
+                other={cancelConfirm}
+                tone="grant"
+              />
             </div>
           </div></Unfold
         >

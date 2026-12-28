@@ -4,7 +4,7 @@
   import { unhandled } from "@cawco/core/unhandled";
   import { configurePage } from "@cawco/core/words/configure";
   import { machineWords } from "@cawco/core/words/machine";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -33,8 +33,6 @@
   import type { Machine } from "./stores/board.svelte";
   import { machineControl } from "./stores/machines";
   import { TRY_AGAIN } from "./unanswered";
-
-  const primary = claimPrimary();
 
   let {
     machine,
@@ -254,24 +252,14 @@
                   </p>
                 {/if}
 
-                <div class="flex justify-end gap-items">
-                  <Button
-                    onclick={close}
-                    size="sm"
-                    type="button"
-                    variant="ghost"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    {primary}
-                    disabled={!password}
-                    size="sm"
-                    type="submit"
-                  >
-                    Unlock
-                  </Button>
-                </div>
+                <ActRow
+                  likely={{
+                    disabled: !password,
+                    label: "Unlock",
+                    type: "submit",
+                  }}
+                  other={{ label: "Cancel", onclick: close }}
+                />
               </form>
             {/if}
           </div>

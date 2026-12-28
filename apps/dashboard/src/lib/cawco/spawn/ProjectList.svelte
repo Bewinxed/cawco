@@ -1,6 +1,6 @@
 <script lang="ts">
   import { spawnWords } from "@cawco/core/words/spawn";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { iconTileVariants } from "#lib/components/ui/icon-tile/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import { menuItemVariants } from "#lib/components/ui/menu-item/index.js";
@@ -19,8 +19,6 @@
   } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import type { ProjectItem } from "./ns-types";
-
-  const primary = claimPrimary();
 
   let {
     projects,
@@ -126,24 +124,21 @@
       <span class="type-meta min-w-0 flex-1 truncate text-danger" role="alert"
         >{createError}</span
       >
-      <Button
-        onclick={() => {
-          draft = null;
+      <ActRow
+        likely={{
+          disabled: !(draft.name.trim() && draft.path.trim()),
+          failed: createError !== "",
+          label: spawnWords.project.create,
+          onclick: create,
+          pending: creating,
+          pendingLabel: spawnWords.project.creating,
         }}
-        size="sm"
-        variant="neutral"
-      >
-        {spawnWords.form.back}
-      </Button>
-      <Button
-        {primary}
-        disabled={!(draft.name.trim() && draft.path.trim())}
-        failed={createError !== ""}
-        label={spawnWords.project.create}
-        onclick={create}
-        pending={creating}
-        pendingLabel={spawnWords.project.creating}
-        size="sm"
+        other={{
+          label: spawnWords.form.back,
+          onclick: () => {
+            draft = null;
+          },
+        }}
       />
     </div>
   </div>

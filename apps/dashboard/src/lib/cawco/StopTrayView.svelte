@@ -8,7 +8,6 @@
   import type { EndWords } from "@cawco/core/words/project-ends";
   import { projectEndWords } from "@cawco/core/words/project-ends";
   import { tick } from "svelte";
-  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   /**
    * Every turn-off's tray (a forget, a delete for good, Caw turned off):
    * one tray that changes shape as a stop goes,
@@ -78,7 +77,8 @@
    * shorter armed, a row shorter per landing, the short "Stopped 3
    * sessions." at the end, a line taller for a failure.
    */
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   import { comes, goes, Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -100,8 +100,6 @@
   import TreeLine from "./TreeLine.svelte";
   import type { MarkStatus } from "./TreeMark.svelte";
   import { flatTree, lineAttrs } from "./tree-lines";
-
-  const primary = claimPrimary();
 
   let {
     class: className,
@@ -510,20 +508,16 @@
   /** Stop waiting parks Caw off's stops: nothing calls back a Caw already off. */
   const cancelPress = () =>
     (phase === "stopping" || phase === "fail") && !picks ? onkeep() : leave();
-  /** The confirm's role: the tray's one prominent act, so the primary (Caw off with nothing to stop, a forget, which can be brought back); destructive where it stops work or deletes for good; neutral once ended. */
-  const confirmLook = $derived.by(() => {
+  /** The confirm's role: prominent (Caw off with nothing to stop, a forget, which can be brought back); destructive where it stops work or deletes for good; plain once ended. */
+  const tone = $derived.by(() => {
     if (phase === "done") {
-      return "neutral";
+      return "plain";
     }
     if (picks) {
-      return choosing && listed === 0 ? "primary" : "destructive";
+      return choosing && listed === 0 ? "prominent" : "destructive";
     }
-    return job.kind === "delete" ? "destructive" : "primary";
+    return job.kind === "delete" ? "destructive" : "prominent";
   });
-  /** It holds the tray's claim on the primary where its role is the primary. */
-  const confirmVariant = $derived(
-    confirmLook === "primary" ? "neutral" : confirmLook
-  );
 
   /** Still listed: not folded shut; Caw off's, once pressed, only what he stops. */
   const shown = (row: StopRow) =>
@@ -959,42 +953,31 @@
         <!-- The end refused: the hub's words, beside the confirm that goes on
            from here, from the title's own start. -->
         <RowFault end="0" indent="0" reason={job.refusal} />
-        <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
-          <!-- While the end itself runs nothing can call it back: it fades
-             where it stands, holding its place, and Close fades in there. -->
-          <span
-            class={[
-              "inline-flex transition-[opacity] duration-(--duration-fast) ease-out",
-              cancelLabel === null && "pointer-events-none opacity-0",
-            ]}
-            inert={cancelLabel === null}
-          >
-            <Button
-              data-stop-cancel
-              label={cancelLabel ?? words.keep}
-              onclick={cancelPress}
-              size="sm"
-              variant="ghost"
-              words={cancelWords}
-            />
-          </span>
-          <Button
-            arrivals={landed}
-            data-beat={beat}
-            data-stop-confirm
-            failed={phase === "fail"}
-            icon={CONFIRM_ICON[job.kind]}
-            label={confirmLabel}
-            onclick={press}
-            {pending}
-            {pendingLabel}
-            {progress}
-            size="sm"
-            primary={confirmLook === "primary" ? primary : undefined}
-            variant={confirmVariant}
-            words={confirmWords}
-          />
-        </div>
+        <!-- While the end itself runs nothing can call it back: its Cancel
+             fades where it stands, and Close fades in there. -->
+        <ActRow
+          likely={{
+            arrivals: landed,
+            "data-beat": beat,
+            "data-stop-confirm": true,
+            failed: phase === "fail",
+            icon: CONFIRM_ICON[job.kind],
+            label: confirmLabel,
+            onclick: press,
+            pending,
+            pendingLabel,
+            progress,
+            words: confirmWords,
+          }}
+          other={{
+            "data-stop-cancel": true,
+            inert: cancelLabel === null,
+            label: cancelLabel ?? words.keep,
+            onclick: cancelPress,
+            words: cancelWords,
+          }}
+          {tone}
+        />
       </div>
     </section></Unfold
   >

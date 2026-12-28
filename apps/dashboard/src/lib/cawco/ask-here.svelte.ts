@@ -92,11 +92,11 @@ export interface AskHereRequest extends Askable {
    * person has allowed so far.
    */
   grant?: boolean;
-  /** The confirm's glyph, so its pending wording is drawn beside it (DESIGN.md, Buttons: Pending). */
+  /** The confirm's glyph, whose place its spinner takes while the work runs. */
   icon?: Component<SVGAttributes<SVGSVGElement>>;
   /** What the action reaches, named, read live while the question stands. */
   items?: () => AskItem[];
-  /** What the confirm button says while `run` runs ("Removing…"). */
+  /** What a screen reader is told the confirm is doing while `run` runs ("Removing…"). */
   pendingLabel: string;
   /** The question. Name the thing here. */
   title: string;

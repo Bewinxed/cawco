@@ -18,7 +18,8 @@
    * waiting on it, so it first says so beside the condition (ceremony
    * matches consequence). A refusal stays under the row in the hub's words.
    */
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
@@ -35,8 +36,6 @@
     updateRoutine,
   } from "../routines/routines-api";
   import { whenOf } from "../routines/schedule";
-
-  const primary = claimPrimary();
 
   let {
     projectId,
@@ -222,21 +221,19 @@
   {/if}
   <div data-slot="acts" class="flex flex-wrap items-center gap-items">
     {#if asking}
-      <Button
-        label={words.markMet}
-        onclick={markMet}
-        pending={acting === "met"}
-        size="xs"
-        {primary}
-      />
-      <Button
-        disabled={acting !== null}
-        label={words.cancel}
-        onclick={() => {
-          asking = false;
+      <ActRow
+        likely={{
+          label: words.markMet,
+          onclick: markMet,
+          pending: acting === "met",
         }}
-        size="xs"
-        variant="ghost"
+        other={{
+          disabled: acting !== null,
+          label: words.cancel,
+          onclick: () => {
+            asking = false;
+          },
+        }}
       />
     {:else}
       {#if standing === "timed-out"}

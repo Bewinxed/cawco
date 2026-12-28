@@ -43,11 +43,10 @@
   import { configureWords } from "@cawco/core/words/configure";
   import type { Snippet } from "svelte";
   import AskHere from "#lib/cawco/AskHere.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { IconTrash } from "#lib/icons.js";
   import StickyFoot from "./StickyFoot.svelte";
-
-  const primary = claimPrimary();
 
   let {
     saving,
@@ -139,24 +138,25 @@
         {@render result()}
       {/if}
     </span>
-    <Button
-      disabled={saving}
-      onclick={oncancel}
-      type="button"
-      variant="neutral"
-    >
-      {configureWords.cancel}
-    </Button>
-    <Button
-      {primary}
-      class="min-w-24"
-      disabled={down !== null || deleting || !canSave}
-      {failed}
-      label={saved ? configureWords.saved : saveLabel}
-      pending={saving}
-      pendingLabel={configureWords.saving}
-      title={down ?? undefined}
-      type="submit"
-    />
+    <div class="flex-none">
+      <ActRow
+        likely={{
+          disabled: down !== null || deleting || !canSave,
+          failed,
+          label: saved ? configureWords.saved : saveLabel,
+          pending: saving,
+          pendingLabel: configureWords.saving,
+          title: down ?? undefined,
+          type: "submit",
+          words: [saveLabel, configureWords.saved],
+        }}
+        other={{
+          disabled: saving,
+          label: configureWords.cancel,
+          onclick: oncancel,
+        }}
+        size="default"
+      />
+    </div>
   </div>
 </StickyFoot>

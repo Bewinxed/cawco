@@ -21,7 +21,8 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import {
     OptionGroup,
@@ -38,8 +39,6 @@
   import { KIND_STEPS, type KindStep, writeParkedKind } from "./kinds.svelte";
   import MemberFace from "./MemberFace.svelte";
   import SetupRow from "./SetupRow.svelte";
-
-  const primary = claimPrimary();
 
   let {
     who,
@@ -208,33 +207,19 @@
         <div
           class="flex min-w-0 items-center justify-end gap-items border-t border-ui pt-items"
         >
-          <Button
-            label={decidesWords.cancel}
-            onclick={() => who.cancelKind()}
-            size="sm"
-            variant="ghost"
+          <ActRow
+            likely={{
+              label: last ? decidesWords.addKindAct : decidesWords.continue,
+              onclick: () => (add.open ? who.nextKind() : who.addKind()),
+              pending: add.saving,
+              pendingLabel: decidesWords.addingKind,
+              words: [decidesWords.continue, decidesWords.addKindAct],
+            }}
+            other={{
+              label: decidesWords.cancel,
+              onclick: () => who.cancelKind(),
+            }}
           />
-          <Button
-            {primary}
-            aria-busy={add.saving || undefined}
-            onclick={() => (add.open ? who.nextKind() : who.addKind())}
-            size="sm"
-          >
-            <span
-              class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
-              data-box
-            >
-              <span class={[(last || add.saving) && "invisible"]}
-                >{decidesWords.continue}</span
-              >
-              <span class={[(!last || add.saving) && "invisible"]}
-                >{decidesWords.addKindAct}</span
-              >
-              <span class={[!add.saving && "invisible"]}
-                >{decidesWords.addingKind}</span
-              >
-            </span>
-          </Button>
         </div>
       </div>
     </Well>

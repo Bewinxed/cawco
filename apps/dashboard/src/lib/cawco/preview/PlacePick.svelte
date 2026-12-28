@@ -10,14 +10,12 @@
   import { machineLabel } from "@cawco/core/machine-names";
   import { placePickWords as words } from "@cawco/core/words/place";
   import DirectoryPicker from "#lib/components/features/DirectoryPicker.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
   import * as Select from "#lib/components/ui/select/index.js";
   import { appear } from "#lib/platform/arrives.js";
   import { failureWords } from "#lib/platform/hub-read.js";
   import { paneFleet } from "./pane-fleet";
-
-  const primary = claimPrimary();
 
   let {
     onpick,
@@ -162,20 +160,22 @@
     />
   {/if}
   <div class="flex flex-wrap items-center gap-items pt-inside">
-    <Button
-      {primary}
-      failed={problem !== null}
-      label={words.use}
-      pending={saving}
-      pendingLabel={words.saving}
-      size="sm"
-      type="submit"
-    />
-    <Button label={words.cancel} onclick={oncancel} size="sm" variant="ghost" />
     {#if problem}
       <span class="type-label text-danger animate-fade-in" role="alert"
         >{problem}</span
       >
     {/if}
+    <div class="ms-auto">
+      <ActRow
+        likely={{
+          failed: problem !== null,
+          label: words.use,
+          pending: saving,
+          pendingLabel: words.saving,
+          type: "submit",
+        }}
+        other={{ label: words.cancel, onclick: oncancel }}
+      />
+    </div>
   </div>
 </form>

@@ -9,7 +9,8 @@
   import { detach } from "@cawco/core/detach";
   import { listensWords } from "@cawco/core/words/listens";
   import { onMount } from "svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Facts } from "#lib/components/ui/facts/index.js";
@@ -19,8 +20,6 @@
   /** `line`: why it stands here. */
   let { line }: { line: string } = $props();
 
-  /** The press that opens; the one before it only says what that does. */
-  const primary = claimPrimary();
   let asking = $state(false);
 
   onMount(() => {
@@ -73,26 +72,22 @@
           </ul>
         {/if}
         <p class="m-0 type-body text-pretty text-tx-2">{listensWords.pairs}</p>
-        <div class="flex justify-end gap-items">
-          <Button
-            disabled={network.opening}
-            label="Cancel"
-            onclick={() => {
+        <ActRow
+          likely={{
+            failed: network.problem !== null,
+            label: listensWords.open,
+            onclick: openToNetwork,
+            pending: network.opening,
+            pendingLabel: listensWords.opening,
+          }}
+          other={{
+            disabled: network.opening,
+            label: "Cancel",
+            onclick: () => {
               asking = false;
-            }}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            failed={network.problem !== null}
-            label={listensWords.open}
-            onclick={openToNetwork}
-            pending={network.opening}
-            pendingLabel={listensWords.opening}
-            {primary}
-            size="sm"
-          />
-        </div>
+            },
+          }}
+        />
       </div></Unfold
     >
   {/if}

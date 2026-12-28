@@ -8,7 +8,8 @@
   import CawLeadSwitch from "#lib/cawco/project/CawLeadSwitch.svelte";
   import { folderFileHref } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Checkbox } from "#lib/components/ui/checkbox/index.js";
   /**
    * A member's settings, and Add a member (build spec §3.4), in the popover
@@ -49,8 +50,6 @@
   import PicturePicker from "./PicturePicker.svelte";
   import SetupRow from "./SetupRow.svelte";
   import { NEW, type RowId, readOnly, type Setup } from "./setup.svelte";
-
-  const primary = claimPrimary();
 
   let {
     who,
@@ -266,6 +265,13 @@
 
   const press = () => (adding ? who.next() : who.saveSetup());
   const last = $derived(who.lastStep(setup));
+  /** What the setup's press does now: Save, or the adding's next step, its last one Add. */
+  const finish = $derived.by(() => {
+    if (!adding) {
+      return decidesWords.save;
+    }
+    return last ? decidesWords.addMemberAct : decidesWords.continue;
+  });
 </script>
 
 {#snippet problemLine(row: RowId)}
@@ -725,45 +731,25 @@
             <span class="text-danger"> {decidesWords.toFix(count)}</span>
           {/if}
         </p>
-        <div class="flex flex-none items-center gap-items">
-          <Button
-            label={decidesWords.cancel}
-            onclick={() => who.cancelSetup()}
-            size="sm"
-            variant="ghost"
+        <div class="flex-none">
+          <ActRow
+            likely={{
+              label: finish,
+              onclick: press,
+              pending: setup.saving,
+              pendingLabel: adding
+                ? decidesWords.addingMember
+                : decidesWords.saving,
+              words: adding
+                ? [decidesWords.continue, decidesWords.addMemberAct]
+                : [],
+            }}
+            other={{
+              label: decidesWords.cancel,
+              onclick: () => who.cancelSetup(),
+            }}
+            tone={removeAsked ? "plain" : "prominent"}
           />
-          {#if adding}
-            <Button
-              aria-busy={setup.saving || undefined}
-              onclick={press}
-              size="sm"
-              primary={removeAsked ? undefined : primary}
-            >
-              <span
-                class="grid grid-cols-1 grid-rows-1 [&>*]:col-start-1 [&>*]:row-start-1"
-                data-box
-              >
-                <span class={[(last || setup.saving) && "invisible"]}
-                  >{decidesWords.continue}</span
-                >
-                <span class={[(!last || setup.saving) && "invisible"]}
-                  >{decidesWords.addMemberAct}</span
-                >
-                <span class={[!setup.saving && "invisible"]}
-                  >{decidesWords.addingMember}</span
-                >
-              </span>
-            </Button>
-          {:else}
-            <Button
-              label={decidesWords.save}
-              onclick={press}
-              pending={setup.saving}
-              pendingLabel={decidesWords.saving}
-              size="sm"
-              primary={removeAsked ? undefined : primary}
-            />
-          {/if}
         </div>
       </div>
       {#if member !== null && isAgent && member.delegateType}

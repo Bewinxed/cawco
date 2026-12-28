@@ -62,7 +62,7 @@
     {@render children()}
     <!-- Each drops one side's edits, so neither is prominent. -->
     <ActRow
-      led={false}
+      tone="plain"
       likely={{
         disabled: busy && !forcing,
         failed,

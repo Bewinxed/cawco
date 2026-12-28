@@ -107,6 +107,7 @@
   import { since } from "#lib/cawco/rules.js";
   import { GLYPHS } from "#lib/cawco/suggestion-glyphs.js";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import {
@@ -1002,21 +1003,23 @@
                     {/each}</span
                   >
                 {/if}
-                <Button
-                  label={words.removeConfirm}
-                  onclick={() => remove(routine)}
-                  pending={deletePending}
-                  pendingLabel={words.removing}
-                  size="xs"
-                  variant="destructive"
-                />
-                <Button
-                  onclick={() => {
-                    deleting = null;
-                  }}
-                  size="xs"
-                  variant="ghost">{words.cancel}</Button
-                >
+                <div class="ms-auto">
+                  <ActRow
+                    likely={{
+                      label: words.removeConfirm,
+                      onclick: () => remove(routine),
+                      pending: deletePending,
+                      pendingLabel: words.removing,
+                    }}
+                    other={{
+                      label: words.cancel,
+                      onclick: () => {
+                        deleting = null;
+                      },
+                    }}
+                    tone="destructive"
+                  />
+                </div>
               </fieldset>
             </Table.Cell>
           </tr>

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { bringIntoView } from "@cawco/core/bring-into-view";
   import type { Snippet } from "svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { lastInput } from "#lib/components/ui/fluid-tabs/last-input.js";
@@ -28,8 +28,6 @@
   import AskItems from "./AskItems.svelte";
   import type { Asker, AskHereRequest } from "./ask-here.svelte";
   import RowFault from "./RowFault.svelte";
-
-  const primary = claimPrimary();
 
   let {
     asker,
@@ -67,11 +65,11 @@
     typeof asked?.body === "string" ? [asked.body] : (asked?.body ?? [])
   );
   const items = $derived(asked?.items?.() ?? []);
-  const variant = $derived.by(() => {
+  const tone = $derived.by(() => {
     if (asked?.grant) {
       return "grant";
     }
-    return asked?.destructive ? "destructive" : "neutral";
+    return asked?.destructive ? "destructive" : "prominent";
   });
   let running = $state(false);
   /** Why the last run was refused (the question stays), or null. */
@@ -164,29 +162,26 @@
         {/if}
         {@render children?.()}
         <RowFault reason={failure} />
-        <div data-slot="actions" class="flex flex-wrap justify-end gap-items">
-          <Button
-            data-ask-cancel
-            disabled={running}
-            label={asked.cancelLabel ?? "Cancel"}
-            onclick={() => asker.dismiss()}
-            size="sm"
-            variant="ghost"
-          />
-          <Button
-            failed={failure !== null}
-            icon={asked.grant ? IconShield : asked.icon}
-            label={typeof asked.confirmLabel === "function"
-              ? asked.confirmLabel()
-              : asked.confirmLabel}
-            onclick={accept}
-            pending={running}
-            pendingLabel={asked.pendingLabel}
-            primary={variant === "neutral" ? primary : undefined}
-            size="sm"
-            {variant}
-          />
-        </div>
+        <ActRow
+          likely={{
+            failed: failure !== null,
+            icon: asked.grant ? IconShield : asked.icon,
+            label:
+              typeof asked.confirmLabel === "function"
+                ? asked.confirmLabel()
+                : asked.confirmLabel,
+            onclick: accept,
+            pending: running,
+            pendingLabel: asked.pendingLabel,
+          }}
+          other={{
+            "data-ask-cancel": true,
+            disabled: running,
+            label: asked.cancelLabel ?? "Cancel",
+            onclick: () => asker.dismiss(),
+          }}
+          {tone}
+        />
       </div>
     </section></Unfold
   >

@@ -4,7 +4,7 @@
   import Choice from "#lib/cawco/config/Choice.svelte";
   import Field from "#lib/cawco/config/Field.svelte";
   import ProviderLogo from "#lib/components/features/ProviderLogo.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   /**
    * The form that signs the hub in to a service (Connections' Sign in to):
    * how it signs in where the service has more than one way, its server
@@ -20,8 +20,6 @@
   import { cn } from "#lib/utils.js";
   import AppFields from "./AppFields.svelte";
   import type { AppDraft, Service, Way } from "./connection-form";
-
-  const primary = claimPrimary();
 
   let {
     service,
@@ -203,25 +201,17 @@
           </p></Unfold
         >
       {/if}
-      <div class="flex justify-end gap-items">
-        <Button
-          disabled={pending}
-          label={words.cancel}
-          onclick={oncancel}
-          size="sm"
-          variant="ghost"
-        />
-        {#if way?.auth !== "gh"}
-          <Button
-            {primary}
-            label={words.signIn}
-            {pending}
-            pendingLabel={words.signingIn}
-            size="sm"
-            type="submit"
-          />
-        {/if}
-      </div>
+      <ActRow
+        likely={way?.auth === "gh"
+          ? undefined
+          : {
+              label: words.signIn,
+              pending,
+              pendingLabel: words.signingIn,
+              type: "submit",
+            }}
+        other={{ disabled: pending, label: words.cancel, onclick: oncancel }}
+      />
     </form>
   </div></Unfold
 >

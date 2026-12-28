@@ -11,6 +11,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { spawnWords } from "@cawco/core/words/spawn";
   import { type Component, untrack } from "svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import {
     Alert,
     AlertDescription,
@@ -621,33 +622,29 @@
                           {#if job.error.stage === "clone"}
                             <span>The partial clone is removed first.</span>
                           {/if}
-                          <span
-                            data-slot="alert-actions"
-                            class="flex flex-wrap justify-end gap-items mbs-items"
-                          >
-                            <Button
-                              disabled={retrying}
-                              failed={refused?.by === "cancel"}
-                              label="Cancel"
-                              onclick={cancel}
-                              pending={stopping}
-                              pendingLabel="Stopping…"
-                              size="sm"
-                              variant="neutral"
+                          <div class="mbs-items">
+                            <ActRow
+                              likely={{
+                                disabled: stopping,
+                                failed: refused?.by === "retry",
+                                label: commonWords.tryAgain,
+                                onclick: retry,
+                                pending: retrying,
+                                pendingLabel: "Retrying…",
+                              }}
+                              other={{
+                                disabled: retrying,
+                                failed: refused?.by === "cancel",
+                                label: "Cancel",
+                                onclick: cancel,
+                                pending: stopping,
+                                pendingLabel: "Stopping…",
+                              }}
+                              tone={row.step === actingStep
+                                ? "prominent"
+                                : "plain"}
                             />
-                            <Button
-                              disabled={stopping}
-                              failed={refused?.by === "retry"}
-                              label={commonWords.tryAgain}
-                              onclick={retry}
-                              pending={retrying}
-                              pendingLabel="Retrying…"
-                              size="sm"
-                              primary={row.step === actingStep
-                                ? claim
-                                : undefined}
-                            />
-                          </span>
+                          </div>
                           <RowFault
                             reason={refusedBy("cancel") ?? refusedBy("retry")}
                           />

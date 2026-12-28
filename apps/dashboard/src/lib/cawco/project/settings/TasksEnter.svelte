@@ -29,8 +29,9 @@
    * row's switch holds outsiders' issues and comments in Needs you, or lets
    * them through as anyone's (the project's `outsiders`); it moves at the press.
    */
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import projectsTieBoardsBones from "#lib/components/ui/skeleton/bones/projects-tie-boards.bones.json";
@@ -55,8 +56,6 @@
   import PickTiles from "./PickTiles.svelte";
   import type { SettingsRecord, TaskHome } from "./records";
   import TieOptions from "./TieOptions.svelte";
-
-  const primary = claimPrimary();
 
   let {
     record,
@@ -498,23 +497,19 @@
               >{words.tasks.linkedCount(tie.linked)}</span
             >
           </p>
-          <div class="flex justify-end gap-items">
-            <Button
-              label={words.cancel}
-              onclick={() => {
+          <ActRow
+            likely={{
+              disabled,
+              label: words.tasks.leaveTie.act,
+              onclick: leaveTie,
+            }}
+            other={{
+              label: words.cancel,
+              onclick: () => {
                 leaving = false;
-              }}
-              size="sm"
-              variant="ghost"
-            />
-            <Button
-              {primary}
-              {disabled}
-              label={words.tasks.leaveTie.act}
-              onclick={leaveTie}
-              size="sm"
-            />
-          </div>
+              },
+            }}
+          />
         </section>
       </div></Unfold
     >
@@ -760,21 +755,14 @@
                   {/if}
                 {/if}
 
-                <div class="flex justify-end gap-items">
-                  <Button
-                    label={words.cancel}
-                    onclick={closeSetup}
-                    size="sm"
-                    variant="ghost"
-                  />
-                  <Button
-                    {primary}
-                    disabled={!canSaveTie}
-                    label={words.tasks.saveTie}
-                    onclick={saveTie}
-                    size="sm"
-                  />
-                </div>
+                <ActRow
+                  likely={{
+                    disabled: !canSaveTie,
+                    label: words.tasks.saveTie,
+                    onclick: saveTie,
+                  }}
+                  other={{ label: words.cancel, onclick: closeSetup }}
+                />
               </div>
             {/key}
           </div>

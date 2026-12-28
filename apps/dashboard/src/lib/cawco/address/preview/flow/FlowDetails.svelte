@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import CopyButton from "#lib/components/ui/copy-button/copy-button.svelte";
@@ -75,25 +76,22 @@
                   {cost}
                 </p></Unfold
               >
-              <span class="flex flex-wrap justify-end gap-items">
-                <Button
-                  label="Cancel"
-                  onclick={() => {
-                    flow.stopping = false;
-                  }}
-                  size="sm"
-                  variant="neutral"
-                />
-                <Button
-                  data-stop="confirm"
-                  label={removing
+              <ActRow
+                likely={{
+                  "data-stop": "confirm",
+                  label: removing
                     ? "Remove the word address"
-                    : "Stop and sign out"}
-                  onclick={() => flow.stop()}
-                  size="sm"
-                  variant="destructive"
-                />
-              </span>
+                    : "Stop and sign out",
+                  onclick: () => flow.stop(),
+                }}
+                other={{
+                  label: "Cancel",
+                  onclick: () => {
+                    flow.stopping = false;
+                  },
+                }}
+                tone="destructive"
+              />
             {:else}
               <span class="flex justify-start">
                 <Button

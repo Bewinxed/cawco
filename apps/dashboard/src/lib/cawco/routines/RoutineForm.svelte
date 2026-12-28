@@ -7,7 +7,8 @@
   import MachinePick from "#lib/cawco/project/settings/MachinePick.svelte";
   import { readTracker } from "#lib/cawco/project-tasks.js";
   import { boardStore } from "#lib/cawco/stores/board.svelte.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   /**
    * A routine made by hand: what `POST /api/routines` takes, as Caw's own
    * `routine_create` sends it (routines-api `routineFormHub`), so the
@@ -72,8 +73,6 @@
     WEEK_DAYS,
     type When,
   } from "./when";
-
-  const primary = claimPrimary();
 
   let {
     projectId,
@@ -778,21 +777,16 @@
         </p></Unfold
       >
     {/if}
-    <div class="flex min-w-0 flex-wrap justify-end gap-items">
-      <Button
-        disabled={saving}
-        onclick={oncancel}
-        type="button"
-        variant="neutral">{words.cancel}</Button
-      >
-      <Button
-        {primary}
-        failed={failure !== null}
-        label={words.createRoutine}
-        pending={saving}
-        pendingLabel={words.creating}
-        type="submit"
-      />
-    </div>
+    <ActRow
+      likely={{
+        failed: failure !== null,
+        label: words.createRoutine,
+        pending: saving,
+        pendingLabel: words.creating,
+        type: "submit",
+      }}
+      other={{ disabled: saving, label: words.cancel, onclick: oncancel }}
+      size="default"
+    />
   </div>
 </form>

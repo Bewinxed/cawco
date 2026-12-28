@@ -16,8 +16,9 @@
   import RowList from "#lib/cawco/config/RowList.svelte";
   import SectionRow from "#lib/cawco/config/SectionRow.svelte";
   import RowFault from "#lib/cawco/RowFault.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { Input } from "#lib/components/ui/input/index.js";
@@ -38,8 +39,6 @@
   import { FORM_FIELD, FORM_LABEL, OPENED_FORM } from "./opened-form";
   import PlaceStep from "./PlaceStep.svelte";
   import type { ProjectPlace } from "./records";
-
-  const primary = claimPrimary();
 
   let {
     record,
@@ -251,26 +250,23 @@
                   )}
                   <span class="text-tx-2">{words.places.dropKeeps}</span>
                 </p>
-                <div class="flex justify-end gap-items">
-                  <Button
-                    label={words.cancel}
-                    onclick={() => {
-                      dropping = null;
-                    }}
-                    size="sm"
-                    variant="ghost"
-                  />
-                  <Button
-                    variant="destructive"
-                    {disabled}
-                    label={words.places.drop}
-                    onclick={() => {
+                <ActRow
+                  likely={{
+                    disabled,
+                    label: words.places.drop,
+                    onclick: () => {
                       dropping = null;
                       onplace("drop", place.id);
-                    }}
-                    size="sm"
-                  />
-                </div>
+                    },
+                  }}
+                  other={{
+                    label: words.cancel,
+                    onclick: () => {
+                      dropping = null;
+                    },
+                  }}
+                  tone="destructive"
+                />
               </div></Unfold
             >
           {/if}
@@ -345,26 +341,17 @@
             again={() => onretry("addPlace")}
             reason={refused.addPlace}
           />
-          <div class="flex justify-end gap-items">
-            <Button
-              label={words.cancel}
-              onclick={stopAdding}
-              size="sm"
-              type="button"
-              variant="ghost"
-            />
-            <Button
-              {primary}
-              disabled={disabled ||
-                !activeMachineId ||
-                pathDraft.trim().length === 0}
-              label={words.places.add}
-              pending={pending.includes("addPlace")}
-              pendingLabel={words.places.adding}
-              size="sm"
-              type="submit"
-            />
-          </div>
+          <ActRow
+            likely={{
+              disabled:
+                disabled || !activeMachineId || pathDraft.trim().length === 0,
+              label: words.places.add,
+              pending: pending.includes("addPlace"),
+              pendingLabel: words.places.adding,
+              type: "submit",
+            }}
+            other={{ label: words.cancel, onclick: stopAdding }}
+          />
         </form>
       </div></Unfold
     >
