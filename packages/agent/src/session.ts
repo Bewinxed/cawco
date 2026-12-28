@@ -76,6 +76,7 @@ import {
   type LeakFound,
   LIMIT_REACHED,
   type LimitHolder,
+  OTHERS_FOLDER,
   RATE_LIMIT_READ,
   ROOM_HELD,
   SESSION_DIR_READ,
@@ -703,7 +704,7 @@ class NotRunning extends Schema.TaggedError<NotRunning>()("NotRunning", {
 }
 
 /** The line a session is told as it starts in a folder that another session made (core words/own-config.ts). */
-const OTHERS_FOLDER: SessionInstruction = {
+const OTHERS_FOLDER_TOLD: SessionInstruction = {
   content: ownConfigWords.othersFolder,
   path: "this-folder.md",
 };
@@ -3818,7 +3819,7 @@ export class SessionSupervisor {
             accountDir: grant.accountDir,
             homeLoginMove: grant.homeLoginMove,
             instructions: othersFolder
-              ? [...(grant.instructions ?? []), OTHERS_FOLDER]
+              ? [...(grant.instructions ?? []), OTHERS_FOLDER_TOLD]
               : grant.instructions,
           }
         : payload;
@@ -4217,6 +4218,18 @@ export class SessionSupervisor {
           subtype: CONTAINERS_UNTRACKED,
           uuid: `containers-untracked-${spec.instanceId}`,
           content: untracked,
+        },
+        adapter.kind
+      );
+    }
+    // The person reads in its transcript why it has none of what is there.
+    if (othersFolder && !recovery) {
+      this.#sayToSession(
+        spec.instanceId,
+        {
+          subtype: OTHERS_FOLDER,
+          uuid: `others-folder-${spec.instanceId}`,
+          content: ownConfigWords.othersFolder,
         },
         adapter.kind
       );

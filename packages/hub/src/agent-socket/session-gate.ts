@@ -1,6 +1,10 @@
 /** Which frames reach their session at all: the frames that gate on the session this machine holds. */
 
-import { CONTAINERS_ENDED, CONTAINERS_UNTRACKED } from "@cawco/core/harness";
+import {
+  CONTAINERS_ENDED,
+  CONTAINERS_UNTRACKED,
+  OTHERS_FOLDER,
+} from "@cawco/core/harness";
 import {
   ScratchWorktreeShape,
   SessionWorkplaceSchema,
@@ -20,6 +24,7 @@ export type SessionGateContext = Pick<
   | "stopAnswered"
   | "summarisers"
   | "tellContainers"
+  | "tellOthersFolder"
   | "workItems"
 >;
 
@@ -125,6 +130,21 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
     return "continue";
   };
 
+  /** Its machine said that it starts in a folder that another session made. */
+  const othersFolderSaid = ({ message }: FrameRun): FrameAnswer => {
+    const body = message.payload;
+    if (
+      body.kind === "frame" &&
+      message.instanceId &&
+      body.message.type === "system" &&
+      body.message.subtype === OTHERS_FOLDER
+    ) {
+      ctx.tellOthersFolder(message.machineId, message.instanceId, body.message);
+      return "stop";
+    }
+    return "continue";
+  };
+
   const endedSessionDropped = (run: FrameRun): FrameAnswer => {
     const { kind } = run.message.payload;
     if (
@@ -196,6 +216,7 @@ export const sessionGateStagesOf = (ctx: SessionGateContext) => {
     sessionAddressed,
     sessionOwned,
     containersSaid,
+    othersFolderSaid,
     endedSessionDropped,
     stopFailed,
     internalNoted,

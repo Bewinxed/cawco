@@ -72,6 +72,7 @@ export const frameStagesOf = (ctx: FrameStagesContext): FrameStage[] => {
     stages1.sessionOwned,
     stages1.containersSaid,
     stages1.endedSessionDropped,
+    stages1.othersFolderSaid,
     stages1.stopFailed,
     stages1.internalNoted,
     stages2.rejectedSend,

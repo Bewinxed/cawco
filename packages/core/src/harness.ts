@@ -426,6 +426,15 @@ export const CONTAINERS_ENDED = "containers_ended";
 export const CONTAINERS_UNTRACKED = "containers_untracked";
 
 /**
+ * A session starts in a folder that another session made, so its harness loads
+ * none of the config there (agent session-made.ts `isOthersFolder`). The
+ * agent's frame to the hub as the session launches (`uuid` names it, so one
+ * said again is told once), and the hub tells the session, in its own word,
+ * whose line in the transcript tells the person.
+ */
+export const OTHERS_FOLDER = "others_folder";
+
+/**
  * A session's start waits for its machine: for the fleet's rules, while the
  * machine holds none it can read (agent fleet-converger.ts `rules`), or for
  * its memory: the machine's room on
@@ -471,7 +480,8 @@ export type AgentNotice =
         | typeof CONTAINERS_ENDED
         | typeof CONTAINERS_UNTRACKED
         | typeof END_UNHEARD
-        | typeof LIMIT_REACHED;
+        | typeof LIMIT_REACHED
+        | typeof OTHERS_FOLDER;
       uuid: string;
       content: string;
     }

@@ -65,6 +65,8 @@ export type HubWord =
 export const LEAK_ORIGIN = "leak";
 /** The hub's word that a session's containers stopped as it ended, or will not stop with it (session-notes.ts `tellContainers`). */
 export const CONTAINERS_ORIGIN = "containers";
+/** The hub's word that a session's folder is another session's, so none of the config there was loaded (session-notes.ts `tellOthersFolder`). */
+export const OTHERS_FOLDER_ORIGIN = "others-folder";
 /** The hub's hand-back of the turn a restart or a kill cut (cut-turns.ts `handTurnBack`). */
 export const RESTORE_ORIGIN = "restore";
 /** The hub's word of the background tasks a restart or a kill cut (cut-turns.ts `tellCutTasks`). */
@@ -168,6 +170,8 @@ const HUB_WORDS: Readonly<Record<string, HubWord>> = {
   [DELEGATE_WAIT_ORIGIN]: NOTE,
   // Containers it or its delegate started were stopped, or won't stop with it.
   [CONTAINERS_ORIGIN]: NOTE,
+  // Its folder is another session's, as it starts there.
+  [OTHERS_FOLDER_ORIGIN]: NOTE,
   // Notes of what is already so: a fork, a folder's move, a browser's
   // take-over, a message that did not arrive.
   [FORK_ORIGIN]: NOTE,

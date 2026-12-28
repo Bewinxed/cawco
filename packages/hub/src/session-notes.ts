@@ -16,7 +16,12 @@ import {
   projectNoteLine,
   watchLine,
 } from "./history";
-import { CONTAINERS_ORIGIN, LEAK_ORIGIN, WORK_ENDED_ORIGIN } from "./hub-words";
+import {
+  CONTAINERS_ORIGIN,
+  LEAK_ORIGIN,
+  OTHERS_FOLDER_ORIGIN,
+  WORK_ENDED_ORIGIN,
+} from "./hub-words";
 import { uuidOf } from "./named-uuid";
 
 /**
@@ -250,6 +255,28 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
   };
 
   /**
+   * Session `instanceId` starts in a folder that another session made, so none
+   * of the config there is loaded (core `OTHERS_FOLDER`): told to it once, in
+   * the words its instructions have, for the line the person reads in its
+   * transcript. A quiet note (hub-words.ts). One from a machine that does not
+   * run the session is nobody's.
+   */
+  const tellOthersFolder = (
+    machineId: string,
+    instanceId: string,
+    said: { uuid?: unknown; content?: unknown }
+  ): void => {
+    const told = ctx.firstTellingOfLeak(machineId, instanceId, said);
+    if (told) {
+      ctx.tellSession(told.row.id, told.content, {
+        name: OTHERS_FOLDER_ORIGIN,
+        line: noticeWords.othersFolder,
+        uuid: uuidOf(`${told.row.id}\u0000${told.uuid}`),
+      });
+    }
+  };
+
+  /**
    * What fleet watch did about a session, or told it as its steward (core
    * `FLEET_WATCH`): kept on its row and folded into what its screens show
    * now. Never sent to its process.
@@ -369,6 +396,7 @@ export const createSessionNotes = (ctx: SessionNotesContext) => {
     endLeak,
     tellWorkEnded,
     tellContainers,
+    tellOthersFolder,
     noteProject,
     noteWatch,
     noteConcluded,

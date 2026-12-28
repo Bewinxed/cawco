@@ -121,6 +121,9 @@ export const noticeWords = {
   /** Commands a session left running went on without its last process, and `ended` more could not. */
   workRunsOn: (running: number, ended: number) =>
     `Told ${running === 1 ? "1 background task still runs" : `${running} background tasks still run`}${ended > 0 ? `, ${ended} ended` : ""}`,
+  /** A session started in a folder that another session made. */
+  othersFolder:
+    "This folder's settings, hooks and servers weren't loaded: another session made it",
   /** A session reaches a container runtime with no door of CawCo's. */
   containersUntracked: "Containers it starts won't stop with it",
   /**

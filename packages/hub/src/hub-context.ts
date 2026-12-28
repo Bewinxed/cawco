@@ -155,7 +155,11 @@ export interface HubContext
     >,
     Pick<
       ReturnType<typeof createSessionNotes>,
-      "endLeak" | "tellContainers" | "tellLeak" | "tellWorkEnded"
+      | "endLeak"
+      | "tellContainers"
+      | "tellLeak"
+      | "tellOthersFolder"
+      | "tellWorkEnded"
     >,
     Pick<
       ReturnType<typeof createSettingPicks>,

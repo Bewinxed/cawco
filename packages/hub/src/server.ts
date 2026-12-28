@@ -1545,6 +1545,7 @@ export const createServer = (
     takeUpMovesOn: () => takeUpMovesOn,
     tellContainers: () => tellContainers,
     tellLeak: () => tellLeak,
+    tellOthersFolder: () => tellOthersFolder,
     turnUnderWay: () => turnUnderWay,
     turnsWritten: () => turnsWritten,
     unknownAccountsOf: () => unknownAccountsOf,
@@ -2461,6 +2462,7 @@ export const createServer = (
     noteWatch,
     tellContainers,
     tellLeak,
+    tellOthersFolder,
     tellWorkEnded,
     unnoteAtLimit,
   } = createSessionNotes(ctx);
