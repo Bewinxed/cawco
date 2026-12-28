@@ -1,5 +1,10 @@
 import { andList } from "@cawco/providers/names";
-import type { BrowserRow, BrowserSharers, SignInHandedBack, SignInShare } from "../browser";
+import type {
+  BrowserRow,
+  BrowserSharers,
+  SignInHandedBack,
+  SignInShare,
+} from "../browser";
 import { commonWords } from "./common";
 
 /** Who can use a sign-in besides the agent it was made for, as that agent is told it. */
