@@ -39,7 +39,8 @@
  * itself for such a remote, runs the host's own git against it with the
  * host's own credential ({@link hostGitEnv}). Every push across the
  * network comes here too ({@link DOOR_PUSH}), on any host, and
- * goes on with the host's own credential. The door serves the workspace's
+ * goes on with the host's own credential. In a workspace whose origin only a
+ * session named, the door reads with no credential ({@link DoorEnvs}). The door serves the workspace's
  * own clone alone, by the repository its helper names. A workspace's gh
  * reaches GitHub's API through its GitHub door (github-door.ts) the same
  * way: on the host, signed in there.
@@ -60,7 +61,7 @@ import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
 import { keepBothConfig } from "@cawco/core/kept-both";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { listenOrEnd } from "@cawco/core/listeners";
-import { recordedPool } from "@cawco/core/object-pool";
+import { createRecordOf, recordedPool } from "@cawco/core/object-pool";
 import {
   lastOutput,
   OUTPUT_TAIL_KEPT,
@@ -96,7 +97,7 @@ import { systemProgram } from "@cawco/core/workspace-needs";
 import { Effect } from "effect";
 import { runPromise } from "./daemon-runtime";
 import { hubGitLogin, withoutCredential } from "./git/hub-credential";
-import { hubGitEnv, isHubRemote } from "./git/hub-remote";
+import { hubGitEnv, isHubRemote, originGitEnv } from "./git/hub-remote";
 import {
   type DeclaredLfs,
   declaredPins,
@@ -1092,7 +1093,8 @@ const originLfsPins = async (
  *   this machine's hub credential and the hub's LFS;
  * - `host`: a remote outside the hub, on any host and over any transport
  *   that crosses the network ({@link isNetworkRemote}), reached by the
- *   host's own git with the host's own credential. Its refs and objects are
+ *   host's own git with the host's own credential, or with none to read
+ *   where only a session named the origin ({@link DoorEnvs}). Its refs and objects are
  *   read, and a push goes on, carrying its large files to the repository it
  *   reaches (`origin`: whether that is the clone's own origin, whose LFS the
  *   clone names, or another, by its URL alone).
@@ -1171,8 +1173,55 @@ const LISTED_REF = /^([0-9a-f]{40}(?:[0-9a-f]{24})?)\t(\S+)$/u;
 const PORCELAIN_REF = /^([ +\-*=!])\t[^\t]*:([^\t]+)\t(.*)$/u;
 
 /**
- * A remote outside the hub, as the host's own git reaches it with the host's
- * own credential ({@link hostGitEnv}), whatever its host and transport: its
+ * What git runs in against a remote outside the hub. `pushes` carries this
+ * machine's login for it ({@link hostGitEnv}, {@link withHostLogin}): a push is
+ * judged before it goes. So does `reads`, but in a workspace whose origin only
+ * a session named (core object-pool.ts `foreign`): there nothing is read but
+ * what anyone may read, under whatever URL, as at its cut (git/hub-remote.ts
+ * `originGitEnv`).
+ */
+interface DoorEnvs {
+  readonly foreign: boolean;
+  readonly pushes: Record<string, string>;
+  readonly reads: Record<string, string>;
+}
+
+/** {@link DoorEnvs} of the clone of `ref` for the remote at `url`. */
+const doorEnvsOf = async (
+  ref: WorkspaceRef,
+  url: string
+): Promise<DoorEnvs> => {
+  const foreign = (await createRecordOf(ref.id))?.foreign === true;
+  const pushes = await withHostLogin(ref, url, await hostGitEnv());
+  return { foreign, pushes, reads: foreign ? originGitEnv(url, true) : pushes };
+};
+
+/**
+ * git-lfs's side of the clone's own origin at `url`: `sends` for what a push
+ * takes there, `brings` for what a fetch comes with. A foreign origin's are
+ * read at its own endpoint, as its commits are: where the project declared that
+ * its files live, and that login, are none of the session's.
+ */
+const originLfsSides = (
+  ref: WorkspaceRef,
+  url: string,
+  { foreign, pushes, reads }: DoorEnvs
+): { brings: LfsSide; sends: LfsSide } => {
+  const sends = lfsSideOf(ref, async (declared) =>
+    withGitConfig(pushes, await originLfsPins(url, declared))
+  );
+  const pins = lfsPins(lfsEndpointOf(url), false);
+  return {
+    brings: foreign
+      ? lfsSideOf(ref, () => Promise.resolve(withGitConfig(reads, pins)))
+      : sends,
+    sends,
+  };
+};
+
+/**
+ * A remote outside the hub, as the host's own git reaches it ({@link
+ * DoorEnvs}), whatever its host and transport: its
  * refs by `git ls-remote`, a fetch by `git fetch` of the refs git named, into
  * the clone's object pool first when the remote is its origin's
  * ({@link poolFirst}), then into the clone (git writes the refs itself once
@@ -1180,20 +1229,20 @@ const PORCELAIN_REF = /^([ +\-*=!])\t[^\t]*:([^\t]+)\t(.*)$/u;
  * batch's refspecs, read per ref. A push that
  * goes sends its large files first: to the clone's own origin's LFS when
  * `origin` (its git-lfs side, {@link pushOriginLfs}), else to the LFS of the
- * repository at `url` ({@link pushLfs}). `env` is git's own, with no LFS
- * pin: git itself reads none.
+ * repository at `url` ({@link pushLfs}). The environments are git's own, with
+ * no LFS pin: git itself reads none.
  */
 const hostBackend = (
   ref: WorkspaceRef,
   url: string,
-  env: Record<string, string>,
+  { pushes, reads }: DoorEnvs,
   origin: LfsSide | undefined
 ): HelperBackend => ({
   list: async (forPush) => {
     const listed = await runOnHost(
       ref,
       ["ls-remote", ...(forPush ? [] : ["--symref"]), "--", url],
-      env
+      forPush ? pushes : reads
     );
     if (listed.code !== 0) {
       throw new Error(
@@ -1220,7 +1269,7 @@ const hostBackend = (
     if (other !== undefined) {
       throw new Error(`"${other}" is no ref or commit a fetch can name`);
     }
-    await poolFirst(ref.id, url, names.map(poolRefspec), env);
+    await poolFirst(ref.id, url, names.map(poolRefspec), reads);
     const fetched = await runOnHost(
       ref,
       [
@@ -1232,7 +1281,7 @@ const hostBackend = (
         url,
         ...names,
       ],
-      env
+      reads
     );
     if (fetched.code !== 0) {
       throw new Error(
@@ -1254,12 +1303,12 @@ const hostBackend = (
     // batch is refused too if it would put back history the rewrite dropped
     // (git/old-history.ts), before any large file goes.
     let refused = await oldHistoryIn(sources, (args) =>
-      runOnHost(ref, args, env)
+      runOnHost(ref, args, pushes)
     );
     if (!(refused || dryRun)) {
       refused = origin
         ? await pushOriginLfs(ref, sources, origin)
-        : await pushLfs(ref, sources, env, url);
+        : await pushLfs(ref, sources, pushes, url);
     }
     if (refused) {
       return refusals(lines, refused);
@@ -1276,7 +1325,7 @@ const hostBackend = (
         url,
         ...specs,
       ],
-      env
+      pushes
     );
     return pushAnswers(lines, pushed);
   },
@@ -1616,15 +1665,15 @@ const serveConnection = (ref: WorkspaceRef, socket: Socket): void => {
     if (problem) {
       throw new Error(`git did not run in ${ref.path}: ${problem}`);
     }
-    const target = doorTarget(ref, url);
+    const named = doorTarget(ref, url);
     // git's own environment, read before the door answers: what fails after
     // `ok` reaches git only as a connection cut short. git-lfs's, held to
     // the clone's origin's LFS or its project's declared one (host-lfs.ts),
     // is made only for a command whose refs mark large files ({@link LfsSide}).
-    let env: Record<string, string> = {};
-    if (target.kind === "host") {
-      env = await withHostLogin(ref, url, await hostGitEnv());
-    }
+    const target =
+      named.kind === "host"
+        ? { ...named, envs: await doorEnvsOf(ref, url) }
+        : named;
     socket.write("ok\n");
     answered = true;
     channel = doorChannel(socket);
@@ -1634,28 +1683,28 @@ const serveConnection = (ref: WorkspaceRef, socket: Socket): void => {
         return;
       case "host": {
         const before = remoteRefs(ref);
-        const side = target.origin
-          ? lfsSideOf(ref, async (declared) =>
-              withGitConfig(env, await originLfsPins(url, declared))
-            )
-          : undefined;
+        const { envs, origin } = target;
+        const lfs = origin ? originLfsSides(ref, url, envs) : undefined;
         serveHelper(
           socket,
           channel,
           rest,
-          hostBackend(ref, url, env, side),
+          hostBackend(ref, url, envs, lfs?.sends),
           fail,
           async () => {
-            if (!side) {
+            if (!lfs) {
               return;
             }
             // git has written the refs it fetched by the time it ends the
             // connection: their large files come here before it closes.
-            await fetchLfs(ref, movedRefs(before, remoteRefs(ref)), side).catch(
-              (error: unknown) =>
-                console.warn(
-                  `[hub-git] ${ref.id}: ${error instanceof Error ? error.message : String(error)}`
-                )
+            await fetchLfs(
+              ref,
+              movedRefs(before, remoteRefs(ref)),
+              lfs.brings
+            ).catch((error: unknown) =>
+              console.warn(
+                `[hub-git] ${ref.id}: ${error instanceof Error ? error.message : String(error)}`
+              )
             );
           }
         );
