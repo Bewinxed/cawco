@@ -14546,8 +14546,6 @@ export const createServer = (
   stepWaits.start();
   // Every question off the person's list as the hub stopped is looked at.
   changing.start();
-  // Every plan's steps, as their tasks moved while the hub was down (plans.ts).
-  lifetime.fork("plans read", plans.readEvery);
   // Every stored pause armed again; one whose time came while the hub was
   // down ends now, and what it kept goes as its machine registers.
   machinePause.start();
@@ -15280,6 +15278,13 @@ export const createServer = (
           // (a copy of the live database, 2026-12-10: "Cannot access
           // 'followupState' before initialization").
           { name: "tree stops", run: () => treeStops.resume() },
+          // Every plan's steps, as their tasks moved while the hub was down (plans.ts).
+          {
+            name: "plans read",
+            run: () => {
+              lifetime.fork("plans read", plans.readEvery);
+            },
+          },
           {
             name: "ssh tunnels",
             run: () => {
