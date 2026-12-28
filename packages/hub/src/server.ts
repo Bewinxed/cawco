@@ -12060,6 +12060,7 @@ export const createServer = (
   // live to the session's followers (plans.ts).
   const plans = createPlans({
     db,
+    lifetime,
     tasks,
     needs: () => artifactLane.now().needs,
     publish: (instanceId, message) => {

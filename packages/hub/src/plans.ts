@@ -43,7 +43,6 @@
  * and the deltas after it never cross.
  */
 import type { ArtifactNeed } from "@cawco/core/artifact-needs";
-import { detach } from "@cawco/core/detach";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   isNoteStep,
@@ -76,8 +75,10 @@ import { Elysia, ElysiaStatus, problem } from "elysia";
 import { createPatch } from "rfc6902";
 import type { DbShape } from "./db";
 import type { PlanChangeRow } from "./db/session-plans";
+import type { HubLifetimeShape } from "./lifetime";
 import { overTurns } from "./next-turn";
 import { recordsProjectOf } from "./records-project";
+import { isProblem } from "./refusal";
 import {
   sessionActor,
   type TaskActor,
@@ -103,6 +104,8 @@ export interface PlansDeps {
     | "unsettledPlanChanges"
     | "workItem"
   >;
+  /** The hub's lifetime: every read, write and send of a plan runs on it, so the hub's close ends each at its next wait. */
+  lifetime: Pick<HubLifetimeShape, "fork" | "run">;
   /** Needs you as it stands (artifacts/lane.ts `now`): what of a session's waits on the person, derived, never stored. */
   needs: () => readonly ArtifactNeed[];
   /** Fans a plan frame out to the session's followers (stream.ts). */
@@ -297,11 +300,11 @@ type TaskRead = TaskWords | null;
  * The tasks `handles` name in `projectId`, each read once: null for one the
  * board has no more; the refusal of a read that failed otherwise.
  */
-const readTasks = async (
+const readTasks = Effect.fnUntraced(function* (
   tasks: Pick<Tasks, "words">,
   projectId: string,
   handles: readonly string[]
-) => {
+) {
   const read = new Map<string, TaskRead>();
   const named = handles
     .filter((one) => !isNoteStep(one))
@@ -309,7 +312,7 @@ const readTasks = async (
   if (named.length === 0) {
     return read;
   }
-  const found = await tasks.words(projectId, named);
+  const found = yield* Effect.promise(() => tasks.words(projectId, named));
   if (found instanceof ElysiaStatus && found.status !== 404) {
     return found;
   }
@@ -322,7 +325,7 @@ const readTasks = async (
     read.set(name, task instanceof ElysiaStatus ? null : (task ?? null));
   }
   return read;
-};
+});
 
 /**
  * A kept step read whole from its record (`tasks`, {@link readTasks}): a
@@ -366,12 +369,12 @@ const readStep = (
 };
 
 /** A plan's kept steps read whole from their records ({@link readStep}), or the refusal of a read. */
-const readSteps = async (
+const readSteps = Effect.fnUntraced(function* (
   tasks: Pick<Tasks, "words">,
   projectId: string,
   steps: readonly KeptStep[]
-) => {
-  const read = await readTasks(
+) {
+  const read = yield* readTasks(
     tasks,
     projectId,
     steps.map((step) => step.id)
@@ -379,7 +382,7 @@ const readSteps = async (
   return read instanceof ElysiaStatus
     ? read
     : steps.map((step) => readStep(read, step));
-};
+});
 
 /** The receiver's key, as `plan_changes.receiver` holds it. */
 export const receiverKey = (to: PlanReceiver): string =>
@@ -924,7 +927,7 @@ const droppedOf = (
   });
 
 export const createPlans = (deps: PlansDeps) => {
-  const { db } = deps;
+  const { db, lifetime } = deps;
   /** The plan each session's followers last heard, by instance. */
   const held = new Map<string, Held>();
   /** The sessions whose steps were written since their plan was last read. */
@@ -941,17 +944,24 @@ export const createPlans = (deps: PlansDeps) => {
 
   const rowOf = (instanceId: string) => planSessionOf(db, instanceId);
 
-  /** An attempt's task and its to-dos, read for its plan; nothing for a session that is no attempt. */
-  const attemptOf = async (row: InstanceRow) => {
+  /**
+   * An attempt's task and its to-dos, read for its plan; nothing for a
+   * session that is no attempt, and no to-dos once the task is gone from the
+   * board: the attempt's own steps still read.
+   */
+  const attemptOf = Effect.fnUntraced(function* (row: InstanceRow) {
     const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
     if (!(item?.taskId && item.projectId)) {
       return {};
     }
     const { projectId, taskId } = item;
-    const read = await deps.tasks.words(projectId, [taskId]);
-    const task = read instanceof ElysiaStatus ? read : read.get(taskId);
-    return task instanceof ElysiaStatus ? task : { taskId, todos: task?.todos };
-  };
+    const read = yield* readTasks(deps.tasks, projectId, [taskId]);
+    if (read instanceof ElysiaStatus) {
+      return read;
+    }
+    const task = read.get(taskId);
+    return task ? { taskId, todos: task.todos } : { taskId };
+  });
 
   /** The session's steps as they stand, each read whole from its record ({@link readSteps}). */
   const stepsNow = (row: InstanceRow) =>
@@ -962,13 +972,13 @@ export const createPlans = (deps: PlansDeps) => {
     );
 
   /** The plan as it stands now: the session's own steps, read from their records, and an attempt's to-dos. */
-  const compute = async (row: InstanceRow) => {
+  const compute = Effect.fnUntraced(function* (row: InstanceRow) {
     const own = db.sessionPlan(row.id);
-    const attempt = await attemptOf(row);
+    const attempt = yield* attemptOf(row);
     if (attempt instanceof ElysiaStatus) {
       return attempt;
     }
-    const steps = await readSteps(
+    const steps = yield* readSteps(
       deps.tasks,
       recordsProjectOf(db, row),
       own?.steps ?? []
@@ -988,7 +998,7 @@ export const createPlans = (deps: PlansDeps) => {
       ...attempt,
     };
     return plan;
-  };
+  });
 
   /**
    * A write of `steps` that would undo a change the person made since the
@@ -996,10 +1006,10 @@ export const createPlans = (deps: PlansDeps) => {
    * stands, or the refusal of reading it. The changes are settled either
    * way: the session has heard them, so its next write goes through.
    */
-  const undoRefused = async (
+  const undoRefused = Effect.fnUntraced(function* (
     row: InstanceRow,
     steps: Parameters<typeof undoes>[0]
-  ) => {
+  ) {
     const undone = db
       .unsettledPlanChanges(row.id)
       .filter((change) => undoes(steps, change));
@@ -1007,48 +1017,45 @@ export const createPlans = (deps: PlansDeps) => {
     if (undone.length === 0) {
       return;
     }
-    const now = await stepsNow(row);
+    const now = yield* stepsNow(row);
     if (now instanceof ElysiaStatus) {
       return now;
     }
     throw new Error(
       `Not written: the person changed your plan since you last wrote it, and these steps would undo it:\n${undone.map((change) => `- ${changeLine(change)}`).join("\n")}\n\nYour plan as it stands now:\n${stepLines(db, row.id, now)}\n\nWrite your steps again from it: the next write goes through as you give it.`
     );
-  };
+  });
 
   /**
    * A change to a record the person's edit makes (a to-do reworded or
    * ticked, a task retitled), as theirs; the refusal of one that did not go.
    */
-  const actOn = async (projectId: string, change: RecordChange) => {
+  const actOn = Effect.fnUntraced(function* (
+    projectId: string,
+    change: RecordChange
+  ) {
     const done =
       "todos" in change
-        ? await deps.tasks.todos(
-            projectId,
-            change.task,
-            change.todos,
-            YOU_ACTOR
+        ? yield* Effect.promise(() =>
+            deps.tasks.todos(projectId, change.task, change.todos, YOU_ACTOR)
           )
-        : await deps.tasks.update(
-            projectId,
-            change.task,
-            change.patch,
-            YOU_ACTOR
+        : yield* Effect.promise(() =>
+            deps.tasks.update(projectId, change.task, change.patch, YOU_ACTOR)
           );
     return done instanceof ElysiaStatus ? done : undefined;
-  };
+  });
 
   /**
    * Ticks each to-do a session's write completes that is not ticked yet, as
    * the session, one commit per task; the refusal of one that did not go.
    */
-  const tickCompleted = async (
+  const tickCompleted = Effect.fnUntraced(function* (
     row: InstanceRow,
     projectId: string,
     steps: readonly PlanStep[],
     written: readonly WrittenStep[],
     actor: TaskActor
-  ) => {
+  ) {
     const open = new Map(
       steps.flatMap((step) =>
         step.todo && !step.gone && step.status !== "completed"
@@ -1069,11 +1076,13 @@ export const createPlans = (deps: PlansDeps) => {
       return;
     }
     for (const [task, todos] of ticks) {
-      const ticked = await deps.tasks.todos(
-        projectId,
-        task,
-        { tick: todos.map((one) => one.todo) },
-        actor
+      const ticked = yield* Effect.promise(() =>
+        deps.tasks.todos(
+          projectId,
+          task,
+          { tick: todos.map((one) => one.todo) },
+          actor
+        )
       );
       if (ticked instanceof ElysiaStatus) {
         return ticked;
@@ -1082,7 +1091,7 @@ export const createPlans = (deps: PlansDeps) => {
     console.info(
       `[plans] ${shortId(row.id)}: its plan completed ${[...ticks.values()].flat().length} to-do(s), ticked`
     );
-  };
+  });
 
   /**
    * The to-dos `asked` adds, each on its task, one commit a task, as
@@ -1091,13 +1100,13 @@ export const createPlans = (deps: PlansDeps) => {
    * plan's, is that to-do, unless another step names it: a write sent again,
    * after a refusal or as the plan is rewritten, files nothing twice.
    */
-  const fileTodos = async (
+  const fileTodos = Effect.fnUntraced(function* (
     projectId: string,
     before: readonly KeptStep[],
     asked: readonly AskedStep[],
     tasks: ReadonlyMap<string, TaskWords>,
     actor: TaskActor
-  ) => {
+  ) {
     const handles = new Map<number, string>();
     const taken = new Set(asked.flatMap((step) => step.id ?? []));
     const planned = new Set(before.map((step) => step.id));
@@ -1146,11 +1155,13 @@ export const createPlans = (deps: PlansDeps) => {
       if (missing.length === 0) {
         continue;
       }
-      const filed = await deps.tasks.todos(
-        projectId,
-        id,
-        { add: missing.map(({ words }) => ({ text: words })) },
-        actor
+      const filed = yield* Effect.promise(() =>
+        deps.tasks.todos(
+          projectId,
+          id,
+          { add: missing.map(({ words }) => ({ text: words })) },
+          actor
+        )
       );
       if (filed instanceof ElysiaStatus) {
         return filed;
@@ -1164,7 +1175,7 @@ export const createPlans = (deps: PlansDeps) => {
       }
     }
     return handles;
-  };
+  });
 
   /**
    * The steps a write asks for (`asked`), each with its record: the task,
@@ -1174,14 +1185,14 @@ export const createPlans = (deps: PlansDeps) => {
    * neither on the board nor on the plan (`before`), or when the write would
    * undo the person's change ({@link undoRefused}).
    */
-  const recordsOf = async (
+  const recordsOf = Effect.fnUntraced(function* (
     row: InstanceRow,
     projectId: string,
     before: readonly KeptStep[],
     asked: readonly AskedStep[]
-  ) => {
+  ) {
     const notes = standingNotes(before, asked);
-    const tasks = await readTasks(
+    const tasks = yield* readTasks(
       deps.tasks,
       projectId,
       asked.flatMap((step) => step.id ?? step.task ?? [])
@@ -1208,7 +1219,7 @@ export const createPlans = (deps: PlansDeps) => {
         detail: `${unknown.join(", ")} ${unknown.length === 1 ? "names" : "name"} no task or to-do on your project's board, and no step of your plan. File the task first (task_create), or write new words with add. The plan you had stands.`,
       });
     }
-    const undoing = await undoRefused(
+    const undoing = yield* undoRefused(
       row,
       asked.map(({ id, status }, index) => ({
         id: id ?? notes.get(index),
@@ -1219,7 +1230,7 @@ export const createPlans = (deps: PlansDeps) => {
       return undoing;
     }
     // Every refusal of the write is behind it: only now is a to-do filed.
-    const todos = await fileTodos(
+    const todos = yield* fileTodos(
       projectId,
       before,
       asked,
@@ -1236,7 +1247,7 @@ export const createPlans = (deps: PlansDeps) => {
         ? { ...rest, id, words: said ?? had.get(id)?.words ?? id }
         : { ...rest, id };
     });
-  };
+  });
 
   const snapshotOf = (
     instanceId: string,
@@ -1257,9 +1268,9 @@ export const createPlans = (deps: PlansDeps) => {
    * of them: one that reads its delegates again at the plan's frame reads
    * where they stand now, whichever read of the plan carried the write.
    */
-  const readHeld = async (row: InstanceRow) => {
+  const readHeld = Effect.fnUntraced(function* (row: InstanceRow) {
     const written = unplaced.delete(row.id);
-    const plan = await compute(row);
+    const plan = yield* compute(row);
     if (plan instanceof ElysiaStatus) {
       if (written) {
         unplaced.add(row.id);
@@ -1282,35 +1293,38 @@ export const createPlans = (deps: PlansDeps) => {
       deps.stepsWritten(row.id);
     }
     return { after, before, patch };
-  };
+  });
 
   /**
    * Reads the plan and tells the followers what changed: nothing, a delta
    * from the last revision, or a snapshot when the change is most of it.
    */
   const settle = (instanceId: string) =>
-    turns.run(instanceId, async () => {
-      await readTurn();
-      const row = rowOf(instanceId);
-      if (row instanceof ElysiaStatus) {
-        return row;
-      }
-      const read = await readHeld(row);
-      if (read instanceof ElysiaStatus) {
-        return read;
-      }
-      const { after, before, patch } = read;
-      if (after !== before) {
-        deps.publish(
-          instanceId,
-          before &&
-            JSON.stringify(patch).length < JSON.stringify(after.plan).length
-            ? { type: "plan.delta", instanceId, rev: after.rev, patch }
-            : snapshotOf(instanceId, after)
-        );
-      }
-      return after;
-    });
+    turns.withLock(
+      instanceId,
+      Effect.gen(function* () {
+        yield* Effect.promise(readTurn);
+        const row = rowOf(instanceId);
+        if (row instanceof ElysiaStatus) {
+          return row;
+        }
+        const read = yield* readHeld(row);
+        if (read instanceof ElysiaStatus) {
+          return read;
+        }
+        const { after, before, patch } = read;
+        if (after !== before) {
+          deps.publish(
+            instanceId,
+            before &&
+              JSON.stringify(patch).length < JSON.stringify(after.plan).length
+              ? { type: "plan.delta", instanceId, rev: after.rev, patch }
+              : snapshotOf(instanceId, after)
+          );
+        }
+        return after;
+      })
+    );
 
   /**
    * Keeps a session's steps as written: their waits are read again now, and
@@ -1329,24 +1343,94 @@ export const createPlans = (deps: PlansDeps) => {
   const unread = (instanceId: string, words: string) =>
     console.warn(`[plans] ${instanceId}: ${words}`);
 
-  /** {@link settle}, a read that could not be said in the hub's log. */
-  const settledQuietly = (instanceId: string): Promise<void> =>
-    settle(instanceId).then(
-      (settled) => {
-        if (settled instanceof ElysiaStatus) {
-          unread(instanceId, settled.response.detail);
-        }
-      },
-      (error: unknown) =>
-        unread(
-          instanceId,
-          error instanceof Error ? error.message : String(error)
+  /** `read` of a session's plan nobody awaits: one that could not be said in the hub's log. */
+  const quietly = (
+    instanceId: string,
+    read: Effect.Effect<unknown>
+  ): Effect.Effect<void> =>
+    read.pipe(
+      Effect.flatMap((answer) =>
+        Effect.sync(() => {
+          if (isProblem(answer)) {
+            unread(instanceId, answer.response.detail);
+          }
+        })
+      ),
+      Effect.catchDefect((error) =>
+        Effect.sync(() =>
+          unread(
+            instanceId,
+            error instanceof Error ? error.message : String(error)
+          )
         )
+      )
     );
 
   const settleQuietly = (instanceId: string): void => {
-    detach(settledQuietly(instanceId), "plan read");
+    lifetime.fork("plan read", quietly(instanceId, settle(instanceId)));
   };
+
+  /** {@link Plans.edit}'s work. */
+  const edited = Effect.fnUntraced(function* (
+    row: InstanceRow,
+    edit: PlanEdit,
+    to: PlanReceiver,
+    settled: boolean
+  ) {
+    const at = new Date();
+    const projectId = recordsProjectOf(db, row);
+    const current = yield* stepsNow(row);
+    if (current instanceof ElysiaStatus) {
+      return current;
+    }
+    const added =
+      edit.kind === "add"
+        ? yield* readSteps(deps.tasks, projectId, [
+            { id: edit.step.trim(), depth: 0, status: "pending" },
+          ])
+        : undefined;
+    if (added instanceof ElysiaStatus) {
+      return added;
+    }
+    const named = added?.[0];
+    const applied = applyEdit(
+      current,
+      edit,
+      at,
+      named && !named.gone ? named : undefined
+    );
+    if (applied instanceof ElysiaStatus) {
+      return applied;
+    }
+    if (applied.record) {
+      const refused = yield* actOn(projectId, applied.record);
+      if (refused) {
+        return refused;
+      }
+    }
+    const { steps, step, was, words } = applied;
+    const change: PlanChangeRow = {
+      id: crypto.randomUUID(),
+      instanceId: row.id,
+      receiver: receiverKey(to),
+      kind: edit.kind,
+      step,
+      was,
+      words,
+      at,
+      toldAt: null,
+      sentUuid: null,
+      settled,
+      undelivered: null,
+    };
+    putSteps(row.id, steps.map(keptOf));
+    db.putPlanChange(change);
+    const now = yield* settle(row.id);
+    if (now instanceof ElysiaStatus) {
+      return now;
+    }
+    return change;
+  });
 
   return {
     /**
@@ -1360,10 +1444,14 @@ export const createPlans = (deps: PlansDeps) => {
     },
 
     /** What `GET /api/instances/:id/plan` answers: read now, and the followers told of any change. */
-    async read(instanceId: string) {
-      const settled = await settle(instanceId);
-      return settled instanceof ElysiaStatus ? settled : settled.plan;
-    },
+    read: (instanceId: string) =>
+      lifetime.run(
+        settle(instanceId).pipe(
+          Effect.map((settled) =>
+            settled instanceof ElysiaStatus ? settled : settled.plan
+          )
+        )
+      ),
 
     /**
      * A follower subscribed, or found a gap: the plan whole, to it alone,
@@ -1373,36 +1461,32 @@ export const createPlans = (deps: PlansDeps) => {
       instanceId: string,
       send: (message: PlanSnapshot) => void
     ): void {
-      turns
-        .run(instanceId, async () => {
-          const known = held.get(instanceId);
-          if (known) {
-            send(snapshotOf(instanceId, known));
-            return;
-          }
-          await readTurn();
-          const row = rowOf(instanceId);
-          if (row instanceof ElysiaStatus) {
-            return row;
-          }
-          const read = await readHeld(row);
-          if (read instanceof ElysiaStatus) {
-            return read;
-          }
-          send(snapshotOf(instanceId, read.after));
-        })
-        .then(
-          (refused) => {
-            if (refused) {
-              unread(instanceId, refused.response.detail);
-            }
-          },
-          (error: unknown) =>
-            unread(
-              instanceId,
-              error instanceof Error ? error.message : String(error)
-            )
-        );
+      lifetime.fork(
+        "plan snapshot",
+        quietly(
+          instanceId,
+          turns.withLock(
+            instanceId,
+            Effect.gen(function* () {
+              const known = held.get(instanceId);
+              if (known) {
+                send(snapshotOf(instanceId, known));
+                return;
+              }
+              yield* Effect.promise(readTurn);
+              const row = rowOf(instanceId);
+              if (row instanceof ElysiaStatus) {
+                return row;
+              }
+              const read = yield* readHeld(row);
+              if (read instanceof ElysiaStatus) {
+                return read;
+              }
+              send(snapshotOf(instanceId, read.after));
+            })
+          )
+        )
+      );
     },
 
     /**
@@ -1423,44 +1507,47 @@ export const createPlans = (deps: PlansDeps) => {
      * refused, naming each and the plan as it stands; the next write goes
      * through, whatever it says: the session has heard them.
      */
-    async write(row: InstanceRow, asked: AskedStep[]) {
-      const projectId = recordsProjectOf(db, row);
-      const plan = db.sessionPlan(row.id);
-      const before = plan?.steps ?? [];
-      const stood = db.planSteps(row.id);
-      const steps = await recordsOf(row, projectId, before, asked);
-      if (steps instanceof ElysiaStatus) {
-        return steps;
-      }
-      const read = await readSteps(deps.tasks, projectId, steps);
-      if (read instanceof ElysiaStatus) {
-        return read;
-      }
-      const ticked = await tickCompleted(
-        row,
-        projectId,
-        read,
-        steps,
-        sessionActor(row)
-      );
-      if (ticked) {
-        return ticked;
-      }
-      const kept = keepComments(
-        before,
-        plan?.orphanedComments ?? [],
-        keepOutcomes(before, steps, read)
-      );
-      putSteps(row.id, kept.steps, kept.orphaned);
-      const settled = await settle(row.id);
-      if (settled instanceof ElysiaStatus) {
-        return settled;
-      }
-      const droppedWaits = droppedOf(stood, steps, read);
-      return droppedWaits.length > 0
-        ? { ...settled.plan, droppedWaits }
-        : settled.plan;
-    },
+    write: (row: InstanceRow, asked: AskedStep[]) =>
+      lifetime.run(
+        Effect.gen(function* () {
+          const projectId = recordsProjectOf(db, row);
+          const plan = db.sessionPlan(row.id);
+          const before = plan?.steps ?? [];
+          const stood = db.planSteps(row.id);
+          const steps = yield* recordsOf(row, projectId, before, asked);
+          if (steps instanceof ElysiaStatus) {
+            return steps;
+          }
+          const read = yield* readSteps(deps.tasks, projectId, steps);
+          if (read instanceof ElysiaStatus) {
+            return read;
+          }
+          const ticked = yield* tickCompleted(
+            row,
+            projectId,
+            read,
+            steps,
+            sessionActor(row)
+          );
+          if (ticked) {
+            return ticked;
+          }
+          const kept = keepComments(
+            before,
+            plan?.orphanedComments ?? [],
+            keepOutcomes(before, steps, read)
+          );
+          putSteps(row.id, kept.steps, kept.orphaned);
+          const settled = yield* settle(row.id);
+          if (settled instanceof ElysiaStatus) {
+            return settled;
+          }
+          const droppedWaits = droppedOf(stood, steps, read);
+          return droppedWaits.length > 0
+            ? { ...settled.plan, droppedWaits }
+            : settled.plan;
+        })
+      ),
 
     /**
      * The person's change to a session's plan, applied to its steps and kept
@@ -1468,66 +1555,8 @@ export const createPlans = (deps: PlansDeps) => {
      * hears it. Refused, in words, when it names no step of the plan or
      * changes nothing.
      */
-    async edit(
-      row: InstanceRow,
-      edit: PlanEdit,
-      to: PlanReceiver,
-      settled: boolean
-    ) {
-      const at = new Date();
-      const projectId = recordsProjectOf(db, row);
-      const current = await stepsNow(row);
-      if (current instanceof ElysiaStatus) {
-        return current;
-      }
-      const added =
-        edit.kind === "add"
-          ? await readSteps(deps.tasks, projectId, [
-              { id: edit.step.trim(), depth: 0, status: "pending" },
-            ])
-          : undefined;
-      if (added instanceof ElysiaStatus) {
-        return added;
-      }
-      const named = added?.[0];
-      const applied = applyEdit(
-        current,
-        edit,
-        at,
-        named && !named.gone ? named : undefined
-      );
-      if (applied instanceof ElysiaStatus) {
-        return applied;
-      }
-      if (applied.record) {
-        const refused = await actOn(projectId, applied.record);
-        if (refused) {
-          return refused;
-        }
-      }
-      const { steps, step, was, words } = applied;
-      const change: PlanChangeRow = {
-        id: crypto.randomUUID(),
-        instanceId: row.id,
-        receiver: receiverKey(to),
-        kind: edit.kind,
-        step,
-        was,
-        words,
-        at,
-        toldAt: null,
-        sentUuid: null,
-        settled,
-        undelivered: null,
-      };
-      putSteps(row.id, steps.map(keptOf));
-      db.putPlanChange(change);
-      const now = await settle(row.id);
-      if (now instanceof ElysiaStatus) {
-        return now;
-      }
-      return change;
-    },
+    edit: (...change: Parameters<typeof edited>) =>
+      lifetime.run(edited(...change)),
 
     /**
      * The step of session `instanceId`'s plan that `thing` stands on (core
@@ -1564,7 +1593,7 @@ export const createPlans = (deps: PlansDeps) => {
     readEvery: Effect.suspend(() =>
       Effect.forEach(
         db.planSessionsNaming(),
-        (instanceId) => Effect.promise(() => settledQuietly(instanceId)),
+        (instanceId) => quietly(instanceId, settle(instanceId)),
         { concurrency: "unbounded", discard: true }
       )
     ),

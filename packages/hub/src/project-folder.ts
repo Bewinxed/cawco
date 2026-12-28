@@ -329,8 +329,8 @@ let runsOn: Pick<HubLifetimeShape, "run"> | undefined;
 
 /**
  * Gives the folders the hub's lifetime, which every wait here runs on: the
- * hub's close ends a commit's tries past another git and an Office edit under
- * way. The server gives it before anything asks for a folder.
+ * hub's close ends a commit's tries past another git, an Office edit under
+ * way and a read ({@link whileOpen}). The server gives it before anything asks for a folder.
  */
 export const foldersRunOn = (lifetime: Pick<HubLifetimeShape, "run">): void => {
   runsOn = lifetime;
@@ -342,6 +342,13 @@ const hubLifetime = (): Pick<HubLifetimeShape, "run"> => {
   }
   return runsOn;
 };
+
+/**
+ * A folder read on the hub's lifetime: once the hub closes it never answers,
+ * so whoever waits on it goes no further, to a database closed by then.
+ */
+const whileOpen = <A>(read: () => Promise<A>): Promise<A> =>
+  hubLifetime().run(Effect.promise(read));
 
 /** What one commit changed in a project's folder: the files it wrote, and the files it took out. */
 export interface FolderCommitted {
@@ -1211,32 +1218,33 @@ export interface StampedListing extends Omit<FolderListing, "truncated"> {
  * the stamp moved. A file changed less than {@link STAMP_SETTLED_MS} ago has
  * none yet, and is read.
  */
-export const listFolderStamped = async (projectId: string, rawPath: string) => {
-  const stamps = new Map<string, string>();
-  // Taken before any stat: a change after one is stamped later than this.
-  const settledBy = Date.now() - STAMP_SETTLED_MS;
-  const listing = await listingOf(
-    projectId,
-    rawPath,
-    false,
-    Number.POSITIVE_INFINITY,
-    (path, info) => {
-      const stamp = stampOf(info, settledBy);
-      if (stamp !== undefined) {
-        stamps.set(path, stamp);
+export const listFolderStamped = (projectId: string, rawPath: string) =>
+  whileOpen(async () => {
+    const stamps = new Map<string, string>();
+    // Taken before any stat: a change after one is stamped later than this.
+    const settledBy = Date.now() - STAMP_SETTLED_MS;
+    const listing = await listingOf(
+      projectId,
+      rawPath,
+      false,
+      Number.POSITIVE_INFINITY,
+      (path, info) => {
+        const stamp = stampOf(info, settledBy);
+        if (stamp !== undefined) {
+          stamps.set(path, stamp);
+        }
       }
+    );
+    if (listing instanceof ElysiaStatus) {
+      return listing;
     }
-  );
-  if (listing instanceof ElysiaStatus) {
-    return listing;
-  }
-  const stamped: StampedListing = {
-    entries: listing.entries,
-    path: listing.path,
-    stamps,
-  };
-  return stamped;
-};
+    const stamped: StampedListing = {
+      entries: listing.entries,
+      path: listing.path,
+      stamps,
+    };
+    return stamped;
+  });
 
 /** The files under a folder of the project's, by path ({@link listFolder}); none when it has no such folder, the folder's refusal when it does not list. */
 export const folderFilePaths = async (
@@ -1533,34 +1541,35 @@ export const makeFolderReads = <T>(parse: (text: string) => T | Promise<T>) => {
  * whole, and the dashboard's file view; `folder_read` reads any size by page
  * ({@link readFolderPage}).
  */
-export const readFolderFile = async (projectId: string, rawPath: string) => {
-  const found = await fileToRead(projectId, rawPath);
-  if (found instanceof ElysiaStatus) {
-    return found;
-  }
-  const { rel, real, info } = found;
-  if (info.size > FOLDER_FILE_LIMIT) {
-    return problem(413, {
-      code: "folder-file-too-large",
-      detail: `${rel} is ${size(info.size)}; reads stop at ${size(FOLDER_FILE_LIMIT)}.`,
-    });
-  }
-  const bytes = await readFile(real);
-  const content = asText(bytes);
-  if (content === undefined) {
-    return problem(415, {
-      code: "folder-file-binary",
-      detail: `${rel} is a binary file, so it cannot be read as text.`,
-    });
-  }
-  const file: FolderFile = {
-    path: rel,
-    content,
-    sha256: sha256Of(bytes),
-    size: bytes.byteLength,
-  };
-  return file;
-};
+export const readFolderFile = (projectId: string, rawPath: string) =>
+  whileOpen(async () => {
+    const found = await fileToRead(projectId, rawPath);
+    if (found instanceof ElysiaStatus) {
+      return found;
+    }
+    const { rel, real, info } = found;
+    if (info.size > FOLDER_FILE_LIMIT) {
+      return problem(413, {
+        code: "folder-file-too-large",
+        detail: `${rel} is ${size(info.size)}; reads stop at ${size(FOLDER_FILE_LIMIT)}.`,
+      });
+    }
+    const bytes = await readFile(real);
+    const content = asText(bytes);
+    if (content === undefined) {
+      return problem(415, {
+        code: "folder-file-binary",
+        detail: `${rel} is a binary file, so it cannot be read as text.`,
+      });
+    }
+    const file: FolderFile = {
+      path: rel,
+      content,
+      sha256: sha256Of(bytes),
+      size: bytes.byteLength,
+    };
+    return file;
+  });
 
 /**
  * One page of a text file, as `folder_read` answers it: the file's words
@@ -1899,43 +1908,44 @@ const READ_AT_LIMIT = 2000;
  * A text file as commit `sha` held it; undefined when that commit has no
  * such file, or it is not text. Kept once read: a commit never changes.
  */
-export const readFolderFileAt = async (
+export const readFolderFileAt = (
   projectId: string,
   sha: string,
   rawPath: string
-) => {
-  const rel = folderPath(rawPath);
-  if (rel instanceof ElysiaStatus) {
-    return rel;
-  }
-  if (!(rel && COMMIT_SHA.test(sha))) {
-    return problem(400, {
-      code: "folder-commit-unnamed",
-      detail: "Name a commit's full sha and a file in it.",
-    });
-  }
-  const key = `${projectId}\0${sha}\0${rel}`;
-  if (readAt.has(key)) {
-    return readAt.get(key);
-  }
-  const root = await forReading(projectId);
-  if (root instanceof ElysiaStatus) {
-    return root;
-  }
-  const shown = await run(root, ["show", `${sha}:${rel}`]);
-  if (shown instanceof ElysiaStatus) {
-    return shown;
-  }
-  const content = shown.code === 0 ? shown.stdout : undefined;
-  if (readAt.size >= READ_AT_LIMIT) {
-    const oldest = readAt.keys().next();
-    if (!oldest.done) {
-      readAt.delete(oldest.value);
+) =>
+  whileOpen(async () => {
+    const rel = folderPath(rawPath);
+    if (rel instanceof ElysiaStatus) {
+      return rel;
     }
-  }
-  readAt.set(key, content);
-  return content;
-};
+    if (!(rel && COMMIT_SHA.test(sha))) {
+      return problem(400, {
+        code: "folder-commit-unnamed",
+        detail: "Name a commit's full sha and a file in it.",
+      });
+    }
+    const key = `${projectId}\0${sha}\0${rel}`;
+    if (readAt.has(key)) {
+      return readAt.get(key);
+    }
+    const root = await forReading(projectId);
+    if (root instanceof ElysiaStatus) {
+      return root;
+    }
+    const shown = await run(root, ["show", `${sha}:${rel}`]);
+    if (shown instanceof ElysiaStatus) {
+      return shown;
+    }
+    const content = shown.code === 0 ? shown.stdout : undefined;
+    if (readAt.size >= READ_AT_LIMIT) {
+      const oldest = readAt.keys().next();
+      if (!oldest.done) {
+        readAt.delete(oldest.value);
+      }
+    }
+    readAt.set(key, content);
+    return content;
+  });
 
 /** The text git keeps as `blob` in a project's folder, a file as some commit there had it; undefined when its history has none. */
 export const folderBlob = async (projectId: string, blob: string) => {
@@ -3713,23 +3723,24 @@ const logRecords = async (projectId: string, args: string[]) => {
  * or not, uncapped and unsorted; none when the folder is not there. A read of
  * the directory alone: no git, no stat per file.
  */
-export const folderFileNames = async (projectId: string, rawDir: string) => {
-  const at = await inFolder(projectId, rawDir);
-  if (at instanceof ElysiaStatus) {
-    return at;
-  }
-  const { rel, root } = at;
-  const real = await readable(root, rel);
-  if (real instanceof ElysiaStatus) {
-    return real;
-  }
-  return await readdir(real).catch((error: unknown): string[] => {
-    if (isMissing(error)) {
-      return [];
+export const folderFileNames = (projectId: string, rawDir: string) =>
+  whileOpen(async () => {
+    const at = await inFolder(projectId, rawDir);
+    if (at instanceof ElysiaStatus) {
+      return at;
     }
-    throw error;
+    const { rel, root } = at;
+    const real = await readable(root, rel);
+    if (real instanceof ElysiaStatus) {
+      return real;
+    }
+    return await readdir(real).catch((error: unknown): string[] => {
+      if (isMissing(error)) {
+        return [];
+      }
+      throw error;
+    });
   });
-};
 
 /** One commit as the folder's log pass reads it: shared by every path it touched. */
 interface FolderLogCommit {
@@ -4060,24 +4071,25 @@ const timesRead = new Map<string, ReturnType<typeof timesAt>>();
  * while HEAD stands spawns no git, and a new commit reads only the commits
  * since.
  */
-export const folderFileTimes = async (projectId: string, rawDir: string) => {
-  const at = await inFolder(projectId, rawDir);
-  if (at instanceof ElysiaStatus) {
-    return at;
-  }
-  const { rel, root } = at;
-  const tip = await headCommit(root);
-  const key = `${projectId}\0${rel}`;
-  const kept = await timesRead.get(key)?.catch(() => undefined);
-  // A read that was refused is read again, as one that failed is.
-  const known = kept instanceof ElysiaStatus ? undefined : kept;
-  if (known?.head === tip) {
-    return known;
-  }
-  const next = timesAt(root, rel, tip, known);
-  timesRead.set(key, next);
-  return await next;
-};
+export const folderFileTimes = (projectId: string, rawDir: string) =>
+  whileOpen(async () => {
+    const at = await inFolder(projectId, rawDir);
+    if (at instanceof ElysiaStatus) {
+      return at;
+    }
+    const { rel, root } = at;
+    const tip = await headCommit(root);
+    const key = `${projectId}\0${rel}`;
+    const kept = await timesRead.get(key)?.catch(() => undefined);
+    // A read that was refused is read again, as one that failed is.
+    const known = kept instanceof ElysiaStatus ? undefined : kept;
+    if (known?.head === tip) {
+      return known;
+    }
+    const next = timesAt(root, rel, tip, known);
+    timesRead.set(key, next);
+    return await next;
+  });
 
 /** The files under `rawDir` whose content is not their last commit's: changed, or never committed. */
 export const folderUncommitted = async (projectId: string, rawDir: string) => {
