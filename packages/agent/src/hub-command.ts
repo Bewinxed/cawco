@@ -70,6 +70,8 @@ export class OutputOverflow extends Error {
 
 /** What a command the agent runs on its own account ({@link runHubCommand}) asks past the rest. */
 interface OwnRun {
+  /** Over the caller's environment, inside the boundary too: its executor hands it in. */
+  readonly env?: Readonly<Record<string, string>>;
   /** Names a command that takes a heavy-work slot. */
   readonly heavy?: string;
   /** The most it may write, in bytes: {@link OUTPUT_LIMIT} when none is named. */
@@ -523,7 +525,7 @@ async function runCommand(
   timeoutMs: Limit,
   workspace: WorkspaceRef | null | undefined,
   named: Followed | undefined,
-  { heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
+  { env: own = {}, heavy, outputLimit = OUTPUT_LIMIT }: OwnRun = {}
 ): Promise<CommandResult> {
   if (named?.moves !== undefined) {
     if (!workspace) {
@@ -554,9 +556,9 @@ async function runCommand(
     });
   try {
     return heavy === undefined
-      ? await start({})
+      ? await start({ ...own })
       : await underSlot(heavy, named, (words) =>
-          start({ [HEAVY_SLOT_ENV]: words })
+          start({ ...own, [HEAVY_SLOT_ENV]: words })
         );
   } finally {
     // A landing's push: whatever it answered, the host's bun store is filled
@@ -783,6 +785,42 @@ const insideRead = async (
 const namesIn = (out: string): string[] =>
   [...new Set(out.split("\0").filter(Boolean))].sort();
 
+/** Has git-lfs write each large file as its pointer, whether or not its store has it (commands/command_smudge.go `smudge`). */
+const NO_SMUDGE = { GIT_LFS_SKIP_SMUDGE: "1" } as const;
+
+/**
+ * `move`, of `workspace` to the commit `target`, with that commit's large
+ * files: they are in the clone's store before it begins, or it does not run
+ * (hub-git.ts `fetchLargeFiles`). git writes each as its pointer
+ * ({@link NO_SMUDGE}), inside as on the host, so git-lfs asks no server, and
+ * `git lfs checkout` lays them from the store after. One the fetch leaves out,
+ * of a server the project never declared, stays a pointer.
+ */
+const withLargeFiles = async (
+  workspace: WorkspaceRef,
+  target: string,
+  move: () => Promise<CommandResult>
+): Promise<CommandResult> => {
+  let isLarge: boolean;
+  try {
+    isLarge = await fetchLargeFiles(workspace, target);
+  } catch (error) {
+    return {
+      exitCode: 1,
+      stdout: "",
+      stderr: `CawCo: the move did not run: ${error instanceof Error ? error.message : String(error)}.\n`,
+    };
+  }
+  const ran = await move();
+  if (!isLarge || ran.exitCode !== 0 || ran.cancelled) {
+    return ran;
+  }
+  const laid = await insideRead(workspace, "git lfs checkout");
+  return laid.ok
+    ? ran
+    : { ...ran, exitCode: 1, stderr: `${ran.stderr}${laid.why}\n` };
+};
+
 /**
  * A {@link CommandRun.moves} command in `workspace`: a landing's move to
  * its rebased commit (hub landing.ts `landedRebase`, `git reset --keep`), a
@@ -849,10 +887,11 @@ const movedCommand = async (
     };
   }
   const { moves: _moved, ...plain } = run;
-  const ran =
+  const ran = await withLargeFiles(workspace, target, () =>
     writes.length === 0
-      ? await runCommand(cwd, cmd, timeoutMs, workspace, plain)
-      : await onHost(cwd, cmd, timeoutMs, workspace, run, writes);
+      ? runCommand(cwd, cmd, timeoutMs, workspace, plain, { env: NO_SMUDGE })
+      : onHost(cwd, cmd, timeoutMs, workspace, run, writes)
+  );
   if (ran.exitCode !== 0 || ran.cancelled) {
     return ran;
   }
@@ -879,10 +918,9 @@ const movedCommand = async (
  * live on ({@link whileSandboxDown}). Only a command that runs every git as
  * safe-git.ts says, in a clone whose `.git` is a folder and whose config
  * holds no key past the allowlist (`repositoryConfigProblem`), looked at
- * again once the sandbox is down. git-lfs smudges nothing here, where a
- * `.lfsconfig` could point it anywhere with the owner's credentials; a
- * target that marks files for LFS has them fetched and laid after
- * ({@link largeFilesAfter}). `$TMPDIR` is the workspace's scratch dir, as inside. While
+ * again once the sandbox is down. git-lfs smudges nothing here
+ * ({@link NO_SMUDGE}), where a `.lfsconfig` could point it anywhere with the
+ * owner's credentials. `$TMPDIR` is the workspace's scratch dir, as inside. While
  * something still runs in the boundary, the move waits (the run's `folder`
  * wait, which a run that may not wait is cancelled on), for the run's
  * `queueMaxMs` at most, then fails in words.
@@ -936,7 +974,7 @@ const onHost = async (
           ...SAFE_GIT_ENV,
           ...scratchGitEnv(),
           ...OWN_OBJECTS,
-          GIT_LFS_SKIP_SMUDGE: "1",
+          ...NO_SMUDGE,
           TMPDIR: workspaceScratchDir(workspace.id),
         },
         outputLimit: OUTPUT_LIMIT,
@@ -949,9 +987,7 @@ const onHost = async (
       console.info(
         `[workspace] ${workspace.id}: \`${shownCommand(cmd)}\` ran on the host, its sandbox down, as it writes ${writes.join(", ")}`
       );
-      return down.ran.exitCode === 0
-        ? await largeFilesAfter(workspace, run.moves ?? "", down.ran)
-        : down.ran;
+      return down.ran;
     }
     if (cancelledEarly.delete(run.id)) {
       return CANCELLED;
@@ -995,26 +1031,4 @@ const hostGitRefusal = async (
     dotGit,
     await recordedPool(workspace.id)
   );
-};
-
-/** `ran`, once the large files of `target` are here (hub-git.ts `fetchLargeFiles`) and laid inside the boundary; its failure in words otherwise. */
-const largeFilesAfter = async (
-  workspace: WorkspaceRef,
-  target: string,
-  ran: CommandResult
-): Promise<CommandResult> => {
-  const failed = (why: string): CommandResult => ({
-    ...ran,
-    exitCode: 1,
-    stderr: `${ran.stderr}${why}\n`,
-  });
-  try {
-    if (!(await fetchLargeFiles(workspace, target))) {
-      return ran;
-    }
-  } catch (error) {
-    return failed(error instanceof Error ? error.message : String(error));
-  }
-  const laid = await insideRead(workspace, "git lfs checkout");
-  return laid.ok ? ran : failed(laid.why);
 };
