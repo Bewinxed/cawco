@@ -755,8 +755,10 @@
   /**
    * What is read before the answer, over it and whole where the card has
    * the room, else scrolling in what the answer leaves, never under three
-   * lines. It runs to the card's edges and pads back to the inset, so a
-   * well's edge and a control's touch area in it stand inside its clip;
+   * lines. It runs to the card's edges and pads back to the inset, and its
+   * step under the line over it is its own, so a well's whole edge and a
+   * control's touch area in it stand inside its clip; the room its clip
+   * keeps for a lift at its foot is taken from the body's, never added to it;
    * seated, nothing is capped. A list the answer is about (`lists`) asks
    * for its whole height (stack-floors.ts `data-list`), and scrolls only
    * where the room over the pill is less, the line that says what it is
@@ -765,9 +767,9 @@
   const lists = $derived(!!presentation?.setTables?.length);
   const readScroll = $derived(
     seated
-      ? ""
+      ? "mt-items"
       : [
-          "-mx-inset px-inset flex-initial! overflow-y-auto kit-edge-fade-block",
+          "-mx-inset px-inset pt-items fold-bleed flex-initial! overflow-y-auto kit-edge-fade-block",
           lists ? "min-h-24" : "min-h-ask-read",
         ]
   );
@@ -1388,10 +1390,7 @@
           data-list={lists || undefined}
           data-needs="read"
           data-slot="read"
-          class={[
-            "mt-items flex min-w-0 flex-col gap-items *:flex-none",
-            readScroll,
-          ]}
+          class={["flex min-w-0 flex-col gap-items *:flex-none", readScroll]}
         >
           <!-- The command under the reason, in the kit's code well, sunk a step
            into the card as every command and code block is: one line, cut
