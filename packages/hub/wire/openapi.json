@@ -18599,6 +18599,7 @@
                               "enum": [
                                 "anew",
                                 "late",
+                                "later",
                                 "left",
                                 "state",
                                 "undecided",
@@ -77280,6 +77281,10 @@
             "items": {
               "type": "object",
               "properties": {
+                "at": {
+                  "description": "When its file was written, as {@link TuneWrote.at} says; none for one left as it stood.",
+                  "type": "number"
+                },
                 "done": {
                   "type": "boolean"
                 },

@@ -254,6 +254,11 @@ export const tuneWords = {
   /** A kept write that moved longhands it wasn't offered for on the page, put back. */
   undoneMoved: (what: string, moved: readonly string[]) =>
     `${what} also changed ${moved.join(", ")}, so it was put back.`,
+  /** One of those two that stands all the same, as something wrote over it since. */
+  undoFailed: (what: string, moved: readonly string[], why: string) =>
+    `${what} ${moved.length > 0 ? `also changed ${moved.join(", ")}` : "didn't show on the page"}, and couldn't be put back. ${why} Agent notified.`,
+  /** Why a write can't be put back: its text in the file is another now. */
+  undoChanged: (file: string) => `${file} changed since.`,
   /** The element's tag isn't where its source line says (the file moved under it). */
   noElement: (at: string) => `No element starts at ${at}.`,
   /** A chosen element whose page or frame loaded again and draws it no more: it is let go, with the steps that waited on it. */
@@ -646,6 +651,7 @@ export const tuneFaceWords = {
         undecided: "Unchecked: can't tell if its container query applies here.",
         anew: "Unchecked: the page reloaded.",
         late: "Unchecked: not on the page yet.",
+        later: "Unchecked: changed again since.",
       }[why]
     }${notified ? " Agent notified." : ""}`,
   /** The stage answered a keep in no shape Tune reads. */

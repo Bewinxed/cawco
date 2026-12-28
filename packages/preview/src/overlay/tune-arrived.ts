@@ -27,56 +27,7 @@
 
 import type { Built } from "./tune-cascade";
 import { classKey } from "./tune-cascade-names";
-
-/** What a change's write puts on the page: by it the page is known to have the write. */
-export interface Written {
-  /** The classes it puts on the element, and those it takes off; null for a write of a declaration. */
-  classes: { added: string[]; removed: string[] } | null;
-  /** What it declares, as it writes it (`["--text-base", "18px"]`); a value of none is a declaration taken away. */
-  declares: [name: string, value: string][];
-  /** The files it is in, from the toolchain root. */
-  files: string[];
-  /** The rule it declares in, by its whole selector (empty where the page has none to name); null for the element's own style. */
-  rule: string | null;
-  /** The file of the sheet that rule stands in (tune-cascade.ts `Entry.sheet`). */
-  sheet: string | null;
-}
-
-const textsIn = (value: unknown): string[] | null =>
-  Array.isArray(value) && value.every((one) => typeof one === "string")
-    ? value
-    : null;
-const textOrNone = (value: unknown): value is string | null =>
-  value === null || typeof value === "string";
-
-/** What a check saved before a reload says its write puts on the page, read back; null for any other shape. */
-export function writtenFrom(value: unknown): Written | null {
-  const { classes, declares, files, rule, sheet } = (value ?? {}) as Partial<
-    Record<keyof Written, unknown>
-  >;
-  const { added, removed } = (classes ?? {}) as Record<string, unknown>;
-  const names = { added: textsIn(added), removed: textsIn(removed) };
-  const from = textsIn(files);
-  const pairs = Array.isArray(declares) ? declares.map(textsIn) : null;
-  if (!(
-    from &&
-    pairs?.every((pair) => pair?.length === 2) &&
-    textOrNone(rule) &&
-    textOrNone(sheet)
-  )) {
-    return null;
-  }
-  return {
-    classes:
-      names.added && names.removed
-        ? { added: names.added, removed: names.removed }
-        : null,
-    declares: pairs as [string, string][],
-    files: from,
-    rule,
-    sheet,
-  };
-}
+import type { Written } from "./tune-owed";
 
 /** `value` as a style writes `name`'s back: what the page's own declarations are compared with. */
 const asWritten = (name: string, value: string): string => {

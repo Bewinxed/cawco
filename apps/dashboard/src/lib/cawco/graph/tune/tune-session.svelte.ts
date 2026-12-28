@@ -51,6 +51,7 @@ import {
   TUNE_WRITTEN,
   type TuneBeaten,
   type TuneChange,
+  type TuneChecked,
   type TuneCovers,
   type TuneFallback,
   type TuneGripOffer,
@@ -162,6 +163,12 @@ export interface TuneWidths {
 export type TuneStatus =
   | { kind: "kept" | "asked" | "reached"; words: string }
   | { kind: "missed" | "unseen" | "failed"; words: string };
+
+/** The statuses that say a keep's change isn't on the page. */
+const LOST_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
+  "failed",
+  "missed",
+]);
 
 /** The statuses of a keep that wrote files, each saying the agent was told. */
 const KEPT_STATUS: ReadonlySet<TuneStatus["kind"]> = new Set([
@@ -459,10 +466,7 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     // Sides with values of their own have no one value to start from.
     value: view.apart
       ? ""
-      : (view.typed ??
-          view.committed?.value ??
-          view.off?.value ??
-          view.value),
+      : (view.typed ?? view.committed?.value ?? view.off?.value ?? view.value),
     changed: view.changed,
     lines: view.lines,
     was: view.was,
@@ -604,8 +608,13 @@ const wasOf = (step: TuneStep | null, off: TuneFieldView["off"]): string =>
     ? stepSaid(step)
     : tuneFaceWords.setTo(off?.code ?? "", off?.value ?? "");
 
+/** What the page read of a keep's changes ({@link TUNE_CHECKED}). */
+type Answer = Pick<TuneChecked, "held" | "unseen">;
+
 /** A keep's changes the page is told to read once their files land. */
 interface Check {
+  /** What the page answered before the hub did, which says what was written: read once it has. */
+  answer?: Answer;
   at: string;
   /** Who writes the files: Tune's keep, or the agent handed the changes; `rebuild` Tune's keep of a source the page shows once the agent has run its generator. */
   by: "tune" | "agent" | "rebuild";
@@ -621,7 +630,21 @@ interface Check {
   }[];
   /** The press that made it: what the check finds is said of that press alone ({@link TuneSession.status}). */
   press: number;
+  /** What the page was told of it, said again to one that loads in its place. */
+  told: TuneKeptMessage;
+  /** Whether the hub's answer, which says what of it is written, is still to come. */
+  writing: boolean;
 }
+
+/** Of the checks `asks` a page was told of, by their ask, the changes that weren't written, by `not`. */
+const unwrittenOf = (
+  asks: ReadonlyMap<number, readonly Keeping[]>,
+  not: (one: Keeping) => boolean
+): TuneWrittenMessage["unwritten"] =>
+  [...asks].flatMap(([ask, group]) => {
+    const changes = group.filter(not).map(({ change }) => change);
+    return changes.length > 0 ? [{ ask, changes }] : [];
+  });
 
 /** A keep's changes as a check holds them, before its files are written. */
 const keptOf = (group: readonly Keeping[]): Check["kept"] =>
@@ -731,10 +754,14 @@ export class TuneSession {
   readonly #making = new Map<number, () => void>();
   /** What the last press came to; null while it has come to nothing yet. */
   status = $state<TuneStatus | null>(null);
+  /** What a keep before the last press lost, as its check found since then: said beside {@link status} till the next keep, as nothing else on the face says so. */
+  lost = $state<TuneStatus | null>(null);
   /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
   #press = 0;
   /** The artifact whose page stands in the frame. */
   #artifact: string | null = null;
+  /** The last files written on Tune's word, as the page was told of them: said again to one that loads after. */
+  #wrote: TuneWrittenMessage | null = null;
 
   constructor(deps: TuneSessionDeps) {
     this.#deps = deps;
@@ -756,10 +783,17 @@ export class TuneSession {
     return this.#press;
   }
 
-  /** What `check` found, said while its press is the last one: an agent's edit lands long after the ask, when the foot may speak of another press. */
+  /** What `check` found, said while its press is the last one: an agent's edit lands long after the ask, when the foot may speak of another press. A write of Tune's that didn't take is said whatever was pressed since ({@link lost}). */
   #say(check: Check, status: TuneStatus) {
     if (check.press === this.#press) {
       this.status = status;
+    } else if (check.by !== "agent" && LOST_STATUS.has(status.kind)) {
+      this.lost = {
+        kind: status.kind,
+        words: [...(this.lost ? [this.lost.words] : []), status.words].join(
+          " "
+        ),
+      };
     }
   }
 
@@ -851,14 +885,14 @@ export class TuneSession {
     this.#mark();
   }
 
-  /** A new page stands in the frame, of artifact `artifact`. Where it is the last one's loaded again, what waits is drawn again there: the page finds each element where it stood, or says that it doesn't, and it is let go with why ({@link #loses}). All else the last page chose is gone with it, and what is asked of the agent waits no longer: the page that read its edit is gone. */
+  /** A new page stands in the frame, of artifact `artifact`. Where it is the last one's loaded again, what waits is drawn again there: the page finds each element where it stood, or says that it doesn't, and it is let go with why ({@link #loses}); and each keep with no answer yet, the agent's too, is asked of it again, with what the last one wrote. All else the last page chose is gone with it. */
   loaded(artifact: string | null) {
     const again = artifact === this.#artifact;
     this.#artifact = artifact;
     this.held = Object.fromEntries(
       Object.entries(this.held).flatMap(([at, one]) =>
         again && Object.keys(one.fields).length > 0
-          ? [[at, { ...one, failed: {}, moved: null, pending: {} }]]
+          ? [[at, { ...one, failed: {}, moved: null }]]
           : []
       )
     );
@@ -868,7 +902,11 @@ export class TuneSession {
     this.refusal = null;
     this.reading = null;
     this.pointing = null;
-    this.#checks.clear();
+    if (!again) {
+      this.#checks.clear();
+      this.#wrote = null;
+      this.lost = null;
+    }
     this.#rereads.clear();
     this.#overlooked.clear();
     for (const done of this.#awaited.values()) {
@@ -877,6 +915,12 @@ export class TuneSession {
     this.#awaited.clear();
     this.#answered.clear();
     this.#told();
+    for (const { told } of this.#checks.values()) {
+      this.#post(TUNE_KEPT, { ...told });
+    }
+    if (this.#wrote) {
+      this.#post(TUNE_WRITTEN, { ...this.#wrote });
+    }
     if (this.on) {
       this.#post(TUNE_PICK, { on: true });
       for (const at of Object.keys(this.held)) {
@@ -924,7 +968,7 @@ export class TuneSession {
       case TUNE_CHECKED: {
         const said = tuneCheckedOf(message);
         if (said) {
-          this.#checked(said.ask, said.unseen, said.held);
+          this.#checked(said.ask, said);
         }
         return true;
       }
@@ -2116,22 +2160,22 @@ export class TuneSession {
         ...held,
         [at]: { ...element, fields: waitingPast(group, element), pending },
       };
-      const ask = this.#next();
-      this.#checks.set(ask, {
+      this.#tells({
         at,
         by: "agent",
         kept: keptOf(group),
         press,
+        told: {
+          ask: this.#next(),
+          // The agent's edits land each in its own time.
+          beside: [],
+          by: "agent",
+          since: Date.now(),
+          id: element.selection.id,
+          changes: group.map((one) => one.change),
+        },
+        writing: false,
       });
-      this.#post(TUNE_KEPT, {
-        ask,
-        // The agent's edits land each in its own time.
-        beside: [],
-        by: "agent",
-        since: Date.now(),
-        id: element.selection.id,
-        changes: group.map((one) => one.change),
-      } satisfies TuneKeptMessage);
     }
     this.held = held;
     // A keep that wrote files keeps its own status, which says the agent was told: the hand-off adds to it.
@@ -2275,6 +2319,7 @@ export class TuneSession {
       return;
     }
     this.keeping = true;
+    this.lost = null;
     await this.#answersIn();
     const keeping = this.#keepings();
     if (keeping.length === 0) {
@@ -2309,10 +2354,11 @@ export class TuneSession {
         words: tuneFaceWords.keepFailed(failureWords(error)),
       };
       // Nothing was written: every change still waits, drawn as one that does.
-      this.#post(TUNE_WRITTEN, {
-        unwritten: [...told.keys()],
-        wrote: [],
-      } satisfies TuneWrittenMessage);
+      this.#tellsWritten(
+        since,
+        [],
+        unwrittenOf(told, () => true)
+      );
       for (const at of Object.keys(this.held)) {
         this.#preview(at);
       }
@@ -2335,17 +2381,12 @@ export class TuneSession {
     );
     this.#checkWritten(told, writing, written);
     if (told.size > 0) {
-      // The files hold the writes now: an update stamped since holds them, and a page no server updates for them loads again (core TUNE_WRITTEN).
-      const wrote = written.tuned.flatMap(({ at, file }) =>
-        at === undefined ? [] : [{ at, file }]
+      this.#tellsWritten(
+        since,
+        written.tuned,
+        unwrittenOf(told, (one) => why.has(one))
       );
-      const unwritten = [...told].flatMap(([ask, group]) =>
-        group.every((one) => why.has(one)) ? [ask] : []
-      );
-      this.#post(TUNE_WRITTEN, {
-        unwritten,
-        wrote,
-      } satisfies TuneWrittenMessage);
+      this.#readEarly(told.keys());
     }
     await this.#rebuildAsked(
       writing.filter((one) => !why.has(one) && one.rebuild),
@@ -2475,22 +2516,46 @@ export class TuneSession {
           : [];
       });
       asks.set(ask, group);
-      this.#checks.set(ask, {
+      this.#tells({
         at: first.at,
         by: rebuild ? "rebuild" : "tune",
         kept: keptOf(group),
         press,
+        told: {
+          ask,
+          beside,
+          by: rebuild ? "agent" : "tune",
+          since,
+          id: element.selection.id,
+          changes: group.map((one) => one.change),
+        },
+        writing: true,
       });
-      this.#post(TUNE_KEPT, {
-        ask,
-        beside,
-        by: rebuild ? "agent" : "tune",
-        since,
-        id: element.selection.id,
-        changes: group.map((one) => one.change),
-      } satisfies TuneKeptMessage);
     }
     return asks;
+  }
+
+  /** A check asked of the page, held till it answers. */
+  #tells(check: Check) {
+    this.#checks.set(check.told.ask, check);
+    this.#post(TUNE_KEPT, { ...check.told });
+  }
+
+  /** What was written on Tune's word since `since`, told to the page: an update stamped since holds it, and a page nothing updates for it loads again (core TUNE_WRITTEN). */
+  #tellsWritten(
+    since: number,
+    wrote: readonly { at?: number; file: string }[],
+    unwritten: TuneWrittenMessage["unwritten"] = []
+  ) {
+    this.#wrote = {
+      since,
+      until: Date.now(),
+      unwritten,
+      wrote: wrote.flatMap(({ at, file }) =>
+        at === undefined ? [] : [{ at, file }]
+      ),
+    };
+    this.#post(TUNE_WRITTEN, { ...this.#wrote });
   }
 
   /** The keep's writes laid on the checks the page was told of ({@link #tellKept}): a change the hub refused writes nothing, so its check reads nothing of it. */
@@ -2504,6 +2569,7 @@ export class TuneSession {
       if (check) {
         this.#checks.set(ask, {
           ...check,
+          writing: false,
           kept: check.kept.map((one, at) => {
             const made = group[at];
             return {
@@ -2519,6 +2585,16 @@ export class TuneSession {
     }
   }
 
+  /** Each check of `asks` the page answered before the hub did, read now. */
+  #readEarly(asks: Iterable<number>) {
+    for (const ask of asks) {
+      const answer = this.#checks.get(ask)?.answer;
+      if (answer) {
+        this.#checked(ask, answer);
+      }
+    }
+  }
+
   /**
    * The page read a keep's changes once their files landed: a write that
    * didn't show (a place he picked is one), or moved a longhand it wasn't
@@ -2526,9 +2602,13 @@ export class TuneSession {
    * shows, and the agent's edit, say plainly whether this element reached
    * the value, the agent's reverting nothing. The element is read again.
    */
-  #checked(ask: number, unseen: boolean, held: TuneHeld[]) {
+  #checked(ask: number, answer: Answer) {
     this.#made(ask);
     const check = this.#checks.get(ask);
+    if (check?.writing) {
+      this.#checks.set(ask, { ...check, answer });
+      return;
+    }
     this.#checks.delete(ask);
     if (!check) {
       return;
@@ -2544,9 +2624,9 @@ export class TuneSession {
       }
       this.held = { ...this.held, [check.at]: { ...element, pending } };
     }
-    const told = unseen
+    const told = answer.unseen
       ? this.#unseen(check)
-      : this.#read(check, readOf(check, held));
+      : this.#read(check, readOf(check, answer.held));
     if (told.length > 0) {
       this.#deps.tell(told).catch((error: unknown) => {
         this.#say(check, {
@@ -2575,7 +2655,7 @@ export class TuneSession {
   /** What the page read once the files landed: a change whose elements the page no longer had stands, said unchecked and told to the session; a place that shows and the agent's change said plainly, here; a write that didn't show (a place's too), or moved a longhand beside its own, put back, or said and told to the session. */
   #read(check: Check, held: TuneHeld[]): TuneTold[] {
     const told: TuneTold[] = [];
-    const undo = new Set<string>();
+    const undo = new Map<string, TuneTold>();
     const undoing: string[] = [];
     const moved = new Set<string>();
     for (const one of held) {
@@ -2598,7 +2678,7 @@ export class TuneSession {
         });
       } else if (!one.held && kept?.wrote?.undo) {
         // A write the page didn't show, or that moved a longhand it wasn't offered for, is put back (plan 3.5): its offer is the agent's from now on, and the line says why.
-        undo.add(kept.wrote.undo);
+        undo.set(kept.wrote.undo, missedOf(one, kept.wrote).told);
         undoing.push(undoneSaid(check, held, one.change, kept.key));
         addAll(moved, one.moved ?? []);
       } else if (!one.held && kept?.wrote) {
@@ -2608,9 +2688,7 @@ export class TuneSession {
       }
     }
     if (undo.size > 0) {
-      this.#undo(check, [...undo], [...new Set(undoing)].join(", "), [
-        ...moved,
-      ]);
+      this.#undo(check, undo, [...new Set(undoing)].join(", "), [...moved]);
     }
     return told;
   }
@@ -2639,29 +2717,40 @@ export class TuneSession {
     return wrote ? [{ kind: "unchecked", why, wrote }] : [];
   }
 
-  /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, what one moved beside it named, or why one couldn't be. */
-  #undo(check: Check, undo: string[], what: string, moved: string[]) {
+  /** The writes a check didn't see put back at once (one file's in one splice, as a keep writes), on Save's path: said in one line, what one moved beside it named; one that couldn't be stands, said with why and told to the session as `undo` has it. */
+  #undo(
+    check: Check,
+    undo: ReadonlyMap<string, TuneTold>,
+    what: string,
+    moved: string[]
+  ) {
+    const since = Date.now();
     this.#deps
-      .keep({ changes: [], undo })
+      .keep({ changes: [], undo: [...undo.keys()] })
       .then((written) => {
-        const failed = (written.undone ?? []).find((one) => !one.done);
-        this.#say(
-          check,
-          failed
-            ? {
-                kind: "failed",
-                words: tuneFaceWords.keepFailed(
-                  failed.why ?? tuneWords.undoUnread
-                ),
-              }
-            : {
-                kind: "missed",
-                words:
-                  moved.length > 0
-                    ? tuneWords.undoneMoved(what, moved)
-                    : tuneWords.undoneWhy(what),
-              }
+        const undone = written.undone ?? [];
+        this.#tellsWritten(since, undone);
+        const stands = undone.filter((one) => !one.done);
+        const [first] = stands;
+        const done =
+          moved.length > 0
+            ? tuneWords.undoneMoved(what, moved)
+            : tuneWords.undoneWhy(what);
+        this.#say(check, {
+          kind: "missed",
+          words: first
+            ? tuneWords.undoFailed(
+                what,
+                moved,
+                first.why ?? tuneWords.undoUnread
+              )
+            : done,
+        });
+        const files = new Set(stands.map(({ file }) => file));
+        const told = [...undo.values()].filter(
+          (one) => "wrote" in one && files.has(one.wrote.file)
         );
+        return told.length > 0 ? this.#deps.tell(told) : undefined;
       })
       .catch((error: unknown) => {
         this.#say(check, {

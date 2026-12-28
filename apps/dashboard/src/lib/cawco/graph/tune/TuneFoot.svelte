@@ -19,6 +19,7 @@
     writable,
     keeping,
     status,
+    lost,
     onresetall,
     onkeep,
   }: {
@@ -30,17 +31,17 @@
     writable: number;
     keeping: boolean;
     status: TuneStatus | null;
+    /** What a keep before the last press lost, found since. */
+    lost: TuneStatus | null;
     onresetall: () => void;
     onkeep: () => void;
   } = $props();
 
   const waiting = $derived(pending > 0 || keeping);
-  const fault = $derived(
-    status !== null && status.kind !== "kept" && status.kind !== "asked"
-  );
+  const said = $derived([lost, status].filter((one) => one !== null));
 </script>
 
-{#if waiting || status}
+{#if waiting || said.length > 0}
   <Unfold
     ><footer
       class="flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items"
@@ -104,7 +105,8 @@
           />
         </div>
       {/if}
-      {#if status}
+      {#each said as one (one)}
+        {const fault = $derived(one.kind !== "kept" && one.kind !== "asked")}
         <p
           class={[
             "mark-line m-0 flex min-w-0 basis-full items-start mark-inside type-meta text-pretty",
@@ -115,9 +117,9 @@
           {#if fault}
             <IconWarningTriangle class="size-icon-16 flex-none" data-box />
           {/if}
-          <span class="min-w-0 wrap-anywhere">{status.words}</span>
+          <span class="min-w-0 wrap-anywhere">{one.words}</span>
         </p>
-      {/if}
+      {/each}
     </footer></Unfold
   >
 {/if}

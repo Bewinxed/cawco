@@ -887,6 +887,14 @@ async function writtenFile(
   };
 }
 
+/** Where a write to put back stands, as its file is followed from there: the text it wrote alone, as a later keep may have written beside it; in a text this process never read, by the text round it too, which names one place. */
+const undoSpot = (abs: string, spot: PutBack["spot"]): PutBack["spot"] => {
+  const { at, end, start, text } = spot;
+  return lineRead(abs, at, start) === null
+    ? spot
+    : { ...spot, anchor: { end, start, text } };
+};
+
 /**
  * Writes put back (plan 3.5, "Added"): each one's text as it stood before,
  * spliced where the written text still stands, the file read again just
@@ -918,33 +926,32 @@ async function undone(
     const entry = byFile.get(one.file) ?? { abs, puts: [] };
     entry.puts.push({
       changes: [],
-      edits: [{ made: one.was, spot: one.spot }],
+      edits: [{ made: one.was, spot: undoSpot(abs, one.spot) }],
       listed: null,
       tw: null,
     });
     byFile.set(one.file, entry);
   }
   for (const [file, { abs, puts }] of byFile) {
-    const back = await putBack(root, abs, file, puts);
+    const { at, back } = await putBack(root, abs, file, puts);
     for (const put of puts) {
-      const kept = !back.has(put);
-      out.push({
-        file,
-        done: !kept,
-        why: kept ? words.changed(file) : null,
-      });
+      out.push(
+        back.has(put)
+          ? { at, file, done: true, why: null }
+          : { file, done: false, why: words.undoChanged(file) }
+      );
     }
   }
   return out;
 }
 
-/** One file's writes put back in one splice, on its text as it stands when it lands: those put back, all but one whose written text changed since. */
+/** One file's writes put back in one splice, on its text as it stands when it lands: those put back, all but one whose written text changed since, and when it was written. */
 async function putBack(
   root: string,
   abs: string,
   file: string,
   puts: Checked[]
-): Promise<ReadonlySet<Checked>> {
+): Promise<{ at: number; back: ReadonlySet<Checked> }> {
   const { parsers } = await readersOf(root);
   for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
     const text = sourceText(abs);
@@ -957,15 +964,20 @@ async function putBack(
       text,
       placed.map(({ now }) => now)
     );
+    // Before the file changes, as a write's is.
+    const at = Date.now();
     if (!writeSource(abs, text, out)) {
       continue;
     }
     writtenSince(abs, text, out, edits);
-    return new Set(
-      placed.flatMap(({ now, put }) => (clash.includes(now) ? [] : [put]))
-    );
+    return {
+      at,
+      back: new Set(
+        placed.flatMap(({ now, put }) => (clash.includes(now) ? [] : [put]))
+      ),
+    };
   }
-  return new Set();
+  return { at: 0, back: new Set() };
 }
 
 /** Whether two writes stand at one span: the same stretch, or an insertion at the same offset. */

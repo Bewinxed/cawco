@@ -174,6 +174,7 @@
     onresetall={() => session.resetAll()}
     pending={session.pending}
     status={session.status}
+    lost={session.lost}
     writable={session.writable}
   />
 </div>

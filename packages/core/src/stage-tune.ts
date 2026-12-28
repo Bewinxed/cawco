@@ -1076,7 +1076,9 @@ export interface TuneChange {
  * pick's to read (`anew`: a page served as written reloads for the keep's
  * write before the agent's part of it reaches the page); or the page didn't
  * have the write yet when the check had to answer (`late`): nothing said
- * its files' update had landed, so a change that doesn't show is no miss.
+ * its files' update had landed, so a change that doesn't show is no miss;
+ * or a later keep wrote over the change before its check answered
+ * (`later`), whose own check says what stands there now.
  */
 export const TUNE_UNREAD = [
   "left",
@@ -1085,6 +1087,7 @@ export const TUNE_UNREAD = [
   "undecided",
   "anew",
   "late",
+  "later",
 ] as const;
 export type TuneUnread = (typeof TUNE_UNREAD)[number];
 
@@ -1123,7 +1126,7 @@ export const TUNE_PREVIEW = "cawco:tune-preview";
 export const TUNE_PREVIEWED = "cawco:tune-previewed";
 /** Panel → page: stop drawing a chosen element's changes, or every element's (`id` null). */
 export const TUNE_CLEAR = "cawco:tune-clear";
-/** Panel → page: these changes were written (or handed to the agent, `by`); draw them from the files once they arrive, and say whether every element carries them. */
+/** Panel → page: these changes were written (or handed to the agent, `by`); draw them from the files once they arrive, and say whether every element carries them. Said again, as it was, to a page that loads in place of the one told of it, for each keep with no answer yet: it goes on with the check that one left. */
 export const TUNE_KEPT = "cawco:tune-kept";
 /** Page → panel: the page has read what the check of a keep compares with ({@link TuneChecking}): its files may be written. */
 export const TUNE_CHECKING = "cawco:tune-checking";
@@ -1336,9 +1339,12 @@ export interface TuneKeptMessage {
   /** When the write began, epoch ms: an update that landed since may be the write's, one that reached the page before this word among them. */
   since: number;
 }
-/** The files a keep wrote, each with when ({@link TuneWrote.at}); and its checks none of whose changes was written (the write failed, or the hub refused each), by their ask, which draw nothing more. */
+/** The files a keep wrote, or put back, each with when ({@link TuneWrote.at}); and the changes of its checks that weren't written (the write failed, or the hub refused them), by the ask of each. Said again to a page that loads after it: one that loaded while the files were written may hold them as they were. */
 export interface TuneWrittenMessage {
-  unwritten: number[];
+  /** From when to when they were written, by the browser's clock: the keep's press, and the answer that they are. */
+  since: number;
+  until: number;
+  unwritten: { ask: number; changes: TuneChange[] }[];
   wrote: { at: number; file: string }[];
 }
 /** A keep's check is made: what its elements computed before a file it writes could land. */
@@ -1421,13 +1427,26 @@ const WRITTEN = object({
   tuned: array(WROTE),
   refused: array(object({ change: number(), refusal: REFUSAL })),
   undone: optional(
-    array(object({ file: string(), done: boolean(), why: nullable(string()) }))
+    array(
+      object({
+        at: optional(number()),
+        file: string(),
+        done: boolean(),
+        why: nullable(string()),
+      })
+    )
   ),
 });
 export interface TuneWritten {
   refused: { change: number; refusal: TuneRefusal }[];
   tuned: TuneWrote[];
-  undone?: { done: boolean; file: string; why: string | null }[];
+  undone?: {
+    /** When its file was written, as {@link TuneWrote.at} says; none for one left as it stood. */
+    at?: number;
+    done: boolean;
+    file: string;
+    why: string | null;
+  }[];
 }
 
 /* --- Readers --------------------------------------------------------- */
@@ -1752,7 +1771,9 @@ export const tuneKeptOf = (value: unknown): TuneKeptMessage | null => {
 };
 
 const WROTE_AT = object({
-  unwritten: array(number()),
+  since: number(),
+  until: number(),
+  unwritten: array(object({ ask: number(), changes: array(CHANGE) })),
   wrote: array(object({ at: number(), file: string() })),
 });
 export const tuneWroteAtOf = readAs<TuneWrittenMessage>(WROTE_AT);

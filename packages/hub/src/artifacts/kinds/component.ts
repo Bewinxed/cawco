@@ -643,6 +643,7 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
       "the page can't tell whether the container query it is written under applies there",
     anew: "the page was loaded anew before the check read it",
     late: "the page didn't have the write yet when the check had to answer",
+    later: "a later keep wrote over it before the check read it",
   };
 
   /** One word on Tune the session is owed (core stage-tune.ts `TuneTold`): a kept change that didn't take, one whose read failed, one the page had no element or no write of to read, or the person's Ask the agent. */
