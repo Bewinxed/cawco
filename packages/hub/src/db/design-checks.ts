@@ -20,6 +20,8 @@ export interface DesignChecksDb {
   readonly dropProposal: (id: string) => void;
   /** The newest check of a builder's item. */
   readonly latest: (itemId: string) => DesignCheckRow | undefined;
+  /** The person was told at `at` that a proposal they approved could not be written. */
+  readonly markRefused: (id: string, at: Date) => void;
   /** A proposal is written at `root` from now on, on the machine it was made on. */
   readonly moveProposal: (id: string, root: string) => void;
   /** The check a verifier's own item runs. */
@@ -85,6 +87,12 @@ export const designChecksDb = (db: BunSQLiteDatabase): DesignChecksDb => ({
   },
   propose: (row) => {
     db.insert(designProposals).values(row).run();
+  },
+  markRefused: (id, at) => {
+    db.update(designProposals)
+      .set({ refusedAt: at })
+      .where(eq(designProposals.id, id))
+      .run();
   },
   moveProposal: (id, root) => {
     db.update(designProposals)

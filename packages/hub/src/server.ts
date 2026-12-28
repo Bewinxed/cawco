@@ -9981,6 +9981,10 @@ export const createServer = (
     markOf: (itemId) => db.sessionItems.markOf(itemId),
     mirrored: (ref) => db.taskLinks.mirrored(ref),
     online: (machineId) => Boolean(registry.agent(machineId)),
+    ownedPulls: (instanceId) =>
+      (db.sessionItems.ofSessions([instanceId]).get(instanceId) ?? []).map(
+        (pull) => pull.url
+      ),
     run: runOnMachine,
     watching: () => registry.hasDashboards(),
     workItem: (id) => db.workItem(id),
@@ -10700,6 +10704,8 @@ export const createServer = (
     linksMoved: (projectId) => {
       // What a page shows of it as made reads its state again.
       detach(linkedResults.mirrorMoved(), "made mirror moved");
+      // A pull request merged or closed settles an approved change that waited with it.
+      designSystem.bringOwed();
       detach(
         tasks.waitsMoved(projectId).then((refused) => {
           if (refused) {
@@ -13233,7 +13239,9 @@ export const createServer = (
       tellProposer(instanceId, text, line, personSaid),
     tellAbove: (ask, mark, line, how) =>
       delegateWaits.afterApproval(ask, mark, line, how),
-    approvalClosed: (closed) => push.approvalClosed(closed),
+    approvalNotIn: (said) => push.approvalNotIn(said),
+    approvalIn: (id) => notifications.clear([askCollapseId(id)], "settled"),
+    pulls: (itemId, at) => linkedResults.pulls(itemId, at),
   });
   // The task store's hold is words: a task or folder the design system could
   // not read holds the approval in the problem's own words.

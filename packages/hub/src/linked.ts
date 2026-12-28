@@ -57,6 +57,7 @@ import {
 } from "@cawco/providers/provider";
 import {
   itemOfUrl,
+  itemOfUrlOn,
   providerOfHost,
   repoPages,
 } from "@cawco/providers/registry";
@@ -92,12 +93,48 @@ export interface LinkedDeps {
   /** What the mirror holds of an item (db task-links.ts `mirrored`). */
   readonly mirrored: (ref: ItemRef) => ItemRow | undefined;
   readonly online: (machineId: string) => boolean;
+  /** The pull and merge requests session `instanceId` owns, by URL (db session-items.ts `ofSessions`). */
+  readonly ownedPulls: (instanceId: string) => string[];
   readonly run: RunOn;
   /** Whether any page is connected to be told. */
   readonly watching: () => boolean;
   readonly workItem: (id: string) => WorkItemRow | undefined;
   readonly workspace: (id: string) => WorkspaceRow | undefined;
 }
+
+/** A pull or merge request an item's work may go through, as its forge says it now. */
+export interface PullNow {
+  /** The ref its forge keeps its head under, merged or not; null on a forge nothing names. */
+  head: string | null;
+  /** Why its state could not be read; null where it was, or where nothing answered. */
+  problem: string | null;
+  /** Null: not read. */
+  state: "open" | "merged" | "closed" | null;
+  url: string;
+}
+
+/** The ref forge `forge` keeps the head of the request at `url` under, as agent gitlab-calls.ts and gitea-calls.ts fetch it. */
+const pullHead = (forge: ForgeId | null, url: string): string | null => {
+  const key = forge && itemOfUrlOn(forge, url)?.key;
+  if (!key) {
+    return null;
+  }
+  return forge === "gitlab"
+    ? `refs/merge-requests/${key}/head`
+    : `refs/pull/${key}/head`;
+};
+
+/** Whether `url` is a pull or merge request of the repository `remote`. */
+const pullOf = (remote: string, url: string): boolean => {
+  const at = repoPages(remote);
+  const ref = itemOfUrl(url);
+  return (
+    at !== undefined &&
+    ref?.kind === "pr" &&
+    ref.host.toLowerCase() === at.host &&
+    ref.container.toLowerCase() === at.path.toLowerCase()
+  );
+};
 
 /** A landing's diff as a report draws it (`GET /api/work-items/:id/diff`). */
 export interface DrawnDiff {
@@ -482,16 +519,18 @@ export const createLinked = (deps: LinkedDeps) => {
     )
   );
 
-  /** What `url` is on its forge, read with the sign-in of the machine `item` ran on; undefined when none could be asked or answered. */
+  /** The machine item `item` ran on. */
+  const machineOf = (item: WorkItemRow): string | undefined =>
+    deps.workspace(item.workspaceId)?.machineId;
+
+  /** What `url` is on its forge, read with the sign-in of machine `machineId`; undefined when it could not be asked or did not answer. */
   const forgeRead = (
-    item: WorkItemRow,
+    machineId: string | undefined,
     url: string
-  ): Effect.Effect<ForgeReadVerdict | undefined> => {
-    const machineId = deps.workspace(item.workspaceId)?.machineId;
-    return machineId && deps.online(machineId)
+  ): Effect.Effect<ForgeReadVerdict | undefined> =>
+    machineId && deps.online(machineId)
       ? Cache.get(forgeReads, `${machineId}\n${url}`)
       : Effect.succeed(undefined);
-  };
 
   /** Where a repository's commit is on its forge, the forge known by its host or by its machine's sign-in; null for one neither names. */
   const commitAt = Effect.fnUntraced(function* (
@@ -504,7 +543,9 @@ export const createLinked = (deps: LinkedDeps) => {
       return { forge: null, url: null };
     }
     const provider = providerOfHost(pages.host);
-    const read = isForge(provider) ? undefined : yield* forgeRead(item, remote);
+    const read = isForge(provider)
+      ? undefined
+      : yield* forgeRead(machineOf(item), remote);
     const said = read?.kind === "read" ? read.forge : null;
     const forge = isForge(provider) ? provider : said;
     return {
@@ -573,9 +614,9 @@ export const createLinked = (deps: LinkedDeps) => {
     };
   };
 
-  /** A pull or merge request or an issue as its forge says it now: the mirror's where a project follows it, else a read with its machine's sign-in. */
+  /** A pull or merge request or an issue as its forge says it now: the mirror's where a project follows it, else a read with machine `machineId`'s sign-in. */
   const forgeItemNow = Effect.fnUntraced(function* (
-    item: WorkItemRow,
+    machineId: string | undefined,
     ref: ItemRef | undefined,
     url: string
   ) {
@@ -583,7 +624,7 @@ export const createLinked = (deps: LinkedDeps) => {
     if (mirror.now) {
       return mirror.now;
     }
-    const read = yield* forgeRead(item, url);
+    const read = yield* forgeRead(machineId, url);
     const said = read?.kind === "read" ? read.item : null;
     const refused = read?.kind === "refused" ? read.why : null;
     const now: ForgeItemNow = {
@@ -602,12 +643,12 @@ export const createLinked = (deps: LinkedDeps) => {
 
   /** A pull or merge request or an issue; as the report said it while nothing has read it. */
   const forgeItemView = Effect.fnUntraced(function* (
-    item: WorkItemRow,
+    machineId: string | undefined,
     link: ForgeLink
   ) {
     const ref = itemOfUrl(link.url);
     const url = ref?.url ?? link.url;
-    const now = yield* forgeItemNow(item, ref, url);
+    const now = yield* forgeItemNow(machineId, ref, url);
     const forge = now.forge ?? (isForge(ref?.provider) ? ref.provider : null);
     const state =
       forgeState(link.kind, now.state, now.review) ??
@@ -635,6 +676,32 @@ export const createLinked = (deps: LinkedDeps) => {
     return view;
   });
 
+  /** The pull and merge requests of the repository `remote` that item `item`'s work may go through: its landing's, those its report named and those its session opened; read with machine `machineId`'s sign-in where no project follows them. */
+  const pullsNow = (
+    item: WorkItemRow,
+    { machineId, remote }: { machineId: string; remote: string }
+  ) => {
+    const urls = [
+      ...linksNamed(item).flatMap((link) =>
+        link.kind === "change-request" ? [link.url] : []
+      ),
+      ...deps.ownedPulls(item.instanceId),
+    ].filter((url) => url === item.prUrl || pullOf(remote, url));
+    return Effect.forEach([...new Set(urls)], (url) =>
+      forgeItemView(machineId, { kind: "change-request", url }).pipe(
+        Effect.map(({ forge, problem, state }): PullNow => {
+          const over = state === "merged" || state === "closed";
+          return {
+            head: pullHead(forge, url),
+            problem,
+            state: over || state === null ? state : "open",
+            url,
+          };
+        })
+      )
+    );
+  };
+
   /** One link a report named. */
   const linkView = (
     item: WorkItemRow,
@@ -643,7 +710,7 @@ export const createLinked = (deps: LinkedDeps) => {
     switch (link.kind) {
       case "change-request":
       case "issue":
-        return forgeItemView(item, { ...link, kind: link.kind });
+        return forgeItemView(machineOf(item), { ...link, kind: link.kind });
       case "message":
       case "release":
         return Effect.succeed(saidView({ ...link, kind: link.kind }));
@@ -778,6 +845,14 @@ export const createLinked = (deps: LinkedDeps) => {
           yield* reread(id);
         })
       ),
+    /** The requests work item `id`'s work may go through in the repository `remote`, as their forge says now ({@link pullsNow}). */
+    pulls: (
+      id: string,
+      at: { machineId: string; remote: string }
+    ): Promise<PullNow[]> => {
+      const item = deps.workItem(id);
+      return item ? deps.lifetime.run(pullsNow(item, at)) : Promise.resolve([]);
+    },
     /** The mirror moved (a poll or a webhook): each watched item read again. */
     mirrorMoved: (): Promise<void> => deps.lifetime.run(rereadAll),
     /** The minute's pass (server.ts): each watched item read again; with no page connected, none is watched. */

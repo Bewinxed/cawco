@@ -2043,19 +2043,20 @@ export const createPush = ({
     },
 
     /**
-     * A design change the person approved closed instead of reaching the
-     * default branch (design-system.ts): their answer took its ask off every
-     * screen, so this says it. It opens the session that proposed it, else
-     * the project. The file goes sealed.
+     * A design change the person approved is not on the default branch
+     * (design-system.ts), closed or refused there: their answer took its ask
+     * off every screen, so this says it, under the ask's own collapse id. It
+     * opens the session that proposed it, else the project. `line` goes
+     * sealed.
      */
-    approvalClosed(closed: {
+    approvalNotIn(said: {
       instanceId: string;
       line: string;
       projectId: string;
       proposal: string;
     }): void {
-      const { projectId } = closed;
-      const [row] = db.getInstancesByIds([closed.instanceId]);
+      const { projectId } = said;
+      const [row] = db.getInstancesByIds([said.instanceId]);
       const project = projectName(projectId);
       arrive({
         ask: false,
@@ -2064,9 +2065,9 @@ export const createPush = ({
         still: () => true,
         notification: {
           shown: alertOf(DESIGN_PROPOSAL_NAME, project),
-          sealed: alertOf(DESIGN_PROPOSAL_NAME, project, closed.line),
+          sealed: alertOf(DESIGN_PROPOSAL_NAME, project, said.line),
           category: row ? PUSH_CATEGORIES.turn : PUSH_CATEGORIES.needs,
-          collapseId: askCollapseId(closed.proposal),
+          collapseId: askCollapseId(said.proposal),
           group: projectId,
           data: row
             ? {
@@ -2078,7 +2079,7 @@ export const createPush = ({
             : { kind: "project", projectId },
         },
       });
-      console.log(`[push] ${closed.proposal}: an approved change closed`);
+      console.log(`[push] ${said.proposal}: an approved change is not in`);
     },
 
     /**

@@ -159,7 +159,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // workspace is cut.
     ctx.dispatcher.machineOnline(message.machineId);
     // A design change approved in a clone there is owed to the default branch.
-    ctx.designSystem.machineOnline();
+    ctx.designSystem.bringOwed();
     // What a project held while none of its machines was online starts now
     // (triggers.ts `rerunHeld`).
     const { triggers } = ctx;

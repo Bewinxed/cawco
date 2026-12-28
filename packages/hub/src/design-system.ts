@@ -78,11 +78,16 @@ import { DESIGN_PROPOSAL_TOOL } from "@cawco/core/permission-presentation";
 import { TOOL_ANSWER_CHARS } from "@cawco/core/prompt-budget";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { startedInOf } from "@cawco/core/protocol";
-import { GIT_LOCALE, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import {
+  GIT_LOCALE,
+  ORIGIN_AS_SET,
+  SAFE_GIT_SHELL,
+} from "@cawco/core/safe-git";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortSha } from "@cawco/core/short-id";
 import { type TuneScales, tuneScalesOf } from "@cawco/core/stage-tune";
+import { unstopped } from "@cawco/core/words/ask-lines";
 import { askWords } from "@cawco/core/words/asks";
 import { lastLines } from "@cawco/core/words/helpers";
 import { noticeWords } from "@cawco/core/words/notices";
@@ -107,6 +112,7 @@ import type { PlaceRow } from "./db/projects";
 import { boardTitle } from "./labels";
 import { LANDED_BRANCH, onlineCheckouts } from "./landed-branch";
 import type { HubLifetimeShape } from "./lifetime";
+import type { PullNow } from "./linked";
 import { awayProblem } from "./machine-answers";
 import { machineName } from "./machine-name";
 import {
@@ -432,7 +438,10 @@ export interface DesignStore {
   ) => Promise<
     | undefined
     | ReturnType<
-        typeof problem<502, { code: "design-not-written"; detail: string }>
+        typeof problem<
+          502,
+          { code: "design-not-written" | "design-push-refused"; detail: string }
+        >
       >
     | ReturnType<
         typeof problem<
@@ -1373,6 +1382,8 @@ const repositoryStore = (run: Run, at: RepositoryAt): DesignStore => {
 const PUSH_TRIES = 3;
 /** The exit a landed write answers when design/ moved on the branch since it was read. */
 const MOVED_EXIT = 6;
+/** The exit a landed write answers when origin took none of its pushes. */
+const PUSH_REFUSED_EXIT = 7;
 
 /**
  * The project's system on its landed branch, written from a checkout that is
@@ -1553,7 +1564,7 @@ const landedStore = (
           `tree=$(GIT_INDEX_FILE="$d/index" git write-tree) || exit 1`,
           `c=$(git commit-tree "$tree" -p "$tip" -m ${shellQuote(message)}) || exit 1`,
           `if out=$(git push --quiet origin "$c:refs/heads/$b" 2>&1); then printf '%s\\n' "$c"; exit 0; fi`,
-          `n=$((n + 1)); [ "$n" -lt ${PUSH_TRIES} ] || { echo "$out" >&2; exit 7; }`,
+          `n=$((n + 1)); [ "$n" -lt ${PUSH_TRIES} ] || { echo "$out" >&2; exit ${PUSH_REFUSED_EXIT}; }`,
           "sleep 1",
           "done",
         ].join("\n"),
@@ -1561,7 +1572,10 @@ const landedStore = (
       );
       if (result.exitCode !== 0) {
         return problem(502, {
-          code: "design-not-written",
+          code:
+            result.exitCode === PUSH_REFUSED_EXIT
+              ? "design-push-refused"
+              : "design-not-written",
           detail: failedWords(
             `design/ could not be committed to ${base.branch} on origin`,
             result
@@ -1605,6 +1619,51 @@ const landedHolds = async (run: Run, at: RepositoryAt, id: string) => {
           result
         ),
       });
+};
+
+/**
+ * Whether the pull request whose head origin keeps at `ref` carried the
+ * commit of proposal `id`, by its trailer; a problem when it could not be
+ * read. One whose head origin keeps no more is taken as carrying it, so the
+ * hub never writes over what its review may have settled.
+ */
+const pullCarried = async (
+  run: Run,
+  at: RepositoryAt,
+  ref: string,
+  id: string
+) => {
+  const result = await runIn(
+    run,
+    at
+  )(
+    [
+      `${SAFE_GIT_SHELL}set -u`,
+      `r=${shellQuote(ref)}`,
+      // git-ls-remote(1), --exit-code: "Exit with status "2" when no matching refs are found in the remote repository."
+      `h=$(git ls-remote --exit-code origin "$r"); s=$?`,
+      `[ "$s" != 2 ] || { echo gone; exit 0; }`,
+      `[ "$s" = 0 ] || exit 4`,
+      `h=$(printf '%s\\n' "$h" | cut -f1)`,
+      `git fetch --quiet origin "$r" || exit 4`,
+      `git log -1 --format=%H --fixed-strings --grep=${shellQuote(`${PROPOSAL_TRAILER}: ${id}`)} "$h"`,
+    ].join("\n")
+  );
+  return result.exitCode === 0
+    ? result.stdout.trim() !== ""
+    : problem(502, {
+        code: "design-history-unread",
+        detail: failedWords(
+          `${ref} on ${at.root}'s origin could not be read`,
+          result
+        ),
+      });
+};
+
+/** What the person reads of why a change they approved is not in, by the problem that kept it out; any other problem is tried again and said to agents alone. */
+const NOT_IN_WHY: Readonly<Record<string, string>> = {
+  "design-no-checkout": askWords.approvalNoCheckout,
+  "design-push-refused": askWords.approvalPushRefused,
 };
 
 /** How often a change the person approved that is not on the default branch yet is tried again. */
@@ -1956,8 +2015,15 @@ export const createDesignSystem = (deps: {
     line: string,
     how: string
   ) => void;
-  /** Tells the person, wherever they are, that a change they approved closed (push.ts `approvalClosed`). */
-  approvalClosed: (closed: {
+  /** The pull and merge requests an item's work may go through, as their forge says now (linked.ts `pulls`). */
+  pulls: (
+    itemId: string,
+    at: { machineId: string; remote: string }
+  ) => Promise<PullNow[]>;
+  /** A change the person was told is not in is in now: what told them goes. */
+  approvalIn: (proposal: string) => void;
+  /** Tells the person, wherever they are, that a change they approved closed or is not in yet (push.ts `approvalNotIn`). */
+  approvalNotIn: (said: {
     instanceId: string;
     line: string;
     projectId: string;
@@ -2287,6 +2353,7 @@ export const createDesignSystem = (deps: {
       toolUseId: toolUseId ?? null,
       approvedIn: null,
       approvedRepository: null,
+      refusedAt: null,
       createdAt: new Date(),
     };
     deps.db.designChecks.propose(row);
@@ -2634,7 +2701,7 @@ export const createDesignSystem = (deps: {
       closing.line,
       `${closing.why}.`
     );
-    deps.approvalClosed({
+    deps.approvalNotIn({
       instanceId: row.instanceId,
       line: closing.line,
       projectId: row.projectId,
@@ -2646,11 +2713,109 @@ export const createDesignSystem = (deps: {
     );
   };
 
+  /** Closing for an approved change whose pull request was merged with `path` (in design/) saying something else. */
+  const mergedWithout = (row: DesignProposalRow, path: string): Closing => {
+    const at = `${DESIGN_DIR}/${path}`;
+    return {
+      why: askWords.approvalMergedWithout(at),
+      told: askWords.approvalMergedWithoutTold(row.id, at),
+      line: askWords.approvalMergedWithoutLine,
+    };
+  };
+
+  /** What a request nothing could say the state of leaves its change to: a wait where nothing answered, a problem where the read was refused. */
+  const unreadPull = ({ problem: why, url }: PullNow) =>
+    why === null
+      ? ("waits" as const)
+      : problem(502, {
+          code: "design-pull-unread",
+          detail: `whether ${url} was merged could not be read: ${why}`,
+        });
+
   /**
-   * A CHANGE THE PERSON APPROVED REACHES THE DEFAULT BRANCH: an approval
-   * committed in a clone, once the clone's item is over. On the branch
-   * already, by its commit ({@link landedHolds}) or by what design/ says
-   * there, it is done; else the hub writes it there, by the one rule an
+   * What the review of `row`'s item's work says of it: "waits" while a pull
+   * request of that work is open, or none can say; "merged" once one that
+   * carried the change was; "none" where no review has it: closed unmerged,
+   * a branch with no pull request, or a request that never carried it.
+   */
+  const reviewOf = async (row: DesignProposalRow, repo: RepositoryAt) => {
+    const remote = await runIn(
+      deps.run,
+      repo
+    )(`git ${ORIGIN_AS_SET.join(" ")}`);
+    const pulls = await deps.pulls(row.approvedIn ?? "", {
+      machineId: repo.machineId,
+      remote: remote.stdout.trim(),
+    });
+    if (pulls.some((pull) => pull.state === "open")) {
+      return "waits" as const;
+    }
+    const unread = pulls.find((pull) => pull.state === null);
+    if (unread) {
+      return unreadPull(unread);
+    }
+    for (const { head, state } of pulls) {
+      const brought =
+        state === "merged" &&
+        (head === null || (await pullCarried(deps.run, repo, head, row.id)));
+      if (brought !== false) {
+        return brought === true ? ("merged" as const) : brought;
+      }
+    }
+    return "none" as const;
+  };
+
+  /** `row`'s approved change is on the default branch: it is owed no more, and what told the person it wasn't in goes. */
+  const delivered = (row: DesignProposalRow): void => {
+    deps.db.designChecks.dropProposal(row.id);
+    if (row.refusedAt) {
+      deps.approvalIn(row.id);
+    }
+  };
+
+  /**
+   * How an approved change stands on the default branch of `repo`, design/
+   * read from it by `store`: "there" already, by its commit
+   * ({@link landedHolds}) or by what design/ says; "unbased"; or the first
+   * file (in design/) that says something else, with what to write where
+   * the change still applies.
+   */
+  const standsAt = async (
+    repo: RepositoryAt,
+    store: DesignStore,
+    row: DesignProposalRow
+  ) => {
+    const held = await landedHolds(deps.run, repo, row.id);
+    if (held !== false) {
+      return held === true ? ("there" as const) : held;
+    }
+    const applies = await appliesAt(store, row.files);
+    if (applies instanceof ElysiaStatus) {
+      return applies;
+    }
+    if (!applies) {
+      return "unbased" as const;
+    }
+    if ("stale" in applies) {
+      return { files: undefined, path: applies.stale };
+    }
+    const left = await previewDesign(store, applies.files);
+    if (left instanceof ElysiaStatus) {
+      return left;
+    }
+    const [differs] = left;
+    return differs
+      ? { files: applies.files, path: posix.relative(DESIGN_DIR, differs.path) }
+      : ("there" as const);
+  };
+
+  /**
+   * A CHANGE THE PERSON APPROVED REACHES THE DEFAULT BRANCH, AND NEVER PAST
+   * A REVIEW: an approval committed in a clone, once the clone's item is
+   * over. On the branch already ({@link standsAt}), it is done. While a pull request of the item's
+   * work is open it waits with it; merged with design/ saying something
+   * else, what the review merged stands and it closes ({@link reviewOf}).
+   * With no review to bring it, the hub writes it there, by the one rule an
    * unanswered proposal is held to; no longer applying, it closes and is
    * said so. Safe to run twice: a run cut off after its push finds its own
    * commit. A problem leaves it owed.
@@ -2660,33 +2825,29 @@ export const createDesignSystem = (deps: {
     if (repo === "waits" || repo instanceof ElysiaStatus) {
       return repo;
     }
-    const held = await landedHolds(deps.run, repo, row.id);
-    if (held instanceof ElysiaStatus) {
-      return held;
-    }
-    const done = () => deps.db.designChecks.dropProposal(row.id);
-    if (held) {
-      return done();
-    }
+    // Read before the branch is, so a merge heard of is on the branch as read.
+    const review = await reviewOf(row, repo);
     const store = landedStore(deps.run, repo, messageOf(row));
-    const applies = await appliesAt(store, row.files);
-    if (applies instanceof ElysiaStatus) {
-      return applies;
+    const stands = await standsAt(repo, store, row);
+    if (stands === "there") {
+      return delivered(row);
     }
-    if (!applies) {
+    if (review === "waits" || review instanceof ElysiaStatus) {
+      return review;
+    }
+    if (stands instanceof ElysiaStatus) {
+      return stands;
+    }
+    if (stands === "unbased") {
       return closeApproved(row, unbased(row));
     }
-    if ("stale" in applies) {
-      return closeApproved(row, staleAt(row, applies.stale));
+    if (review === "merged") {
+      return closeApproved(row, mergedWithout(row, stands.path));
     }
-    const left = await previewDesign(store, applies.files);
-    if (left instanceof ElysiaStatus) {
-      return left;
+    if (!stands.files) {
+      return closeApproved(row, staleAt(row, stands.path));
     }
-    if (left.length === 0) {
-      return done();
-    }
-    const committed = await apply(row, store, applies.files);
+    const committed = await apply(row, store, stands.files);
     if (committed instanceof ElysiaStatus) {
       return committed;
     }
@@ -2700,7 +2861,7 @@ export const createDesignSystem = (deps: {
       noticeWords.askAnswered.ran,
       writtenWords(committed)
     );
-    done();
+    delivered(row);
     await recheckAt({ repo });
   };
 
@@ -2715,25 +2876,36 @@ export const createDesignSystem = (deps: {
     const each = Effect.fn("design.bring")(function* (row: DesignProposalRow) {
       const refused = yield* Effect.tryPromise(() => bring(row)).pipe(
         Effect.map((came) =>
-          came instanceof ElysiaStatus ? came.response.detail : undefined
+          came instanceof ElysiaStatus ? came.response : undefined
         ),
         // The hub's command runner throws when a machine does not answer.
         Effect.catch(({ cause }) =>
-          Effect.succeed(
-            `${cause instanceof Error ? cause.message : String(cause)}.`
-          )
+          Effect.succeed({
+            code: "design-machine-unanswered",
+            detail: `${cause instanceof Error ? cause.message : String(cause)}.`,
+          })
         )
       );
       if (refused !== undefined) {
         console.warn(
-          `[design] ${row.projectId}: ${row.id} was approved and is not on the default branch yet: ${refused}`
+          `[design] ${row.projectId}: ${row.id} was approved and is not on the default branch yet: ${refused.detail}`
         );
         deps.tellAbove(
           askOf(row),
           "approval-owed",
           askWords.proposalOwedLine,
-          askWords.proposalOwed(refused)
+          askWords.proposalOwed(refused.detail)
         );
+        const why = NOT_IN_WHY[refused.code];
+        if (why !== undefined && !row.refusedAt) {
+          deps.db.designChecks.markRefused(row.id, new Date());
+          deps.approvalNotIn({
+            instanceId: row.instanceId,
+            line: askWords.approvalNotIn(unstopped(row.why), why),
+            projectId: row.projectId,
+            proposal: row.id,
+          });
+        }
       }
     });
     deps.lifetime.fork(
@@ -2858,8 +3030,8 @@ export const createDesignSystem = (deps: {
       return recheck((row) => leftClone(row) !== undefined);
     },
 
-    /** A machine registered: what is approved and owed may go now ({@link bring}). */
-    machineOnline: bringOwed,
+    /** A machine registered, or a pull request moved: what is approved and owed may go now ({@link bring}). */
+    bringOwed,
 
     /**
      * A session folded into `to`, the one it went on in (db `foldContinued`

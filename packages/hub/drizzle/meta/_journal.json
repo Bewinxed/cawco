@@ -4327,6 +4327,13 @@
       "when": 1798455942784,
       "tag": "0625_approved_design_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "6",
+      "when": 1798456463715,
+      "tag": "0626_approved_change_refused",
+      "breakpoints": true
     }
   ]
 }

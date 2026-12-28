@@ -1797,6 +1797,26 @@ public enum Words {
             "the person approved it, and it isn't on the default branch yet: \(why) CawCo keeps trying."
         }
 
+        /// The same, as the person who approved it reads it on a notification: what they approved (`what`, its proposer's one line) and why it isn't in.
+        public static func approvalNotIn(what: String, why: String) -> String {
+            "You approved “\(what)”. It isn't in yet: \(why)."
+        }
+
+        public static let approvalPushRefused = "the default branch didn't take CawCo's push"
+
+        public static let approvalNoCheckout = "no checkout of its repository is left to write from"
+
+        /// A design change the person approved whose pull request was merged with the file saying something else: what the review merged stands. Its why, what its proposer reads, and its line, which the person reads too.
+        public static func approvalMergedWithout(path: String) -> String {
+            "the pull request that carried it was merged, and \(path) says something else now"
+        }
+
+        public static func approvalMergedWithoutTold(id: String, path: String) -> String {
+            "Your design proposal \(id) is closed: the pull request that carried it was merged, and \(path) says something else now. The person approved your change, and what the review merged stands. Read \(path) as it is now; if the change is still wanted, propose it again from that."
+        }
+
+        public static let approvalMergedWithoutLine = "Proposal closed: its pull request was merged without it"
+
         /// While the session's machine is offline.
         public static let connectOffline = "The machine is offline, so it can't connect yet."
 

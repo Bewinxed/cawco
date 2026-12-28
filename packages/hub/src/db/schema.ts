@@ -6325,6 +6325,8 @@ export const designProposals = sqliteTable("design_proposals", {
    * machine is away or removed. Null: not approved, or that checkout's was not read.
    */
   approvedRepository: text("approved_repository"),
+  /** When the person was told that the change they approved could not be put on the default branch: said once. Null: it was not. */
+  refusedAt: timestamp("refused_at"),
   createdAt: timestamp("created_at").notNull(),
 });
 
