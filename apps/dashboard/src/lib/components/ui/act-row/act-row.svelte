@@ -13,8 +13,12 @@
     | "onkeydown"
     | "pending"
     | "pendingGlyph"
-    | "pendingLabel"
-  > & { label: string; [key: `data-${string}`]: unknown };
+  > & {
+    label: string;
+    /** What a screen reader is told while its work runs ("Approving…"). */
+    pendingLabel?: string | undefined;
+    [key: `data-${string}`]: unknown;
+  };
 </script>
 
 <script lang="ts">
@@ -22,8 +26,8 @@
    * The two answers to an ask (Approve and Deny, Connect and Not now), drawn
    * here and nowhere else, as Apple's Human Interface Guidelines hold two
    * buttons that form one set:
-   * - They are one size, as wide as the widest wording either takes, and
-   *   told apart by style (developer.apple.com/design/human-interface-guidelines/buttons,
+   * - They are one size, as wide as the wider of their words, and told apart
+   *   by style (developer.apple.com/design/human-interface-guidelines/buttons,
    *   Style).
    * - The answer most people give (`likely`) is the prominent button, on the
    *   row's trailing side, the `other` plain directly before it; where the
@@ -34,6 +38,9 @@
    *   answered (Alerts, Buttons).
    * - Each takes a press over 44×44 on every pointer; stacked, they stand
    *   far enough apart that the two areas never meet.
+   * - While an answer is on its way the spinner takes its glyph's place, or
+   *   its words' where it has none, and its words stay as they were, so the
+   *   pair is no wider at rest than its words and never changes size.
    * An ask is a surface of its own, so the pair claims its primary itself.
    * An ask with one answer for now draws that one in the pair's place and
    * style.
@@ -62,14 +69,14 @@
 
   const primary = claimPrimary();
   const acts = $derived([likely, other].filter((act) => act !== undefined));
-  /** Every wording either takes: both are as wide as the widest. */
-  const words = $derived(
-    acts.flatMap((act) => [act.label, act.pendingLabel ?? act.label])
-  );
-  /** Room for a glyph in both where either draws one, so they stay one size. */
-  const holdsIcon = $derived(
-    acts.some((act) => act.icon !== undefined || act.pendingLabel !== undefined)
-  );
+  /** Both labels: each button is as wide as the wider. */
+  const words = $derived(acts.map((act) => act.label));
+  /** Room for a glyph in both where either has one, so they stay one size. */
+  const holdsIcon = $derived(acts.some((act) => act.icon !== undefined));
+
+  /** An act as its button takes it: its work's words are its name while it runs, never drawn. */
+  const drawn = ({ pendingLabel, ...act }: Act) =>
+    act.pending && pendingLabel ? { ...act, "aria-label": pendingLabel } : act;
 </script>
 
 <div
@@ -77,11 +84,11 @@
   data-slot="acts"
 >
   {#if other}
-    <Button {...other} hit="always" {holdsIcon} {size} {words} />
+    <Button {...drawn(other)} hit="always" {holdsIcon} {size} {words} />
   {/if}
   {#if likely}
     <Button
-      {...likely}
+      {...drawn(likely)}
       hit="always"
       {holdsIcon}
       primary={led ? primary : undefined}
