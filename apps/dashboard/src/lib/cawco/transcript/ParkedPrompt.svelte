@@ -220,6 +220,14 @@
         };
   });
   const chosen = $derived(draft.value.options);
+  /** What Answer would send holds an option that can't be undone, so it is not prominent (HIG, Buttons: Role). */
+  const permanent = $derived(
+    item.kind === "card" &&
+      item.card.options.some(
+        (option) =>
+          option.irreversible && cardEntry?.options.includes(option.id)
+      )
+  );
 
   /** The widths of what a card's options share, as their wells say them. */
   const sharedDrawn = hearWidths();
@@ -579,7 +587,7 @@
         {/if}
         {#if answers}
           <Button
-            {primary}
+            primary={permanent ? undefined : primary}
             fit="prompt"
             icon={IconCheck}
             label={words.answer}

@@ -42,7 +42,7 @@ export type ViewerShot = {
   /** Where its file is, said under it in the mono face. */
   path?: string;
   /** Answers the question the slide is an option of, as a press on the option does; none once nothing waits. */
-  pick?: () => void;
+  pick?: { irreversible: boolean; press: () => void } | undefined;
   height: number;
   width: number;
 } & (
@@ -174,17 +174,15 @@ function describe(
   const original = document.createElement("a");
   const act = document.createElement("div");
   act.className = "act";
-  let answers: (() => void) | undefined;
-  const pick = mount(ViewerPick, {
-    target: act,
-    props: {
-      onpick: () => {
-        answers?.();
-        pswp.close();
-      },
-    },
-  });
-  pswp.on("destroy", () => unmount(pick));
+  /** The slide's own Pick this, taken down as the next slide's goes up. */
+  let shown: ReturnType<typeof mount> | undefined;
+  const drop = () => {
+    if (shown) {
+      unmount(shown);
+      shown = undefined;
+    }
+  };
+  pswp.on("destroy", drop);
   bar.append(lines, original, act);
 
   const show = (shot: ViewerShot | undefined) => {
@@ -219,8 +217,21 @@ function describe(
         original.textContent = "Open original";
       }
     }
-    answers = shot?.pick;
-    act.hidden = !answers;
+    const pick = shot?.pick;
+    drop();
+    act.hidden = !pick;
+    if (pick) {
+      shown = mount(ViewerPick, {
+        target: act,
+        props: {
+          irreversible: pick.irreversible,
+          onpick: () => {
+            pick.press();
+            pswp.close();
+          },
+        },
+      });
+    }
   };
   pswp.on("change", () => show(shots[pswp.currIndex]));
 }

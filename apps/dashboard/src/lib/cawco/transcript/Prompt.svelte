@@ -616,6 +616,17 @@
 
   /** What the field's own Enter and send glyph do: the foot's press, in its words. */
   const step = $derived(last ? askWords.answer : askWords.nextQuestion);
+  /** Answer would send an option that can't be undone, so it is not prominent (HIG, Buttons: Role). */
+  const permanent = $derived(
+    last &&
+      (askCardOf(input)?.questions ?? []).some((asks) =>
+        asks.options.some(
+          (option) =>
+            option.irreversible &&
+            asList(answers[asks.question]).includes(option.label)
+        )
+      )
+  );
 
   // A permission blocks the turn that asked it, so its answer must land exactly
   // once and only when the hub can take it. An answer that is
@@ -1297,7 +1308,7 @@
           <!-- Several questions or picks: the one act goes on to the next,
                and sends them all from the last. -->
           <Button
-            {primary}
+            primary={permanent ? undefined : primary}
             fit="prompt-wide"
             disabled={disabledOf("answer") ||
               !(out || (isAnswered(questions[current]) && !filesOnWay))}

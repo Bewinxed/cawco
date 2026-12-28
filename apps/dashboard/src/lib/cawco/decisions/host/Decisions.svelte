@@ -189,6 +189,15 @@
   const count = $derived(
     cards.filter((card) => answerMade(card, picks.now[card.id])).length
   );
+  /** What Send takes holds a pick that can't be undone, so it is not prominent (HIG, Buttons: Role). */
+  const permanent = $derived(
+    cards.some((card) =>
+      card.options.some(
+        (option) =>
+          option.irreversible && picks.now[card.id]?.options.includes(option.id)
+      )
+    )
+  );
   let sending = $state(false);
   /** The hub's record says the person sent, and has written nothing since (core `unsentChoices`, as artifact_read reads it): Send is spent, across reloads. Never a setup page's, whose Send carries its Setup every time. */
   const spent = $derived(
@@ -382,7 +391,7 @@
       <!-- Spent, Send keeps its room, unseen, until a pick changes: nothing moves, and on a phone the page's next act stands there (DecisionFoot). -->
       <span class={spent ? "invisible" : undefined} data-box data-slot="send">
         <Button
-          {primary}
+          primary={permanent ? undefined : primary}
           aria-keyshortcuts="Meta+Enter Control+Enter"
           data-cawco-send
           data-send

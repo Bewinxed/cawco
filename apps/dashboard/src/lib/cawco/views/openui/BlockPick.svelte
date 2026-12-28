@@ -62,7 +62,12 @@
 
   /** An Option element of the program, as the parser hands it. */
   interface OptionNode {
-    props: { label?: unknown; recommended?: unknown; shows?: unknown };
+    props: {
+      irreversible?: unknown;
+      label?: unknown;
+      recommended?: unknown;
+      shows?: unknown;
+    };
     typeName: "Option";
   }
   const isOption = (value: unknown): value is OptionNode =>
@@ -122,6 +127,9 @@
   }
 
   const chosen = $derived(live ? picking : answers);
+  /** Whether the option with this asked label can't be undone once picked. */
+  const permanent = (value: string): boolean =>
+    options[values.indexOf(value)]?.props.irreversible === true;
 
   let root = $state<HTMLElement>();
 
@@ -135,7 +143,7 @@
   function shotOf(
     shown: Element,
     caption: string,
-    pick: (() => void) | undefined
+    pick: ViewerShot["pick"]
   ): ViewerShot | null {
     const picture = shown.querySelector<HTMLImageElement>(
       "img[data-option-picture]"
@@ -194,7 +202,10 @@
             shown,
             String(option.props.label ?? ""),
             live && press instanceof HTMLElement
-              ? () => press.click()
+              ? {
+                  irreversible: permanent(of ?? ""),
+                  press: () => press.click(),
+                }
               : undefined
           );
         return shot && of !== undefined ? [{ of, shot }] : [];
@@ -368,10 +379,12 @@
   {#if live && multiple}
     <!-- Answer stands from the start, taking no press until a pick is made;
          its check arrives with the first pick on the glyph swap, the
-         button's width held (`holdsIcon`), so nothing pops in or moves. -->
+         button's width held (`holdsIcon`), so nothing pops in or moves. A
+         pick that can't be undone is never sent by a prominent button (HIG,
+         Buttons: Role). -->
     <div class="flex">
       <Button
-        {primary}
+        primary={picking.some(permanent) ? undefined : primary}
         disabled={picking.length === 0}
         holdsIcon
         icon={picking.length > 0 ? IconCheck : undefined}
