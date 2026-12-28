@@ -93,10 +93,12 @@ import { areaWords } from "@cawco/core/words/areas";
 import { noticeWords } from "@cawco/core/words/notices";
 import { projectWords } from "@cawco/core/words/project";
 import { conversationWords } from "@cawco/core/words/project-conversation";
+import { triggerWords } from "@cawco/core/words/triggers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
 import type { Blocks } from "./blocks";
+import type { CawAskShape } from "./caw-ask";
 import { topsAtCaw } from "./caw-own";
 import type { CawRunsOnOf } from "./caw-runs-on";
 import type { DbShape } from "./db";
@@ -441,6 +443,8 @@ const errorWords = (error: unknown): string =>
 const NOT_TAKEN = "Its session didn't take the message.";
 
 export interface CawDeps {
+  /** Puts the person's words on the conversation's going on from a summary where that is the decision, and answers it (caw-ask.ts `continued`). */
+  readonly askContinued: CawAskShape["continued"];
   /** Stands a draft a session writes for a page there, as a proposed block (blocks.ts). */
   readonly blocks: Pick<Blocks, "propose">;
   /** The project's spend cap and the fleet's default for it (project-caps.ts). */
@@ -621,6 +625,7 @@ const checkedProblem = ({ fix, words }: StartRefusal): StartProblem => ({
 });
 
 export const createCaw = ({
+  askContinued,
   blocks,
   caps,
   switched,
@@ -983,13 +988,50 @@ export const createCaw = ({
   };
 
   /**
+   * The person's words where the project's conversation goes on from a summary
+   * with them (caw-ask.ts `continued`), what the send's reminder says beside
+   * them on its opening: its session, or why it couldn't. Undefined where
+   * they go another way, nothing sent.
+   */
+  const goesOnWith = async (
+    projectId: string,
+    { carried = {}, content, reminder }: Said
+  ) => {
+    const asked = await askContinued(projectId, {
+      note: content,
+      ...(carried.images ? { images: carried.images } : {}),
+      attachments: [
+        ...(carried.attachments ?? []),
+        ...(reminder
+          ? [
+              {
+                kind: "text" as const,
+                name: triggerWords.continuedTrigger,
+                content: reminder,
+              },
+            ]
+          : []),
+      ],
+    });
+    if (asked instanceof ElysiaStatus) {
+      return notTaken({ refusal: null, why: asked.response.detail });
+    }
+    return asked.opens === "summary"
+      ? { instanceId: asked.instanceId }
+      : undefined;
+  };
+
+  /**
    * The person's words or act to Caw from another place (their phone, a
    * view's ask, a project's first words), one send to the project's
    * conversation (§5.3), said as {@link saidOf} says it, starting the
    * conversation when it has none (in {@link modeFor}'s mode, with `skills`
    * in its context first), on or off. Past the project's spend cap nothing
-   * goes. Answers the conversation's session and the send, or why nothing
-   * went.
+   * goes. Standing, it hears the person's words where Ask Caw's one decision
+   * puts them (caw-ask.ts): cold or over its token cap, it goes on from a
+   * summary first, the words and what the send's reminder says on its
+   * opening. An act of theirs opens a project's conversation, which has
+   * none to decide of. Answers the conversation's session, or why nothing went.
    */
   const tell = async (
     projectId: string,
@@ -1005,6 +1047,11 @@ export const createCaw = ({
       return held;
     }
     const said = saidOf(project, event);
+    const asked =
+      event.by === "you" ? await goesOnWith(projectId, said) : undefined;
+    if (asked) {
+      return asked;
+    }
     const mode = modeFor(project, undefined);
     const conversation = await conversationFor(projectId, {
       first: () => said,
@@ -1019,7 +1066,7 @@ export const createCaw = ({
         ? { uuid: conversation.sent }
         : message(conversation.row, said);
     return "uuid" in sent
-      ? { instanceId: conversation.row.id, send: sent.uuid }
+      ? { instanceId: conversation.row.id }
       : notTaken(sent);
   };
 

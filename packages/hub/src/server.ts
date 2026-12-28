@@ -11022,6 +11022,7 @@ export const createServer = (
   };
   // Each project's conversation: the session the person's words reach (caw.ts).
   const caw = createCaw({
+    askContinued: (projectId, said) => cawAsk.continued(projectId, said),
     blocks,
     caps,
     db,
