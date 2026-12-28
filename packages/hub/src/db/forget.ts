@@ -996,6 +996,8 @@ const stagedValues = (
     return { held: { kind: "table" } };
   }
   const unread = Object.values(getTableColumns(table))
+    // A mark is null on every row that reads: a column with a value on each is none.
+    .filter((column) => !column.notNull)
     .map((column) => column.name)
     .filter(
       (column) =>

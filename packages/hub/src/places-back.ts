@@ -9,7 +9,7 @@
  * - the store its harness keeps its conversation in reads again: that disk is
  *   back, or a folder opens (agent conversation-store.ts `hearsOf`).
  *
- * What it was sent waits meanwhile (schema `folderGone`, `storeUnread`), and
+ * What it was sent waits meanwhile (schema `folderGone`, `storeAway`), and
  * so does its open work item (work-items.ts `followSessions`). Its machine is
  * asked while something it was sent waits for a turn, or that item does, and
  * the session is started as that send would have started it.

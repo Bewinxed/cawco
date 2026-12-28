@@ -215,7 +215,7 @@ export type PublicInstanceRow = Omit<
   | "machineRemoved"
   | "scratchWorktree"
   | "folderGone"
-  | "storeUnread"
+  | "storeAway"
   | "launched"
   | "workplace"
   | "endRetryAt"
@@ -398,7 +398,7 @@ const {
   machineRemoved: _machineRemoved,
   scratchWorktree: _scratchWorktree,
   folderGone: _folderGone,
-  storeUnread: _storeUnread,
+  storeAway: _storeAway,
   launched: _launched,
   workplace: _workplace,
   endReason: _endReason,
@@ -995,7 +995,7 @@ export interface InstancesDb {
     | undefined;
   /** Whether no launch of session `id` was ever granted; one from before that was kept, by whether its harness ever named its conversation. */
   readonly neverLaunched: (id: string) => boolean;
-  /** Session `id`, failed for a folder that is gone or for conversations that don't read, starts once that is there (schema `folderGone`, `storeUnread`). */
+  /** Session `id`, failed for a folder that is gone or for conversations that don't read, starts once that is there (schema `folderGone`, `storeAway`). */
   readonly noteAwaits: (id: string, place: AwaitingPlace["waits"]) => void;
   /**
    * The name the session's first user message gives it, for a row nobody named.
@@ -1862,7 +1862,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     },
     noteAwaits: (id, place) => {
       db.update(instances)
-        .set(place === "folder" ? { folderGone: true } : { storeUnread: true })
+        .set(place === "folder" ? { folderGone: true } : { storeAway: true })
         .where(eq(instances.id, id))
         .run();
     },
@@ -1870,7 +1870,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       const row = db
         .select({
           folderGone: instances.folderGone,
-          storeUnread: instances.storeUnread,
+          storeAway: instances.storeAway,
         })
         .from(instances)
         .where(and(eq(instances.id, id), eq(instances.status, "error")))
@@ -1878,7 +1878,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       if (row?.folderGone) {
         return "folder";
       }
-      return row?.storeUnread ? "store" : undefined;
+      return row?.storeAway ? "store" : undefined;
     },
     awaitingPlaces: () =>
       db
@@ -1893,7 +1893,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .from(instances)
         .where(
           and(
-            or(eq(instances.folderGone, true), eq(instances.storeUnread, true)),
+            or(eq(instances.folderGone, true), eq(instances.storeAway, true)),
             eq(instances.status, "error"),
             eq(instances.machineRemoved, false),
             isNull(instances.endIntent)
@@ -2464,7 +2464,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             // daemon reconnect instant.
             status: "starting",
             folderGone: false,
-            storeUnread: false,
+            storeAway: false,
             spawnedAt: now,
             ...(keepTurn ? {} : { turnOpenAt: null }),
             // The start this opens it for takes the place of any before it.

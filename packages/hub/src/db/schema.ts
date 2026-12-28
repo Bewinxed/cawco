@@ -1334,7 +1334,7 @@ export const instances = sqliteTable(
      * not read (core relaunch.ts `store-unread`): what it was sent waits, and
      * it starts once that does (places-back.ts). Cleared by its next start.
      */
-    storeUnread: integer("store_unread", { mode: "boolean" })
+    storeAway: integer("store_away", { mode: "boolean" })
       .notNull()
       .default(false),
     endReason: text("end_reason"),

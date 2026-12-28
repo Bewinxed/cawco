@@ -80,7 +80,7 @@ type OfTheSurvivor =
   | "personStoppedAt"
   | "scratchWorktree"
   | "folderGone"
-  | "storeUnread"
+  | "storeAway"
   | "launched"
   | "workplace"
   | "spawnedAt"
