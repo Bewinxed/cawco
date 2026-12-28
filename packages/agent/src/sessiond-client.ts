@@ -39,6 +39,7 @@ import {
 } from "@cawco/core/effect/bounded";
 import { lookUntil } from "@cawco/core/effect/poll";
 import { answers } from "@cawco/core/keepers";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { LineSplitter } from "@cawco/core/lines";
 import { PacedWriter } from "@cawco/core/paced-write";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
@@ -323,27 +324,12 @@ const listening = (endpoint: string) =>
     }
   });
 
-/**
- * Guarantee a sessiond is listening, or explain why there will not be one.
- *
- * The guard, restated because it is the reason this function is not a plain
- * "spawn if absent": under systemd/launchd a child spawned from here inherits
- * the agent's cgroup, so the next `systemctl restart cawco-agent` kills every
- * session — the exact failure sessiond was built to remove. Service mode waits
- * for the one its service manager starts again ({@link KEEPER_BACK_MS}), and
- * fails when none comes; ad-hoc mode gets a detached daemon.
- */
-export const ensureSessiond = async (
-  endpoint: string = sessiondEndpoint(),
-  env: NodeJS.ProcessEnv = process.env
-): Promise<void> => {
+/** Whether a sessiond is up at `endpoint`; thrown where something holds it and does not complete a connect. */
+const keeperUp = async (endpoint: string): Promise<boolean> => {
   const there = await answers(endpoint);
   switch (there.kind) {
     case "answered":
-      if (there.value) {
-        return;
-      }
-      break;
+      return there.value;
     case "unanswered":
       // Something holds the endpoint and did not complete a connect: a
       // keeper there that is not turning is the watchdog's, never replaced
@@ -352,7 +338,29 @@ export const ensureSessiond = async (
         `[sessiond] ${endpoint} did not complete a connect within ${secondsOf(there.after)} s; no keeper was started in its place`
       );
     default:
-      unhandled("read", there);
+      return unhandled("read", there);
+  }
+};
+
+/** One ad-hoc keeper started at a time for each endpoint: of two sessions that start at once, the second finds the first one's. */
+const keeperStarts = makeKeyedLock();
+
+/**
+ * Guarantee a sessiond is listening, or explain why there will not be one.
+ *
+ * The guard, restated because it is the reason this function is not a plain
+ * "spawn if absent": under systemd/launchd a child spawned from here inherits
+ * the agent's cgroup, so the next `systemctl restart cawco-agent` kills every
+ * session — the exact failure sessiond was built to remove. Service mode waits
+ * for the one its service manager starts again ({@link KEEPER_BACK_MS}), and
+ * fails when none comes; ad-hoc mode gets a detached daemon ({@link startKeeper}).
+ */
+export const ensureSessiond = async (
+  endpoint: string = sessiondEndpoint(),
+  env: NodeJS.ProcessEnv = process.env
+): Promise<void> => {
+  if (await keeperUp(endpoint)) {
+    return;
   }
   if (serviceManaged(env)) {
     const back = await runPromise(
@@ -370,7 +378,18 @@ export const ensureSessiond = async (
     }
     return;
   }
+  await keeperStarts.run(endpoint, async () => {
+    if (!(await keeperUp(endpoint))) {
+      await startKeeper(endpoint, env);
+    }
+  });
+};
 
+/** An ad-hoc keeper started at `endpoint`, detached, and waited for until it is bound. One that another process's beat to it ends, and that other is the keeper. */
+const startKeeper = async (
+  endpoint: string,
+  env: NodeJS.ProcessEnv
+): Promise<void> => {
   const { command, args } = adhocCommand();
   const child = spawnProcess(command, args, {
     detached: true,
@@ -425,7 +444,7 @@ export const ensureSessiond = async (
       Effect.catchTag("Unanswered", () => Effect.succeed(false))
     )
   );
-  if (bound) {
+  if (bound || (await keeperUp(endpoint))) {
     return;
   }
   throw new Error(
