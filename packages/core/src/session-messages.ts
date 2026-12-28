@@ -1248,11 +1248,27 @@ export const promptCacheUsage = (result: NeutralResultMessage) => {
  * Whether a request read its prompt from the cache: nearly all of it, as a
  * request whose prefix held does. Under this, it rewrote what it missed.
  */
-export const cacheHit = ({
+const cacheHit = ({
   input,
   read,
 }: ReturnType<typeof promptCacheUsage>): boolean =>
   input > 0 && read >= input * 0.9;
+
+/**
+ * What the requests a result closes measured of their session's cache: they
+ * read their prompt from it (`hit`), or missed it (`miss`). Undefined when
+ * the provider served none (`lastRequestAt`: offline, signed out, refused)
+ * or no tokens were counted: such a turn says nothing about the cache.
+ */
+export const cacheMeasured = (
+  result: NeutralResultMessage
+): "hit" | "miss" | undefined => {
+  const usage = promptCacheUsage(result);
+  if (result.lastRequestAt === undefined || usage.input === 0) {
+    return undefined;
+  }
+  return cacheHit(usage) ? "hit" : "miss";
+};
 
 /**
  * How a compaction failed, as its harness typed the error it failed on:

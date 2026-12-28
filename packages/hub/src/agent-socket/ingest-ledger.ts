@@ -109,17 +109,13 @@ export const ingestLedgerStagesOf = (ctx: IngestLedgerContext) => {
               return "stop";
             }
             ctx.recordTurnUsage(row, neutral, true);
-            // A ping is one request: its usage is the context.
+            // A ping is one request: its usage is the context, unless it
+            // sent nothing.
+            const usage = keepAliveUsage(neutral);
             ctx.db.updateKeepAlive(
               row.id,
-              keepAliveResult(
-                row,
-                neutral,
-                true,
-                neutral.cache ? keepAliveUsage(neutral).input : undefined
-              )
+              keepAliveResult(row, neutral, true, usage.input || undefined)
             );
-            const usage = keepAliveUsage(neutral);
             console.info(
               `[keepalive] ${row.id}: result ${neutral.uuid} input=${usage.input} read=${usage.read} write=${usage.write} at ${new Date().toISOString()}`
             );

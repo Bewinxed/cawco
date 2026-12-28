@@ -167,12 +167,11 @@ import type {
   SentMessage,
 } from "@cawco/core/session-messages";
 import {
-  cacheHit,
+  cacheMeasured,
   callsSaid,
   MESSAGES_HELD,
   MESSAGES_READ,
   MESSAGES_STORED,
-  promptCacheUsage,
   REPEATED_FAILURE,
   REPEATED_FAILURE_LIMIT,
 } from "@cawco/core/session-messages";
@@ -4667,7 +4666,8 @@ export class SessionSupervisor {
    * read under 90% of its prompt from the cache leaves it cold (a changed
    * prefix: 2026-10-04 a ping re-read 26,234 tokens and rewrote 40,941); a
    * real turn's result, whose requests wrote whatever they missed, leaves it
-   * warm.
+   * warm; a turn whose requests the provider never served leaves it as it was
+   * (core `cacheMeasured`).
    */
   #observeCacheFrame(
     instanceId: string,
@@ -4678,14 +4678,10 @@ export class SessionSupervisor {
     if (!traitsOf(harness).reportsCacheUse || message.type !== "result") {
       return;
     }
-    const usage = promptCacheUsage(message);
-    if (keepAlive) {
-      if (!cacheHit(usage)) {
-        this.#cacheCold.add(instanceId);
-      }
-      return;
-    }
-    if (message.lastRequestAt !== undefined && usage.input > 0) {
+    const measured = cacheMeasured(message);
+    if (keepAlive && measured === "miss") {
+      this.#cacheCold.add(instanceId);
+    } else if (!keepAlive && measured) {
       this.#cacheCold.delete(instanceId);
     }
   }

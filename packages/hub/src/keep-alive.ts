@@ -1,10 +1,11 @@
+import { Backoff, type BackoffPolicy } from "@cawco/core/backoff";
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { isQuietNote } from "@cawco/core/harness";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { promptCacheLife } from "@cawco/core/prompt-cache-life";
 import { type KeepAlive, OVER_STATUSES } from "@cawco/core/protocol";
 import {
-  cacheHit,
+  cacheMeasured,
   type ModelTurnUsage,
   type NeutralResultMessage,
   type NeutralUserMessage,
@@ -350,34 +351,28 @@ export const keepAliveResult = (
   context: number | undefined
 ) => {
   const { cache = { read: 0, write: 0 } } = result;
-  const usage = keepAliveUsage(result);
-  const { input, read } = usage;
+  const { input, read } = keepAliveUsage(result);
   const at = Date.now();
   // Cold is measured: a ping that missed its cache (a changed prefix) is
   // cold, and a real turn, whose requests wrote whatever they missed, is warm.
-  // Either replaces a reading kept as not read; anything else leaves it.
+  // Either replaces a reading kept as not read; anything else leaves it, a
+  // turn the provider served no request of included.
+  const measured = cacheMeasured(result);
   let cold: Pick<
     Parameters<DbShape["updateKeepAlive"]>[1],
     "cacheColdAt" | "cacheColdReason" | "cacheColdUnread"
   > = {};
-  if (ping && !cacheHit(usage)) {
+  if (ping && measured === "miss") {
     cold = {
       cacheColdAt: at,
-      cacheColdReason:
-        input > 0
-          ? `ping read ${Math.round((read / input) * 100)}%`
-          : "ping reported no cache usage",
+      cacheColdReason: `ping read ${Math.round((read / input) * 100)}%`,
       cacheColdUnread: null,
     };
-  } else if (
-    !ping &&
-    result.cache &&
-    result.lastRequestAt !== undefined &&
-    input > 0
-  ) {
+  } else if (!ping && measured) {
     cold = { cacheColdAt: null, cacheColdReason: null, cacheColdUnread: null };
   }
-  const sent = ping ? row.keepAliveSent + 1 : 0;
+  // Counted against the cap for what each cost: one never served cost nothing.
+  const sent = ping ? row.keepAliveSent + (measured ? 1 : 0) : 0;
   // An unknown lifetime remains unknown. Cache reads retain the last observed write lifetime.
   let ttl = row.cacheTtl;
   if ((cache.write1h ?? 0) > 0) {
@@ -410,6 +405,27 @@ export const keepAliveResult = (
   } satisfies Parameters<DbShape["updateKeepAlive"]>[1];
 };
 
+/**
+ * A ping its provider never served, tried again. It moves no due time, and a
+ * pass runs with every beat of a machine, so without a wait each pass would
+ * send another. It ends with the longest margin a ping has ({@link
+ * pingMargin}): the cache has expired by then.
+ */
+const PING_TRIES: BackoffPolicy = {
+  firstMs: 30_000,
+  mostMs: 120_000,
+  giveUp: { afterMs: 600_000 },
+};
+
+/** A session's pings since the last request its provider served. */
+interface Pinged {
+  /** When the next may go, epoch ms. */
+  next: number;
+  /** The served request they keep alive (`lastRequestAt`): another one starts them over. */
+  request: number;
+  tries: Backoff;
+}
+
 interface KeepAlivePorts {
   idle: (row: KeepAliveRow) => boolean | Promise<boolean>;
   /** Runs the scheduler's one timer until the hub closes. */
@@ -433,8 +449,9 @@ interface KeepAlivePorts {
 
 const tickKeepAlive = async (
   ports: KeepAlivePorts,
-  now = Date.now()
+  pinged: Map<string, Pinged>
 ): Promise<void> => {
+  const now = Date.now();
   for (const row of ports.rows()) {
     if (!(
       row.keepAliveEnabled &&
@@ -459,10 +476,16 @@ const tickKeepAlive = async (
     }
     const limits = ports.limits();
     const due = keepAliveState(fresh, limits(fresh), Date.now());
+    const request = fresh.lastRequestAt?.getTime() ?? 0;
+    const held = pinged.get(row.id);
+    const sent =
+      held?.request === request
+        ? held
+        : { next: 0, request, tries: new Backoff(PING_TRIES) };
     if (
       due.state !== "waiting" ||
       due.nextAt === null ||
-      Date.now() < due.nextAt
+      Date.now() < Math.max(due.nextAt, sent.next)
     ) {
       continue;
     }
@@ -477,6 +500,11 @@ const tickKeepAlive = async (
     ) {
       continue;
     }
+    // Not served until its request moves the time the session's last was.
+    const step = sent.tries.failed();
+    sent.next =
+      step.kind === "wait" ? Date.now() + step.ms : Number.POSITIVE_INFINITY;
+    pinged.set(row.id, sent);
     ports.send({
       verb: "send",
       machineId: row.machineId,
@@ -510,6 +538,7 @@ export const createKeepAliveScheduler = (ports: KeepAlivePorts) => {
   /** The armed wait for the next pass; none while a pass runs. */
   let next: Fiber.Fiber<void> | undefined;
   let running = false;
+  const pinged = new Map<string, Pinged>();
   const plan = () => {
     next?.interruptUnsafe();
     const now = Date.now();
@@ -549,7 +578,7 @@ export const createKeepAliveScheduler = (ports: KeepAlivePorts) => {
     next?.interruptUnsafe();
     next = undefined;
     return Effect.tryPromise({
-      try: () => tickKeepAlive(ports),
+      try: () => tickKeepAlive(ports, pinged),
       catch: (error) => error,
     }).pipe(
       Effect.catch((error) =>
