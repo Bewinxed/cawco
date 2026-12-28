@@ -20,6 +20,8 @@ export interface MachineReturn {
   agentFrame: RegisterReads;
   custody: SessionCustody;
   cutoff: number;
+  /** The sessions whose turn is on its way back to them already ({@link machineReturnStepsOf} `sessionsSettled`). */
+  handedBack: Set<string>;
   heldIds: Set<string>;
   heldOpencode: boolean;
   heldRows: Set<string>;

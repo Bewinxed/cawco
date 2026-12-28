@@ -1051,6 +1051,18 @@ export interface SessionAddress {
   sessionId: string;
 }
 
+/**
+ * A turn a session was in as the agent running it went: the machine kept it
+ * (agent open-turns.ts), whatever the hub heard of it.
+ */
+export interface TurnLeftOpen {
+  instanceId: string;
+  /** The process it ran in. */
+  processGeneration: string;
+  /** The conversation it was in; absent when its harness had not named one yet. */
+  sessionId?: string;
+}
+
 export type SessionEndIntent =
   "stop" | "discard" | "delete" | "delete-transcript";
 

@@ -34,6 +34,7 @@ import type {
   SpawnPayload,
   StopPayload,
   StopRequest,
+  TurnLeftOpen,
 } from "./protocol";
 import type { FrameProvenance, RegisterAckPayload } from "./stream";
 
@@ -171,6 +172,11 @@ export interface RegisterPayload extends MachineIdentity {
    */
   resumableAt?: Record<string, number>;
   sessionAddresses: SessionAddress[];
+  /**
+   * The turns the agent before this one was in as it went, and left open.
+   * Absent from an agent from before it kept them.
+   */
+  turnsLeftOpen?: TurnLeftOpen[];
 }
 
 /**

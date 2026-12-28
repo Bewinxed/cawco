@@ -24,6 +24,14 @@ export const conversationGoneWords = {
 };
 
 /**
+ * What a session's row says when its process went inside a turn and no
+ * conversation was named for it, to CawCo or to its machine: there is nothing
+ * to go on with (hub cut-turns.ts `hearTurnsLeft`).
+ */
+export const TURN_LOST =
+  "Its process ended before its conversation had a name, so what it was working on is lost. A message to it starts it afresh.";
+
+/**
  * Why a fork nobody has written to can't start again (core relaunch.ts
  * `relaunchOf`): it has no conversation of its own yet, and the point it was
  * made at isn't known, so neither is what it would hold.

@@ -19,6 +19,7 @@ import type {
   SessionCommands,
   SessionCustody,
   SessionTooling,
+  TurnLeftOpen,
 } from "./protocol";
 import type { ToolStatus } from "./tools";
 import type { OpenCodeGoLimits, ReportedUsageBucket } from "./usage/types";
@@ -92,6 +93,8 @@ export interface RegisterReads extends BinaryUpdateReads {
   resumableAt: Record<string, number> | undefined;
   /** The session addresses it carries, those that name a session and its conversation. */
   sessionAddresses: SessionAddress[];
+  /** The turns the machine's agent before this one left open, those that name a session and its process. */
+  turnsLeftOpen: TurnLeftOpen[];
 }
 
 /** A beat, read once ({@link HeartbeatPayload}). */

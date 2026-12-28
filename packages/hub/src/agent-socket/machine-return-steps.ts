@@ -3,6 +3,7 @@
 import { traitsOf } from "@cawco/core/harness/traits";
 import { Effect } from "effect";
 import { TURN_UNRECORDED } from "../db/sends";
+import { outlivedAgent } from "../held-processes";
 import type { HubContext } from "../hub-context";
 import { nextTurn } from "../next-turn";
 import { outlivesSession } from "../pending";
@@ -11,7 +12,6 @@ import { speaksContract } from "../speaks-contract";
 import type { MachineReturn } from "./machine-return";
 import {
   keptBuild,
-  outlivedAgent,
   RESTORE_HORIZON_MS,
   RESTORE_MAX,
   reattachable,
@@ -43,6 +43,7 @@ export type MachineReturnContext = Pick<
   | "forgetPending"
   | "freshAccountReports"
   | "goneWithProcess"
+  | "hearTurnsLeft"
   | "handAgain"
   | "heldSessions"
   | "homeStamps"
@@ -83,6 +84,7 @@ export type MachineReturnContext = Pick<
   | "restarts"
   | "restore"
   | "resumeCutTurn"
+  | "resumeUnheardTurn"
   | "settleLaunchesOn"
   | "settlePending"
   | "socketAddress"
@@ -94,6 +96,7 @@ export type MachineReturnContext = Pick<
   | "takeUpMovesOn"
   | "toolFacts"
   | "transcripts"
+  | "turnsLeft"
   | "pullOwnersBackfill"
   | "triggers"
   | "unknownAccountsOf"
@@ -314,6 +317,18 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     ctx.relayJourney.connected(message.machineId);
   };
 
+  /** A session's process went with the agent: whether its turn, which the hub learned of only now, is handed back. */
+  const processGone = (instanceId: string): boolean => {
+    // Ahead of what it was sent, which its cut turn may have read.
+    const handedBack = ctx.resumeUnheardTurn(instanceId);
+    ctx.losePending(instanceId, true);
+    // Its process is gone, so its delegates' asks are the person's. One
+    // whose process runs on reads them still: made the person's here, each
+    // of them was pushed at every such restart.
+    ctx.escalateRoutedAsks(instanceId);
+    return handedBack;
+  };
+
   const sessionsSettled = (ret: MachineReturn): void => {
     const { message, agentFrame } = ret;
     // A question parked by a process that is gone cannot be answered:
@@ -341,6 +356,13 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // ended: its process there is taken back below; one with none goes again
     // ({@link startsGo}).
     ctx.settleLaunchesOn(
+      message.machineId,
+      agentFrame.instances,
+      registrationCustody
+    );
+    // Ahead of the settle, which files each row by what is on it.
+    ctx.turnsLeft.set(message.machineId, agentFrame.turnsLeftOpen);
+    ctx.hearTurnsLeft(
       message.machineId,
       agentFrame.instances,
       registrationCustody
@@ -394,6 +416,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       (row) => outlived(row) || !starting.has(row.id)
     );
     const registeredAt = Date.now();
+    const handedBack = new Set<string>();
     for (const row of left) {
       // A process that outlived the agent holds what reached it and
       // has not been read, and nothing else: whatever the agent that
@@ -407,26 +430,20 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       const kept = custody.state === "unavailable" || outlived(row);
       if (kept) {
         ctx.forgetPending(row.id, UNREAD.ended, true);
-      } else {
-        ctx.losePending(row.id, true);
-      }
-      if (kept) {
         ctx.inCustody.set(row.id, {
           machineId: message.machineId,
           since: registeredAt,
           told: traitsOf(row.harness).custody === "server",
         });
         ctx.decideCustody(row.id);
-      } else {
-        // Its process is gone, so its delegates' asks are the person's. One
-        // whose process runs on (`kept`) reads them still: made the
-        // person's here, each of them was pushed at every such restart.
-        ctx.escalateRoutedAsks(row.id);
+      } else if (processGone(row.id)) {
+        handedBack.add(row.id);
       }
     }
     Object.assign(ret, {
       custody,
       settled,
+      handedBack,
       heldIds,
       heldOpencode,
       outlived,
@@ -472,6 +489,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       agentFrame,
       settled,
       custody,
+      handedBack,
       heldIds,
       outlived,
       returningRemoved,
@@ -529,7 +547,10 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // whatever it was doing.
     const fresh = settled
       .filter(() => custody.state === "available")
-      .filter((row) => !heldRows.has(row.id) && row.sessionId)
+      .filter(
+        (row) =>
+          !(heldRows.has(row.id) || handedBack.has(row.id)) && row.sessionId
+      )
       .filter(
         (row) => row.turnOpenAt !== null && row.turnOpenAt !== TURN_UNRECORDED
       )

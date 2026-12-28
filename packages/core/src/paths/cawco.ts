@@ -72,6 +72,13 @@ export const sessionTakenDir = (): string =>
   join(cawcoDataDir(), "session-taken");
 
 /**
+ * The turn each session is in, one file per session named by its instance id,
+ * gone as that turn ends (agent `open-turns.ts`).
+ */
+export const sessionOpenTurnDir = (): string =>
+  join(cawcoDataDir(), "session-open-turn");
+
+/**
  * The skills each session was launched with and has not read, one file per
  * session named by its instance id (agent `launch-skills.ts`).
  */

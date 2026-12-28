@@ -417,6 +417,7 @@ import {
   moveSnapshot,
 } from "./move";
 import { keepOfficeTools } from "./office/tools";
+import { turnsLeftOpen } from "./open-turns";
 import { placePush } from "./place-push";
 import { placeRepo } from "./place-repo";
 import { listenBrowsers, previewNetworks, servingPreviews } from "./preview";
@@ -1883,6 +1884,7 @@ const attach = (
         ? { fleetHeld: supervisor.fleet.fleetHeld() }
         : {}),
       sessionAddresses: supervisor.sessionAddresses,
+      turnsLeftOpen: turnsLeftOpen(),
       instances: supervisor.instanceIds,
       previews: servingPreviews(),
       relaysHubPreviews: true,

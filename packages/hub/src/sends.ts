@@ -230,7 +230,14 @@ export const UNREAD = {
   ended: "The session ended before it read this.",
   restarted: "The session restarted before it read this.",
   lost: "This never reached the session.",
+  cut: "The session's process ended as it took this, and its conversation doesn't have it.",
 } as const;
+
+/** Whether a send is the hub's word that hands its session a cut turn back (cut-turns.ts `handTurnBack`). */
+const handsTurnBack = ({
+  origin,
+}: Pick<SentMessageRow["body"], "origin">): boolean =>
+  origin?.kind === "system" && origin.name === RESTORE_ORIGIN;
 
 /** The report a delegate's send is (core `NeutralOrigin.report`), when it is one. */
 const reportOf = (origin: NeutralOrigin | undefined) =>
@@ -747,6 +754,10 @@ export const createSends = (ctx: SendsContext) => {
       // A wait on it while its machine holds it is answered
       // (machine-calls.ts `untilAnswered`, by its uuid).
       ctx.machineCalls.sentAnswered(moved.uuid);
+      // Read, or never to be: what the cut turn had read waited for this.
+      if (handsTurnBack(moved.body)) {
+        settlePending(moved.instanceId, UNREAD.ended, "wait");
+      }
     }
     return moved;
   };
@@ -1348,6 +1359,22 @@ export const createSends = (ctx: SendsContext) => {
     }
   };
 
+  /** Whether the hub's word that hands the session a cut turn back (cut-turns.ts `handTurnBack`) is still on its way to it. */
+  const handBackComing = (instanceId: string): boolean =>
+    ctx.db
+      .sendsIn(instanceId, ["pending"])
+      .some((send) => handsTurnBack(send.body));
+
+  /**
+   * A send its session's stored transcript holds, taken up: read, with no
+   * turn to follow. One whose turn was cut and is on its way back waits for
+   * that: it reads as read once its turn goes on ({@link changeSend}).
+   */
+  const readStored = (row: SentMessageRow): SentMessageRow =>
+    row.state === "pending" && handBackComing(row.instanceId)
+      ? row
+      : readSend(row, false);
+
   /** One send {@link settlePending} decides, against what the read's `stored` says was taken up. */
   const settleSend = (
     send: SentMessageRow,
@@ -1362,7 +1389,11 @@ export const createSends = (ctx: SendsContext) => {
     }
     const taken = stored.get(now.uuid);
     if (taken) {
-      readSend(now, false);
+      if (unstored === "fail") {
+        readSend(now, false);
+      } else {
+        readStored(now);
+      }
       return;
     }
     if (unstored === "fail") {
@@ -1919,11 +1950,22 @@ export const createSends = (ctx: SendsContext) => {
   /**
    * A send handed over again that its machine says the session took already
    * (agent taken-sends.ts): no turn started on it, so it is read with none to
-   * follow. One settled meanwhile stands.
+   * follow. `cut`: the process that took it is gone, so it is read only when
+   * the conversation the session goes on in has it, and fails otherwise,
+   * saying so. One settled meanwhile stands.
    */
-  const takeTaken = (instanceId: string, uuid: string): void => {
+  const takeTaken = (instanceId: string, uuid: string, cut: boolean): void => {
     const row = ctx.db.sendRecord(uuid);
     if (row?.instanceId !== instanceId || row.state !== "pending") {
+      return;
+    }
+    if (cut) {
+      settlePending(
+        instanceId,
+        UNREAD.cut,
+        "fail",
+        (send) => send.uuid === uuid
+      );
       return;
     }
     console.log(
@@ -2466,7 +2508,7 @@ export const createSends = (ctx: SendsContext) => {
     entry.sends = found.map((send) => send.uuid);
     return found.map((send) =>
       (send.state === "pending" || hadAlready(send)) && !entry.queued
-        ? readSend(send, false)
+        ? readStored(send)
         : send
     );
   };

@@ -12,9 +12,14 @@ import {
   ROOM_HELD,
 } from "@cawco/core/harness";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
-import type { InstanceRow } from "@cawco/core/protocol";
+import type {
+  InstanceRow,
+  SessionCustody,
+  TurnLeftOpen,
+} from "@cawco/core/protocol";
 import type { LastErrorKind } from "@cawco/core/relaunch";
 import type { EndedTask } from "@cawco/core/session/controls";
+import { TURN_LOST } from "@cawco/core/words/session-ends";
 import { workWords } from "@cawco/core/words/work";
 import { Effect } from "effect";
 import { ElysiaStatus } from "elysia";
@@ -25,6 +30,7 @@ import type { PublicInstanceRow } from "./db/instances";
 import type { MachineLineKind } from "./db/schema";
 import { TURN_UNRECORDED } from "./db/sends";
 import type { MachineLine } from "./db/session-lines";
+import { outlivedAgent } from "./held-processes";
 import { RESTORE_ORIGIN, TASKS_CUT_ORIGIN } from "./hub-words";
 import { opensTurn } from "./keep-alive";
 import { uuidOf } from "./named-uuid";
@@ -33,6 +39,13 @@ import type { createSends } from "./sends";
 import { turnAskersOf } from "./turn-askers";
 import { unreachable } from "./unreachable";
 import { isLive } from "./work-item-state";
+
+/** The statuses of a row that claims a process, until its machine says otherwise. */
+const CLAIMS_PROCESS: ReadonlySet<InstanceRow["status"]> = new Set([
+  "running",
+  "starting",
+  "unknown",
+]);
 
 /** A clock time as a hand-back says it: `12:09 UTC`. */
 const utcClock = (at: Date): string => `${at.toISOString().slice(11, 16)} UTC`;
@@ -68,8 +81,10 @@ type Died = NonNullable<AsleepFrame["died"]>;
 const diedWords = ({ signal }: Died, at: Date): string =>
   `Your process ${signal ? `was killed (${signal})` : "ended"} at ${utcClock(at)}`;
 
-const killedWords = (died: Died, killedAt: Date): string =>
-  `${diedWords(died, killedAt)} while your turn was running, and CawCo started it again${died.signal ? "" : `: ${died.error}`}. ${CARRY_ON_CUT}`;
+const killedWords = (died: Died, killedAt: Date): string => {
+  const cutWords = cutCommandsWords(died.cut);
+  return `${diedWords(died, killedAt)} while your turn was running, and CawCo started it again${died.signal ? "" : `: ${died.error}`}. ${CARRY_ON_CUT}${cutWords ? `\n\n${cutWords}` : ""}`;
+};
 
 /** Why a session whose process died is not started again: `after` seconds since the last such death on `machine`, or never one CawCo starts again. */
 const notRestartedWords = (
@@ -147,6 +162,7 @@ export type CutTurnsContext = Pick<
   | "owedMoves"
   | "pending"
   | "planChanges"
+  | "processGeneration"
   | "push"
   | "registry"
   | "reportToParent"
@@ -655,7 +671,10 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     }
     deaths.set(instanceId, now);
     ctx.sessionAsleep(instanceId);
-    const resumes = resumeKilledTurn(instanceId, died, new Date(now), cutWords);
+    const resumes = resumeGoneTurn(
+      instanceId,
+      killedWords(died, new Date(now))
+    );
     tellCutTasks(row, new Date(now), diedWords(died, new Date(now)));
     // Its own line: what ended it (no part of CawCo) and what starts it again.
     ctx.noteAtLimit(row, {
@@ -667,39 +686,108 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   };
 
   /**
-   * Hands a session whose process died the turn that death cut,
-   * once: through the send path, which starts its process, ahead of what the
-   * dead one never read. Nothing when no turn was open, or something else
-   * answers for its next turn ({@link cutTurnOf}).
+   * Hands a session whose process is gone, filed asleep, the turn that went
+   * with it, in `words`, once: through the send path, which starts its
+   * process, ahead of what the one before never read. Nothing when no turn was
+   * open, or something else answers for its next turn ({@link cutTurnOf}).
    */
-  const resumeKilledTurn = (
-    instanceId: string,
-    died: Died,
-    killedAt: Date,
-    cutWords: string
-  ): boolean => {
+  const resumeGoneTurn = (instanceId: string, words: string): boolean => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     const cut = row ? cutTurnOf(row, "killed") : undefined;
     if (!(row && cut !== undefined)) {
       return false;
     }
-    const unsent = handTurnBack(
-      row,
-      String(cut),
-      `${killedWords(died, killedAt)}${cutWords ? `\n\n${cutWords}` : ""}`
-    );
+    const unsent = handTurnBack(row, String(cut), words);
     if (unsent !== undefined) {
       ctx.turnOver(row.id);
       console.warn(
-        `[hub] ${ctx.sessionName(row)}: the turn its killed process was in couldn't be handed back: ${unsent}. It starts again with its next message.`
+        `[hub] ${ctx.sessionName(row)}: the turn its process was in as it went couldn't be handed back: ${unsent}. It starts again with its next message.`
       );
       return false;
     }
     console.log(
-      `[hub] ${ctx.sessionName(row)}: the turn its killed process was in (heard ${new Date(cut).toISOString()}) is handed back, which starts it again.`
+      `[hub] ${ctx.sessionName(row)}: the turn its process was in as it went (heard ${new Date(cut).toISOString()}) is handed back, which starts it again.`
     );
     return true;
   };
+
+  /** The turns each machine's agent said, as it registered, the one before it left open ({@link TurnLeftOpen}), until its custody says which of them went on ({@link hearTurnsLeft}). */
+  const turnsLeft = new Map<string, readonly TurnLeftOpen[]>();
+
+  /** The sessions of {@link turnsLeft} whose turn the hub learned of there, until it is handed back ({@link resumeUnheardTurn}). */
+  const unheard = new Set<string>();
+
+  /** Whether `row` still claims the process `turn` ran in, with no end asked of it and no start to replace it. */
+  const onProcessOf = (
+    row: NonNullable<ReturnType<typeof ctx.db.ownedInstance>>,
+    turn: TurnLeftOpen
+  ): boolean =>
+    CLAIMS_PROCESS.has(row.status) &&
+    !row.endIntent &&
+    turn.processGeneration === ctx.processGeneration(row) &&
+    !ctx.db.startStands(row.id);
+
+  /** One turn {@link hearTurnsLeft} finds cut, written onto its session's row, or its session failed with no conversation to go on in. */
+  const cutUnheard = (
+    row: NonNullable<ReturnType<typeof ctx.db.ownedInstance>>,
+    { sessionId }: TurnLeftOpen
+  ): void => {
+    if (sessionId && sessionId !== row.sessionId) {
+      ctx.db.noteInstanceSession(row.id, sessionId);
+    }
+    if (!(sessionId || row.sessionId)) {
+      processFailed(row.id, TURN_LOST);
+      return;
+    }
+    // Dated by its process's launch, the one moment of it the hub knows.
+    const launched = row.spawnedAt?.getTime();
+    if (launched !== undefined && ctx.db.openTurn(row.id, launched)) {
+      unheard.add(row.id);
+    }
+  };
+
+  /**
+   * THE RULE FOR A TURN THE HUB NEVER HEARD OF: it is cut, and answered for,
+   * as one it heard. A machine's link can be lost as a turn begins, and its
+   * agent and that session's process end inside it: the hub then knows of no
+   * open turn, maybe not even of the conversation. The machine kept both
+   * (agent open-turns.ts), and they are written onto the row here, before
+   * `machineId`'s sessions are settled, for each whose row is still on the
+   * process that turn ran in, with none there now (`listed`, those its agent
+   * runs; `custody`, what its keepers hold). With a
+   * conversation to go on in, the turn is handed back once its row is settled
+   * ({@link resumeUnheardTurn}). With none, the session failed: what it was
+   * sent and its work item fail with it, saying so ({@link processFailed}).
+   */
+  const hearTurnsLeft = (
+    machineId: string,
+    listed: readonly string[],
+    custody: SessionCustody | undefined
+  ): void => {
+    // Whether a process of it runs is not known: neither is what was cut.
+    if (custody?.state !== "available") {
+      return;
+    }
+    const left = turnsLeft.get(machineId) ?? [];
+    // Decided once: one whose process is there ends as any other from here.
+    turnsLeft.delete(machineId);
+    for (const turn of left) {
+      const row = ctx.db.ownedInstance(turn.instanceId, machineId);
+      if (
+        row &&
+        onProcessOf(row, turn) &&
+        !listed.includes(row.id) &&
+        !outlivedAgent(custody, row)
+      ) {
+        cutUnheard(row, turn);
+      }
+    }
+  };
+
+  /** Hands a session settled asleep the turn the hub learned of from its machine alone ({@link hearTurnsLeft}); whether it did. */
+  const resumeUnheardTurn = (instanceId: string): boolean =>
+    unheard.delete(instanceId) &&
+    resumeGoneTurn(instanceId, restartedWords(new Date()));
 
   /**
    * A session starting again fresh under its id: its first start read a
@@ -768,6 +856,9 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     awaitsSend,
     conversationLost,
     resumeCutTurn,
+    turnsLeft,
+    hearTurnsLeft,
+    resumeUnheardTurn,
     processFailed,
     processDied,
     noteFreshStart,

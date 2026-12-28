@@ -268,6 +268,12 @@ interface HeldSendFrame {
  * and no turn follows that read.
  */
 interface TakenSendFrame {
+  /**
+   * The process that took it is gone, and the session's was started again
+   * since: whether the session still has it, its conversation says. Absent
+   * while the process that took it runs.
+   */
+  cut?: true;
   instanceId: string;
   kind: "taken_send";
   uuid: string;

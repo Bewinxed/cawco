@@ -97,9 +97,12 @@ export interface HubContext
       ReturnType<typeof createCutTurns>,
       | "processDied"
       | "goneWithProcess"
+      | "hearTurnsLeft"
       | "keepTasks"
       | "noteMachineLine"
       | "resumeCutTurn"
+      | "resumeUnheardTurn"
+      | "turnsLeft"
     >,
     Pick<
       ReturnType<typeof createLaunches>,

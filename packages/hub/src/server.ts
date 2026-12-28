@@ -348,11 +348,7 @@ import { runFrameStages } from "./agent-socket/frame-run";
 import { frameStagesOf } from "./agent-socket/frame-stages";
 import { runMachineReturn } from "./agent-socket/machine-return";
 import { machineReturnStepsOf } from "./agent-socket/machine-return-steps";
-import {
-  heldProcesses,
-  RESTORE_HORIZON_MS,
-  RESTORE_MAX,
-} from "./agent-socket/wire-reads";
+import { RESTORE_HORIZON_MS, RESTORE_MAX } from "./agent-socket/wire-reads";
 import { createAnswerWaits } from "./answer-waits";
 import { answerersOf, workOf } from "./answerers";
 import { appleDiagnosticsRoutes } from "./apple-diagnostics";
@@ -544,6 +540,7 @@ import { createHandedInputs } from "./handed-inputs";
 import { handleId, isHandle } from "./handles";
 import { HandoverState } from "./handover-state";
 import type { HarnessConfigBody } from "./harness-config-body";
+import { heldProcesses } from "./held-processes";
 import { createHistory, custodyLine, userTurnText } from "./history";
 import { askedFrom, browserName, type Caller, HubAuth } from "./hub-auth";
 import { type HubContext, hubContextOf } from "./hub-context";
@@ -1461,6 +1458,7 @@ export const createServer = (
     flushOwedStarts: () => flushOwedStarts,
     freshAccountReports: () => freshAccountReports,
     goneWithProcess: () => goneWithProcess,
+    hearTurnsLeft: () => hearTurnsLeft,
     carryYours: () => carryYours,
     keptSends: () => keptSends,
     givenThere: () => givenThere,
@@ -1515,6 +1513,8 @@ export const createServer = (
     restarts: () => restarts,
     restore: () => restore,
     resumeCutTurn: () => resumeCutTurn,
+    resumeUnheardTurn: () => resumeUnheardTurn,
+    turnsLeft: () => turnsLeft,
     pickAsks: () => pickAsks,
     applyHeldPicks: () => applyHeldPicks,
     keepPick: () => keepPick,
@@ -2114,11 +2114,14 @@ export const createServer = (
     conversationLost,
     processDied,
     goneWithProcess,
+    hearTurnsLeft,
     keepTasks,
     noteFreshStart,
     noteMachineLine,
     processFailed,
     resumeCutTurn,
+    resumeUnheardTurn,
+    turnsLeft,
   } = createCutTurns(ctx);
   const {
     MOVE_TICK_MS,
@@ -15574,6 +15577,7 @@ export const createServer = (
       agentFrame,
       settled: [],
       custody: agentFrame.custody,
+      handedBack: new Set(),
       heldIds: new Set(),
       heldOpencode: false,
       outlived: () => false,
@@ -15671,6 +15675,8 @@ export const createServer = (
     }
     // A `starting` row is its start's to settle.
     const held = machineCustody.get(machineId);
+    // What the register could not settle, its custody not known then.
+    hearTurnsLeft(machineId, agentFrame.instances, held);
     return db.reconcileHeartbeat(
       machineId,
       agentFrame.instances,
@@ -15694,6 +15700,7 @@ export const createServer = (
       // gone. What it was sent and never read goes to its next
       // process: on its conversation, or fresh when it never began
       // one (core `relaunchOf`).
+      resumeUnheardTurn(row.id);
       losePending(row.id, relaunchOf(row).kind !== "refused");
       escalateRoutedAsks(row.id);
       // Settled at rest: what was handed back and waited for a

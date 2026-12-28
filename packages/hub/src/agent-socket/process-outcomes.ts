@@ -53,11 +53,11 @@ export const processOutcomeStagesOf = (ctx: ProcessOutcomesContext) => {
   const takenSend = (run: FrameRun): FrameAnswer => {
     const { message } = run;
     const body = message.payload;
-    // A send handed over again that the session took already: read,
-    // and no turn follows (sends.ts `takeTaken`).
+    // A send handed over again that the session took already: read, if
+    // it still has it, and no turn follows (sends.ts `takeTaken`).
     if (body.kind === "taken_send" && message.instanceId) {
-      const { uuid } = body;
-      ctx.takeTaken(message.instanceId, uuid);
+      const { uuid, cut } = body;
+      ctx.takeTaken(message.instanceId, uuid, cut === true);
       return "stop";
     }
     return "continue";

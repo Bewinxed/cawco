@@ -1954,6 +1954,7 @@ export const createWorkItems = ({
     if (change.state && !LIVE.has(change.state)) {
       quiet.delete(id);
       woken.delete(id);
+      resting.delete(id);
       const before = db.workItem(id);
       // Ended while its start was held: the inputs it was to be handed go
       // with it, never sent ({@link handInsHeld}).
@@ -2691,10 +2692,11 @@ export const createWorkItems = ({
    * ({@link onAnswer}), or whose own delegates are at work ({@link
    * othersAtWork}): the answer or the report is its next turn.
    */
-  const leftAsleep = (item: WorkItemRow, row: InstanceRow): boolean =>
-    !(row.status === "sleeping" || GONE.has(row.status)) ||
-    itemHold(item, HOLD_ORDER, {
-      custody: () => custodyPending(row.machineId, row.id),
+  const leftAsleep = (item: WorkItemRow, row: InstanceRow): boolean => {
+    const hold = itemHold(item, HOLD_ORDER, {
+      // One that runs has a process its machine holds: nothing is to be decided.
+      custody: () =>
+        row.status !== "running" && custodyPending(row.machineId, row.id),
       paused: () => pausedWorkspace(item.workspaceId) !== undefined,
       finishing: () => landingRun.landingRuns(item.id),
       movedOn: () => row.workItemId !== item.id,
@@ -2706,10 +2708,54 @@ export const createWorkItems = ({
       sendComing: () => awaitsSend(row.id),
       onAnswer: () => onAnswer(row.id),
       othersAtWork: () => othersAtWork(row.id),
-    }) !== undefined;
+    });
+    if (hold !== undefined) {
+      resting.delete(item.id);
+      return true;
+    }
+    return !(
+      row.status === "sleeping" ||
+      GONE.has(row.status) ||
+      restsOn(item, row)
+    );
+  };
+
+  /** The live items whose session rested at the last sweep with nothing to move it ({@link restsOn}), each with the turns it had ended by then. */
+  const resting = new Map<string, number>();
 
   /**
-   * THE RULE FOR WORK ASLEEP: a live item whose session has no process while
+   * Whether a live item's session, its process up and nothing holding the
+   * item, still rests where the sweep before this one found it, on a message
+   * that no turn answered: in no turn, with no work of its own to wake it,
+   * and sent something that asks for a turn since its last one ended. A
+   * turn's end leaves the item what it waits for ({@link openItemTurnEnded}:
+   * a word on its way, a wait, its end), and such a rest is no concern of
+   * this. Two sweeps, as what a start or a send sets going is under way by
+   * the second.
+   */
+  const restsOn = (item: WorkItemRow, row: InstanceRow): boolean => {
+    const endedAt = row.turnEndedAt ? new Date(row.turnEndedAt) : undefined;
+    const rests =
+      row.status === "running" &&
+      !(row.wakesItself || atWork(row.id) || db.turnOpen(row.id)) &&
+      db
+        .sendsIn(row.id, ["read", "failed"])
+        .some(
+          (sent) =>
+            opensTurn(sent.body) && (!endedAt || sent.acceptedAt > endedAt)
+        );
+    const before = resting.get(item.id);
+    if (rests) {
+      resting.set(item.id, item.turns);
+    } else {
+      resting.delete(item.id);
+    }
+    return rests && before === item.turns;
+  };
+
+  /**
+   * THE RULE FOR WORK ASLEEP: a live item whose session has no process, or
+   * has one and rests on ({@link restsOn}), while
    * nothing holds it ({@link leftAsleep}) is woken or ended, never left. Its
    * session asleep, the hub tells it {@link STILL_OPEN} through the one send
    * path a handoff takes, which starts its process; one that cannot take
@@ -2767,7 +2813,7 @@ export const createWorkItems = ({
     if (count >= SLEEP_WAKES) {
       sessionFailed(
         row,
-        `Its session went back to sleep after each of the hub's ${counted(count, "wake")}, without ending a turn in between, so the hub stopped waking it.`
+        `Its session came to rest again after each of the hub's ${counted(count, "wake")}, without ending a turn in between, so the hub stopped waking it.`
       );
       return;
     }
@@ -2775,13 +2821,13 @@ export const createWorkItems = ({
     if (sent.state === "failed") {
       sessionFailed(
         row,
-        `Its session was asleep with its work item open, and the hub's wake did not reach it: ${sent.reason ?? "the send failed"}.`
+        `Its session was at rest with its work item open, and the hub's wake did not reach it: ${sent.reason ?? "the send failed"}.`
       );
       return;
     }
     woken.set(item.id, { count: count + 1, turns: item.turns });
     console.log(
-      `[work-items] ${item.id}: its session ${row.id} was asleep with the item open; woke it (wake ${count + 1} of ${SLEEP_WAKES})`
+      `[work-items] ${item.id}: its session ${row.id} was ${row.status === "running" ? "at rest" : "asleep"} with the item open; woke it (wake ${count + 1} of ${SLEEP_WAKES})`
     );
   };
 
@@ -2798,13 +2844,13 @@ export const createWorkItems = ({
     }
     const [workspace] = db.workspacesNamed(item.workspaceId);
     if (workspace?.state !== "active") {
-      return `Its session was asleep with its work item open, and its workspace ${shortId(item.workspaceId)} is ${workspace?.state ?? "gone"}: there is nowhere for it to carry on.`;
+      return `Its session was at rest with its work item open, and its workspace ${shortId(item.workspaceId)} is ${workspace?.state ?? "gone"}: there is nowhere for it to carry on.`;
     }
     if (!row.sessionId) {
-      return "Its session was asleep with its work item open, and it never began a conversation, so there is nothing to wake it into.";
+      return "Its session was at rest with its work item open, and it never began a conversation, so there is nothing to wake it into.";
     }
     if (hearing(item, row) === "nobody") {
-      return "Its session was asleep with its work item open, and nobody is left to hear its reports.";
+      return "Its session was at rest with its work item open, and nobody is left to hear its reports.";
     }
     const gate = inputRefusal(row.id, WAKE_ORIGIN);
     return gate ? gate.reason : undefined;

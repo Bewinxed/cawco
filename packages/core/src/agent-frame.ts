@@ -37,6 +37,7 @@ import type {
   SessionCommands,
   SessionCustody,
   SessionTooling,
+  TurnLeftOpen,
 } from "./protocol";
 import { MESSAGES_HELD } from "./session-messages";
 import {
@@ -242,6 +243,27 @@ const sessionAddressesOf = (value: unknown): SessionAddress[] =>
       )
     : [];
 
+const turnsLeftOpenOf = (value: unknown): TurnLeftOpen[] =>
+  Array.isArray(value)
+    ? value.flatMap((turn): TurnLeftOpen[] => {
+        if (!(
+          isRecord(turn) &&
+          typeof turn.instanceId === "string" &&
+          typeof turn.processGeneration === "string"
+        )) {
+          return [];
+        }
+        const { instanceId, processGeneration, sessionId } = turn;
+        return [
+          {
+            instanceId,
+            processGeneration,
+            ...(typeof sessionId === "string" ? { sessionId } : {}),
+          },
+        ];
+      })
+    : [];
+
 const harnessesOf = (value: unknown): ReportedHarness[] | undefined => {
   if (!Array.isArray(value)) {
     return undefined;
@@ -315,6 +337,7 @@ const registerOf = (
       CREDENTIAL_HASH.test(hash)
     ),
     sessionAddresses: sessionAddressesOf(said.sessionAddresses),
+    turnsLeftOpen: turnsLeftOpenOf(said.turnsLeftOpen),
     // Lazy: a list with a hole in it fails where the register reads it.
     get previews() {
       return Array.isArray(previews) ? previews.filter(isServingPreview) : [];

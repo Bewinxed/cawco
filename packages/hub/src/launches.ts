@@ -32,7 +32,6 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { ElysiaStatus, problem } from "elysia";
 import { z } from "zod";
-import { outlivedAgent } from "./agent-socket/wire-reads";
 import { cleanSpawn, fencedSpawn } from "./caw";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
@@ -40,6 +39,7 @@ import type { PublicInstanceRow } from "./db/instances";
 import { headOf } from "./db/project-work";
 import type { StoredSendRefusal } from "./db/stored-types";
 import { folderMoveHold } from "./folder-move-holds";
+import { outlivedAgent } from "./held-processes";
 import type { AccountUse, SettledSpawn } from "./hub-shapes";
 import {
   documentFacts,

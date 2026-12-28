@@ -14,6 +14,7 @@ import {
   type NeutralMessage,
   PROVIDER_RETRY,
 } from "@cawco/core/session-messages";
+import { showsTurn } from "@cawco/core/shows-turn";
 import { unreadAskWords } from "@cawco/core/words/ask-lines";
 import { configurePage } from "@cawco/core/words/configure";
 import { Effect } from "effect";
@@ -26,7 +27,6 @@ import { signOutRefused, signOutUntilRead } from "../accounts";
 import { briefingsObserve } from "../briefings";
 import type { HubContext } from "../hub-context";
 import { holdsTurn, outlivesSession, unreadFields } from "../pending";
-import { showsTurn } from "../turn-state";
 import { type FrameAnswer, type FrameRun, onSessionFrame } from "./frame-run";
 import { runTurnEnded } from "./turn-ended";
 import { type TurnEndedContext, turnEndedStepsOf } from "./turn-ended-steps";

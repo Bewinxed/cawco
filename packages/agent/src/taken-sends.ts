@@ -37,13 +37,13 @@ const fileOf = (instanceId: string): string =>
   join(sessionTakenDir(), instanceId);
 
 /** Each session's record as this agent last read or wrote it. */
-const known = new Map<string, string[]>();
+const known = new Map<string, readonly string[]>();
 
 /**
  * The sends `instanceId` has taken, oldest first. A record that is there and
  * is not a list of ids is a {@link DamagedRecord}.
  */
-const takenBy = (instanceId: string): string[] => {
+export const takenBy = (instanceId: string): readonly string[] => {
   const held = known.get(instanceId);
   if (held) {
     return held;

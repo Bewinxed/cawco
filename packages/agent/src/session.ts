@@ -174,6 +174,7 @@ import {
 } from "@cawco/core/sessiond";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
+import { showsTurn } from "@cawco/core/shows-turn";
 import { isDamagedRecord } from "@cawco/core/state-file";
 import type { FrameProvenance, RegisterAckPayload } from "@cawco/core/stream";
 import { alreadyIngested, resumeCursor } from "@cawco/core/stream";
@@ -309,6 +310,7 @@ import { onFleetMcpMoved } from "./mcp-status";
 import { gaugeGroup, gaugeTables } from "./memory";
 import { noticeMessage } from "./notices";
 import { onTrial } from "./on-trial";
+import { noteTurnOpen, noteTurnOver } from "./open-turns";
 import { Outbox } from "./outbox";
 import { OwnFolders } from "./own-folders";
 import { startPreview, stopPreview } from "./preview";
@@ -372,7 +374,13 @@ import {
 } from "./started-with";
 import { StreamsSoFar } from "./stream-so-far";
 import { endSaid, type TakeBack, takeBackFrom } from "./take-back";
-import { forgetTaken, hasTaken, hasTakenAny, noteTaken } from "./taken-sends";
+import {
+  forgetTaken,
+  hasTaken,
+  hasTakenAny,
+  noteTaken,
+  takenBy,
+} from "./taken-sends";
 import { installTool, probeTools } from "./tools";
 import { beingCutIn, cutEnded } from "./workspace-cuts";
 import { cloneHolding, cloneRemoved } from "./workspace-records";
@@ -3806,6 +3814,7 @@ export class SessionSupervisor {
       }
       if (launching) {
         startLaunches(ack);
+        this.#startsAnew(instanceId);
       }
       const started = launching
         ? await startsWith(workdir, spec.clean === true)
@@ -4295,6 +4304,10 @@ export class SessionSupervisor {
         this.#noteShell(instanceId, holder, message);
         this.#noteFailOpen(instanceId, message);
         this.#noteCompact(adapter.kind, holder.session, message);
+        this.#noteTurn(instanceId, message, {
+          processGeneration,
+          sessionId: holder.session?.sessionId ?? undefined,
+        });
         this.#noteRead(instanceId, message);
         this.#noteAnswer(instanceId, message);
         this.#endPing(instanceId, message);
@@ -5445,6 +5458,31 @@ export class SessionSupervisor {
   }
 
   /**
+   * The turn the session is in, kept as it opens and taken away as it ends
+   * (open-turns.ts), ahead of the read it opens on ({@link #noteRead}): by
+   * the frames the hub opens and closes it by. A keep-alive ping is none of
+   * its own, nor is a quiet note read at rest, for which no harness says it
+   * is busy.
+   */
+  #noteTurn(
+    instanceId: string,
+    message: NeutralMessage,
+    turn: Parameters<typeof noteTurnOpen>[1]
+  ): void {
+    if (message.type === "result") {
+      noteTurnOver(instanceId);
+    } else if (
+      this.#live.keepAlivePing(instanceId) === undefined &&
+      (showsTurn(message) ||
+        (message.type === "system" &&
+          message.subtype === MESSAGES_READ &&
+          this.#live.turnRunning(instanceId)))
+    ) {
+      noteTurnOpen(instanceId, turn);
+    }
+  }
+
+  /**
    * The sends a harness says it read are taken ({@link noteTaken}), kept
    * before the frame that says so goes on to the hub, and no longer any
    * hand-back's ({@link #handBack}). A read names each send by its uuid, or
@@ -5517,6 +5555,23 @@ export class SessionSupervisor {
     return { carried, taken };
   }
 
+  /** What each session had taken before its process was last started here: such a send handed over again went with a process that is gone ({@link TakenSendFrame.cut}). */
+  readonly #takenBefore = new Map<string, readonly string[]>();
+
+  /** A process of the session starts now: a turn it was in is over, which the hub that asked for this start has heard of, and what it had taken another process took. */
+  #startsAnew(instanceId: string): void {
+    noteTurnOver(instanceId);
+    try {
+      this.#takenBefore.set(instanceId, takenBy(instanceId));
+    } catch (error) {
+      // Its sends are refused while the record is damaged ({@link #handedBefore}).
+      if (!isDamagedRecord(error)) {
+        throw error;
+      }
+      this.#takenBefore.delete(instanceId);
+    }
+  }
+
   /**
    * A send its session has had already, handed over again (a hub that never
    * heard the read, or owed it again on a read it could not make): no turn
@@ -5551,7 +5606,14 @@ export class SessionSupervisor {
       console.info(
         `[session] ${instanceId}: send ${message.uuid} handed over again, taken already: no turn`
       );
-      this.#sayGone({ kind: "taken_send", instanceId, uuid: message.uuid });
+      this.#sayGone({
+        kind: "taken_send",
+        instanceId,
+        uuid: message.uuid,
+        ...(this.#takenBefore.get(instanceId)?.includes(message.uuid)
+          ? { cut: true }
+          : {}),
+      });
       return true;
     }
     const held = this.#handed.get(instanceId)?.get(message.uuid);
@@ -6282,6 +6344,8 @@ export class SessionSupervisor {
       this.#workplacesRead.delete(instanceId);
       this.#handed.delete(instanceId);
       forgetTaken(instanceId);
+      this.#takenBefore.delete(instanceId);
+      noteTurnOver(instanceId);
       forgetLaunchSkills(instanceId);
       if (
         discard &&
