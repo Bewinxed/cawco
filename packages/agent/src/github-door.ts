@@ -38,6 +38,12 @@ export const githubDoorOf = (id: string): string =>
 const FORWARDED =
   /^(?:(?:api|uploads|codeload)\.)?github\.com$|\.githubusercontent\.com$/u;
 
+/**
+ * Where a run's logs and artifacts are read from, by a signed address GitHub's
+ * API redirects to (its `/meta`, `domains.actions_inbound`): only ever read.
+ */
+const RUN_RESULTS = /^productionresultssa\d{1,2}\.blob\.core\.windows\.net$/u;
+
 /** Request headers never forwarded: the placeholder login, the hop's own, and one that has GitHub take a call for another than it is judged as. */
 const DROPPED_REQUEST = [
   "authorization",
@@ -117,6 +123,9 @@ const serve = async (
   const host = (request.headers.get("host") ?? url.host)
     .replace(PORT, "")
     .toLowerCase();
+  if (RUN_RESULTS.test(host) && isRead(request)) {
+    return forward(request, host, url, undefined);
+  }
   if (!FORWARDED.test(host)) {
     return refusal(
       `cawco: ${host} is not GitHub, so this workspace's GitHub door does not reach it.`
