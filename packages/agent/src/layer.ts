@@ -2122,7 +2122,7 @@ const begunFrom = async (
   return unread;
 };
 
-/** The files of `table` listed in `names` for an agent of 0.1.24 (older-names.ts), waited for only where the table `isWhole` already. A list that is not made keeps nothing from beginning. */
+/** The files of `table` listed in `names` for an agent of 0.1.24 (older-names.ts), waited for only where the table `isWhole` already. The work begins without a list that is late or could not be made, and that agent then takes a file someone deleted for a new one. */
 const namesListed = async (
   id: string,
   names: string,

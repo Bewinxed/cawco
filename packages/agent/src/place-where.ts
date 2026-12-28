@@ -22,13 +22,17 @@
  *
  * - Linux: what a program writes that had looked the file up by its name
  *   before it was moved, and opens it only between the last question to the
- *   system and the unlink that is the very next call. On a share, also what
- *   another machine writes in a file it had open.
+ *   system and the unlink that is the very next call.
  * - Where the system doesn't tell: what a program that had the file open
- *   before it was moved writes in it after the second read.
+ *   before it was moved writes in it after the second read. On a share that
+ *   is any machine's program, and what one has written by then and not sent
+ *   to the server yet is not in the second read either.
+ * - Everywhere: an access list or an attribute (a Finder tag) someone gave the
+ *   file. A version is its content and its permissions (version.ts), so with
+ *   those alone changed the file is still what was to go, and they go with it.
  *
  * Whoever saves by a rename, as most editors do, or opens the file by its
- * name once it was moved, is in neither.
+ * name once it was moved, is in neither of the first two.
  *
  * A disk that exchanges no names (an exFAT stick, a network share) has what
  * stands there moved aside first, and the new one put where nothing is. One

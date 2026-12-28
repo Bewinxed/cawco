@@ -2,7 +2,9 @@
  * What stands at a path, by what it is and never by when: its kind, its
  * permission bits, and the SHA-256 of what it says, a file's bytes or a
  * link's target. Two are the same when the text is. A link has no permissions
- * of its own (symlink(7)).
+ * of its own (symlink(7)). An access list, an attribute (a Finder tag among
+ * them), an owner or a time is no part of it: a file of which only those
+ * changed is the same to whoever compares it.
  */
 
 export type Version = string;

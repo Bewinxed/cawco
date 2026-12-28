@@ -3236,7 +3236,8 @@ const keepStanding = async (
  * What a folder workspace that holds no work of its own goes on from when it
  * is made again (layer.ts `keepBegun`), in its one kept carry (carry.ts
  * `keptFolder`), since nothing of that is ever read again of the folder.
- * Answers that carry.
+ * Answers that carry. An agent of 0.1.24 doesn't look for it, and takes the
+ * work for new (older-names.ts).
  */
 const keepStart = async (id: string, layer: Layer): Promise<string> => {
   const kept = keptFolder(id);
