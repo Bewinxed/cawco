@@ -1759,11 +1759,14 @@ interface PartTraced {
 }
 
 /** Why a part has no class to write: its scale has no step, or Tailwind makes none at its first. */
-const noUtilityWords = (part: Part): string => {
-  const [first] = part.steps;
-  return first
-    ? words.noUtility(part.winner.property, first.name)
-    : words.noScale(part.winner.property);
+const noUtilityWords = ({ steps, winner }: Part): string => {
+  const [first] = steps;
+  if (!first) {
+    return words.noScale(winner.property);
+  }
+  return utilityRoot(winner.property, winner.sides) === null
+    ? words.noSides(winner.property)
+    : words.noUtility(winner.property, first.name);
 };
 
 /** Whether a property is driven by inline presets/manual CSS values when the design system defines no theme tokens for its scale. */

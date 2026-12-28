@@ -887,8 +887,10 @@ function resolvedSteps(
     const value = values.get(measureKeyOf(kind, longhand, step));
     return value ? [{ ...step, value }] : [];
   });
-  const size = (step: TuneStep) =>
-    Number.parseFloat(step.value) || Number.POSITIVE_INFINITY;
+  const size = (step: TuneStep) => {
+    const length = Number.parseFloat(step.value);
+    return Number.isNaN(length) ? Number.POSITIVE_INFINITY : length;
+  };
   return kind === "length" || kind === "font"
     ? resolved.sort((a, b) => size(a) - size(b))
     : resolved;

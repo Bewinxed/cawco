@@ -508,8 +508,12 @@ const MULTIPLE = /^calc\(var\((--[\w-]+)\)\s*\*\s*(\d+(?:\.\d+)?)\)$/u;
 /** A multiple anywhere in a value (`space-y-4` reads `calc(calc(var(--spacing) * 4) * …)`), a negative class's too: `-mt-4`, which prints `calc(var(--spacing) * -4)`, reads step 4 as `-mx-gutter` reads its token. */
 const MULTIPLES = /calc\(var\((--[\w-]+)\)\s*\*\s*-?(\d+(?:\.\d+)?)\)/gu;
 
-/** A class that names step 1 of its namespace (`py-1`, `md:gap-x-1`). */
-const STEP_ONE = /-1!?$/u;
+/** A class that names step 0 or 1 of its namespace (`py-1`, `md:gap-x-0`), neither of which Tailwind prints as a multiple. */
+const STEP_PLAIN = /-([01])(!?)$/u;
+/** The multiple step 2 of a class prints, its spaces out (`calc(var(--spacing)*2)`, a negative class's `*-2`). */
+const TWICE = /calc\(var\((--[\w-]+)\)\*-?2\)/u;
+/** No length at all, as Tailwind prints one (`0px`, `space-y-0`'s `0`). */
+const NOTHING = /^0(?:px)?$/u;
 
 /**
  * The numbered step class `candidate`'s value stands on where its namespace
@@ -518,8 +522,9 @@ const STEP_ONE = /-1!?$/u;
  * `calc(var(--spacing) * 4)` is `--spacing-4`, and `py-1`'s `var(--spacing)`,
  * Tailwind's print of `calc(var(--spacing) * 1)`, is `--spacing-1` where the
  * class's step 2 prints `calc(var(--spacing) * 2)`: the multiplier alone is
- * no step, and stands in the theme Tailwind built. Null for any other value,
- * or a namespace with named tokens of its own.
+ * no step, and stands in the theme Tailwind built. So is `py-0`'s `0px`
+ * `--spacing-0`. Null for any other value, or a namespace with named tokens
+ * of its own.
  */
 function multipliedToken(
   system: V4System,
@@ -530,24 +535,27 @@ function multipliedToken(
   if (multiplier && times) {
     return stepOfMultiple(system, multiplier, times);
   }
-  const alone = tokenOf(value);
-  return alone !== null && multipliesAtOne(system, candidate, alone)
-    ? stepOfMultiple(system, alone, "1")
-    : null;
+  const plain = plainStep(system, candidate, value);
+  return plain && stepOfMultiple(system, plain.multiplier, plain.times);
 }
 
-/** Whether `candidate` names step 1 of the namespace `token` multiplies: the class's step 2 prints `calc(var(token) * 2)` (a theme that names `--spacing-1` itself prints `py-1` as that token, which is no multiplier). */
-function multipliesAtOne(
+/** Step 0 or 1 of a class, whose value names no multiple: its number, and the multiplier the class's step 2 is twice of (a theme that names `--spacing-1` itself prints `py-1` as that token, which is no multiplier; `border-0`'s step 2 is `2px`, of none). Null for any other class or value. */
+function plainStep(
   system: V4System,
   candidate: string,
-  token: string
-): boolean {
-  if (!STEP_ONE.test(baseOf(candidate).base)) {
-    return false;
+  value: string
+): { multiplier: string; times: string } | null {
+  const [, times] = baseOf(candidate).base.match(STEP_PLAIN) ?? [];
+  const alone = tokenOf(value);
+  if (!(times === "0" ? NOTHING.test(value.trim()) : times && alone)) {
+    return null;
   }
-  const two = candidate.replace(STEP_ONE, (one) => one.replace("1", "2"));
+  const two = candidate.replace(STEP_PLAIN, "-2$2");
   const [css] = system.candidatesToCss([two]);
-  return (css ?? "").replace(SPACE_RUNS, "").includes(`calc(var(${token})*2)`);
+  const multiplier = (css ?? "").replace(SPACE_RUNS, "").match(TWICE)?.[1];
+  return multiplier && times && (times === "0" || multiplier === alone)
+    ? { multiplier, times }
+    : null;
 }
 
 /** The numbered step `times` of the namespace `token` is the multiplier of; null where it is none. */

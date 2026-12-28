@@ -175,6 +175,9 @@ export const tuneWords = {
   /** No class of the project's Tailwind writes the property from that step. */
   noUtility: (property: string, step: string) =>
     `This project's Tailwind has no class for ${property} at ${step}.`,
+  /** Sides one setter gives the element that Tailwind writes with no class of their own (the right, bottom and left of a margin whose top another class sets). */
+  noSides: (property: string) =>
+    `Tailwind has no single class for these sides of ${property}.`,
   /** A property whose scale has no step: the project's theme names no token for it (a default Tailwind's spacing is one multiplier, \`--spacing\`). */
   noScale: (property: string) =>
     `This project's theme names no ${property} steps to move between.`,
