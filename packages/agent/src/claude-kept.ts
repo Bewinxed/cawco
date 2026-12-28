@@ -45,6 +45,7 @@
  * | K goes on from D      | D made of K    | - (2)          | D made of K | D made of K                | both go               |
  * | a transcript, each has its own | both made one (4), D and K | K made both in one, D as it is (2) | as at rest | as at rest | both go |
  * | another file, each has its own | the newer is both, the older is set aside in the kept folder | D is both, K is set aside | as at rest | as at rest, and what is set aside is put back too | all go |
+ * | another file set aside before | stays kept | stays kept | stays kept  | put back too               | goes                  |
  * | then                  |                |                |             | K let go, once D holds all of it | done, or owed (3) |
  *
  * 1. But what the session itself took out: a file missing from a list that
@@ -63,6 +64,10 @@
  *
  * "Set aside" is a file of its own beside the kept one, named as Claude Code
  * names a transcript it sets aside (`.superseded-<ms>`).
+ *
+ * WHICH DIR IS D'S is the row's account's, but where the conversation has gone
+ * on to another since the hub said so ({@link dirNow}): a session moves
+ * between accounts while a pass runs.
  *
  * TWO THINGS TAKE A KEPT FILE AWAY, and no other: {@link dropKept}, for the
  * person's delete ({@link deleteConversation}), and {@link letGo}, which takes
@@ -165,6 +170,9 @@ const SWEPT_WHOLE: ReadonlySet<string> = new Set([
 
 /** The files Claude Code itself takes away one by one as a session reads them: put back alone, an answer it read would be told again. */
 const READ_ONCE = "mcp-tasks";
+
+/** A file set aside ({@link setAside}). */
+const SET_ASIDE = /\.superseded-\d+(?:-\d+)?$/u;
 
 const at = (path: string): Promise<Stats | undefined> =>
   lstat(path).catch(unlessGone(undefined));
@@ -456,6 +464,10 @@ const putBackTree = async (
   }
   const standing = await at(to);
   for (const name of await readdir(held)) {
+    if (how.purpose === "use" && SET_ASIDE.test(name)) {
+      // Kept for whoever looks for it: in a folder a session uses, its harness would meet it.
+      continue;
+    }
     const adds =
       how.adds &&
       (how.purpose === "whole" ||
@@ -928,6 +940,43 @@ const followed = async (
 };
 
 /**
+ * The config dir conversation `one` is in now, as it was `read`: its row's,
+ * but where it stands in another alone, and what stands there is what is kept
+ * of it (`held`) or goes on from that. It moved there since the hub named it.
+ * An older one, as a disk that came back holds, is no such dir.
+ */
+const dirNow = async (
+  one: StoredConversation,
+  held: readonly string[],
+  { dirs }: SessionsRead
+): Promise<string> => {
+  const own = sessionConfigDir(one);
+  const { sessionId } = one;
+  const entry = held.find((each) => isTranscript(each, sessionId));
+  const kept = entry && join(keptClaudeDir(), entry);
+  const info = kept && (await at(kept));
+  if (!info || dirs.get(own)?.stored.has(sessionId)) {
+    return own;
+  }
+  for (const [dir, { stored }] of dirs) {
+    const path = stored.has(sessionId)
+      ? await transcriptIn(dir, sessionId)
+      : null;
+    const there = path && (await at(path));
+    if (path && there) {
+      const versions = await versionsOf(
+        { info: there, path },
+        { info, path: kept }
+      );
+      if (versions === "same" || versions === "first") {
+        return dir;
+      }
+    }
+  }
+  return own;
+};
+
+/**
  * Session `one` kept: what stands of it in its dir by a second name, and what
  * a sweep took from under a transcript that stands, or that runs, put back.
  * Whether anything of its conversation is there to keep. `held`: what is kept
@@ -938,7 +987,7 @@ const keep = async (
   held: readonly string[],
   now: SessionsRead
 ): Promise<boolean> => {
-  const configDir = sessionConfigDir(one);
+  const configDir = await dirNow(one, held, now);
   const { running, sessionId } = one;
   const standing = now.dirs.get(configDir)?.index.get(sessionId) ?? [];
   const runs = running === true;
@@ -1204,7 +1253,7 @@ const keepNow = async (
           if (entries.length === 0) {
             return false;
           }
-          const configDir = sessionConfigDir(one);
+          const configDir = await dirNow(one, entries, now);
           const slug = await slugIn(configDir, one.sessionId);
           await handBack(
             configDir,
