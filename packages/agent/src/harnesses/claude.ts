@@ -819,6 +819,25 @@ const toNeutral = (
  * A config of no shape known here, whose secrets could not be told apart, is
  * left out.
  */
+/** What Claude Code turns to `_` in a server's or a tool's name as it names the tool to the model. */
+const MCP_NAME_UNSAFE = /[^a-zA-Z0-9_-]/gu;
+
+/**
+ * Each MCP tool `servers` list, by the name a call of it asks with
+ * (`mcp__<server>__<tool>`), and whether its server says it may destroy
+ * something: its `annotations.destructive`. Claude Code takes an unset hint
+ * for false, and so does this.
+ */
+const mcpToolsOf = (servers: readonly McpServerStatus[]) =>
+  servers.flatMap((server) =>
+    (server.tools ?? []).map((tool) => ({
+      name: tool.name.startsWith("mcp__")
+        ? tool.name
+        : `mcp__${server.name.replaceAll(MCP_NAME_UNSAFE, "_")}__${tool.name.replaceAll(MCP_NAME_UNSAFE, "_")}`,
+      destructive: tool.annotations?.destructive === true,
+    }))
+  );
+
 const withConfigMasked = (server: McpServerStatus) => {
   const { config, ...rest } = server;
   if (config?.type === "sdk") {
@@ -3256,6 +3275,14 @@ class ClaudeSession implements HarnessSession {
   readonly #ruledOut = new Map<string, string>();
   /** The words the person is asked in about a call as a hook changed it, by its `tool_use` id, until its result. */
   readonly #changedAsks = new Map<string, string>();
+  /**
+   * The MCP tools the session's last status read listed, by the name a call
+   * asks with, each with whether it says it may destroy something
+   * ({@link mcpToolsOf}): what an ask of one is drawn with. Read as the
+   * session starts, as each turn ends, and with every other status read
+   * ({@link #mcpStatus}); an ask never waits on it.
+   */
+  #mcpTools: ReadonlyMap<string, boolean> = new Map();
   /** Whether its repository's default branch has moved since its hooks were read. */
   #branchMoved = false;
   /** Whether its rulings are served, or can't be ({@link #serveRulings}). */
@@ -3697,6 +3724,9 @@ class ClaudeSession implements HarnessSession {
                   ? { ...toolInput, description: changed }
                   : toolInput,
                 ...claudeOffer(asked, this.#mode.cli, ctx),
+                ...(this.#destroys(toolName)
+                  ? { destructive: true as const }
+                  : {}),
                 toolUseId: toolUseID,
               });
             })
@@ -3732,6 +3762,7 @@ class ClaudeSession implements HarnessSession {
       detach(this.#follow(cliMode, launched), "follow");
     }
     detach(this.#readEffort(), "readEffort");
+    detach(this.#mcpStatus(), "mcpStatus");
     detach(this.#readCompactsAt(), "readCompactsAt");
     detach(this.#readAccount(), "readAccount");
   }
@@ -3927,6 +3958,29 @@ class ClaudeSession implements HarnessSession {
         this.#hearers.delete(alive);
       }
     });
+  }
+
+  /** The session's MCP servers as Claude Code holds them now, what their tools say of themselves kept ({@link #mcpTools}). */
+  async #mcpStatus(): Promise<McpServerStatus[]> {
+    const servers = await this.#handle.mcpServerStatus();
+    this.#mcpTools = new Map(
+      mcpToolsOf(servers).map((tool) => [tool.name, tool.destructive])
+    );
+    return servers;
+  }
+
+  /**
+   * Whether `toolName`'s server says it may destroy something, as the last
+   * status read listed it. A tool that read did not list (a server that
+   * connected since) is read again for the next ask, and this one is asked
+   * as though nothing said so: an ask never waits on the read.
+   */
+  #destroys(toolName: string): boolean {
+    const said = this.#mcpTools.get(toolName);
+    if (said === undefined && toolName.startsWith("mcp__")) {
+      detach(this.#mcpStatus(), "mcpStatus");
+    }
+    return said === true;
   }
 
   async #readEffortNow(): Promise<void> {
@@ -4226,8 +4280,10 @@ class ClaudeSession implements HarnessSession {
           this.#requestingAt = undefined;
           turn.end();
           ctx.busy(false);
-          // Cheap, and what catches a `/effort` or `/model` run in the turn.
+          // Cheap, and what catches a `/effort` or `/model` run in the turn,
+          // and a server that connected in it.
           detach(this.#readEffort(), "readEffort");
+          detach(this.#mcpStatus(), "mcpStatus");
         }
         this.#stamp(message);
         ctx.frame(neutral);
@@ -5899,9 +5955,7 @@ class ClaudeSession implements HarnessSession {
     // What a screen is told of a server's config says its secrets as set
     // (core fleet-secrets.ts), as every other read of a connector does.
     [CONTROL_MCP_STATUS]: async () =>
-      (await this.#handle.mcpServerStatus()).map((server) =>
-        withConfigMasked(server)
-      ),
+      (await this.#mcpStatus()).map((server) => withConfigMasked(server)),
     [CONTROL_MCP_RECONNECT]: (name) => this.#handle.reconnectMcpServer(name),
     [CONTROL_MCP_TOGGLE]: (name, enabled) =>
       this.#handle.toggleMcpServer(name, enabled),
@@ -5981,7 +6035,7 @@ class ClaudeSession implements HarnessSession {
       };
     }
     const configured = await this.#configuredMcp();
-    const before = await this.#handle.mcpServerStatus();
+    const before = await this.#mcpStatus();
     // At an attach, the agent before may have named any server that is
     // neither CawCo's nor a caller's: each is taken for one it named.
     const owned =
@@ -6026,10 +6080,7 @@ class ClaudeSession implements HarnessSession {
       }
     }
     const after = new Map(
-      (await this.#handle.mcpServerStatus()).map((server) => [
-        server.name,
-        server,
-      ])
+      (await this.#mcpStatus()).map((server) => [server.name, server])
     );
     const proxied = await proxiedMcpAt(this.#workdir);
     const servers = await Promise.all(
@@ -6085,10 +6136,7 @@ class ClaudeSession implements HarnessSession {
   async #healFleetMcp(names?: readonly string[]): Promise<FleetMcpTakeAnswer> {
     const asked = (name: string) => !names || names.includes(name);
     const held = new Map(
-      (await this.#handle.mcpServerStatus()).map((server) => [
-        server.name,
-        server,
-      ])
+      (await this.#mcpStatus()).map((server) => [server.name, server])
     );
     /** A named server left as it is, as the session holds it: ToolSearch waits on one still connecting. */
     const asIs = (name: string): FleetMcpTaken => {
@@ -6286,7 +6334,7 @@ class ClaudeSession implements HarnessSession {
    * `off`: a status nothing dials (`disabled`, or no slot at all).
    */
   async #readCawcoSlot(): Promise<CawcoSlot> {
-    const servers = await this.#handle.mcpServerStatus();
+    const servers = await this.#mcpStatus();
     const cawco = servers.find((server) => server.name === MCP_SERVER_NAME);
     switch (cawco?.status) {
       case "connected":
@@ -6465,7 +6513,7 @@ class ClaudeSession implements HarnessSession {
    * ({@link #credentialRefused}); any other status is refused as before.
    */
   async #verifyHeldCredential() {
-    const cawco = (await this.#handle.mcpServerStatus()).find(
+    const cawco = (await this.#mcpStatus()).find(
       (server) => server.name === MCP_SERVER_NAME
     );
     const header =
