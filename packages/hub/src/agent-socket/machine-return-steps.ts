@@ -329,6 +329,33 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     return handedBack;
   };
 
+  /**
+   * What a machine runs is built now, so opening any of it is a page off
+   * what is built rather than a read of its machine; what an agent on
+   * another commit read is read again, and what a process that went with its
+   * agent (`gone`) may have stored unheard.
+   */
+  const buildTranscripts = (
+    machineId: string,
+    running: readonly string[],
+    gone: readonly string[]
+  ): void => {
+    ctx.lifetime.fork(
+      "build the machine's transcripts",
+      Effect.tryPromise(() =>
+        ctx.transcripts.machineRegistered(machineId, running, gone)
+      ).pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() =>
+            console.warn(
+              `[hub] building ${machineId}'s transcripts failed: ${cause instanceof Error ? cause.message : String(cause)}`
+            )
+          )
+        )
+      )
+    );
+  };
+
   const sessionsSettled = (ret: MachineReturn): void => {
     const { message, agentFrame } = ret;
     // A question parked by a process that is gone cannot be answered:
@@ -378,26 +405,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // Each conversation its catalogs name is there: a session marked as
     // having none starts on it again.
     ctx.keptConversations.seen(message.machineId, agentFrame.resumable ?? []);
-    // What this machine runs is built now, so opening any of it is
-    // a page off what is built rather than a read of its machine;
-    // what an agent on another commit read is read again.
-    ctx.lifetime.fork(
-      "build the machine's transcripts",
-      Effect.tryPromise(() =>
-        ctx.transcripts.machineRegistered(
-          message.machineId,
-          agentFrame.instances
-        )
-      ).pipe(
-        Effect.catch(({ cause }) =>
-          Effect.sync(() =>
-            console.warn(
-              `[hub] building ${message.machineId}'s transcripts failed: ${cause instanceof Error ? cause.message : String(cause)}`
-            )
-          )
-        )
-      )
-    );
     // The requests its sessions opened before ownership was recorded,
     // read from its transcripts once (pull-owners-backfill.ts).
     ctx.pullOwnersBackfill.machineRegistered(message.machineId);
@@ -416,7 +423,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       (row) => outlived(row) || !starting.has(row.id)
     );
     const registeredAt = Date.now();
-    const handedBack = new Set<string>();
+    const gone: string[] = [];
     for (const row of left) {
       // A process that outlived the agent holds what reached it and
       // has not been read, and nothing else: whatever the agent that
@@ -436,10 +443,12 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
           told: traitsOf(row.harness).custody === "server",
         });
         ctx.decideCustody(row.id);
-      } else if (processGone(row.id)) {
-        handedBack.add(row.id);
+      } else {
+        gone.push(row.id);
       }
     }
+    const handedBack = new Set(gone.filter((id) => processGone(id)));
+    buildTranscripts(message.machineId, agentFrame.instances, gone);
     Object.assign(ret, {
       custody,
       settled,

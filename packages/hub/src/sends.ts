@@ -773,7 +773,9 @@ export const createSends = (ctx: SendsContext) => {
 
   /**
    * A pending send read. `answering` is the harness's own read, which the
-   * model's turn follows; a read found in a stored transcript follows no turn.
+   * model's turn follows; a read found in a stored transcript follows no
+   * turn, and stands where that transcript has it, never where the hub
+   * learned of it (transcripts.ts `missed`).
    */
   const readSend = (
     row: SentMessageRow,
@@ -796,6 +798,9 @@ export const createSends = (ctx: SendsContext) => {
       const waiting = unanswered.get(row.instanceId) ?? new Map();
       waiting.set(row.uuid, anchors.get(row.instanceId));
       unanswered.set(row.instanceId, waiting);
+    } else {
+      // Ahead of the record, which waits behind the read.
+      ctx.transcripts.missed(row.instanceId, row.uuid);
     }
     anchors.set(row.instanceId, row.uuid);
     return changeSend(row, { state: "read", readAt: new Date() });

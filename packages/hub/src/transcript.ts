@@ -270,6 +270,76 @@ function restated(
   return Bun.deepEquals(next, held) ? held : next;
 }
 
+/**
+ * THE ORDER OF A TRANSCRIPT READ AGAIN: the stored conversation's. The hub
+ * hears a session's frames and sends as they reach it, which is not always
+ * the order they happened in, nor all of them: a machine's agent killed with
+ * its link down takes what it had not said with it, and the message that
+ * turn read is reported only after the note that resumes it. So every row a
+ * read names stands where the read has it, whatever order it was heard in,
+ * and the rows it brings stand among them.
+ *
+ * A held row the read lacks (a turn's end, an interrupt's receipt, a hub
+ * line) stays after the row it followed, past what the read brings there
+ * that is dated before it ({@link clockOf}; a send still waiting for its
+ * read, by when the hub took it).
+ *
+ * A read of a window (`complete` false) says nothing of what stands before
+ * the first held row it names: those rows came with older windows, and one
+ * the window names again (a send handed over a second time) stays where it
+ * was first named, as {@link TranscriptBuilder.prepend} puts it.
+ */
+function inStoredOrder(
+  held: readonly TranscriptBlock[],
+  read: readonly TranscriptBlock[],
+  records: Record<string, SendRecord>,
+  complete: boolean
+): TranscriptBlock[] {
+  const dateOf = (row: TranscriptBlock): number | undefined => {
+    const send = records[row.id];
+    return clockOf(row, records) ?? (send && Date.parse(send.acceptedAt));
+  };
+  const named = new Map(read.map((row) => [row.id, row]));
+  const known = new Map(held.map((row) => [row.id, row]));
+  const first = complete ? undefined : read.find(({ id }) => known.has(id));
+  const opens = first ? held.findIndex(({ id }) => id === first.id) : 0;
+  const next = held
+    .slice(0, opens)
+    .map((row) => restated(row, named.get(row.id)));
+  const older = new Set(next.map((row) => row.id));
+  // The held rows the read lacks, by the row it names that they followed;
+  // `waiting` starts as those that followed none.
+  const followers = new Map<string, TranscriptBlock[]>();
+  let waiting: TranscriptBlock[] = [];
+  let run = waiting;
+  for (const row of held.slice(opens)) {
+    if (named.has(row.id)) {
+      run = [];
+      followers.set(row.id, run);
+    } else {
+      run.push(row);
+    }
+  }
+  for (const row of read) {
+    if (older.has(row.id)) {
+      continue;
+    }
+    const was = known.get(row.id);
+    if (was) {
+      next.push(...waiting, restated(was, row));
+      waiting = followers.get(row.id) ?? [];
+      continue;
+    }
+    const at = dateOf(row) ?? Number.POSITIVE_INFINITY;
+    const later = waiting.findIndex(
+      (one) => (dateOf(one) ?? Number.NEGATIVE_INFINITY) > at
+    );
+    next.push(...waiting.splice(0, later < 0 ? waiting.length : later), row);
+  }
+  next.push(...waiting);
+  return next;
+}
+
 /** The longest run of `seq` that only ever rises, as a set of its values. */
 function risingRun(seq: number[]): Set<number> {
   const tails: number[] = [];
@@ -436,6 +506,11 @@ export class TranscriptBuilder {
     return uuid !== undefined && this.seeded.has(uuid);
   }
 
+  /** Whether the main transcript holds row `id`, a send's place among them. */
+  has(id: string): boolean {
+    return this.rowIds.has(id);
+  }
+
   /** How many main-transcript blocks are served. */
   get size(): number {
     return this.placed.length;
@@ -445,18 +520,16 @@ export class TranscriptBuilder {
 
   /**
    * A stored transcript read from its machine, with the records of the sends
-   * it holds and the hub's own lines, MERGED into what this builder holds: a
-   * row once served stays where it stands under its id, however the
-   * transcript is read again.
+   * it holds and the hub's own lines, MERGED into what this builder holds,
+   * in the order the conversation is stored in ({@link inStoredOrder}).
    *
    * - The first read is the transcript, and it says nothing: no page was
    *   served before it (hub transcripts.ts `page` reads first). What a
    *   follower heard before it (a send's record while the history could
    *   not be read) is in its records, and that follower reads its page.
-   * - A later read changes the rows its blocks name in place (a tool call
-   *   that took its result), and puts each row it holds that is not held yet
-   *   after the row before it in the read, a run of them in read order. A
-   *   row held that the read lacks stays: a live-only row (a turn's end, an
+   * - A later read gives each row it names its word (a tool call that took
+   *   its result) and its place, and brings the rows not held yet. A row held
+   *   that the read lacks stays: a live-only row (a turn's end, an
    *   interrupt's receipt), or one the read dropped, is never taken out by a
    *   read. `cut` (a rewind) is the one exception: what is held after the
    *   last row the read holds, and the read lacks, goes, each with its
@@ -512,7 +585,7 @@ export class TranscriptBuilder {
       this.tail = { ...blankTail(), busy: this.tail.busy };
       return { events: [], placed, front: true };
     }
-    this.mergeRows(read, cut);
+    this.mergeRows(read, cut, complete);
     this.mergeBranches(branches);
     this.setFacts({ commands, initialized });
     this.setTail({ ...blankTail(), busy: this.tail.busy });
@@ -662,13 +735,6 @@ export class TranscriptBuilder {
     return end >= 0 && (this.complete || end >= limit);
   }
 
-  /**
-   * The read's rows into the held ones ({@link merge}): each held row the
-   * read names takes the read's word in place, and each run of rows the read
-   * holds that are not held goes after the held row before it in the read
-   * (the first run, before any held row, at the front). `cut`: held rows
-   * after the last one the read names, and that it lacks, go.
-   */
   /** A read's entries, seeded, and its send records where newer than those held. */
   private hold(
     entries: SessionMessage[],
@@ -684,36 +750,23 @@ export class TranscriptBuilder {
     }
   }
 
-  private mergeRows(read: TranscriptBlock[], cut: boolean): void {
-    const fresh = new Map(read.map((row) => [row.id, row]));
-    const runs = new Map<string | null, TranscriptBlock[]>();
-    let anchor: string | null = null;
-    for (const row of read) {
-      if (this.rowIds.has(row.id)) {
-        anchor = row.id;
-        continue;
-      }
-      const run = runs.get(anchor) ?? [];
-      run.push(row);
-      runs.set(anchor, run);
-    }
+  /**
+   * The read's rows into the held ones ({@link inStoredOrder}). `cut`: held
+   * rows after the last one the read names, and that it lacks, go first.
+   */
+  private mergeRows(
+    read: TranscriptBlock[],
+    cut: boolean,
+    complete: boolean
+  ): void {
     let held = this.rows;
     if (cut) {
-      const last = held.findLastIndex((row) => fresh.has(row.id));
-      held = held.filter((row, index) => {
-        if (index <= last || fresh.has(row.id)) {
-          return true;
-        }
-        this.rowIds.delete(row.id);
-        return false;
-      });
+      const named = new Set(read.map((row) => row.id));
+      const last = held.findLastIndex((row) => named.has(row.id));
+      held = held.slice(0, last + 1);
     }
-    const next: TranscriptBlock[] = [...(runs.get(null) ?? [])];
-    for (const row of held) {
-      next.push(restated(row, fresh.get(row.id)), ...(runs.get(row.id) ?? []));
-    }
-    this.rows = next;
-    this.rowIds = new Set(next.map((row) => row.id));
+    this.rows = inStoredOrder(held, read, this.records, complete);
+    this.rowIds = new Set(this.rows.map((row) => row.id));
   }
 
   /**
@@ -1187,8 +1240,9 @@ export class TranscriptBuilder {
   /**
    * The hub's word on one send. Read, it takes its place where the word
    * arrives — after everything said so far, before whatever the model says
-   * about it — unless a history read already found where it was stored. An
-   * older word than the one in hand changes nothing.
+   * about it — unless a history read already found where it was stored, or
+   * finds it later ({@link merge}). An older word than the one in hand
+   * changes nothing.
    */
   applyRecord(record: SendRecord): TranscriptEvent[] {
     if (!newer(this.records[record.uuid], record)) {

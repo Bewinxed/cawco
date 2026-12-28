@@ -11,10 +11,11 @@
  * in front of it (`TranscriptBuilder.prepend`), so opening or paging a
  * transcript costs its machine and the hub the window, never the whole
  * conversation. A transcript
- * read again (a rewind, a continuation folded in, frames lost, its machine's
- * agent on a new build) is merged into what is built, never put in its place
- * (`TranscriptBuilder.merge`): a row once served stays where it stands under
- * its id, and what the merge changed goes out as events like any fold's.
+ * read again (a rewind, a continuation folded in, frames lost, a process gone
+ * with its machine's agent, that agent on a new build) is merged into what is
+ * built, never put in its place (`TranscriptBuilder.merge`): the order is the
+ * stored conversation's, and what the merge changed goes out as events like
+ * any fold's.
  *
  * What a fold changes goes out on the session's Ledger stream as one
  * `transcript` frame of events, sequenced like everything else the stream
@@ -320,8 +321,9 @@ export interface TranscriptsShape {
     harness: HarnessKind
   ) => void;
   /**
-   * A machine's agent has registered, running `instanceIds`. One machine
-   * read at a time:
+   * A machine's agent has registered, running `instanceIds`; the processes
+   * of the sessions `gone` ended with the agent before it. One machine read
+   * at a time:
    *
    * - Every transcript of that machine built through an agent on another
    *   commit is read again and merged in. What a read returns is the agent's
@@ -330,6 +332,9 @@ export interface TranscriptsShape {
    *   live transcript is never swept, and is never built twice. A read in
    *   flight as the agent registered is waited for, never made again: the
    *   hub holds such a read for the agent coming back, which answers it.
+   * - Every transcript of a session in `gone` is read again too: what its
+   *   process stored last may be in frames that went with that agent, and
+   *   nothing sends them again.
    * - Every session it runs that has no transcript yet gets one, so opening
    *   it is a page off what is built, before any of them speaks.
    *
@@ -338,8 +343,17 @@ export interface TranscriptsShape {
    */
   readonly machineRegistered: (
     machineId: string,
-    instanceIds: readonly string[]
+    instanceIds: readonly string[],
+    gone: readonly string[]
   ) => Promise<void>;
+  /**
+   * The session's stored transcript holds what no frame brought here (frames
+   * its machine lost, a send found read in it): it is read again and merged
+   * in, which puts each where it was stored. A read asked for already reads
+   * it too, and keeps its cut. Nothing is read when no transcript is built,
+   * or when the one built has the place of `send`, the send that was found.
+   */
+  readonly missed: (instanceId: string, send?: string) => void;
   /**
    * The hub cut the session's turn at `at`, for `cause`: the cut, with the
    * calls its transcript held running then (core turn-cuts.ts), none when
@@ -855,6 +869,13 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     );
   };
 
+  const missed: TranscriptsShape["missed"] = (instanceId, send) => {
+    const entry = entries.get(instanceId);
+    if (entry?.next === null && !(send && entry.builder.has(send))) {
+      reread(instanceId);
+    }
+  };
+
   /** The read asked for while the one that just ended ran ({@link Entry.next}). */
   const readNext = (instanceId: string, entry: Entry): void => {
     const { next } = entry;
@@ -894,11 +915,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       if (
         where?.machineId === machineId &&
         written.has(`${where.harness}:${where.sessionKey}`) &&
-        !ports.live(instanceId) &&
-        // One asked for already reads what moved, and keeps its cut.
-        entry.next === null
+        !ports.live(instanceId)
       ) {
-        reread(instanceId);
+        missed(instanceId);
       }
     }
   };
@@ -926,13 +945,15 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         emit(instanceId, entry.builder.removeLine(blockId));
       }
     },
+    missed,
     reread,
     turn: (instanceId, running) => {
       if (entries.has(instanceId)) {
         ingest(instanceId, { kind: "turn", running });
       }
     },
-    machineRegistered: async (machineId, instanceIds) => {
+    machineRegistered: async (machineId, instanceIds, gone) => {
+      const ended = new Set(gone);
       const build = ports.build(machineId);
       // One transcript's read failing is that transcript's: the rest of the
       // machine's are still read.
@@ -945,7 +966,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         const stale =
           entries.get(instanceId) === entry &&
           entry.where?.machineId === machineId &&
-          entry.build !== build;
+          (entry.build !== build || ended.has(instanceId));
         if (stale && !entry.loading) {
           await settled(load(instanceId, entry));
         }

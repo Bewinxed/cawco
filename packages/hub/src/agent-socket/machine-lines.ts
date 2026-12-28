@@ -161,7 +161,7 @@ export const machineLineStagesOf = (ctx: MachineLinesContext) => {
         console.warn(
           `[hub] ${row.id}: ${frame.message.content ?? "frames were lost while its machine's link was down"}; its transcript is read again`
         );
-        ctx.transcripts.reread(row.id);
+        ctx.transcripts.missed(row.id);
       }
       return "stop";
     }
