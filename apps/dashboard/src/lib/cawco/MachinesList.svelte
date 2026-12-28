@@ -11,7 +11,7 @@
     workspaceNeedsWords,
     workspaceViewWords,
   } from "@cawco/core/words/workspace-needs";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   /**
    * The machines as a list: every install under way or waiting on the
    * person first (connect/InstallRow: the place Add machine's work is
@@ -259,25 +259,23 @@
           {name}
           presence="away"
         />
-        <span class="ms-auto flex flex-none gap-inside">
-          <Button
-            aria-label="Deny {name}"
-            disabled={answering !== null}
-            label="Deny"
-            onclick={() => answer(machine.machineId, false)}
-            size="xs"
-            variant="ghost"
+        <div class="ms-auto flex-none">
+          <ActRow
+            likely={{
+              "aria-label": `Admit ${name}`,
+              disabled: answering !== null,
+              label: "Admit",
+              onclick: () => answer(machine.machineId, true),
+              pending: answering === machine.machineId,
+            }}
+            other={{
+              "aria-label": `Deny ${name}`,
+              disabled: answering !== null,
+              label: "Deny",
+              onclick: () => answer(machine.machineId, false),
+            }}
           />
-          <Button
-            aria-label="Admit {name}"
-            disabled={answering !== null}
-            label="Admit"
-            onclick={() => answer(machine.machineId, true)}
-            pending={answering === machine.machineId}
-            size="xs"
-            variant="neutral"
-          />
-        </span>
+        </div>
       </li>
     {/each}
   </ul>

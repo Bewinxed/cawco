@@ -4,13 +4,13 @@
    * that asks is the person's CawCo, the first time, and whether to sign in
    * to the site, every time. Closing the window is a no as well. The first
    * question can be raised by any page before a CawCo is connected, so its
-   * two answers are peers and neither is led to.
+   * neither of its answers is prominent (ActRow `led`).
    */
   import {
     passkeyWords,
     passkeyHereWords as words,
   } from "@cawco/core/words/browser";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import WindowFrame from "./WindowFrame.svelte";
 
   let {
@@ -35,28 +35,23 @@
     onyes: () => void;
     onno: () => void;
   } = $props();
-
-  const primary = claimPrimary();
 </script>
 
 <WindowFrame
   fact={first ? words.connect.fact(site) : asker && words.signIn.fact(asker)}
   title={first ? words.connect.title(address) : passkeyWords.title(site)}
 >
-  {#if first}
-    <div class="grid grid-cols-2 gap-items">
-      <Button label={words.connect.no} onclick={onno} />
-      <Button label={words.connect.yes} onclick={onyes} pending={going} />
-    </div>
-  {:else}
-    <div class="flex flex-wrap gap-items">
-      <Button
-        label={words.signIn.go}
-        onclick={onyes}
-        pending={going}
-        {primary}
-      />
-      <Button label={words.signIn.cancel} onclick={onno} variant="ghost" />
-    </div>
-  {/if}
+  <ActRow
+    led={!first}
+    likely={{
+      label: first ? words.connect.yes : words.signIn.go,
+      onclick: onyes,
+      pending: going,
+    }}
+    other={{
+      label: first ? words.connect.no : words.signIn.cancel,
+      onclick: onno,
+    }}
+    size="default"
+  />
 </WindowFrame>

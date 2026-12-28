@@ -14,4 +14,4 @@ The owner's picks for Caw's notifications panel (`home/CawPanel.svelte`, its upd
 - Logins moved into CawCo are one group with one ✕, its entries rows under it.
 - The update notes fold open inside the update row; there is no Home card for an update.
 - Needs you rows offer Peek on desktop and iPad, never on a phone.
-- Approve and Deny in a row are The Peer Rule's pair.
+- Approve and Deny in a row are the kit's pair (`ui/act-row`).

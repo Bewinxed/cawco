@@ -162,6 +162,7 @@
     tabOfPath,
   } from "#lib/cawco/workspace/tabs.js";
   import { workspace } from "#lib/cawco/workspace/workspace.svelte.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import {
     Alert,
     AlertAction,
@@ -1877,24 +1878,20 @@
                 <span class="type-label min-w-0 shrink grow basis-56 text-tx"
                   >{viewsWords.drafted(viewLabel(view.name))}</span
                 >
-                <div class="flex flex-none gap-items">
-                  <Button
-                    label={viewsWords.keep}
-                    onclick={() => keep(view.name)}
-                    pending={keeping === view.name}
-                    pendingLabel={viewsWords.keeping}
-                    size="sm"
-                    variant="neutral"
-                  />
-                  <Button
-                    label={viewsWords.discard}
-                    onclick={() => discard(view.name)}
-                    pending={discarding === view.name}
-                    pendingLabel={viewsWords.discarding}
-                    size="sm"
-                    variant="ghost"
-                  />
-                </div>
+                <ActRow
+                  likely={{
+                    label: viewsWords.keep,
+                    onclick: () => keep(view.name),
+                    pending: keeping === view.name,
+                    pendingLabel: viewsWords.keeping,
+                  }}
+                  other={{
+                    label: viewsWords.discard,
+                    onclick: () => discard(view.name),
+                    pending: discarding === view.name,
+                    pendingLabel: viewsWords.discarding,
+                  }}
+                />
               </div>
               {const fault = $derived(viewFaultOf(view.name))}
               <!-- In the bar's own inset, under its words. -->

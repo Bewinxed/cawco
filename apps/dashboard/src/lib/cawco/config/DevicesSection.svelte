@@ -34,6 +34,7 @@
   } from "#lib/cawco/hub-auth.svelte.js";
   import OpenNetwork from "#lib/cawco/OpenNetwork.svelte";
   import { network, readNetwork } from "#lib/cawco/open-network.svelte.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
@@ -390,28 +391,26 @@
                   you.
                 </span>
               </div>
-              <Button
-                aria-label="Deny {request.name}, code {request.userCode}"
-                disabled={busy !== null}
-                label="Deny"
-                onclick={() =>
-                  act(`pair:${request.userCode}`, () =>
-                    answerPairing(request.userCode, false)
-                  )}
-                size="sm"
-                variant="ghost"
-              />
-              <Button
-                aria-label="Approve {request.name}, code {request.userCode}"
-                disabled={busy !== null}
-                label="Approve"
-                onclick={() =>
-                  act(`pair:${request.userCode}`, () =>
-                    answerPairing(request.userCode, true)
-                  )}
-                pending={busy === `pair:${request.userCode}`}
-                size="sm"
-                variant="neutral"
+              <ActRow
+                likely={{
+                  "aria-label": `Approve ${request.name}, code ${request.userCode}`,
+                  disabled: busy !== null,
+                  label: "Approve",
+                  onclick: () =>
+                    act(`pair:${request.userCode}`, () =>
+                      answerPairing(request.userCode, true)
+                    ),
+                  pending: busy === `pair:${request.userCode}`,
+                }}
+                other={{
+                  "aria-label": `Deny ${request.name}, code ${request.userCode}`,
+                  disabled: busy !== null,
+                  label: "Deny",
+                  onclick: () =>
+                    act(`pair:${request.userCode}`, () =>
+                      answerPairing(request.userCode, false)
+                    ),
+                }}
               />
             </li>
           {/each}
@@ -436,28 +435,26 @@
                   ]}
                 />
               </div>
-              <Button
-                aria-label="Deny {machine.hostname ?? machine.machineId}"
-                disabled={busy !== null}
-                label="Deny"
-                onclick={() =>
-                  act(`machine:${machine.machineId}`, () =>
-                    answerMachine(machine.machineId, false)
-                  )}
-                size="sm"
-                variant="ghost"
-              />
-              <Button
-                aria-label="Admit {machine.hostname ?? machine.machineId}"
-                disabled={busy !== null}
-                label="Admit"
-                onclick={() =>
-                  act(`machine:${machine.machineId}`, () =>
-                    answerMachine(machine.machineId, true)
-                  )}
-                pending={busy === `machine:${machine.machineId}`}
-                size="sm"
-                variant="neutral"
+              <ActRow
+                likely={{
+                  "aria-label": `Admit ${machine.hostname ?? machine.machineId}`,
+                  disabled: busy !== null,
+                  label: "Admit",
+                  onclick: () =>
+                    act(`machine:${machine.machineId}`, () =>
+                      answerMachine(machine.machineId, true)
+                    ),
+                  pending: busy === `machine:${machine.machineId}`,
+                }}
+                other={{
+                  "aria-label": `Deny ${machine.hostname ?? machine.machineId}`,
+                  disabled: busy !== null,
+                  label: "Deny",
+                  onclick: () =>
+                    act(`machine:${machine.machineId}`, () =>
+                      answerMachine(machine.machineId, false)
+                    ),
+                }}
               />
             </li>
           {/each}

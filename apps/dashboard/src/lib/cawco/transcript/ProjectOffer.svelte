@@ -14,6 +14,7 @@
    * top edge (StackCard), its row at the top, never under that row.
    */
   import { offerWords } from "@cawco/core/words/offers";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconClose, IconFolder } from "#lib/icons.js";
   import { failureWords } from "#lib/platform/hub-read.js";
@@ -171,27 +172,23 @@
       />
       <span>{offer.line}</span>
     </p>
-    <div data-slot="actions" class="flex gap-items ms-auto">
-      <Button
-        fit="prompt"
-        disabled={pending !== null}
-        label={offerWords.notNow}
-        onclick={() => answer("dismiss")}
-        pending={pending === "dismiss"}
-        size="sm"
-        variant="ghost"
-      />
-      <Button
-        {primary}
-        fit="prompt"
-        disabled={pending !== null}
-        failed={!!refused}
-        icon={IconFolder}
-        label={offerWords.createProject}
-        onclick={() => answer("accept")}
-        pending={pending === "accept"}
-        pendingLabel={offerWords.makingProject}
-        size="sm"
+    <div class="ms-auto">
+      <ActRow
+        likely={{
+          disabled: pending !== null,
+          failed: !!refused,
+          icon: IconFolder,
+          label: offerWords.createProject,
+          onclick: () => answer("accept"),
+          pending: pending === "accept",
+          pendingLabel: offerWords.makingProject,
+        }}
+        other={{
+          disabled: pending !== null,
+          label: offerWords.notNow,
+          onclick: () => answer("dismiss"),
+          pending: pending === "dismiss",
+        }}
       />
     </div>
     <RowFault data-project-offer-refused class="basis-full" reason={refused} />

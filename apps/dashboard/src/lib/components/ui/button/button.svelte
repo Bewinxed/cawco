@@ -97,20 +97,10 @@
         /** A changed value's own mark (the design graph's restore glyph, where his pick marks a change by its glyph alone): the edit's ink. */
         edited: "text-accent",
       },
-      /** An answer to an ask, filled in the status tint. Its hover holds
-          over an open or invalid state, as the callers' own rules did: the
-          halves keep the states apart for the variant sort. The tinted
-          answers keep no edge, invalid too, and their tint fills under it
-          (the callers' `background` shorthand put the clip back at the
-          border box). */
       /** Its value is off what the house holds: its edge in the caution ink. */
       intent: { caution: "control-caution" },
-      answer: {
-        deny: "control-soft text-danger",
-        approve: "control-soft text-success",
-      },
-      /** Its 44×44 area on every pointer, not only a finger's (DESIGN.md,
-          The Peer Rule: Approve and Deny). */
+      /** Its 44×44 area on every pointer, not only a finger's (an ask's
+          two answers, ui/act-row). */
       hit: { always: "hitbox hitbox:touch-area" },
       /** No edge of its own. */
       edge: { none: "control-quiet" },
@@ -379,7 +369,6 @@
     size = "default",
     tone,
     intent,
-    answer,
     hit,
     edge,
     fit,
@@ -434,7 +423,6 @@
         size,
         tone,
         intent,
-        answer,
         hit,
         edge,
         fit,

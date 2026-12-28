@@ -1,34 +1,92 @@
+<script lang="ts" module>
+  import type { ButtonProps } from "#lib/components/ui/button/index.js";
+
+  /** One answer: its words, its press and how its work stands. Its look is the pair's. */
+  export type Act = Pick<
+    ButtonProps,
+    | "aria-describedby"
+    | "aria-label"
+    | "disabled"
+    | "failed"
+    | "icon"
+    | "onclick"
+    | "onkeydown"
+    | "pending"
+    | "pendingGlyph"
+    | "pendingLabel"
+  > & { label: string; [key: `data-${string}`]: unknown };
+</script>
+
 <script lang="ts">
   /**
-   * The acts that settle an ask, one row on every card that asks: the act
-   * that turns the work back (Deny, Send back) on the row's start edge, the
-   * act that lets it go on (Approve, Send) on its end edge, so the act that
-   * moves work forward stands in one place on every card and the two never
-   * touch (DESIGN.md, Permissions: "Approve and Deny are peers … at
-   * opposite ends of their row"). Words-and-trail columns (design.css
-   * `grid-cols-fluid-auto`): the back act at the start, the on act in the
-   * trailing column whether or not a back act stands, several on acts a
-   * step apart there.
+   * The two answers to an ask (Approve and Deny, Connect and Not now), drawn
+   * here and nowhere else, as Apple's Human Interface Guidelines hold two
+   * buttons that form one set:
+   * - They are one size, as wide as the widest wording either takes, and
+   *   told apart by style (developer.apple.com/design/human-interface-guidelines/buttons,
+   *   Style).
+   * - The answer most people give (`likely`) is the prominent button, on the
+   *   row's trailing side, the `other` plain directly before it; where the
+   *   row has no room for both, `likely` stands on top
+   *   (developer.apple.com/design/human-interface-guidelines/alerts, Buttons).
+   * - Neither is prominent (`led={false}`) where the likely answer destroys
+   *   something (Buttons, Role), or where the ask must be read before it is
+   *   answered (Alerts, Buttons).
+   * - Each takes a press over 44×44 on every pointer; stacked, they stand
+   *   far enough apart that the two areas never meet.
+   * An ask is a surface of its own, so the pair claims its primary itself.
+   * An ask with one answer for now draws that one in the pair's place and
+   * style.
    */
-  import type { Snippet } from "svelte";
+  import {
+    Button,
+    type ButtonSize,
+    claimPrimary,
+  } from "#lib/components/ui/button/index.js";
 
   let {
-    back,
-    on,
+    likely,
+    other,
+    led = true,
+    size = "sm",
   }: {
-    /** The act that turns it back; none where it has none. */
-    back?: Snippet;
-    /** The act that lets it go on. */
-    on: Snippet;
+    /** The answer most people give: it lets the work go on. */
+    likely?: Act | undefined;
+    /** The other answer. */
+    other?: Act | undefined;
+    /** Whether `likely` is prominent: not where it destroys something or must be read first. */
+    led?: boolean;
+    /** Both buttons' size, the one its surface's controls stand at. */
+    size?: ButtonSize;
   } = $props();
+
+  const primary = claimPrimary();
+  const acts = $derived([likely, other].filter((act) => act !== undefined));
+  /** Every wording either takes: both are as wide as the widest. */
+  const words = $derived(
+    acts.flatMap((act) => [act.label, act.pendingLabel ?? act.label])
+  );
+  /** Room for a glyph in both where either draws one, so they stay one size. */
+  const holdsIcon = $derived(
+    acts.some((act) => act.icon !== undefined || act.pendingLabel !== undefined)
+  );
 </script>
 
 <div
-  class="grid min-w-0 grid-cols-fluid-auto items-center gap-x-items"
+  class="flex min-w-0 flex-wrap-reverse justify-end gap-x-items gap-y-groups"
   data-slot="acts"
 >
-  {#if back}
-    <div class="justify-self-start">{@render back()}</div>
+  {#if other}
+    <Button {...other} hit="always" {holdsIcon} {size} {words} />
   {/if}
-  <div class="col-start-2 flex items-center gap-items">{@render on()}</div>
+  {#if likely}
+    <Button
+      {...likely}
+      hit="always"
+      {holdsIcon}
+      primary={led ? primary : undefined}
+      {size}
+      {words}
+    />
+  {/if}
 </div>

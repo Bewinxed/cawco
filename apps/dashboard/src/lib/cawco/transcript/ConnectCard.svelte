@@ -39,7 +39,8 @@
   import ProviderLogo, {
     type MarkedProvider,
   } from "#lib/components/features/ProviderLogo.svelte";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { IconKey, IconRefresh, IconTick, IconTransfer } from "#lib/icons.js";
@@ -62,8 +63,6 @@
   import ReasonLine from "./ReasonLine.svelte";
   import { connectAskOf } from "./rows";
   import ToolGroup from "./ToolGroup.svelte";
-
-  const primary = claimPrimary();
 
   let {
     instanceId,
@@ -416,45 +415,31 @@
             /></Unfold
           >
         {/if}
-        <!-- Connect at the start, a worded Not now at the end, in the kit's
-             button roles as a permission's answers are (Prompt): Connect is
-             the card's primary, Not now the neutral beside it. A parked call
-             must be answered, so the refusal is a word, not a cross.
-             Connect pends while the hub starts the sign-in, reads Sign in
-             again while the provider's page is open (a fresh sign-in), and
+        <!-- A parked call must be answered, so the refusal is a word, not a
+             cross. Connect pends while the hub starts the sign-in, reads Sign
+             in again while the provider's page is open (a fresh sign-in), and
              ends in the kit's done morph once the hub signed in. Not now
              stays live while that page is open. -->
-        <div
-          data-slot="choice"
-          class="flex flex-wrap justify-between gap-x-groups gap-y-items mt-inside"
-        >
-          <Button
-            class="flex-none"
-            fit="prompt"
-            width="shrink"
-            data-connect
-            disabled={!connectable || declining}
-            failed={!!failed}
-            icon={connectIcon}
-            label={connectLabel}
-            onclick={pressConnect}
-            pending={starting}
-            pendingLabel={askWords.signingIn(connect.server)}
-            size="sm"
-            {primary}
-          />
-          <Button
-            class="flex-none"
-            fit="prompt"
-            width="shrink"
-            data-connect-decline
-            disabled={!reachable || done}
-            label={askWords.notNow}
-            onclick={notNow}
-            pending={declining}
-            pendingLabel={askWords.declining}
-            size="sm"
-            variant="neutral"
+        <div class="mt-inside">
+          <ActRow
+            likely={{
+              "data-connect": true,
+              disabled: !connectable || declining,
+              failed: !!failed,
+              icon: connectIcon,
+              label: connectLabel,
+              onclick: pressConnect,
+              pending: starting,
+              pendingLabel: askWords.signingIn(connect.server),
+            }}
+            other={{
+              "data-connect-decline": true,
+              disabled: !reachable || done,
+              label: askWords.notNow,
+              onclick: notNow,
+              pending: declining,
+              pendingLabel: askWords.declining,
+            }}
           />
         </div>
       </section>

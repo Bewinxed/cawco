@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { WaitingOffer } from "@cawco/core/project-conversation";
   import { workPlaceWords as words } from "@cawco/core/words/work-place";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   /**
    * What stands under a place question's row in Needs you (NeedsCard): the
    * work that waits for the answer, then Choose a folder, which unfolds the
@@ -71,27 +71,23 @@
   {/if}
   <RowFault reason={refused} />
   {#if !open}
-    <div class="flex flex-wrap justify-end gap-items coarse:gap-groups">
-      {#if offer.anyway}
-        {const machineId = $derived(offer.anyway)}
-        <Button
-          disabled={held}
-          label={words.anyway(machineName(machineId))}
-          onclick={() => anyway(machineId)}
-          pending={going}
-          size="sm"
-          variant="neutral"
-        />
-      {/if}
-      <Button
-        disabled={held || going || !project}
-        label={words.choose}
-        onclick={() => {
+    {const anywayOn = $derived(offer.anyway)}
+    <ActRow
+      likely={{
+        disabled: held || going || !project,
+        label: words.choose,
+        onclick: () => {
           choosing = true;
-        }}
-        size="sm"
-        variant="neutral"
-      />
-    </div>
+        },
+      }}
+      other={anywayOn
+        ? {
+            disabled: held,
+            label: words.anyway(machineName(anywayOn)),
+            onclick: () => anyway(anywayOn),
+            pending: going,
+          }
+        : undefined}
+    />
   {/if}
 </div>

@@ -7,7 +7,7 @@
   import { bringIntoView, scrollersOf } from "@cawco/core/bring-into-view";
   import { memoryWords as words } from "@cawco/core/words/memory";
   import type { Snippet } from "svelte";
-  import { Button } from "#lib/components/ui/button/index.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 
@@ -60,20 +60,18 @@
   >
     <p class="type-meta text-caution" role="alert">{words.changedElsewhere}</p>
     {@render children()}
-    <div data-slot="acts" class="flex flex-wrap gap-items">
-      <Button disabled={busy} onclick={onlatest} size="sm" variant="neutral">
-        {words.takeLatest}
-      </Button>
-      <Button
-        disabled={busy && !forcing}
-        {failed}
-        label={words.saveMine}
-        onclick={onmine}
-        pending={busy && forcing}
-        pendingLabel={words.saving}
-        size="sm"
-        variant="neutral"
-      />
-    </div>
+    <!-- Each drops one side's edits, so neither is prominent. -->
+    <ActRow
+      led={false}
+      likely={{
+        disabled: busy && !forcing,
+        failed,
+        label: words.saveMine,
+        onclick: onmine,
+        pending: busy && forcing,
+        pendingLabel: words.saving,
+      }}
+      other={{ disabled: busy, label: words.takeLatest, onclick: onlatest }}
+    />
   </div></Unfold
 >

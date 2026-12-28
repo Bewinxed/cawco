@@ -35,6 +35,7 @@
    * read between them, not two.
    */
   import { untrack } from "svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { BarGlass, BarItem } from "#lib/components/ui/bar-glass/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import * as ContextMenu from "#lib/components/ui/context-menu/index.js";
@@ -516,38 +517,24 @@
           >
         </div>
       {:else}
-        <!-- The two answers in the kit's button roles, as a permission's
-             are on its card (Prompt): Approve is the primary, Deny the
-             neutral, apart at the row's two ends. -->
-        <div
-          data-slot="choice"
-          class="flex items-center justify-between gap-groups"
-        >
-          <Button
-            data-approve
-            hit="always"
-            aria-label="{request.browserAsk
-              ? 'Take over'
-              : 'Approve'} {summary}"
-            onclick={() => accept(request)}
-            size="sm"
-            primary={index === 0 ? claim : undefined}
-          >
-            <IconTick />
-            <span>{request.browserAsk ? askWords.takeOver : "Approve"}</span>
-          </Button>
-          <Button
-            data-deny
-            hit="always"
-            aria-label="Deny {summary}"
-            onclick={() => answer(request, "deny")}
-            size="sm"
-            variant="neutral"
-          >
-            <IconClose />
-            <span>Deny</span>
-          </Button>
-        </div>
+        <ActRow
+          likely={{
+            "aria-label": `${
+              request.browserAsk ? askWords.takeOver : "Approve"
+            } ${summary}`,
+            "data-approve": true,
+            icon: IconTick,
+            label: request.browserAsk ? askWords.takeOver : "Approve",
+            onclick: () => accept(request),
+          }}
+          other={{
+            "aria-label": `Deny ${summary}`,
+            "data-deny": true,
+            icon: IconClose,
+            label: "Deny",
+            onclick: () => answer(request, "deny"),
+          }}
+        />
         <!-- A refused take-over, under the buttons that asked: its words
              name the way on, the Take over just above. -->
         <RowFault

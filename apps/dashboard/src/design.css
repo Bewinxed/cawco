@@ -4528,8 +4528,8 @@
    that surface through the package's `hitbox:` variant. A kit control
    writes `hitbox pointer-coarse:hitbox:touch-area`, with
    `pointer-fine:hitbox:pointer-area` where a mouse needs 24px too, and
-   `hitbox hitbox:touch-area` for The Peer Rule's pair (44px on every
-   pointer).
+   `hitbox hitbox:touch-area` for an ask's two answers (ui/act-row: 44px on
+   every pointer).
    The rule, written once (`touch-area`; `pointer-area` is it at 24px):
    the area is 44×44 (WCAG 2.5.8) about the control's centre whatever its
    size, a control already that size keeping its own box, and the drawn box

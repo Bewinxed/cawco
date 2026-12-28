@@ -20,6 +20,7 @@
   import { commonWords } from "@cawco/core/words/common";
   import { firstRunWords } from "@cawco/core/words/onboarding";
   import cawcoIcon from "#lib/assets/brand/cawco-icon.png";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import * as A from "#lib/components/ui/alert/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -427,39 +428,29 @@
                 <p class="m-0 text-pretty text-tx-2 type-body">
                   {words.machine.waitingLine(flow.waiting.address)}
                 </p>
-                <!-- A permission: its two answers are peers, at the row's two ends. -->
-                <div
-                  class="flex w-full items-center justify-between gap-groups"
-                >
-                  <Button
-                    aria-label="{words.machine.approve} {waitingName}"
-                    answer="approve"
-                    class="min-w-40"
-                    disabled={answering === false}
-                    failed={refused !== ""}
-                    icon={IconTick}
-                    label={words.machine.approve}
-                    onclick={() => answer(true)}
-                    pending={answering === true}
-                    pendingLabel={words.machine.approving}
-                    size="lg"
-                    variant="neutral"
-                  />
-                  <Button
-                    aria-label="{words.machine.deny} {waitingName}"
-                    answer="deny"
-                    class="min-w-40"
-                    disabled={answering === true}
-                    failed={refused !== ""}
-                    icon={IconClose}
-                    label={words.machine.deny}
-                    onclick={() => answer(false)}
-                    pending={answering === false}
-                    pendingLabel={words.machine.denying}
-                    size="lg"
-                    variant="neutral"
-                  />
-                </div>
+                <ActRow
+                  likely={{
+                    "aria-label": `${words.machine.approve} ${waitingName}`,
+                    disabled: answering === false,
+                    failed: refused !== "",
+                    icon: IconTick,
+                    label: words.machine.approve,
+                    onclick: () => answer(true),
+                    pending: answering === true,
+                    pendingLabel: words.machine.approving,
+                  }}
+                  other={{
+                    "aria-label": `${words.machine.deny} ${waitingName}`,
+                    disabled: answering === true,
+                    failed: refused !== "",
+                    icon: IconClose,
+                    label: words.machine.deny,
+                    onclick: () => answer(false),
+                    pending: answering === false,
+                    pendingLabel: words.machine.denying,
+                  }}
+                  size="lg"
+                />
                 {#if refused}
                   <ErrorText
                     message={refused}

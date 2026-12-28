@@ -33,7 +33,9 @@
 // SectionFrame's head and its rows' empty), and a claim a file is handed
 // (a snippet's parameter, a prop). Where two files meet on one surface, the
 // parent hands the child its claim, or none (`actBelow`, a panel's
-// `primary` prop), so the decision stands in one file.
+// `primary` prop), so the decision stands in one file. An ask's two answers
+// (ui/act-row) are a surface of their own: the pair claims its primary
+// itself, so each ask in a list has one.
 import { bindingAt, eachNode, parentOf } from "./model.mjs";
 
 const CLAIM = "claimPrimary";

@@ -77,6 +77,7 @@
   import { type Snippet, tick, untrack } from "svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import DiffView from "#lib/components/features/DiffView.svelte";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
@@ -1006,41 +1007,30 @@
       <!-- A refusal stands over the pair: the card grows upward from the
            composer's pill, so nothing under the thumb moves as it appears. -->
       {@render wait()}
-      <!-- The gate's two answers in the kit's button roles: Take over is
-           the card's primary, Deny the neutral, at the row's two ends; no
-           third control between them. -->
-      <Button
-        hit="always"
-        class="flex-none"
-        fit="prompt"
-        width="shrink"
-        data-browser-take
-        disabled={disabledOf("allow")}
-        failed={sent.takeRefused !== null}
-        icon={IconInteract}
-        label={askWords.takeOver}
-        onclick={takeOver}
-        pending={pendingOf("allow")}
-        pendingLabel="Taking over…"
-        size="sm"
-        {primary}
-      />
-      <Button
-        hit="always"
-        class="flex-none"
-        fit="prompt"
-        width="shrink"
-        data-browser-deny
-        disabled={disabledOf("deny")}
-        failed={failedOf("deny")}
-        icon={IconClose}
-        label={DENY}
-        onclick={denyBrowser}
-        pending={pendingOf("deny")}
-        pendingLabel="Denying…"
-        size="sm"
-        variant="neutral"
-      />
+      <div class="basis-full">
+        <ActRow
+          likely={{
+            "data-browser-take": true,
+            disabled: disabledOf("allow"),
+            failed: sent.takeRefused !== null,
+            icon: IconInteract,
+            label: askWords.takeOver,
+            onclick: takeOver,
+            pending: pendingOf("allow"),
+            pendingLabel: "Taking over…",
+          }}
+          other={{
+            "data-browser-deny": true,
+            disabled: disabledOf("deny"),
+            failed: failedOf("deny"),
+            icon: IconClose,
+            label: DENY,
+            onclick: denyBrowser,
+            pending: pendingOf("deny"),
+            pendingLabel: "Denying…",
+          }}
+        />
+      </div>
     </div>
   {:else if questions}
     {#if !seated}
@@ -1507,55 +1497,35 @@
       {/if}
     </div>
     <div data-slot="foot" class={[footRow]}>
-      <!-- JOURNEY §Triage: the full row width sits between grant and
-           refusal. At 8px the two sat 7px apart, close enough that a
-           hand aiming at Approve lands on Deny. The gap is unfillable on
-           purpose — no third control belongs between a grant and a refusal
-           — and 32px is the floor it never falls below when the row is
-           narrow. -->
-      <!-- The gate's two answers in the kit's button roles (DESIGN.md:
-             one primary per surface, on the act the surface is for, every
-             other button neutral): Approve is the card's primary, Deny the
-             neutral beside it, apart at the row's two ends; a tick grants,
-             a cross refuses. A standing grant, wider than the request, is
-             the kit's grant below. -->
-      <Button
-        hit="always"
-        class="flex-none"
-        fit="prompt"
-        width="shrink"
-        data-prompt-grant
-        disabled={disabledOf("allow")}
-        failed={failedOf("allow")}
-        icon={IconTick}
-        label={approveWord(request.toolName)}
-        onclick={() => answer("allow")}
-        pending={pendingOf("allow")}
-        pendingLabel={planAsk ? askWords.goingAhead : "Approving…"}
-        size="sm"
-        {primary}
-      />
-      <Button
-        hit="always"
-        class="flex-none"
-        fit="prompt"
-        width="shrink"
-        data-prompt-refuse
-        disabled={disabledOf("deny")}
-        failed={failedOf("deny")}
-        icon={IconClose}
-        label={DENY}
-        onclick={() => answer("deny")}
-        pending={pendingOf("deny")}
-        pendingLabel="Denying…"
-        size="sm"
-        variant="neutral"
-      />
+      <div class="basis-full">
+        <ActRow
+          likely={{
+            "data-prompt-grant": true,
+            disabled: disabledOf("allow"),
+            failed: failedOf("allow"),
+            icon: IconTick,
+            label: approveWord(request.toolName),
+            onclick: () => answer("allow"),
+            pending: pendingOf("allow"),
+            pendingLabel: planAsk ? askWords.goingAhead : "Approving…",
+          }}
+          other={{
+            "data-prompt-refuse": true,
+            disabled: disabledOf("deny"),
+            failed: failedOf("deny"),
+            icon: IconClose,
+            label: DENY,
+            onclick: () => answer("deny"),
+            pending: pendingOf("deny"),
+            pendingLabel: "Denying…",
+          }}
+        />
+      </div>
       {@render wait()}
       {#if standing}
-        <!-- A clear break from the gate above: the scale's widest step
-             (the row's gap and this), with no rule. The grant itself is
-             code, in the code role. -->
+        <!-- Wider than the request, so apart from its answer: the scale's
+             widest step (the row's gap and this), with no rule. The grant
+             itself is code, in the code role. -->
         <div class="basis-full mt-groups">
           <p
             id="{claimId}-standing"
@@ -1565,8 +1535,8 @@
                   class="type-code">{piece.text}</code
                 >{:else}{piece.text}{/if}{/each}
           </p>
-          <!-- A standing grant must read as consequential: the kit's grant
-             (warning tint, warning ink, a real edge). -->
+          <!-- Quiet, its mark on the sentence's edge: the answer above
+               holds the card's one prominent button. -->
           <Button
             aria-describedby="{claimId}-standing"
             disabled={disabledOf("always")}
@@ -1578,7 +1548,8 @@
             pending={pendingOf("always")}
             pendingLabel="Allowing…"
             size="sm"
-            variant="grant"
+            margin="hang-start"
+            variant="ghost"
           />
         </div>
       {/if}

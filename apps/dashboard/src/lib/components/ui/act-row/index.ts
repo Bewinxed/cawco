@@ -1,1 +1,1 @@
-export { default as ActRow } from "./act-row.svelte";
+export { type Act, default as ActRow } from "./act-row.svelte";

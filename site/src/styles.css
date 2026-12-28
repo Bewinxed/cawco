@@ -655,6 +655,7 @@ h1 {
   --app-nest: oklch(70% 0.017 78);
   --app-faint: oklch(81% 0.016 80);
   --app-brand: oklch(64.5% 0.175 33);
+  --app-act: oklch(51% 0.17 33);
   --attn-bg: oklch(91% 0.115 95);
   --attn-ink: oklch(35% 0.075 88);
   --attn-glyph: oklch(57% 0.125 78);
@@ -1038,8 +1039,15 @@ h1 {
   font-size: 1.15em;
 }
 
+/* The product's primary button (theme.css `--color-accent` by day). */
+.app-btn-yes {
+  border-color: transparent;
+  background: var(--app-act);
+  color: oklch(100% 0 0);
+}
+
 .app-btn-yes .icon {
-  color: var(--done-glyph);
+  color: inherit;
 }
 
 .app-btn-solid {
@@ -1348,11 +1356,12 @@ h1 {
   margin-top: 0.2em;
 }
 
-/* Approve and Deny stand at opposite ends, so a hand aiming at one can't land on the other. */
+/* One size, Deny plain and Approve prominent on the trailing side, as the product's answers are (ui/act-row). */
 .choice {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  justify-self: end;
   gap: 0.4em;
 }
 

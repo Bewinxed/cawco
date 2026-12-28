@@ -12,7 +12,7 @@
     hasAgentMark,
   } from "#lib/components/ui/agent-mark/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import * as Collapsible from "#lib/components/ui/collapsible/index.js";
   import { Elevated } from "#lib/components/ui/elevated/index.js";
   /**
@@ -80,9 +80,6 @@
   } from "./present";
   import ReportOutputs from "./ReportOutputs.svelte";
   import { speakerAgent, speakerName } from "./speaker";
-
-  /** The first waiting ask's act: each ask carries one, and the first is the card's. */
-  const claim = claimPrimary();
 
   let { message }: { message: Message } = $props();
 
@@ -671,7 +668,7 @@
       class="list-none m-0 p-0 flex flex-col gap-inside max-w-measure"
       {...reflow()}
     >
-      {#each waiting as ask, index (ask.key)}
+      {#each waiting as ask (ask.key)}
         <li
           data-slot="ask"
           class="rail-line items-start type-body text-tx min-w-0 first:mt-items"
@@ -720,39 +717,29 @@
                     title={delegateReachWords.refused}
                   />
                 {/if}
-                <div data-slot="peers" class="mt-inside">
-                  <ActRow>
-                    {#snippet back()}
-                      <Button
-                        data-deny
-                        aria-label={delegateReachWords.denyAsk(said)}
-                        hit="always"
-                        disabled={busy && answering?.allow === true}
-                        icon={IconClose}
-                        label={delegateReachWords.deny}
-                        onclick={() => answerReach(ask.key, request, false)}
-                        pending={busy && answering?.allow === false}
-                        pendingLabel={delegateReachWords.denying}
-                        size="sm"
-                        variant="neutral"
-                      />
-                    {/snippet}
-                    {#snippet on()}
-                      <Button
-                        data-approve
-                        aria-label={delegateReachWords.allowAsk(said)}
-                        hit="always"
-                        disabled={busy && answering?.allow === false}
-                        icon={IconTick}
-                        label={delegateReachWords.allow}
-                        onclick={() => answerReach(ask.key, request, true)}
-                        pending={busy && answering?.allow === true}
-                        pendingLabel={delegateReachWords.allowing}
-                        size="sm"
-                        primary={index === 0 ? claim : undefined}
-                      />
-                    {/snippet}
-                  </ActRow>
+                <div data-slot="answers" class="mt-inside">
+                  <ActRow
+                    likely={{
+                      "aria-label": delegateReachWords.allowAsk(said),
+                      "data-approve": true,
+                      disabled: busy && answering?.allow === false,
+                      icon: IconTick,
+                      label: delegateReachWords.allow,
+                      onclick: () => answerReach(ask.key, request, true),
+                      pending: busy && answering?.allow === true,
+                      pendingLabel: delegateReachWords.allowing,
+                    }}
+                    other={{
+                      "aria-label": delegateReachWords.denyAsk(said),
+                      "data-deny": true,
+                      disabled: busy && answering?.allow === true,
+                      icon: IconClose,
+                      label: delegateReachWords.deny,
+                      onclick: () => answerReach(ask.key, request, false),
+                      pending: busy && answering?.allow === false,
+                      pendingLabel: delegateReachWords.denying,
+                    }}
+                  />
                 </div>
               {/if}
             </div>

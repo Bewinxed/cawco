@@ -7,7 +7,7 @@
    *   parent does not answer): the ask in its own words, and Answer, which
    *   opens the session where the ask stands;
    * - an approved action filed for it waits on your decision: the call and
-   *   why, with Deny and Approve as peers (The Peer Rule); one that failed
+   *   why, answered by the kit's pair (ActRow); one that failed
    *   or whose outcome is unknown says so, and Remove puts it away;
    * - its newest session failed or was stopped: which, when, and Try again,
    *   a new session (`ended`; the task's own pane carries it in its review);
@@ -25,6 +25,7 @@
    * A stage of kind `you` is a review, drawn by TaskReview: the task's view
    * opens on it.
    */
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import {
     Alert,
     AlertAction,
@@ -257,50 +258,38 @@
               <RowFault reason={actionProblem[action.id] ?? null} />
             </div></AlertDescription
           >
-          <AlertAction data-slot="peers" data-acts
-            ><div
-              class="flex flex-wrap items-center gap-items coarse:gap-groups"
-            >
-              {#if proposed}
-                <Button
-                  data-deny
-                  aria-label="Deny {action.tool} on {action.connection}"
-                  answer="deny"
-                  hit="always"
-                  disabled={deciding !== null}
-                  onclick={() => decide(action, "deny")}
-                  size="sm"
-                  variant="neutral"
-                >
-                  <IconClose />
-                  <span>Deny</span>
-                </Button>
-                <Button
-                  data-approve
-                  aria-label="Approve {action.tool} on {action.connection}"
-                  answer="approve"
-                  hit="always"
-                  disabled={deciding !== null}
-                  onclick={() => decide(action, "approve")}
-                  size="sm"
-                  variant="neutral"
-                >
-                  <IconTick />
-                  <span>Approve</span>
-                </Button>
-              {:else}
-                <Button
-                  disabled={deciding !== null}
-                  onclick={() => decide(action, "checked")}
-                  size="sm"
-                  variant="neutral"
-                >
-                  <IconCheck />
-                  <span>Remove</span>
-                </Button>
-              {/if}
-            </div></AlertAction
-          >
+          <AlertAction data-slot="answers" data-acts>
+            {#if proposed}
+              <ActRow
+                likely={{
+                  "aria-label": `Approve ${action.tool} on ${action.connection}`,
+                  "data-approve": true,
+                  disabled: deciding !== null,
+                  icon: IconTick,
+                  label: "Approve",
+                  onclick: () => decide(action, "approve"),
+                }}
+                other={{
+                  "aria-label": `Deny ${action.tool} on ${action.connection}`,
+                  "data-deny": true,
+                  disabled: deciding !== null,
+                  icon: IconClose,
+                  label: "Deny",
+                  onclick: () => decide(action, "deny"),
+                }}
+              />
+            {:else}
+              <Button
+                disabled={deciding !== null}
+                onclick={() => decide(action, "checked")}
+                size="sm"
+                variant="neutral"
+              >
+                <IconCheck />
+                <span>Remove</span>
+              </Button>
+            {/if}
+          </AlertAction>
         </Alert>
       </section>
     {/each}

@@ -14,7 +14,7 @@
    * An approved action is the same row with the call laid out under its
    * reason: when it runs (in this browser's zone), the connection and the
    * account it signs in as, the tool, and the exact arguments in a well that
-   * scrolls. Deny and Approve are the permission's peers; Approve names the
+   * scrolls. It is answered by the kit's pair (ActRow); Approve names the
    * arguments' hash the hub gave with them, so the hub runs the call shown
    * and refuses any other. One that failed says why (the hub's or the
    * service's words), and one whose call may or may not have happened says
@@ -58,6 +58,7 @@
     proveOnStart,
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
+  import { ActRow } from "#lib/components/ui/act-row/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
   import type { Fact } from "#lib/components/ui/facts/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -311,7 +312,7 @@
 
   /** The hub's refusal of your last decision on an action, in its words. */
   let refusal = $state<string | null>(null);
-  /** A decision on its way: both peers hold until the hub answers. */
+  /** A decision on its way: both answers hold until the hub answers. */
   let deciding = $state(false);
 
   async function decide(decision: "approve" | "deny" | "checked") {
@@ -661,7 +662,7 @@
         <!-- The exact call: when, through which account, the tool, the arguments. -->
         <!-- An approved action: its reason, then the call (when, through, tool)
            as label and value pairs on the meta type, then the arguments in a
-           content well that scrolls, then where it is from, then the peers.
+           content well that scrolls, then where it is from, then the answers.
            Everything the call says is read before the choice is made, in the
            order it is made: when, as whom, what, with what. -->
         <dl
@@ -772,8 +773,8 @@
       {#if item.kind === "tailnet" && item.done}
         <!-- Ticked: the https dashboard to open. -->
         <div
-          data-slot="peers"
-          class="relative col-start-2 col-end-4 row-5 mt-items flex justify-end gap-items coarse:gap-groups"
+          data-slot="answers"
+          class="relative col-start-2 col-end-4 row-5 mt-items flex flex-wrap justify-end gap-items"
         >
           <Button
             href={item.tailnet.dashboard}
@@ -787,8 +788,8 @@
         </div>
       {:else if noticeAnswer}
         <div
-          data-slot="peers"
-          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
+          data-slot="answers"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex flex-wrap justify-end gap-items"
         >
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
@@ -811,45 +812,42 @@
             : item.title
         )}
         <div
-          data-slot="peers"
-          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
+          data-slot="answers"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex flex-wrap justify-end gap-items"
         >
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
           {/if}
-          <Button
-            data-deny
-            aria-label="Deny {who}"
-            answer="deny"
-            hit="always"
-            disabled={held || admitting === true}
-            icon={IconClose}
-            label="Deny"
-            onclick={() => admitOrDeny(false)}
-            pending={admitting === false}
-            pendingLabel="Denying…"
-            size="sm"
-            variant="neutral"
-          />
-          <Button
-            data-approve
-            aria-label="{item.kind === 'pairing' ? 'Approve' : 'Admit'} {who}"
-            answer="approve"
-            hit="always"
-            disabled={held || admitting === false}
-            icon={IconTick}
-            label={item.kind === "pairing" ? "Approve" : "Admit"}
-            onclick={() => admitOrDeny(true)}
-            pending={admitting === true}
-            pendingLabel={item.kind === "pairing" ? "Approving…" : "Admitting…"}
-            size="sm"
-            variant="neutral"
+          <ActRow
+            likely={{
+              "aria-label": `${
+                item.kind === "pairing" ? "Approve" : "Admit"
+              } ${who}`,
+              "data-approve": true,
+              disabled: held || admitting === false,
+              icon: IconTick,
+              label: item.kind === "pairing" ? "Approve" : "Admit",
+              onclick: () => admitOrDeny(true),
+              pending: admitting === true,
+              pendingLabel:
+                item.kind === "pairing" ? "Approving…" : "Admitting…",
+            }}
+            other={{
+              "aria-label": `Deny ${who}`,
+              "data-deny": true,
+              disabled: held || admitting === true,
+              icon: IconClose,
+              label: "Deny",
+              onclick: () => admitOrDeny(false),
+              pending: admitting === false,
+              pendingLabel: "Denying…",
+            }}
           />
         </div>
       {:else if item.kind === "action"}
         <div
-          data-slot="peers"
-          class="relative col-start-2 col-end-4 row-6 mt-items flex justify-end gap-items coarse:gap-groups"
+          data-slot="answers"
+          class="relative col-start-2 col-end-4 row-6 mt-items flex flex-wrap justify-end gap-items"
         >
           {#if refusal}
             <ErrorText
@@ -858,35 +856,26 @@
             />
           {/if}
           {#if approvable}
-            <Button
-              data-deny
-              aria-label="Deny {item.action.tool} on {item.action.connection}"
-              answer="deny"
-              hit="always"
-              disabled={held || deciding}
-              onclick={() => decide("deny")}
-              {onkeydown}
-              size="sm"
-              variant="neutral"
-            >
-              <IconClose />
-              <span>{DENY}</span>
-            </Button>
-            <Button
-              data-approve
-              aria-label="Approve {item.action.tool} on {item.action
-                .connection}"
-              answer="approve"
-              hit="always"
-              disabled={held || deciding}
-              onclick={() => decide("approve")}
-              {onkeydown}
-              size="sm"
-              variant="neutral"
-            >
-              <IconTick />
-              <span>{APPROVE}</span>
-            </Button>
+            <ActRow
+              likely={{
+                "aria-label": `Approve ${item.action.tool} on ${item.action.connection}`,
+                "data-approve": true,
+                disabled: held || deciding,
+                icon: IconTick,
+                label: APPROVE,
+                onclick: () => decide("approve"),
+                onkeydown,
+              }}
+              other={{
+                "aria-label": `Deny ${item.action.tool} on ${item.action.connection}`,
+                "data-deny": true,
+                disabled: held || deciding,
+                icon: IconClose,
+                label: DENY,
+                onclick: () => decide("deny"),
+                onkeydown,
+              }}
+            />
           {:else}
             <Button
               aria-label="Remove {item.action.tool} on {item.action
@@ -906,30 +895,28 @@
       {:else if item.kind === "offer"}
         {const offer = $derived(item.offer)}
         <div
-          data-slot="peers"
-          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
+          data-slot="answers"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex flex-wrap justify-end gap-items"
         >
           {#if refusal}
             <ErrorText message={refusal} title="The hub refused that answer" />
           {/if}
           {#if offer.kind === "outsider"}
-            <Button
-              disabled={held || offering === "yes"}
-              label={outsiderWords.drop}
-              onclick={() => answerOffer(false)}
-              pending={offering === "no"}
-              pendingLabel={outsiderWords.dropping}
-              size="sm"
-              variant="neutral"
-            />
-            <Button
-              disabled={held || offering === "no"}
-              label={outsiderWords.letThrough}
-              onclick={() => answerOffer(true)}
-              pending={offering === "yes"}
-              pendingLabel={outsiderWords.lettingThrough}
-              size="sm"
-              variant="neutral"
+            <ActRow
+              likely={{
+                disabled: held || offering === "no",
+                label: outsiderWords.letThrough,
+                onclick: () => answerOffer(true),
+                pending: offering === "yes",
+                pendingLabel: outsiderWords.lettingThrough,
+              }}
+              other={{
+                disabled: held || offering === "yes",
+                label: outsiderWords.drop,
+                onclick: () => answerOffer(false),
+                pending: offering === "no",
+                pendingLabel: outsiderWords.dropping,
+              }}
             />
           {:else if offer.kind === "lfs-refused"}
             <Button
@@ -942,23 +929,21 @@
               variant="neutral"
             />
           {:else}
-            <Button
-              disabled={held || offering === "yes"}
-              label={offerWords.notNow}
-              onclick={() => answerOffer(false)}
-              pending={offering === "no"}
-              pendingLabel={offerWords.notNowPending}
-              size="sm"
-              variant="neutral"
-            />
-            <Button
-              disabled={held || offering === "no"}
-              label={offerWords.build}
-              onclick={() => answerOffer(true)}
-              pending={offering === "yes"}
-              pendingLabel={offerWords.filing}
-              size="sm"
-              variant="neutral"
+            <ActRow
+              likely={{
+                disabled: held || offering === "no",
+                label: offerWords.build,
+                onclick: () => answerOffer(true),
+                pending: offering === "yes",
+                pendingLabel: offerWords.filing,
+              }}
+              other={{
+                disabled: held || offering === "yes",
+                label: offerWords.notNow,
+                onclick: () => answerOffer(false),
+                pending: offering === "no",
+                pendingLabel: offerWords.notNowPending,
+              }}
             />
           {/if}
         </div>

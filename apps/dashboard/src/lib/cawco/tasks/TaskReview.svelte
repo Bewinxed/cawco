@@ -31,8 +31,9 @@
   import { detach } from "@cawco/core/detach";
   import { commonWords } from "@cawco/core/words/common";
   import { taskReviewWords as words } from "@cawco/core/words/task-review";
+  import { type Act, ActRow } from "#lib/components/ui/act-row/index.js";
   import { Badge } from "#lib/components/ui/badge/index.js";
-  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button } from "#lib/components/ui/button/index.js";
   import {
     IconArrowUpRight,
     IconArtifactPage,
@@ -73,8 +74,6 @@
   import { openBeside } from "./beside.svelte";
   import ArtifactStage from "./stage/ArtifactStage.svelte";
   import { TaskCommenting } from "./task-comment.svelte";
-
-  const primary = claimPrimary();
 
   let {
     projectId,
@@ -286,6 +285,28 @@
       await retryTask(projectId, task.id);
       onchanged(await readTask(projectId, task.id));
     });
+
+  /** The answer that carries the task on: a new session where its last one ended, else the next stage. */
+  const onward = $derived.by<Act | undefined>(() => {
+    if (ended) {
+      return {
+        disabled: acting !== null && acting !== "retry",
+        label: commonWords.tryAgain,
+        onclick: tryAgain,
+        pending: acting === "retry",
+        pendingLabel: "Starting…",
+      };
+    }
+    if (deciding && approveTo) {
+      return {
+        disabled: noteGoing || (acting !== null && acting !== "approve"),
+        label: words.approve(stageLabel(approveTo.name)),
+        onclick: approve,
+        pending: acting === "approve",
+        pendingLabel: words.approving,
+      };
+    }
+  });
 
   /** The words line: its summary, unless the stage carries its words. */
   const wordsLine = $derived(summary.length > 0 && !wordsStage);
@@ -553,44 +574,25 @@
         </p>
       {/if}
       <RowFault reason={problem} />
-      <div data-slot="acts" class="flex flex-wrap items-center gap-items">
-        {#if ended}
-          <Button
-            {primary}
-            disabled={acting !== null && acting !== "retry"}
-            label={commonWords.tryAgain}
-            onclick={tryAgain}
-            pending={acting === "retry"}
-            pendingLabel="Starting…"
-            size="sm"
-          />
-        {:else if deciding && approveTo}
-          <Button
-            {primary}
-            disabled={noteGoing || (acting !== null && acting !== "approve")}
-            label={words.approve(stageLabel(approveTo.name))}
-            onclick={approve}
-            pending={acting === "approve"}
-            pendingLabel={words.approving}
-            size="sm"
-          />
-        {/if}
-        {#if back}
-          <Button
-            aria-describedby="back-{task.id}-by"
-            disabled={noteGoing || (acting !== null && acting !== "back")}
-            label={words.sendBack(stageLabel(back.stage))}
-            onclick={sendBack}
-            pending={acting === "back"}
-            pendingGlyph="sending"
-            pendingLabel={words.sendingBack}
-            size="sm"
-            variant="neutral"
-          />
-        {/if}
-      </div>
+      <ActRow
+        likely={onward}
+        other={back
+          ? {
+              "aria-describedby": `back-${task.id}-by`,
+              disabled: noteGoing || (acting !== null && acting !== "back"),
+              label: words.sendBack(stageLabel(back.stage)),
+              onclick: sendBack,
+              pending: acting === "back",
+              pendingGlyph: "sending",
+              pendingLabel: words.sendingBack,
+            }
+          : undefined}
+      />
       {#if back}
-        <p class="m-0 type-meta text-tx-2 text-pretty" id="back-{task.id}-by">
+        <p
+          class="m-0 type-meta text-end text-tx-2 text-pretty"
+          id="back-{task.id}-by"
+        >
           {backBy}
         </p>
       {/if}
