@@ -7,11 +7,14 @@
  * folder comes back.
  */
 import { stat } from "node:fs/promises";
+import { dirname } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import { cawcoDataDir, cawcoHomeDir } from "@cawco/core/paths/roots";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { KindedError } from "@cawco/core/relaunch";
+import { storeWords } from "@cawco/core/words/harness";
 import { spawnWords } from "@cawco/core/words/spawn";
+import { folderShut } from "./conversation-store";
 import { within } from "./remove-folder";
 import { diskAway } from "./seen-folders";
 import { cloneRemoved } from "./workspace-records";
@@ -34,6 +37,23 @@ const isCawcos = (path: string): boolean =>
 export const refuseClosed = async (path: string): Promise<void> => {
   if (await cloneRemoved(path)) {
     throw folderGone(spawnWords.workspaceFolderGone(path));
+  }
+};
+
+/**
+ * Refuses a start in the workspace copy at `path`, where none stands, while it
+ * may come back by itself: what holds it does not read, a link that leads
+ * nowhere among it, or is the empty folder its disk was mounted on. A copy
+ * that is gone from a folder that is there was removed, and is not waited for
+ * (boundary/ensure.ts `refuseGone`).
+ */
+export const refuseAwayCopy = async (path: string): Promise<void> => {
+  const holder = dirname(path);
+  const why =
+    (await folderShut(path)) ??
+    ((await diskAway(holder)) ? storeWords.inItsPlace(holder) : undefined);
+  if (why !== undefined) {
+    throw folderGone(spawnWords.workspaceAway(why));
   }
 };
 

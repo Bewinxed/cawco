@@ -577,7 +577,8 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * and never read fails with it, saying why (sends.ts `failWithSession`).
    * Only when its machine had no place to write what the start needs is all
    * of it kept for its next start, which the reader makes once there is room.
-   * One whose conversation can't be read now goes on by itself once it can
+   * One whose folder is gone or whose conversation can't be read now goes on
+   * by itself once it is back
    * (places-back.ts), so its work item stays open, and its parent is told.
    * The owner's own session pushes that it failed (push.ts `sessionFailed`);
    * one another session directs tells that one, and the person too when its
@@ -604,7 +605,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     const ends =
       item !== undefined &&
       isLive(item.state) &&
-      ctx.db.waitsForPlace(instanceId) !== "store";
+      ctx.db.waitsForPlace(instanceId) === undefined;
     const directed = row && !ends && controllerOf(row) !== null;
     if (directed) {
       ctx.reportToParent(row, reason, true);

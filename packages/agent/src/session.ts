@@ -8,6 +8,7 @@
  */
 
 import { hostname } from "node:os";
+import { dirname } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { RESOLVE_PERMISSION, WITHDRAW_PERMISSION } from "@cawco/core/ask-tools";
 import type { AskAnswer } from "@cawco/core/asks";
@@ -370,6 +371,7 @@ import { SpinOffs } from "./spin-offs";
 import {
   folderGone,
   mayMake,
+  refuseAwayCopy,
   refuseClosed,
   refuseMissing,
 } from "./start-folder";
@@ -6914,6 +6916,7 @@ async function workdirFor(
   }
   // Refused as its boundary refuses it, before the start gets that far.
   if (payload.workspace && !(await isDirectory(payload.workspace.path))) {
+    await refuseAwayCopy(payload.workspace.path);
     return await refuseGone(payload.workspace);
   }
   if (workspace && !(await isDirectory(workspace.path))) {
@@ -6934,6 +6937,10 @@ async function folderFor(
     payload.scratchWorktree;
   if (workdir === payload.cwd && !(payload.reattachOnly || cawcos)) {
     await ranIn(workdir);
+  }
+  if (workdir !== undefined && payload.workspace) {
+    // What holds the copies may be a disk of its own (start-folder.ts `refuseAwayCopy`).
+    await ranIn(dirname(payload.workspace.path));
   }
   return workdir;
 }

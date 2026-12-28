@@ -72,6 +72,9 @@ export const spawnWords = {
   /** The same for a session that works in a workspace whose copy of the files at `path` was cleared once its work was over: nobody can put that back by hand. */
   workspaceFolderGone: (path: string) =>
     `The workspace this session worked in was closed, and its folder ${path} with it, so the session didn't start. ${KEPT} Continue it in a new session in another folder.`,
+  /** The same for a workspace whose copy is where it was, on a disk that isn't there or in a folder that can't be opened (`why`, core harness.ts `storeWords`). */
+  workspaceAway: (why: string) =>
+    `The workspace this session works in can't be read now: ${why}. So the session didn't start. ${KEPT} Once it can be read again the session goes on by itself.`,
   /** A message to a session still running in such a workspace, which was closed under it: that message is not kept. */
   workspaceFolderLost: (path: string) =>
     `The workspace this session works in was closed, and its folder ${path} with it, so it can't go on there. Continue it in a new session in another folder.`,

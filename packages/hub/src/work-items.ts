@@ -2594,8 +2594,8 @@ export const createWorkItems = ({
       }
       return;
     }
-    // One that waits for its conversation to be read goes on once it is (places-back.ts).
-    if (row.status === "error" && db.waitsForPlace(row.id) !== "store") {
+    // One that waits for its folder or its conversation goes on once that is back (places-back.ts).
+    if (row.status === "error" && db.waitsForPlace(row.id) === undefined) {
       sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
     }
   };
@@ -7588,6 +7588,13 @@ export const createWorkItems = ({
       }
       const [workspace] = db.workspacesNamed(item.workspaceId);
       return workspace && workspaces.copyLost(workspace);
+    },
+
+    /** Whether `row`'s item works in a workspace that was closed: nothing opens that again by itself. */
+    workspaceClosed(row: Pick<InstanceRow, "workItemId">): boolean {
+      const item = row.workItemId ? db.workItem(row.workItemId) : undefined;
+      const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+      return workspace?.state === "archived";
     },
 
     /** {@link sessionFailed}: a restart cut its turn and nothing can resume it. */

@@ -10,10 +10,9 @@
  *   back, or a folder opens (agent conversation-store.ts `hearsOf`).
  *
  * What it was sent waits meanwhile (schema `folderGone`, `storeUnread`), and
- * so does the open work item of one whose conversation can't be read
- * (work-items.ts `followSessions`). Its machine is asked while something it
- * was sent waits for a turn, or that item does, and the session is started
- * as that send would have started it.
+ * so does its open work item (work-items.ts `followSessions`). Its machine is
+ * asked while something it was sent waits for a turn, or that item does, and
+ * the session is started as that send would have started it.
  */
 import { CONTROL_HEARS_OF } from "@cawco/core/session/controls";
 import type { ClosureContext } from "./closure-context";
@@ -90,8 +89,7 @@ export const watchPlacesBack = (deps: PlacesBackDeps): void => {
       if (
         !looking.has(one.id) &&
         registry.agent(one.machineId) &&
-        (deps.owedTurn(one.id) ||
-          (one.waits === "store" && working.has(one.id)))
+        (deps.owedTurn(one.id) || working.has(one.id))
       ) {
         look(one).catch((error: unknown) =>
           console.warn(
