@@ -488,25 +488,52 @@ export const readChanges = async (
   };
 };
 
-/** Every file and folder in F's `rel`, whatever put it there: what goes when the delegate's file takes that folder's place and that is settled. */
-const allOf = async ({ has, layer }: Scan, rel: string): Promise<Taken> => {
+/** Every file and folder in F's `rel`, whatever put it there, into `files` and `folders`. */
+const allOf = async (
+  { has, layer }: Scan,
+  rel: string,
+  { files, folders }: { files: Map<string, Version>; folders: Set<string> }
+): Promise<void> => {
   const { folder } = layer;
-  const taken: Taken = { files: [], folders: [], stays: [] };
   const down = async (path: string): Promise<void> => {
     const info = await entryIn(folder, path);
     if (!info?.isDirectory()) {
       if (info) {
-        taken.files.push({ path, stands: await has(path) });
+        files.set(path, await has(path));
       }
       return;
     }
     for (const name of await namesAt(nameIn(folder, path))) {
       await down(nameIn(path, name));
     }
-    taken.folders.push(path);
+    folders.add(path);
   };
   await down(rel);
-  return taken;
+};
+
+/**
+ * What goes of a folder of F's once the `conflicts` in it are settled: what
+ * was `taken` of it as the work's to take, and what stands at each path that
+ * was settled, all of which is saved first ({@link toSave}). Whatever else is
+ * there came since, and nobody was asked about it: its folder can't go then,
+ * which stops the landing ({@link takeReplaced}).
+ */
+const withSettled = async (
+  scan: Scan,
+  taken: Taken,
+  conflicts: readonly Conflict[]
+): Promise<Taken> => {
+  const files = new Map(taken.files.map(({ path, stands }) => [path, stands]));
+  const folders = new Set(taken.folders);
+  for (const { path } of conflicts) {
+    await allOf(scan, path, { files, folders });
+  }
+  const depth = (path: string): number => path.split("/").length;
+  return {
+    files: [...files].map(([path, stands]) => ({ path, stands })),
+    folders: [...folders].sort((a, b) => depth(b) - depth(a)),
+    stays: [],
+  };
 };
 
 /**
@@ -1376,11 +1403,10 @@ export const landChanges = async (
       ...set.respelled,
     ]);
   }
-  // A settled folder of F's goes whole for the delegate's file.
   const steps = await Promise.all(
     read.map(async ({ conflicts: its, step }) =>
       step.taken && its.length > 0
-        ? { ...step, taken: await allOf(scan, step.change.path) }
+        ? { ...step, taken: await withSettled(scan, step.taken, its) }
         : step
     )
   );
