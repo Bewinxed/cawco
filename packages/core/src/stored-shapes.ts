@@ -6387,6 +6387,7 @@ const RegisterAckPayloadShape = /* @__PURE__ */ builtOnUse(() =>
       ingested: z.record(z.string(), IngestMarkShape.unwrap()),
       instances: z.array(z.string()),
       machineCredential: z.string(),
+      namesConversations: z.literal(true).optional(),
       ok: z.literal(true),
       parkedAsks: z.record(z.string(), z.array(z.string())).optional(),
       previewOrigins: HubPreviewOriginsShape.unwrap().optional(),

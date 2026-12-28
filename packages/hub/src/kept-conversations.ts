@@ -1,7 +1,9 @@
 /**
  * Which of each machine's Claude conversations have to stay, told to the
  * machine as it connects and every {@link KEEP_EVERY_MS} after (agent
- * claude-kept.ts says what takes them, and how one is kept).
+ * claude-kept.ts says what takes them, and how one is kept). Every other
+ * harness's are named to it at the same times, as nothing else says what a
+ * store there should hold (agent conversation-store.ts `nameStores`).
  *
  * - **Stays:** a conversation of a session nobody delegated, the person's
  *   own, for as long as its row stands; and a delegate's while its work is
@@ -45,6 +47,7 @@ import type { ParkedAsk } from "@cawco/core/frames";
 import type { InstanceStatus } from "@cawco/core/protocol";
 import {
   CONTROL_KEEP_CONVERSATIONS,
+  CONTROL_NAME_CONVERSATIONS,
   type KeepConversationsRequest,
   knowsNotControl,
 } from "@cawco/core/session/controls";
@@ -252,10 +255,37 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
       })
     );
 
+  /** Machine `machineId` told which conversations of the other harnesses ran there. Never fails: one that can't be told is told again, and an agent from before this takes no such word. */
+  const name = (machineId: string): Effect.Effect<void> =>
+    Effect.tryPromise({
+      try: () =>
+        call(machineId, CONTROL_NAME_CONVERSATIONS, [
+          db.keptConversations.ran(machineId),
+        ]),
+      catch: (error) => error,
+    }).pipe(
+      Effect.catch((error) =>
+        Effect.sync(() => {
+          if (!knowsNotControl(error, CONTROL_NAME_CONVERSATIONS)) {
+            console.warn(
+              `[kept-conversations] ${machineName(machineId)} could not be told which conversations ran there: ${error instanceof Error ? error.message : String(error)}`
+            );
+          }
+        })
+      )
+    );
+
+  /** Both words to machine `machineId`. */
+  const tellAll = (machineId: string): Effect.Effect<void> =>
+    Effect.all([tell(machineId), name(machineId)], {
+      concurrency: "unbounded",
+      discard: true,
+    });
+
   lifetime.fork(
     "conversations kept",
     Effect.suspend(() =>
-      Effect.forEach(online(), (machineId) => tell(machineId), {
+      Effect.forEach(online(), tellAll, {
         concurrency: "unbounded",
         discard: true,
       })
@@ -271,7 +301,7 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
   return {
     /** Machine `machineId` connected: told all of it. */
     connected: (machineId: string): void => {
-      lifetime.fork("conversations kept", tell(machineId));
+      lifetime.fork("conversations kept", tellAll(machineId));
     },
     /** A session's row on `machineId` is gone: where its files stay, they are handed back now. */
     rowGone: (machineId: string): void => {

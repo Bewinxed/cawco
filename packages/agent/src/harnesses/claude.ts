@@ -6997,6 +6997,10 @@ class ClaudeHarness implements Harness<"claude"> {
     return claudeLaunchSpill(spec, cwd, workspace, await launchAccountOf(spec));
   }
 
+  storesOf(): Promise<undefined> {
+    return Promise.resolve(undefined);
+  }
+
   /** Its account's config dir, from what is kept of it where a clean-up took it there; none where that dir isn't the account's own now (accounts.ts `accountAway`). */
   async startsIn(ask: StartAsk): Promise<StartPlace> {
     // A start with neither is refused in words by its launch.

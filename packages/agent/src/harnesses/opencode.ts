@@ -112,6 +112,7 @@ import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
   CONTROL_FOLDER_COMMANDS,
   CONTROL_MODEL_CATALOG,
+  type RanConversation,
 } from "@cawco/core/session/controls";
 import { serverEnvironment } from "@cawco/core/session-env";
 import type {
@@ -179,6 +180,8 @@ import {
   folderShut,
   forgetStoresIn,
   lookAt,
+  type NamedStore,
+  namedIn,
   notHeld,
   provenAbsent,
   type StartPlace,
@@ -7657,6 +7660,11 @@ class OpencodeHarness implements Harness<"opencode"> {
     workspace: string
   ): Promise<{ dir: string; spec: SpawnPayload }> {
     return { dir: workspaceSpillDir(workspace, spec.instanceId), spec };
+  }
+
+  async storesOf(ran: readonly RanConversation[]): Promise<NamedStore[]> {
+    const homes = await readHomes();
+    return namedIn(ran, ({ sessionId }) => storeOfHome(homes[sessionId] ?? ""));
   }
 
   /** The database of the server its conversation is on; a new one's, its account's, but in a workspace, whose server is known only as it starts. */

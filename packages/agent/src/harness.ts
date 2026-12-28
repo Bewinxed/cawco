@@ -46,6 +46,7 @@ import {
   type CarrySessionRequest,
   type EndedTask,
   type MoveEnded,
+  type RanConversation,
   unknownControlWords,
 } from "@cawco/core/session/controls";
 import type {
@@ -61,7 +62,7 @@ import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import type { leakWords } from "@cawco/core/words/leaks";
 import { Schema } from "effect";
-import type { StartPlace, StoreUnread } from "./conversation-store";
+import type { NamedStore, StartPlace, StoreUnread } from "./conversation-store";
 import type { FleetPart } from "./fleet-parts";
 import type { TreeTop } from "./folder-tree";
 import type { HarnessCli } from "./harness-cli";
@@ -972,6 +973,10 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
   startsIn: (ask: StartAsk) => Promise<StartPlace | undefined>;
   /** What a stored session ran with, from this harness's own records (core `StoredRun`). */
   storedRun: (sessionKey: string, dir?: string) => Promise<StoredRun>;
+  /** Each store the conversations `ran` were in, with those of it (conversation-store.ts `nameStores`). Undefined for Claude Code, whose own pass names them (claude-kept.ts). */
+  storesOf: (
+    ran: readonly RanConversation[]
+  ) => Promise<NamedStore[] | undefined>;
   /** The subagent this frame starts or ends, for the pulse's count of a session's running subagents; which frames say so is the harness's. */
   subagentChange: (message: NeutralMessage) => SubagentChange | undefined;
   /**

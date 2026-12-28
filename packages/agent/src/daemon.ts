@@ -151,6 +151,7 @@ import {
   CONTROL_COMMIT_MAKERS,
   CONTROL_GIVE_UP_STORE,
   CONTROL_HEARS_OF,
+  CONTROL_NAME_CONVERSATIONS,
   CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_SEARCH_TRANSCRIPTS,
   CONTROL_TRANSCRIPT_PLACES,
@@ -4203,6 +4204,9 @@ const startDaemon = (rediscover = false) =>
       folderMoveLane
     );
     supervisor.declareControl(CONTROL_GIVE_UP_STORE, giveUp);
+    supervisor.declareControl(CONTROL_NAME_CONVERSATIONS, (ran) =>
+      supervisor.nameConversations(ran)
+    );
     supervisor.declareControl(CONTROL_HEARS_OF, (ask) =>
       supervisor.hearsOf(ask)
     );

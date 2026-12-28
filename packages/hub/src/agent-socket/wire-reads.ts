@@ -64,6 +64,7 @@ export const registerAck = (
     gitOrigins,
     hubEpoch: HUB_EPOCH,
     machineCredential,
+    namesConversations: true,
     sessionLimits,
     // What the agent serves on its own computer's loopback (agent
     // hub-loopback.ts), and whether that computer is this hub's: then nothing.

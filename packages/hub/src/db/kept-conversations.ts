@@ -7,7 +7,10 @@
 import { CLAUDE } from "@cawco/core/harness/claude";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceStatus } from "@cawco/core/protocol";
-import type { StoredConversation } from "@cawco/core/session/controls";
+import type {
+  RanConversation,
+  StoredConversation,
+} from "@cawco/core/session/controls";
 import {
   and,
   eq,
@@ -72,6 +75,8 @@ export interface KeptConversationsDb {
   readonly ofSession: (instanceId: string) => OwnConversation[];
   /** Every Claude conversation of the sessions on `machineId`, however long ago each ran, but of one being deleted: its deletion takes it. */
   readonly on: (machineId: string) => SessionConversation[];
+  /** Every conversation of another harness than Claude Code of the sessions on `machineId`, but of one being deleted, and one marked gone. */
+  readonly ran: (machineId: string) => RanConversation[];
   /** The sessions on `machineId` that went on from conversation `sessionId`, and stand. */
   readonly wentOnFrom: (machineId: string, sessionId: string) => string[];
   /** The sessions whose work is open by the hub's own rows: a live work item, a workspace that stands or is held, a message not read yet, a wait on a step of their plan. */
@@ -217,6 +222,47 @@ export const keptConversationsDb = (
         )
         .all()
         .map((row) => ({ ...row, gone: false })),
+    ],
+    ran: (machineId) => [
+      ...db
+        .select({
+          accountId: instances.accountId,
+          harness: instances.harness,
+          sessionId: instances.sessionId,
+        })
+        .from(instances)
+        .where(
+          and(
+            standsOn(machineId),
+            ne(instances.harness, CLAUDE.kind),
+            or(
+              isNull(instances.lastErrorKind),
+              ne(instances.lastErrorKind, "conversation-gone")
+            )
+          )
+        )
+        .all()
+        .flatMap(({ sessionId, ...one }) =>
+          sessionId === null ? [] : [{ ...one, sessionId }]
+        ),
+      ...db
+        .select({
+          accountId: instanceConversations.accountId,
+          harness: instanceConversations.harness,
+          sessionId: instanceConversations.sessionId,
+        })
+        .from(instanceConversations)
+        .innerJoin(
+          instances,
+          eq(instances.id, instanceConversations.instanceId)
+        )
+        .where(
+          and(
+            standsOn(machineId),
+            ne(instanceConversations.harness, CLAUDE.kind)
+          )
+        )
+        .all(),
     ],
     handedBack: (machineId, sessionIds) => {
       if (!isReadonlyArrayNonEmpty(sessionIds)) {

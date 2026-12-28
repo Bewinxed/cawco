@@ -24,7 +24,10 @@ import { AGY } from "@cawco/core/harness/agy";
 import { isEffortLevel } from "@cawco/core/harness/kinds";
 import { agyFleetRoot } from "@cawco/core/paths/harnesses";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import { CONTROL_FOLDER_COMMANDS } from "@cawco/core/session/controls";
+import {
+  CONTROL_FOLDER_COMMANDS,
+  type RanConversation,
+} from "@cawco/core/session/controls";
 import type {
   AuthState,
   NeutralSessionInfo,
@@ -38,8 +41,11 @@ import { beforeAccountGoes } from "../accounts";
 import { toolVersion } from "../capabilities";
 import {
   absentAnywhere,
+  type NamedStore,
+  namedIn,
   provenAbsent,
   type StartPlace,
+  type Store,
 } from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
@@ -132,6 +138,19 @@ const AGY_CAPABILITIES: HarnessCapabilities = {
   // Code's, which agy does not load.
   plugins: false,
 };
+
+/** The store conversation `sessionId`, or a new one, of account `accountId` is in: the account's, or agy's own where the person began it in agy's terminal (agy-sessiond.ts `continuesOwn`). */
+const storeOf = (
+  accountId: string | null,
+  sessionId: string | undefined
+): Store =>
+  conversationsOf(
+    accountId === null ||
+      (sessionId !== undefined &&
+        existsSync(conversationDatabase(ownStore(), sessionId)))
+      ? ownStore()
+      : accountStore(accountId)
+  );
 
 class AgyHarness implements Harness<"agy"> {
   constructor() {
@@ -386,15 +405,15 @@ class AgyHarness implements Harness<"agy"> {
     provenAbsent("agy", await absentAnywhere("agy", sessionKey));
   }
 
-  /** Its account's own store of conversations, or agy's own where the person began the conversation in agy's terminal (agy-sessiond.ts `continuesOwn`). */
+  storesOf(ran: readonly RanConversation[]): Promise<NamedStore[]> {
+    return Promise.resolve(
+      namedIn(ran, ({ accountId, sessionId }) => storeOf(accountId, sessionId))
+    );
+  }
+
   startsIn({ accountDir, resume }: StartAsk): Promise<StartPlace> {
-    const own =
-      resume !== undefined &&
-      existsSync(conversationDatabase(ownStore(), resume.sessionKey));
     return Promise.resolve({
-      store: conversationsOf(
-        accountDir && !own ? accountStore(accountDir.accountId) : ownStore()
-      ),
+      store: storeOf(accountDir?.accountId ?? null, resume?.sessionKey),
     });
   }
 

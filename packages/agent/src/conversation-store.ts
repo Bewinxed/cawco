@@ -29,7 +29,15 @@
  * is never said to be gone by that store. It is once it is found anywhere,
  * or once the person says that nothing else was there ({@link giveUp}). A
  * folder that holds one of them is the store they were in, whenever it was
- * last written to.
+ * last written to. The hub names them as the machine connects and every hour
+ * (Claude Code's in its own pass, claude-kept.ts; every other harness's by
+ * {@link nameStores}); until it has, a store says of none that it is gone
+ * ({@link hubNames}).
+ *
+ * A STORE OF THE PERSON'S OWN takes no mark, as CawCo writes nothing into it:
+ * agy's own home. It is known by the folder it is, by its inode and birth
+ * time, or by a conversation in it that was on its record, as a store put back
+ * from a copy has.
  *
  * NOTHING STARTS ON A STORE THAT DOES NOT READ ({@link refuseShut}): asked
  * once before every start, whichever the harness (harness.ts `startsIn`), and
@@ -64,9 +72,10 @@ import {
 import { basename, dirname, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
-import { makeLock } from "@cawco/core/keyed-lock";
+import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { conversationStoresDir } from "@cawco/core/paths/harnesses";
 import { conversationGone, KindedError } from "@cawco/core/relaunch";
+import type { RanConversation } from "@cawco/core/session/controls";
 import { writeStateFile } from "@cawco/core/state-file";
 import { controlWords } from "@cawco/core/words/controls";
 import { harnessWords, storeWords } from "@cawco/core/words/harness";
@@ -147,10 +156,12 @@ const StoreRecordSchema = Schema.Struct({
   at: Schema.Array(Schema.String),
   /** The conversations in it, by the folder of it they are in. */
   held: Schema.Record(Schema.String, Schema.Array(Schema.String)),
-  /** What its mark says. */
+  /** What its mark says, or which folder it is, where it takes none ({@link Store.unmarked}). */
   id: Schema.String,
   /** The conversations the hub named that were not in it at the first look it named any (module doc); absent before that look. */
   unmet: Schema.optional(Schema.Array(Schema.String)),
+  /** It takes no mark ({@link Store.unmarked}). */
+  unmarked: Schema.optional(Schema.Literal(true)),
 });
 type StoreRecord = typeof StoreRecordSchema.Type;
 
@@ -222,8 +233,14 @@ const recordsOf = async (
 };
 
 /** Whether the store of `record` is where it was last found. */
-const isHere = async ({ at, id }: StoreRecord): Promise<boolean> =>
-  (await Promise.all(at.map(markAt))).includes(id);
+const isHere = async ({ at, id, unmarked }: StoreRecord): Promise<boolean> =>
+  (await Promise.all(at.map(unmarked ? folderAt : markAt))).includes(id);
+
+/** The folder at `root` as an id: its inode and birth time, which a rename and a remount keep. None where nothing is there, or it can't be looked at. */
+const folderAt = async (root: string): Promise<string | undefined> => {
+  const info = await stat(root, { bigint: true }).catch(() => undefined);
+  return info?.isDirectory() ? `${info.ino}-${info.birthtimeNs}` : undefined;
+};
 
 /** The id of the store at `root` by its mark; none where it has none, or can't be read. */
 const markAt = async (root: string): Promise<string | undefined> =>
@@ -234,7 +251,7 @@ const markAt = async (root: string): Promise<string | undefined> =>
 export interface Store {
   readonly harness: HarnessKind;
   readonly root: string;
-  /** The person's own, which CawCo writes nothing into: it is taken for the store while it holds a conversation. */
+  /** The person's own, which CawCo writes nothing into: it is known by the folder it is (module doc). */
   readonly unmarked?: true;
   readonly walk: () => Promise<StoreWalk>;
 }
@@ -386,7 +403,7 @@ const lastHere = async (
 /**
  * Whether the unmarked folder at `root`, where the stores `known` were, is a
  * store of its own: it holds a conversation one of them was named and never
- * had, or a folder of conversations in it has not changed since before one
+ * had, or, where it takes no mark, one on record of one of them; or a folder of conversations in it has not changed since before one
  * of them was last there, so none of it was made in its place. A disk that
  * was away as CawCo first looked is back so.
  */
@@ -395,7 +412,11 @@ const isItsOwn = async (
   known: readonly StoreRecord[],
   walk: StoreWalk
 ): Promise<boolean> => {
-  if (known.some(({ unmet }) => unmet?.some((id) => holdsOne(walk, id)))) {
+  const tells = known.flatMap(({ held, unmarked, unmet = [] }) => [
+    ...unmet,
+    ...(unmarked ? Object.values(held).flat() : []),
+  ]);
+  if (tells.some((id) => holdsOne(walk, id))) {
     return true;
   }
   const here = Math.max(
@@ -472,12 +493,34 @@ const knownAt = async (
 };
 
 /** What `read`, a walk through the store at `root`, comes to, by the marks and the records (module doc), which are kept as it found them. `named`: the conversations the hub says ran in it, where the asker knows. */
-export const recorded = async (
+export const recorded = (
   store: Pick<Store, "harness" | "root" | "unmarked">,
   read: StoreWalk,
   named?: ReadonlySet<string>
+): Promise<StoreLook> =>
+  recording.run(store.harness, () => recordedNow(store, read, named));
+
+/** The id of what is at `root`, where it is a store known here: its mark, or, where it takes none, the folder it is, on one of `records`. */
+const idAt = async (
+  { root, unmarked }: Pick<Store, "root" | "unmarked">,
+  records: readonly StoreRecord[]
+): Promise<string | undefined> => {
+  if (!unmarked) {
+    return await markAt(root);
+  }
+  const folder = await folderAt(root);
+  return records.find((one) => one.id === folder)?.id;
+};
+
+/** One look at a harness's stores is put on record at a time: each adds to what the one before it wrote. */
+const recording = makeKeyedLock<HarnessKind>();
+
+const recordedNow = async (
+  store: Pick<Store, "harness" | "root" | "unmarked">,
+  read: StoreWalk,
+  named: ReadonlySet<string> | undefined
 ): Promise<StoreLook> => {
-  const { harness, root, unmarked } = store;
+  const { harness, root } = store;
   const records = [...(await recordsOf(harness)).values()];
   const { given, known } = await knownAt(harness, root, records);
   const stands = await isThere(root);
@@ -485,7 +528,8 @@ export const recorded = async (
   const { faults } = walk;
   const holds = [...walk.held.values()].some((ids) => ids.length > 0);
   const fault = faults.get("");
-  let id = fault === undefined ? await markAt(root) : undefined;
+  const refused = stands && fault !== undefined ? { refused: fault } : {};
+  let id = fault === undefined ? await idAt(store, records) : undefined;
   if (
     id === undefined &&
     known.length > 0 &&
@@ -494,31 +538,53 @@ export const recorded = async (
     return {
       away: fault ?? storeWords.inItsPlace(root),
       faults,
-      ...(stands && fault !== undefined ? { refused: fault } : {}),
+      ...refused,
       root,
     };
   }
-  if (id === undefined && holds && !unmarked) {
-    id = await mark(root);
+  if (holds) {
+    id ??= await newId(store);
   }
-  if (id !== undefined) {
-    const was = records.find((one) => one.id === id) ?? {
-      at: [],
-      held: {},
-      id,
-    };
-    return await putOnRecord(store, was, walk, named);
-  }
+  return id === undefined
+    ? { ...offRecord(root, faults, holds || given), ...refused }
+    : await putOnRecord(
+        store,
+        records.find((one) => one.id === id) ?? newRecord(store, id),
+        walk,
+        named
+      );
+};
+
+/** What the store at `root`, on no record yet, is known by from now on; undefined where it takes no mark. */
+const newId = ({
+  root,
+  unmarked,
+}: Pick<Store, "root" | "unmarked">): Promise<string | undefined> =>
+  unmarked ? folderAt(root) : mark(root);
+
+const newRecord = (
+  { unmarked }: Pick<Store, "unmarked">,
+  id: string
+): StoreRecord => ({
+  at: [],
+  held: {},
+  id,
+  ...(unmarked ? { unmarked } : {}),
+});
+
+/** The look at what is at `root` and on no record; `known`: something was seen there, or the person said what is there is the store. */
+const offRecord = (
+  root: string,
+  faults: ReadonlyMap<string, string>,
+  known: boolean
+): StoreLook => {
   const [first] = faults.values();
-  return {
-    faults,
-    ...(stands && fault !== undefined ? { refused: fault } : {}),
-    root,
-    ...(first === undefined ? {} : { unknown: first }),
-    ...(holds || given || first !== undefined
-      ? {}
-      : { never: storeWords.holdsNone(root) }),
-  };
+  if (first !== undefined) {
+    return { faults, root, unknown: first };
+  }
+  return known
+    ? { faults, root }
+    : { faults, never: storeWords.holdsNone(root), root };
 };
 
 /** Why each folder of the store of `record` can't be read now, asked by its path; `looks`: the stores just looked through. None of one that is there and was not among them, nor of one the person gave up. */
@@ -713,19 +779,77 @@ export const folderStore = ({ depth, idOf, ...store }: StoreFolder): Store => ({
   walk: () => walkOf({ depth, idOf, root: store.root }),
 });
 
+/** The conversations the hub says ran in a store. */
+export interface NamedStore {
+  readonly named: ReadonlySet<string>;
+  readonly store: Store;
+}
+
+/** The conversations `ran`, each with the store it was in (`storeOf`). */
+export const namedIn = (
+  ran: readonly RanConversation[],
+  storeOf: (one: RanConversation) => Store
+): NamedStore[] => {
+  const stores = new Map<string, { named: Set<string>; store: Store }>();
+  for (const one of ran) {
+    const store = storeOf(one);
+    const known = stores.get(store.root) ?? { named: new Set(), store };
+    known.named.add(one.sessionId);
+    stores.set(store.root, known);
+  }
+  return [...stores.values()];
+};
+
+/** The hub named every conversation of `harness` it has of this machine, `stores` each store with its own: what is not in it goes on its record (module doc). Any other store here was named none. */
+export const nameStores = async (
+  harness: HarnessKind,
+  stores: readonly NamedStore[]
+): Promise<void> => {
+  for (const { named, store } of stores) {
+    await recorded(store, await store.walk(), named);
+  }
+  await recording.run(harness, async () => {
+    for (const [file, record] of await recordsOf(harness)) {
+      if (record.unmet === undefined && (await isHere(record))) {
+        await writeStateFile(
+          file,
+          JSON.stringify({ ...record, unmet: [] } satisfies StoreRecord)
+        );
+      }
+    }
+  });
+};
+
+/** Whether the hub names what ran in each store ({@link nameStores}): one from before it did not leaves a store its word, as ever. */
+let naming = true;
+
+/** What the hub says of itself as this machine registers (core stream.ts `RegisterAckPayload.namesConversations`). */
+export const hubNames = (names: boolean): void => {
+  naming = names;
+};
+
+/** Why nothing not found in the store of `look` is gone yet: the hub has still to name what ran there. */
+export const unnamed = (look: StoreLook): Absence | undefined =>
+  look.unasked && naming
+    ? { never: true, proven: false, why: storeWords.unmet(look.root) }
+    : undefined;
+
 /** `store` looked through, and what is in it put on record: done wherever its conversations are listed, so the record is there when its disk is not. */
 export const lookAt = async (store: Store): Promise<StoreLook> =>
   await recorded(store, await store.walk());
 
 /** Whether conversation `id`, found nowhere, is gone from its harness: `store` is the one it ran in. */
-export const absentFrom = async (
-  store: Store,
+export const absentFrom = async (store: Store, id: string): Promise<Absence> =>
+  await absentIn(await lookAt(store), store, id);
+
+/** {@link absentFrom}, `store` looked through as `look`. */
+const absentIn = async (
+  look: StoreLook,
+  { harness }: Store,
   id: string
-): Promise<Absence> => {
-  const look = await lookAt(store);
-  const seen = await lastSeen(store.harness, [look], [id]);
-  return absenceOf(seen.get(id), [look]);
-};
+): Promise<Absence> =>
+  unnamed(look) ??
+  absenceOf((await lastSeen(harness, [look], [id])).get(id), [look]);
 
 /** Whether conversation `id` is gone from its harness, of which nothing says where it ran, or whose files were just deleted where it was found: it is, unless it is on record in a store that is not there. */
 export const absentAnywhere = async (
@@ -816,8 +940,7 @@ export const hearsOf = async (
   }
   const walk = await store.walk();
   const look = await recorded(store, walk);
-  const seen = await lastSeen(store.harness, [look], [id]);
-  return holdsOne(walk, id) || absenceOf(seen.get(id), [look]).proven;
+  return holdsOne(walk, id) || (await absentIn(look, store, id)).proven;
 };
 
 /**

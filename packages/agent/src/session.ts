@@ -121,6 +121,7 @@ import type {
   EndedTask,
   GitChanges,
   HearsOf,
+  RanConversation,
   WorkInFlight,
 } from "@cawco/core/session/controls";
 import {
@@ -245,6 +246,8 @@ import {
 import {
   deleteOwed,
   hearsOf,
+  hubNames,
+  nameStores,
   noteDeleted,
   refuseShut,
   StoreUnread,
@@ -1752,6 +1755,7 @@ export class SessionSupervisor {
    */
   linkUp(ack: RegisterAckPayload): void {
     this.#hubTakesCredentialAsk = ack.takesCredentialRelaunch;
+    hubNames(ack.namesConversations === true);
     for (const read of this.#workplacesRead.values()) {
       this.sink(read);
     }
@@ -6602,6 +6606,24 @@ export class SessionSupervisor {
         new Error(`${CONTROL_LIST_SESSIONS} is answered by the machine`)
       ),
   };
+
+  /** The hub names every conversation it has of this machine ({@link CONTROL_NAME_CONVERSATIONS}): each harness's held against its stores by itself, and one that fails is said, and named again at the next. */
+  async nameConversations(ran: readonly RanConversation[]): Promise<void> {
+    for (const adapter of this.#harnesses.all()) {
+      try {
+        const stores = await adapter.storesOf(
+          ran.filter(({ harness }) => harness === adapter.kind)
+        );
+        if (stores) {
+          await nameStores(adapter.kind, stores);
+        }
+      } catch (error) {
+        warn(
+          `what ran on ${adapter.kind} here is not held against its stores yet: ${errorText(error)}`
+        );
+      }
+    }
+  }
 
   /** Whether a start of the session `ask` names would hear of its conversation now ({@link CONTROL_HEARS_OF}). */
   async hearsOf(ask: HearsOf): Promise<boolean> {

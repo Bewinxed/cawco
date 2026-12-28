@@ -533,6 +533,24 @@ export const CONTROL_KEEP_CONVERSATIONS = "keepConversations";
  */
 export const CONTROL_GIVE_UP_STORE = "giveUpStore";
 
+/** A conversation the hub says ran on a machine. */
+export interface RanConversation {
+  /** The account it ran on; null: none. */
+  accountId: string | null;
+  harness: HarnessKind;
+  sessionId: string;
+}
+
+/**
+ * Machine control (arg: {@link RanConversation}[]): every conversation the hub
+ * has of the machine but Claude Code's, which {@link
+ * CONTROL_KEEP_CONVERSATIONS} names, and but those it has marked gone. A store
+ * that lacks one at the first of these may be a folder in the place of one
+ * whose disk is away, and never says that it is gone (agent
+ * conversation-store.ts `nameStores`).
+ */
+export const CONTROL_NAME_CONVERSATIONS = "nameConversations";
+
 /** What {@link CONTROL_HEARS_OF} is asked: a session whose last start found its harness's conversations unreadable. */
 export interface HearsOf {
   /** The account it starts on; null: none. */

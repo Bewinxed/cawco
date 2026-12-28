@@ -16,7 +16,6 @@ import {
   SESSION_ENTRIES,
   type SessionEntry,
 } from "@cawco/core/paths/claude";
-import { storeWords } from "@cawco/core/words/harness";
 import { Effect } from "effect";
 import {
   type Absence,
@@ -29,6 +28,7 @@ import {
   type StoreLook,
   type StoreWalk,
   type Unread,
+  unnamed,
 } from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
@@ -310,10 +310,11 @@ export const absentIn = (
     return { proven: false, why: kept.failed };
   }
   const looks = [...dirs].map(([dir, { look }]) => ({ dir, look }));
-  const unasked = looks.find(({ dir, look }) => dir === own && look.unasked);
+  const [unasked] = looks.flatMap(({ dir, look }) =>
+    dir === own ? (unnamed(look) ?? []) : []
+  );
   if (unasked) {
-    // Before the hub's first pass, nothing tells the store from a folder in its place.
-    return { proven: false, why: storeWords.unmet(unasked.look.root) };
+    return unasked;
   }
   return absenceOf(
     seen.get(sessionId),

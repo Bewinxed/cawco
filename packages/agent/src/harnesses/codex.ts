@@ -23,7 +23,10 @@ import { CODEX } from "@cawco/core/harness/codex";
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { codexFleetRoot, harnessRecordsDir } from "@cawco/core/paths/harnesses";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import { CONTROL_FOLDER_COMMANDS } from "@cawco/core/session/controls";
+import {
+  CONTROL_FOLDER_COMMANDS,
+  type RanConversation,
+} from "@cawco/core/session/controls";
 import type {
   AuthState,
   NeutralSessionInfo,
@@ -34,7 +37,11 @@ import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { codexWords } from "@cawco/core/words/codex";
 import { toolVersion } from "../capabilities";
-import type { StartPlace } from "../conversation-store";
+import {
+  type NamedStore,
+  namedIn,
+  type StartPlace,
+} from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import { heldSkills, syncSkillFiles } from "../fleet";
 import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
@@ -231,6 +238,10 @@ class CodexHarness implements Harness<"codex"> {
   /** Every turn runs in its session's keeper-held app-server. */
   restartHolds(): RestartHold[] {
     return [];
+  }
+
+  storesOf(ran: readonly RanConversation[]): Promise<NamedStore[]> {
+    return Promise.resolve(namedIn(ran, codexStore));
   }
 
   /** The machine's one store of threads, whichever the account; its folder there is the day's, made as it starts. */

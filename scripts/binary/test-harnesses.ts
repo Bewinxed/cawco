@@ -327,6 +327,7 @@ for (const kind of HARNESSES) {
     authReason: undefined,
     signInFaults: [],
     startsIn: () => Promise.resolve(undefined),
+    storesOf: () => Promise.resolve(undefined),
     authMovesLive: false,
     catalogFromServer: false,
     detectStartsNothing: true,

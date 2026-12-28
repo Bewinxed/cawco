@@ -138,6 +138,7 @@ import type {
   KeepConversationsRequest,
   MessagesAsk,
   PermissionModeSet,
+  RanConversation,
   SendWithdrawal,
   SessionContextRead,
   SessionCustodyRead,
@@ -501,6 +502,7 @@ interface ControlTable {
   movePrepare: Entry<[request: MovePrepareRequest], MovePrepared>;
   moveRemoteCredential: Entry<[path: string], MoveRemoteAuth>;
   moveSnapshot: Entry<[request: MoveSnapshotRequest], MoveSnapshotResult>;
+  nameConversations: Unread<[ran: RanConversation[]]>;
   outputRead: Entry<[asked: OutputNamed], OutputRead>;
   outputsCarry: Entry<[asked: OutputsCarryAsk], OutputsCarried>;
   ownFolderRest: Entry<[asked: OwnFolderRest], OwnFolderRetired>;

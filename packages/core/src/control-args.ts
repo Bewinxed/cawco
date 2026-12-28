@@ -537,6 +537,15 @@ const SCHEMAS = {
   folderCommands: tuple([text, maybe(text), maybe(text)]),
   gitChanges: tuple([text, text]),
   giveUpStore: tuple([picklist(HARNESSES), absolute]),
+  nameConversations: tuple([
+    array(
+      object({
+        accountId: nullable(text),
+        harness: picklist(HARNESSES),
+        sessionId: text,
+      })
+    ),
+  ]),
   hearsOf: tuple([
     object({
       accountId: nullable(text),

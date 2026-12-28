@@ -1056,6 +1056,14 @@ export interface RegisterAckPayload {
    * a session's environment.
    */
   machineCredential: string;
+  /**
+   * This hub names every conversation it has of the machine, as it connects
+   * and every hour (session/controls.ts `CONTROL_NAME_CONVERSATIONS`,
+   * `CONTROL_KEEP_CONVERSATIONS`): until it has, no conversation is said to be
+   * gone. A hub from before this says nothing, and its machines wait for no
+   * such word.
+   */
+  namesConversations?: true;
   ok: true;
   /**
    * The asks this hub holds open of each session the agent is about to take
