@@ -1,6 +1,7 @@
 /** What a machine's return does, one step each, listed in order by machineReturnStepsOf. */
 
 import { traitsOf } from "@cawco/core/harness/traits";
+import { doing } from "@cawco/core/loop-watch";
 import { Effect } from "effect";
 import { TURN_UNRECORDED } from "../db/sends";
 import { outlivedAgent } from "../held-processes";
@@ -10,6 +11,7 @@ import { outlivesSession } from "../pending";
 import { UNREAD } from "../sends";
 import { speaksContract } from "../speaks-contract";
 import type { MachineReturn } from "./machine-return";
+import { machineWork } from "./machine-work";
 import {
   keptBuild,
   RESTORE_HORIZON_MS,
@@ -786,6 +788,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // and a send to one of their sessions that arrives meanwhile is
     // owed behind them (`sendWaits`).
     await nextTurn();
+    doing(machineWork(message));
     ctx.hubStep({
       kind: "agent-register",
       machineId: message.machineId,

@@ -7,10 +7,12 @@
 import type { RegisterReads } from "@cawco/core/agent-reads";
 import type { MachineEnvelope } from "@cawco/core/envelopes";
 
+import { doing } from "@cawco/core/loop-watch";
 import type { SessionCustody } from "@cawco/core/protocol";
 import type { DbShape } from "../db";
 import type { AuthSocket } from "../hub-shapes";
 import type { MachineSocket } from "../wire-socket";
+import { machineWork } from "./machine-work";
 
 type Settled = ReturnType<DbShape["settleInstances"]>;
 type Row = ReturnType<DbShape["ownedByIds"]>[number];
@@ -39,6 +41,8 @@ export type MachineReturnStep = (ret: MachineReturn) => void | Promise<void>;
 /**
  * Runs a machine's return through `steps` in their order. A step that does
  * not wait is not awaited, so nothing else runs between it and the next.
+ * After one that does, the loop comes back to the register from other work,
+ * and is named so again.
  */
 export const runMachineReturn = async (
   steps: readonly MachineReturnStep[],
@@ -48,6 +52,7 @@ export const runMachineReturn = async (
     const waits = step(ret);
     if (waits) {
       await waits;
+      doing(machineWork(ret.message));
     }
   }
 };

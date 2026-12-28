@@ -133,7 +133,7 @@ import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
 import { parseDelegateWaitNotice } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import { createLoopProfiler } from "@cawco/core/loop-profile";
-import { doing, syncSection } from "@cawco/core/loop-watch";
+import { doing, doingWithin, syncSection } from "@cawco/core/loop-watch";
 import { readConfig } from "@cawco/core/machine-config";
 import { machineId as hostMachineId } from "@cawco/core/machine-id";
 import { readMachineKey, writeMachineKey } from "@cawco/core/machine-key";
@@ -348,6 +348,7 @@ import { runFrameStages } from "./agent-socket/frame-run";
 import { frameStagesOf } from "./agent-socket/frame-stages";
 import { runMachineReturn } from "./agent-socket/machine-return";
 import { machineReturnStepsOf } from "./agent-socket/machine-return-steps";
+import { machineWork } from "./agent-socket/machine-work";
 import { RESTORE_HORIZON_MS, RESTORE_MAX } from "./agent-socket/wire-reads";
 import { createAnswerWaits } from "./answer-waits";
 import { answerersOf, workOf } from "./answerers";
@@ -16167,26 +16168,6 @@ export const createServer = (
     }
   };
 
-  /**
-   * A machine's message as the loop's watch names it (core loop-watch.ts
-   * `doing`), and the minute line tallies it: its verb, and a frame's kind
-   * (a session's frame by its message's type), so the line says which kind
-   * of frame holds the loop, not only whose.
-   */
-  const machineWork = (
-    addressed: Addressed,
-    envelope: MachineEnvelope | undefined
-  ): string => {
-    const from = `from machine ${addressed.machineId}`;
-    if (envelope?.verb !== "frames") {
-      return `${addressed.verb} ${from}`;
-    }
-    const { payload } = envelope;
-    return payload.kind === "frame"
-      ? `frames (${payload.kind}: ${payload.message.type}) ${from}`
-      : `frames (${payload.kind}) ${from}`;
-  };
-
   /** The beats waiting for their turn, by machine ({@link admitBeat}). */
   const beatsWaiting = new Map<
     string,
@@ -16231,9 +16212,10 @@ export const createServer = (
         if (!taken || registry.agent(machineId)?.id !== taken.ws.id) {
           return;
         }
-        doing(`heartbeat from machine ${machineId}`);
         try {
-          heartbeatFromMachine(taken.ws, taken.message);
+          doingWithin(machineWork(taken.message), () =>
+            heartbeatFromMachine(taken.ws, taken.message)
+          );
         } catch (error) {
           agentFrameFailed(taken.ws, taken.message, error);
         }

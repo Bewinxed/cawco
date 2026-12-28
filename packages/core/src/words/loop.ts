@@ -80,15 +80,15 @@ export const loopWords = {
   /** The named work the looks during a hold read, each with how many of the looks found it. */
   doingSeen: (seen: string) =>
     `the work it started last, as the looks found it: ${seen}`,
-  /** The named work (`doing`) whose synchronous run was longest since the tick before a stall. */
+  /** The named work (`doing`) that held the loop longest since the tick before a stall, its runs together. */
   longestWork: (name: string, ms: number) =>
     `the longest named work since the tick before: ${name}, ${Math.round(ms)} ms`,
   /**
    * The loop's minute: its delay's median and 99th percentile, the CPU the
    * main thread and the whole process took as a share of one core, its reads
    * a second (system calls and megabytes, every thread's), its memory, the
-   * names that held it longest (inclusive: a section inside a request counts
-   * under both), and, for the hub, what its admission merged and paused (hub
+   * names that held it longest (named work's time is its own alone, and a
+   * marked section's counts beside the work it ran in), and, for the hub, what its admission merged and paused (hub
    * scheduler.ts).
    */
   minute: (vitals: {

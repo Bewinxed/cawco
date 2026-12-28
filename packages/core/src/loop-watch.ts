@@ -14,7 +14,7 @@
  * ({@link inFlight}), the longest named work ({@link doing}) and the
  * longest marked synchronous section ({@link syncSection}) that ran since
  * the last tick, the section entered last, and the heap. A stall whose
- * longest named run is short was held by something no name covers (a
+ * names cover little of it was held by something no name covers (a
  * collection, an unmarked parse, a chain of awaits): that is said too. Both
  * kinds of name are tallied for a process that asks
  * ({@link tallyNamedWork}): the hub's minute line says its top five.
@@ -111,22 +111,24 @@ export interface NamedTime {
 
 /**
  * The time each name held the loop since it was last taken
- * ({@link tallyNamedWork}): sections and named work alike, each inclusive,
- * so a section run inside a request counts under both names. None until a
- * process asks for it.
+ * ({@link tallyNamedWork}), of two kinds. Named work ({@link doing}) splits
+ * the loop's time: each moment is one name's. A marked section
+ * ({@link syncSection}) is a look inside it, whole: one run inside a request
+ * counts beside the request, and one inside another counts in both. None
+ * until a process asks for it.
  */
 let tally: Map<string, NamedTime> | undefined;
 
-const counted = (name: string, ms: number): void => {
+const counted = (name: string, ms: number, count: number): void => {
   if (!tally) {
     return;
   }
   const entry = tally.get(name);
   if (entry) {
     entry.ms += ms;
-    entry.count += 1;
+    entry.count += count;
   } else {
-    tally.set(name, { count: 1, ms, name });
+    tally.set(name, { count, ms, name });
   }
 };
 
@@ -162,7 +164,7 @@ export const syncSection = <T>(name: string, run: () => T): T => {
     if (!longest || ms > longest.ms) {
       longest = { ms, name };
     }
-    counted(name, ms);
+    counted(name, ms, 1);
   }
 };
 
@@ -170,41 +172,90 @@ const encoder = new TextEncoder();
 
 /** Whether the loop's own tick runs ({@link watchLoop}): named work is timed only then. */
 let watching = false;
-/** The longest named work ({@link doing}) since the last tick. */
-let longestWork: Section | undefined;
+/** The named work ({@link doing}) since the last tick: each name, with the time that was its own. */
+const named = new Map<string, NamedTime>();
+/** Whose time runs now, and since when; none between synchronous runs, and in one past its only {@link doingWithin}. */
+let running: NamedTime | undefined;
+let runningSince = 0;
+/** Whether the microtask that ends this run is queued: one a run. */
+let runEnds = false;
 
-/** Named work's synchronous run ended: `name`, started at `at`. */
-const workEnded = (name: string, at: number): void => {
-  const ms = performance.now() - at;
-  if (!longestWork || ms > longestWork.ms) {
-    longestWork = { ms, name };
+/** The time from now is `next`'s, and `running`'s ends: no moment is counted under two names. */
+const turnTo = (next: NamedTime | undefined): void => {
+  const now = performance.now();
+  if (running) {
+    running.ms += now - runningSince;
   }
-  counted(name, ms);
+  running = next;
+  runningSince = now;
+};
+
+/** The synchronous run ended: what runs next is no name's until it writes one. */
+const runEnded = (): void => {
+  runEnds = false;
+  turnTo(undefined);
+};
+
+/** `name` as the watch from its own thread reads the work the loop started last. */
+const writeDoing = (name: string): void => {
+  if (!watchdog) {
+    return;
+  }
+  const { written } = encoder.encodeInto(name, watchdog.doing.subarray(4));
+  new Int32Array(watchdog.doing.buffer, 0, 1)[0] = written;
 };
 
 /**
  * Names the work the loop starts now (a continuation's step, a request, a
  * frame, a timer's run), for the watch from its own thread to say if the
  * loop never comes back from it: the last name written stands until the
- * next. While the loop's own tick runs, it is timed too, until the call
- * stack that named it empties: a microtask queued here runs once the
- * synchronous run that called it returns (and after the microtasks queued
- * before it), so a hold the tick finds names the work that held it, and the
- * minute's tally counts it. A hold made of a chain of awaits is not timed
- * here: each step after an await is a microtask of its own; the watch from
- * its own thread still says the name. Cheap enough for every request: a
- * clock read, one microtask and one encode into memory both threads share.
+ * next. While the loop's own tick runs, it is timed too, until the next
+ * name is written or the call stack that named it empties: a microtask
+ * queued at a run's first name runs once that synchronous run returns (and
+ * after the microtasks queued before it). So the names of a run add up to
+ * its length and no more. The tick reads them ({@link named}): a hold it
+ * finds names the work that held it longest, and the tally takes them. Work
+ * that ends before the run it is called in does is named with
+ * {@link doingWithin}, which gives the time after it back. A hold made of a chain of awaits is not timed here: each
+ * step after an await is a microtask of its own; the watch from its own
+ * thread still says the name. Cheap enough for every request: a clock read,
+ * one microtask a run and one encode into memory both threads share.
  */
 export const doing = (name: string): void => {
   if (watching) {
-    const at = performance.now();
-    queueMicrotask(() => workEnded(name, at));
+    let entry = named.get(name);
+    if (!entry) {
+      entry = { count: 0, ms: 0, name };
+      named.set(name, entry);
+    }
+    entry.count += 1;
+    turnTo(entry);
+    if (!runEnds) {
+      runEnds = true;
+      queueMicrotask(runEnded);
+    }
   }
-  if (!watchdog) {
-    return;
+  writeDoing(name);
+};
+
+/**
+ * Runs `work`, a synchronous step inside other named work, as `name`
+ * ({@link doing}): once it returns, the loop is back in the work around it,
+ * and the time from there is that work's again. A machine's register that
+ * forks eight fibers is so named for itself, each fiber for its own first
+ * step alone.
+ */
+export const doingWithin = <T>(name: string, work: () => T): T => {
+  const around = running;
+  doing(name);
+  try {
+    return work();
+  } finally {
+    turnTo(around);
+    if (around) {
+      writeDoing(around.name);
+    }
   }
-  const { written } = encoder.encodeInto(name, watchdog.doing.subarray(4));
-  new Int32Array(watchdog.doing.buffer, 0, 1)[0] = written;
 };
 
 /** The work in flight, in words. */
@@ -214,21 +265,28 @@ const flyingWords = (): string =>
 /** What the loop's last stall is said with. */
 const stallLine = (heldMs: number): string => {
   const work = flyingWords();
-  const named = longestWork
+  let namedMs = 0;
+  let longestWork: NamedTime | undefined;
+  for (const one of named.values()) {
+    namedMs += one.ms;
+    if (!longestWork || one.ms > longestWork.ms) {
+      longestWork = one;
+    }
+  }
+  const longestWords = longestWork
     ? `${loopWords.longestWork(longestWork.name, longestWork.ms)}; `
     : "";
   const section = longest
     ? `the longest marked section since the tick before: ${longest.name}, ${Math.round(longest.ms)} ms`
     : "no marked section ran since the tick before";
-  const longestNamed = Math.max(longest?.ms ?? 0, longestWork?.ms ?? 0);
   const unnamed =
-    longestNamed < heldMs / 2
+    Math.max(longest?.ms ?? 0, namedMs) < heldMs / 2
       ? "; most of the stall is in no marked section or named work"
       : "";
   const lastWords = last
     ? `; the last entered: ${last.name}${last.left ? "" : " (not left)"}`
     : "";
-  return `${loopWords.heldEnded(who, heldMs)}; ${named}${section}${lastWords}${unnamed}; phase: ${currentPhase}; in flight: ${work || "nothing counted"}; heap ${Math.round(heapSize() / 1024 / 1024)} MB`;
+  return `${loopWords.heldEnded(who, heldMs)}; ${longestWords}${section}${lastWords}${unnamed}; phase: ${currentPhase}; in flight: ${work || "nothing counted"}; heap ${Math.round(heapSize() / 1024 / 1024)} MB`;
 };
 
 /** Where the watch from its own thread is: the binary's own entry when compiled, the source beside this file otherwise. */
@@ -321,7 +379,11 @@ export const watchLoop = (
       held?.(late);
     }
     longest = undefined;
-    longestWork = undefined;
+    // The tick's own look at named work is over: the tally keeps it.
+    for (const { count, ms, name } of named.values()) {
+      counted(name, ms, count);
+    }
+    named.clear();
     if (watchdog) {
       watchdog.shared[BEAT] = Date.now();
       const state = {

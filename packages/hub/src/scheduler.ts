@@ -137,9 +137,9 @@ export const makeScheduler = (
 
   /**
    * A job, run as a marked section alone (core loop-watch.ts `syncSection`):
-   * the minute line counts it once. Named work (`doing`) as well counted it
-   * twice, the second time until its turn's stack emptied, so build-box's
-   * minute of 3,494 publishes said 6,986 (2026-11-19).
+   * the minute line counts it once. Named work (`doing`) of the same name as
+   * well would count it twice: build-box's minute of 3,494 publishes said
+   * 6,986 (2026-11-19).
    */
   const runJob = (job: Waiting): void => {
     queueOf(job.priority).delete(job.key);

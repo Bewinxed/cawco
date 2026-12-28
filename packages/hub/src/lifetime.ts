@@ -1,5 +1,5 @@
 import { clockSleepingOn } from "@cawco/core/effect/clock";
-import { doing } from "@cawco/core/loop-watch";
+import { doing, doingWithin } from "@cawco/core/loop-watch";
 import type { LoopOwner } from "@cawco/core/words/loop";
 import {
   Cause,
@@ -58,8 +58,8 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  * these timers, so `Effect.sleep`, `Effect.delay`, `Effect.timeout` and
  * every `Schedule` delay of `Effect.repeat` and `Effect.retry` (each reaches
  * `Clock.sleep`) is unref'd, named and stopped at close like the rest. A
- * fork names itself as the loop's work (`fiber: <name>`) as it starts and
- * as it wakes from each such wait.
+ * fork names itself as the loop's work (`fiber: <name>`) as it starts, up
+ * to its first wait, and as it wakes from each such wait.
  *
  * Work the hub works out again after something moved is wanted through
  * {@link HubLifetimeShape.jobs} (scheduler.ts): merged by its key, run by
@@ -261,12 +261,12 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
     if (closed) {
       return Effect.runForkWith(context)<A, E>(Effect.interrupt);
     }
-    if (name !== undefined) {
-      doing(`fiber: ${name}`);
-    }
-    const fiber = Effect.runForkWith(
-      name === undefined ? context : Context.add(context, FiberName, name)
-    )(effect);
+    const fiber =
+      name === undefined
+        ? Effect.runForkWith(context)(effect)
+        : doingWithin(`fiber: ${name}`, () =>
+            Effect.runForkWith(Context.add(context, FiberName, name))(effect)
+          );
     if (fiber.pollUnsafe() === undefined) {
       fibers.add(fiber);
       fiber.addObserver(() => {
