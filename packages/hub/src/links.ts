@@ -210,7 +210,7 @@ const readOutcome = (
       problem:
         failure._tag === "ProviderRefused"
           ? failure.words
-          : `GitHub did not answer the read of ${item.ref} within ${secondsOf(failure.after)} s.`,
+          : `${failure.service} did not answer the read of ${item.ref} within ${secondsOf(failure.after)} s.`,
     };
   }
   const read = outcome.success;
