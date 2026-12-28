@@ -9,7 +9,8 @@ The store gives an extension its id from a key of its own, and the dashboard fin
 1. `bun run zip` here writes `.output/cawcochrome-extension-<version>-chrome-store.zip`, with no `key` in its manifest.
 2. In the developer dashboard, Add new item, upload the zip, and leave it a draft.
 3. Package, View public key: put it on one line in `PASSKEY_EXTENSION_KEY`, and the item's id in `PASSKEY_EXTENSION_ID` (`packages/core/src/passkey-extension.ts`). The build fails when the two don't match.
-4. Ship a CawCo with that id, then submit the draft. From then on an unpacked build and the store's have the same id.
+4. Ship a nightly with that id, then submit the draft with publishing deferred, its test steps naming the nightly. A reviewer has the extension installed, so their CawCo offers it.
+5. Once Google has approved it, publish it (within 30 days), then set `PASSKEY_EXTENSION_STORE` in the same file to its page. Until then nothing in CawCo leads to the store.
 
 ## Listing
 

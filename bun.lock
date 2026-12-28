@@ -59,7 +59,7 @@
     },
     "apps/chrome-extension": {
       "name": "@cawco/chrome-extension",
-      "version": "2.0.0",
+      "version": "2.1.0",
       "dependencies": {
         "@cawco/core": "workspace:*",
         "@cawco/dashboard": "workspace:*",

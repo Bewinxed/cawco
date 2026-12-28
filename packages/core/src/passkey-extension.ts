@@ -26,8 +26,13 @@ export const PASSKEY_EXTENSION_ORIGIN = `chrome-extension://${PASSKEY_EXTENSION_
 /** The page the dashboard frames. It answers a fetch only where the extension is installed. */
 export const PASSKEY_LINK_PAGE = `${PASSKEY_EXTENSION_ORIGIN}/link.html`;
 
-/** Its page in the Chrome Web Store, which every Chromium browser installs from. */
-export const PASSKEY_EXTENSION_STORE = `https://chromewebstore.google.com/detail/${PASSKEY_EXTENSION_ID}`;
+/**
+ * Its page in the Chrome Web Store, which every Chromium browser installs
+ * from: `https://chromewebstore.google.com/detail/${PASSKEY_EXTENSION_ID}`
+ * once Google has published it. Null until then, and nothing offers to add
+ * it; a browser that has it already is offered it all the same.
+ */
+export const PASSKEY_EXTENSION_STORE: string | null = null;
 
 /** Which CawCo the browser is connected to, seen from the page that asks. */
 export type PasskeyConnected = "here" | "elsewhere" | "nowhere";

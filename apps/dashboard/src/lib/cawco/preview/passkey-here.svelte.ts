@@ -62,9 +62,14 @@ const isAdded = (): Promise<boolean> =>
     () => false
   );
 
+/** Whether the store has the extension to add. */
+const canAdd = PASSKEY_EXTENSION_STORE !== null;
+
 /** Opens the extension's page in the store, on a press, and tells once it is added; the stop of the wait. */
 export const addExtension = (added: () => void): (() => void) => {
-  window.open(PASSKEY_EXTENSION_STORE, "_blank", STORE_WINDOW);
+  if (PASSKEY_EXTENSION_STORE) {
+    window.open(PASSKEY_EXTENSION_STORE, "_blank", STORE_WINDOW);
+  }
   const looks = setInterval(async () => {
     if (await isAdded()) {
       stop();
@@ -107,10 +112,12 @@ class Link {
   }
 }
 
-/** Which CawCo this browser's extension is connected to; null where it isn't added. */
-export const extensionHere = async (): Promise<PasskeyConnected | null> => {
+/** Which CawCo this browser's extension is connected to; null where it can be added, undefined where it can't be yet. */
+export const extensionHere = async (): Promise<
+  PasskeyConnected | null | undefined
+> => {
   if (!(await isAdded())) {
-    return null;
+    return canAdd ? null : undefined;
   }
   const { promise, resolve } = Promise.withResolvers<PasskeyConnected>();
   const link = new Link((told) => {
@@ -191,6 +198,8 @@ export class PasskeyHere {
   readonly #asked: () => PasskeyQrFrame | null;
   #step = $state<HereOffer["step"]>("ready");
   #failure = $state<string>();
+  /** The extension is in this browser, as the request came. */
+  #added = $state(false);
   #asking: Asking | undefined;
   #stopLooking: (() => void) | undefined;
 
@@ -198,7 +207,13 @@ export class PasskeyHere {
     this.#asked = asked;
     // The same request told again (its machine back on the line) is the same ceremony.
     const ceremony = $derived(this.#request?.ceremony);
-    $effect(() => (ceremony ? () => this.#over() : undefined));
+    $effect(() => {
+      if (!ceremony) {
+        return;
+      }
+      detach(this.#look(), "the extension in this browser");
+      return () => this.#over();
+    });
   }
 
   /** The page's request, where a passkey here can answer it. */
@@ -209,13 +224,17 @@ export class PasskeyHere {
 
   /** Absent where a passkey here can't answer: this browser, or this request. */
   get offer(): HereOffer | undefined {
-    return this.#request && canAskHere()
+    return this.#request && canAskHere() && (this.#added || canAdd)
       ? {
           failure: this.#failure,
           press: () => detach(this.#press(), "a passkey on this computer"),
           step: this.#step,
         }
       : undefined;
+  }
+
+  async #look(): Promise<void> {
+    this.#added = await isAdded();
   }
 
   async #press(): Promise<void> {
