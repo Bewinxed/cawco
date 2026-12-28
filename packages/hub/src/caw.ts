@@ -93,7 +93,6 @@ import { areaWords } from "@cawco/core/words/areas";
 import { noticeWords } from "@cawco/core/words/notices";
 import { projectWords } from "@cawco/core/words/project";
 import { conversationWords } from "@cawco/core/words/project-conversation";
-import { triggerWords } from "@cawco/core/words/triggers";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
@@ -989,29 +988,13 @@ export const createCaw = ({
 
   /**
    * The person's words where the project's conversation goes on from a summary
-   * with them (caw-ask.ts `continued`), what the send's reminder says beside
-   * them on its opening: its session, or why it couldn't. Undefined where
-   * they go another way, nothing sent.
+   * for them (caw-ask.ts `continued`): its session, or why it couldn't.
+   * Undefined where they go another way, nothing sent.
    */
-  const goesOnWith = async (
-    projectId: string,
-    { carried = {}, content, reminder }: Said
-  ) => {
+  const goesOnWith = async (projectId: string, said: Said) => {
     const asked = await askContinued(projectId, {
-      note: content,
-      ...(carried.images ? { images: carried.images } : {}),
-      attachments: [
-        ...(carried.attachments ?? []),
-        ...(reminder
-          ? [
-              {
-                kind: "text" as const,
-                name: triggerWords.continuedTrigger,
-                content: reminder,
-              },
-            ]
-          : []),
-      ],
+      focus: said.content,
+      send: (conversation) => message(conversation, said),
     });
     if (asked instanceof ElysiaStatus) {
       return notTaken({ refusal: null, why: asked.response.detail });
@@ -1029,8 +1012,7 @@ export const createCaw = ({
    * in its context first), on or off. Past the project's spend cap nothing
    * goes. Standing, it hears the person's words where Ask Caw's one decision
    * puts them (caw-ask.ts): cold or over its token cap, it goes on from a
-   * summary first, the words and what the send's reminder says on its
-   * opening. An act of theirs opens a project's conversation, which has
+   * summary first. An act of theirs opens a project's conversation, which has
    * none to decide of. Answers the conversation's session, or why nothing went.
    */
   const tell = async (
@@ -1622,6 +1604,11 @@ export const createCaw = ({
 
   const api = {
     tell,
+    /** The person's words, typed to Caw, as one send of theirs to the conversation's session. */
+    say: (
+      conversation: InstanceRow,
+      said: { carried?: Carried; content: string }
+    ) => message(conversation, { ...said, origin: { kind: "human" } }),
     /**
      * Whether `row` is its project's conversation, or one starting to be
      * (named its project's only once its first words are taken,

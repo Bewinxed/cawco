@@ -2391,11 +2391,14 @@ export const createSpawns = (ctx: SpawnsContext) => {
     {
       origin,
       personSaid,
+      shouldQuery,
     }: {
       /** Who it is from, as its row says; absent, `from` as a peer. */
       origin?: SentMessage["origin"] | undefined;
       /** What the person wrote of it. */
       personSaid?: string[];
+      /** False: a quiet note, which starts no turn (core harness.ts `isQuietNote`). */
+      shouldQuery?: false;
     } = {}
   ): void => {
     const sent = ctx.deliverSend({
@@ -2420,6 +2423,7 @@ export const createSpawns = (ctx: SpawnsContext) => {
             fromSession: from.id,
           },
           ...(personSaid ? { personSaid } : {}),
+          ...(shouldQuery === false ? { shouldQuery } : {}),
         },
       },
     } satisfies HubEnvelope<"send">);

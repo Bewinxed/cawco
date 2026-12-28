@@ -5570,7 +5570,8 @@ export class SessionSupervisor {
    * by the id the harness said it stores it under (opencode's message id,
    * said in {@link MESSAGES_STORED} as the send is admitted), as the hub's
    * own read of the same frame does. The quiet notes a read send carried
-   * ({@link #carryNotes}) are read with it, and named in the same frame.
+   * ({@link #carryNotes}) are read with it, and named in the same frame ahead
+   * of it, as they were sent, so each stands above it in the transcript.
    */
   #noteRead(instanceId: string, message: NeutralMessage): void {
     if (
@@ -5592,7 +5593,7 @@ export class SessionSupervisor {
     }
     const { taken, carried } = this.#takeRead(handed, message.read ?? []);
     if (carried.length > 0) {
-      message.read = [...(message.read ?? []), ...carried];
+      message.read = [...carried, ...(message.read ?? [])];
     }
     skillsRead(instanceId, taken);
     try {

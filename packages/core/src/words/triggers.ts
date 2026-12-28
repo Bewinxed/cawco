@@ -226,7 +226,7 @@ export const triggerWords = {
   /** What a continuation started for a trigger is told to do next, after its summary: `what`, the trigger's line. */
   continuedFor: (what: string) =>
     `${plainOf(what)} Read it in the attached trigger, as the skill it names says.`,
-  /** The name of the text a continuation carries what started it in: a trigger, or where the person's words to Caw were asked from. */
+  /** The name of the text a continuation started for a trigger carries it in. */
   continuedTrigger: "trigger.md",
   /** Why a session over its token cap was passed over for a trigger. */
   overCap: (tokens: number, cap: number, window: number) =>

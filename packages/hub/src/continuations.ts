@@ -606,18 +606,16 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   /**
    * `sourceId` stays as it is, its continuation not to come (`why`), and what
    * waited for that is let go: what the person said to Caw is shown unsent,
-   * to send again, `riding` its opening or sent after it, since his
-   * conversation was not to be woken whole for it (caw-ask.ts); the rest
-   * goes to the session.
+   * to send again, since his conversation was not to be woken whole for it
+   * (caw-ask.ts); the rest goes to the session.
    */
   const staysAsItIs = (
     sourceId: string,
     askedBy: ContinuationAsker | null,
-    why: string,
-    riding?: Pick<ContinuationRow, "createdAt" | "request">
+    why: string
   ): void => {
     if (askedBy?.kind === "caw") {
-      ctx.notCarried(sourceId, why, riding);
+      ctx.notCarried(sourceId, why);
     }
     ctx.releaseOwed({ instanceId: sourceId });
   };
@@ -756,7 +754,8 @@ export const createContinuations = (ctx: ContinuationsContext) => {
           row.prepared.source,
           row.summary ?? undefined,
           row.prepared.extracted,
-          row.request.note,
+          // Words to Caw are a send of the person's own, right behind this.
+          row.askedBy?.kind === "caw" ? undefined : row.request.note,
           row.openItems ?? undefined
         );
 
@@ -1125,7 +1124,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     if (row.askedBy?.kind === "move") {
       ctx.summaryMoveFailed(row, reason);
     } else {
-      staysAsItIs(row.sourceInstanceId, row.askedBy, reason, row);
+      staysAsItIs(row.sourceInstanceId, row.askedBy, reason);
     }
   };
 
@@ -1743,6 +1742,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
         ...(row.askedBy?.kind === "person" && row.request.note
           ? { personSaid: [nextLine(row.request.note)] }
           : {}),
+        // Read by the turn the person's words to Caw start, never a turn of
+        // its own ahead of them.
+        ...(row.askedBy?.kind === "caw" ? { shouldQuery: false } : {}),
       }
     );
   };
@@ -1781,7 +1783,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     console.info(
       `[continuation] ${row.prepared.source.title}: its continuation in a new session was cancelled while ${row.stage}. Nothing starts from it.`
     );
-    staysAsItIs(row.sourceInstanceId, row.askedBy, CONTINUATION_CANCELLED, row);
+    staysAsItIs(row.sourceInstanceId, row.askedBy, CONTINUATION_CANCELLED);
     return { row: cancelled };
   };
 

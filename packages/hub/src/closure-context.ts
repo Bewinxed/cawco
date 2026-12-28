@@ -966,11 +966,7 @@ export interface ClosureContext {
   needsRows: NeedsRows;
   /** project-joining.ts `newProject`, typed from project-making.ts as `createOrJoinProject` is: `POST /api/projects` and `project_create`. */
   newProject: NewProject;
-  notCarried: (
-    instanceId: string,
-    why: string,
-    riding?: Pick<ContinuationRow, "createdAt" | "request">
-  ) => void;
+  notCarried: (instanceId: string, why: string) => void;
   noteActivity: (instanceId: string) => void;
   noteAtLimit: (
     row: {
@@ -1301,6 +1297,7 @@ export interface ClosureContext {
     said?: {
       origin?: SentMessage["origin"] | undefined;
       personSaid?: string[];
+      shouldQuery?: false;
     }
   ) => void;
   sendLines: (

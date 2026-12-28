@@ -72,7 +72,6 @@ import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
-import type { ContinuationRow } from "./db/continuations";
 import type { PublicInstanceRow } from "./db/instances";
 import { answeredAskOf, keptSend, type SentMessageRow } from "./db/sends";
 import type {
@@ -846,44 +845,12 @@ export const createSends = (ctx: SendsContext) => {
   };
 
   /**
-   * The person's words to Caw whose session `instanceId` was to go on from a
-   * summary first, and won't (`why`): each stands failed there, whole, to
-   * send again; those that asked for it (`riding`), which only its job held,
-   * and those sent while it was under way.
+   * The person's words to Caw that wait for session `instanceId` to go on
+   * from a summary first, which it won't (`why`): each stands failed there,
+   * whole, to send again.
    */
-  const notCarried = (
-    instanceId: string,
-    why: string,
-    riding?: Pick<ContinuationRow, "createdAt" | "request">
-  ): void => {
+  const notCarried = (instanceId: string, why: string): void => {
     const reason = awaySendWords.notCarried(why);
-    if (riding?.request.note) {
-      const { attachments, images, note } = riding.request;
-      const payload: SendPayload = {
-        instanceId,
-        ...(attachments?.length ? { attachments } : {}),
-        ...(images?.length ? { images } : {}),
-        message: {
-          type: "user",
-          uuid: crypto.randomUUID(),
-          message: { role: "user", content: note },
-          parent_tool_use_id: null,
-          origin: { kind: "human" },
-        },
-      };
-      publishSend(
-        ctx.db.recordSend({
-          uuid: payload.message.uuid,
-          instanceId,
-          acceptedAt: riding.createdAt,
-          body: externalizeImages(sentFrame(payload)),
-          mode: sendMode(payload),
-          state: "failed",
-          reason,
-          anchor: anchors.get(instanceId) ?? null,
-        })
-      );
-    }
     for (const send of ctx.db.owedSends({ instanceId })) {
       if (personsOwn(send) && ctx.db.takeOwedSend(send.uuid)) {
         failSend(send, reason);

@@ -15,16 +15,16 @@
  *   send goes on with it to the session it becomes.
  * - **`summary`**: it stands, cold or over its cap: his panel opens on a new
  *   conversation's field, and the person's words go on it from a summary as
- *   the same session, riding its opening (`POST …/caw/continue`).
+ *   the same session, behind its opening (`POST …/caw/continue`).
  * - **`new`**: none stands: the words start one, as the panel's + does.
  */
 
 import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
-import type { ContinueRequest } from "./db/stored-types";
-import type { GoneOn } from "./gone-on";
+import type { ContinuedForWords, GoneOn } from "./gone-on";
 import { continueBody } from "./routes/session-bodies";
+import type { Carried } from "./trigger-event";
 import { unreachable } from "./unreachable";
 
 /**
@@ -39,19 +39,22 @@ export type CawAsk =
 export interface CawAskDeps {
   /** Whether the session's prompt cache is proven cold now (keep-alive.ts `provenCold`): one nothing measures or documents never is, and its token cap alone decides. */
   readonly cold: (instanceId: string) => boolean;
-  /** `owner` goes on from a summary as the same session, `ride` on its opening (server.ts `continueOwner`). */
-  readonly continueOwner: (
+  /** The project's conversation goes on from a summary for the person's words (server.ts `continueForWords`). */
+  readonly continueForWords: (
     owner: InstanceRow,
-    ride: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
-      model?: string;
-    },
-    asker: { id: string; kind: "caw" }
+    words: ContinuedForWords,
+    projectId: string
   ) => Promise<GoneOn>;
   readonly db: Pick<DbShape, "getInstancesByIds" | "project">;
   /** Whether the session is already going on from a summary (continuations.ts `goingOn`). */
   readonly goingOn: (instanceId: string) => boolean;
   /** Why the session's context is over its token cap, or nothing (server.ts `overCap`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
+  /** The person's words as a send of theirs to the conversation's session (caw.ts `say`). */
+  readonly say: (
+    row: InstanceRow,
+    said: { carried?: Carried; content: string }
+  ) => ReturnType<ContinuedForWords["say"]>;
 }
 
 /** Why a conversation's cache being cold sends the words on from a summary. */
@@ -59,10 +62,11 @@ const COLD = "its prompt cache is cold";
 
 export const createCawAsk = ({
   cold,
-  continueOwner,
+  continueForWords,
   db,
   goingOn,
   overCap,
+  say,
 }: CawAskDeps) => {
   const projectOf = (projectId: string) =>
     db.project(projectId) ??
@@ -110,14 +114,15 @@ export const createCawAsk = ({
 
   /**
    * The person's words to Caw where the decision is `summary`: the
-   * conversation goes on from a summary as the same session, the words
-   * riding its opening. Answers the decision as it stands now: `summary`
+   * conversation goes on from a summary as the same session, and the words,
+   * which `send` sends it, go in behind its opening, theirs as any message
+   * of theirs is. Answers the decision as it stands now: `summary`
    * once they went, else where they go instead, nothing sent (the
    * conversation warm again or already going on, or none standing).
    */
   const continued = async (
     projectId: string,
-    said: Pick<ContinueRequest, "attachments" | "images" | "note">
+    { focus, send }: { focus: string; send: ContinuedForWords["say"] }
   ) => {
     const ask = await decide(projectId);
     if (ask instanceof ElysiaStatus || ask.opens !== "summary") {
@@ -129,10 +134,14 @@ export const createCawAsk = ({
       return none;
     }
     const project = db.project(projectId);
-    const went = await continueOwner(
+    const went = await continueForWords(
       row,
-      { ...said, ...(project?.cawModel ? { model: project.cawModel } : {}) },
-      { kind: "caw", id: projectId }
+      {
+        focus,
+        say: send,
+        ...(project?.cawModel ? { model: project.cawModel } : {}),
+      },
+      projectId
     );
     switch (went.kind) {
       case "filed":
@@ -147,7 +156,7 @@ export const createCawAsk = ({
     }
   };
 
-  return { continued, decide };
+  return { continued, decide, say };
 };
 
 export type CawAskShape = ReturnType<typeof createCawAsk>;
@@ -171,8 +180,14 @@ export const cawAskRoutes = (asks: CawAskShape) =>
       },
       ({ params, body }) =>
         asks.continued(params.id, {
-          note: body.text,
-          ...(body.images ? { images: body.images } : {}),
-          ...(body.attachments ? { attachments: body.attachments } : {}),
+          focus: body.text,
+          send: (row) =>
+            asks.say(row, {
+              content: body.text,
+              carried: {
+                ...(body.images ? { images: body.images } : {}),
+                ...(body.attachments ? { attachments: body.attachments } : {}),
+              },
+            }),
         })
     );

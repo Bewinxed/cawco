@@ -538,7 +538,7 @@ import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
-import type { GoneOn } from "./gone-on";
+import type { ContinuedForWords, GoneOn } from "./gone-on";
 import { createGoneStores, DeletionWaits } from "./gone-stores";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
@@ -11123,7 +11123,9 @@ export const createServer = (
       images,
       model = owner.model ?? undefined,
       note,
-    }: Parameters<typeof continueOwner>[1]
+    }: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
+      model?: string;
+    }
   ): ContinueRequest => ({
     ...(note ? { note } : {}),
     ...(attachments?.length ? { attachments } : {}),
@@ -11161,40 +11163,68 @@ export const createServer = (
       : undefined;
   };
 
-  /**
-   * `owner` goes on from a summary as the same session, `ride` on its
-   * opening (continuations.ts): what came of it. One already going on takes
-   * nothing more on its opening, whose continuation reads what stands then.
-   */
-  const continueOwner = (
+  /** `owner`'s continuation filed, its opening carrying `ride`: why it could not be, or nothing. */
+  const fileOwner = async (
     owner: InstanceRow,
-    ride: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
-      model?: string;
-    },
+    ride: Parameters<typeof rideRequest>[1],
     asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
-  ): Promise<GoneOn> =>
-    goOnOnce(owner.id, asker, async () => {
-      const prepared = await prepareContinuation(owner.id, ride.note);
-      if (prepared instanceof ElysiaStatus) {
-        return prepared.response.detail;
+  ): Promise<string | undefined> => {
+    const prepared = await prepareContinuation(owner.id, ride.note);
+    if (prepared instanceof ElysiaStatus) {
+      return prepared.response.detail;
+    }
+    const request = rideRequest(owner, ride);
+    const refusal = await continuationRefusal(prepared, request, asker);
+    if (refusal) {
+      return refusal;
+    }
+    const inFlight = await inFlightFor(owner.id);
+    if ("refusal" in inFlight) {
+      return inFlight.refusal;
+    }
+    // Over its token cap with a turn under way, it ends that first.
+    const work =
+      inFlight.work ??
+      ((await sessionIdle(owner))
+        ? undefined
+        : { since: null, why: "its turn is under way" });
+    startContinuation(prepared, request, asker, work);
+  };
+  /**
+   * A project's conversation goes on from a summary for the person's words,
+   * which `say` sends it as any send of theirs: held from there
+   * (continuations.ts `waitsForContinuation`), they go in behind its
+   * opening. The summary is written with `focus`, what they say. Refused,
+   * the send is taken back, and the words are their sender's again.
+   */
+  const continueForWords = (
+    owner: InstanceRow,
+    { focus, model, say }: ContinuedForWords,
+    projectId: string
+  ): Promise<GoneOn> => {
+    const asker = { kind: "caw", id: projectId } as const;
+    return goOnOnce(owner.id, asker, async () => {
+      const said = say(owner);
+      if ("why" in said) {
+        return said.why;
       }
-      const request = rideRequest(owner, ride);
-      const refusal = await continuationRefusal(prepared, request, asker);
-      if (refusal) {
-        return refusal;
+      let filed = false;
+      try {
+        const why = await fileOwner(
+          owner,
+          { note: focus, ...(model ? { model } : {}) },
+          asker
+        );
+        filed = why === undefined;
+        return why;
+      } finally {
+        const send = filed ? undefined : db.sendRecord(said.uuid);
+        if (send) {
+          withdrawOwed(send);
+        }
       }
-      const inFlight = await inFlightFor(owner.id);
-      if ("refusal" in inFlight) {
-        return inFlight.refusal;
-      }
-      // Over its token cap with a turn under way, it ends that first.
-      const work =
-        inFlight.work ??
-        ((await sessionIdle(owner))
-          ? undefined
-          : { since: null, why: "its turn is under way" });
-      startContinuation(prepared, request, asker, work);
     });
+  };
   const taskTurns = makeTaskTurns();
   /** Whether an attempt at the task still waits for its brief (work-items.ts `handInWhenStarted`). */
   const briefOwed = (projectId: string, taskId: string): boolean =>
@@ -11218,19 +11248,22 @@ export const createServer = (
     // summary takes nothing more: its continuation reads the thing as it
     // stands then.
     continueWith: async (owner, said) => {
-      const went = await continueOwner(
-        owner,
-        {
-          note: said.note,
-          attachments: [
-            {
-              kind: "text" as const,
-              name: triggerWords.continuedTrigger,
-              content: said.text,
-            },
-          ],
-        },
-        { kind: "event", id: said.name }
+      const asker = { kind: "event", id: said.name } as const;
+      const went = await goOnOnce(owner.id, asker, () =>
+        fileOwner(
+          owner,
+          {
+            note: said.note,
+            attachments: [
+              {
+                kind: "text" as const,
+                name: triggerWords.continuedTrigger,
+                content: said.text,
+              },
+            ],
+          },
+          asker
+        )
       );
       return went.kind === "refused" ? went.why : undefined;
     },
@@ -11929,7 +11962,8 @@ export const createServer = (
     },
     goingOn,
     overCap: (row) => sessionOverCap(row),
-    continueOwner: (owner, ride, asker) => continueOwner(owner, ride, asker),
+    continueForWords,
+    say: (row, said) => caw.say(row, said),
   });
   // A project's suggestions: its folder's suggestions.md, told to every
   // open dashboard as a commit changes it (project-suggestions.ts).
