@@ -8,7 +8,7 @@
  * var(--color-ui)` is `--color-ui`.
  */
 
-import type { LayoutBox, PaintKind } from "@cawco/core/layout-guides";
+import type { PaintKind } from "@cawco/core/layout-guides";
 import { isA, styleOf } from "@cawco/core/realm";
 import {
   type Candidate,
@@ -299,14 +299,14 @@ export interface PaintAsk extends Asking {
   kind: PaintKind;
 }
 
-/** Each colour `boxes`' elements are painted in: their words' (or a glyph's drawn in its text colour), their fill's, and their border's on the first side drawn. */
+/** Each colour `elements` are painted in: their words' (or a glyph's drawn in its text colour), their fill's, and their border's on the first side drawn. */
 export function paintsAsked(
-  boxes: ReadonlyMap<Element, LayoutBox>,
+  elements: Iterable<Element>,
   styleIn: (el: Element) => CSSStyleDeclaration,
   worded: (el: Element) => boolean
 ): PaintAsk[] {
   const asked: PaintAsk[] = [];
-  for (const el of boxes.keys()) {
+  for (const el of elements) {
     const style = styleIn(el);
     const glyph =
       el.localName === "svg" &&

@@ -292,6 +292,8 @@ const ARRIVING = "data-arriving";
 const PLAYING = "data-playing";
 /** How long the drawing holds still before the guides read it again. Ours: past a frame's burst of records, short of a person's notice. */
 const GUIDES_QUIET_MS = 120;
+/** What ends in a drawing that its guides are read again after, no record of a change saying so: a float's motion as it opens, and a scroll, which brings other lines into view. */
+const GUIDES_ENDED = ["animationend", "transitionend", "scrollend"] as const;
 /** The gap between the kept drawing and the compared one where the two stand side by side (page-style.ts `.cawco-stage-beside`). */
 const BESIDE_GAP = "--spacing-groups";
 /**
@@ -3001,7 +3003,7 @@ export function bootStage(
     guidesAll = all;
     guidesWatch.disconnect();
     const doc = drawing.ownerDocument;
-    for (const ended of ["animationend", "transitionend"] as const) {
+    for (const ended of GUIDES_ENDED) {
       doc.removeEventListener(ended, guidesSoon, true);
     }
     const root = doc.documentElement;
@@ -3021,8 +3023,7 @@ export function bootStage(
         attributes: true,
         characterData: true,
       });
-      // A float that opens in motion is read again where its motion ends.
-      for (const ended of ["animationend", "transitionend"] as const) {
+      for (const ended of GUIDES_ENDED) {
         doc.addEventListener(ended, guidesSoon, true);
       }
     }

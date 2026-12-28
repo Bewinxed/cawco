@@ -10,6 +10,13 @@
  * - every text line's box from a Range over its text, never its element's
  *   box, so a button's padding stands outside its words; runs that touch on
  *   one line (a bold word and the sentence after it) are one line;
+ * - only what a person can see in the frame: an element or a line counts as
+ *   far as the frame, its window and every box that clips it let it show
+ *   (paint.ts `showsIn`), and not at all where none of it shows or it stands
+ *   hidden or faded out. An edge is compared where it stands in view: one a
+ *   clip cut away stands nowhere, so a line whose start is scrolled off has
+ *   no start, and a line cut at its foot keeps its own. A padding or a gap
+ *   is read where both its edges stand in view;
  * - each surface: an element with a background, a border or a shadow (a
  *   bordered control among them). A surface's content is a group, and its
  *   start and end stand among the text edges of the group it stands in: a
@@ -79,12 +86,32 @@ import {
   type StackedPadding,
   TEXT_MISS_MIN,
 } from "@cawco/core/layout-guides";
-import { childElements, isA, styleOf as styleIn } from "@cawco/core/realm";
+import {
+  childElements,
+  drawnBy,
+  isA,
+  styleOf as styleIn,
+} from "@cawco/core/realm";
 import { layoutWords } from "@cawco/core/words/layout-guides";
-import { inTop, rectOf } from "@cawco/preview/overlay/frames";
+import {
+  inTop,
+  type Mapping,
+  mappingOf,
+  rectOf,
+} from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
-import { inTopLayer } from "./layers";
+import { inTopLayer, windowOf } from "./layers";
 import { describe, writtenAt } from "./measure";
+import {
+  clipsOf,
+  cut as cutTo,
+  type Edges,
+  paddingBox,
+  places,
+  type Shows,
+  shapedTo,
+  showsIn,
+} from "./paint";
 import { ColoursWritten, paintsAsked, type TokenAsk, tokensOf } from "./paints";
 import { forceable, stateClass } from "./state-class";
 
@@ -258,23 +285,87 @@ interface Edge {
 /** An edge's kind for the near-miss scan: a surface's own edges are read pair by pair ({@link rowMisses}). */
 type ScanKind = Exclude<EdgeKind, "surface">;
 
-/** One text line's run: its box, its baseline, and how its text is set. */
-interface Run {
-  align: Extract<EdgeKind, "start" | "end" | "centre">;
-  baseline: number;
+/** An element as far as a person can see it, in the drawing's px. */
+interface Seen {
+  /** The part of it in view. */
+  box: LayoutBox;
+  /** What lets it show. */
+  clip: Edges;
+  /** Its box as laid out, in view or not. */
+  whole: LayoutBox;
+}
+
+/** Whether an edge at `at` stands in view, what shows running `from` one place `to` another. */
+const standsBetween = (at: number, from: number, to: number): boolean =>
+  at > from - SAME_EDGE && at < to + SAME_EDGE;
+
+const seenAcross = (x: number, clip: Edges): boolean =>
+  standsBetween(x, clip.left, clip.right);
+const seenDown = (y: number, clip: Edges): boolean =>
+  standsBetween(y, clip.top, clip.bottom);
+
+const edgesOf = (box: LayoutBox): Edges => ({
+  left: box.x,
+  top: box.y,
+  right: box.x + box.w,
+  bottom: box.y + box.h,
+});
+
+/** The part of `box` that `clip` lets show; no size where it shows none. */
+function partIn(box: LayoutBox, clip: Edges): LayoutBox {
+  const { bottom, left, right, top } = cutTo(edgesOf(box), clip);
+  return {
+    x: px(left),
+    y: px(top),
+    w: px(Math.max(0, right - left)),
+    h: px(Math.max(0, bottom - top)),
+  };
+}
+
+/** Whether a box is larger than a hairline. */
+const stands = ({ h, w }: LayoutBox): boolean => w > 1 && h > 1;
+
+/** The part of `box` in view, a distance `side` measures (a padding, a gap), where both the edges it is measured between stand in `clip`; null otherwise. */
+function spanIn(
+  box: LayoutBox,
+  side: SpacingRead["side"],
+  clip: Edges
+): LayoutBox | null {
+  const { bottom, left, right, top } = edgesOf(box);
+  const whole =
+    side === "left" || side === "right" || side === "x"
+      ? seenAcross(left, clip) && seenAcross(right, clip)
+      : seenDown(top, clip) && seenDown(bottom, clip);
+  const part = partIn(box, clip);
+  return whole && part.w > 0 && part.h > 0 ? part : null;
+}
+
+/** Where a line of text stands: what tells whether two runs share one, and whether they touch. */
+interface Stretch {
   bottom: number;
-  el: Element;
+  /** What lets it show: one object for every run the same boxes clip. */
+  clip: Edges;
   em: number;
   left: number;
   right: number;
-  rtl: boolean;
   top: number;
 }
 
-/** A group as it is read, before it is said. */
-interface Reading {
-  box: LayoutBox;
+/** One text line's run: the part of its box in view, its baseline, and how its text is set. */
+interface Run extends Stretch {
+  align: Extract<EdgeKind, "start" | "end" | "centre">;
+  baseline: number;
+  /** Which of its ends a clip cut away. */
+  cutAt: { left: boolean; right: boolean };
   el: Element;
+  rtl: boolean;
+}
+
+/** A group as it is read, before it is said. */
+interface Reading extends Seen {
+  el: Element;
+  /** The runs of its text that stand out of view: one that reaches into view carries on from them. */
+  gone: Stretch[];
   lines: GuideLine[];
   parent: number | null;
   runs: Run[];
@@ -299,21 +390,30 @@ const alignOf = (style: CSSStyleDeclaration): Run["align"] => {
   }
 };
 
-/** A run's content area and baseline: the font's ascent and descent, by its font. */
+/** A run's content area and baseline: the font's ascent and descent, by its font, and how far its letters' own ink reaches over and under the baseline. */
 interface FontMetrics {
   ascent: number;
   descent: number;
+  ink: { over: number; under: number };
 }
 
-/** The runs of `runs` that share a line: each overlaps another of its line by more than half the shorter's height. */
+/** Whether two runs share a line: they overlap by more than half the shorter's height. */
+const shareLine = (one: Stretch, other: Stretch): boolean =>
+  Math.min(other.bottom, one.bottom) - Math.max(other.top, one.top) >
+  0.5 * Math.min(other.bottom - other.top, one.bottom - one.top);
+
+/** Whether run `next` touches the end of `run`, before it on its line. */
+const touches = (run: Stretch, next: Stretch): boolean =>
+  next.left - run.right <= RUN_JOIN_EM * next.em;
+
+/** The runs of `runs` that share a line: each shares it with another ({@link shareLine}). */
 function linesOf(runs: readonly Run[]): Run[][] {
   const sorted = [...runs].sort((a, b) => a.top - b.top || a.left - b.left);
   const lines: Run[][] = [];
-  const shares = (one: Run, other: Run) =>
-    Math.min(other.bottom, one.bottom) - Math.max(other.top, one.top) >
-    0.5 * Math.min(other.bottom - other.top, one.bottom - one.top);
   for (const run of sorted) {
-    const line = lines.find((one) => one.some((other) => shares(run, other)));
+    const line = lines.find((one) =>
+      one.some((other) => shareLine(run, other))
+    );
     if (line) {
       line.push(run);
     } else {
@@ -329,7 +429,7 @@ function chainsOf(runs: readonly Run[]): Run[][] {
   for (const run of [...runs].sort((a, b) => a.left - b.left)) {
     const chain = chains.at(-1);
     const last = chain?.at(-1);
-    if (chain && last && run.left - last.right <= RUN_JOIN_EM * run.em) {
+    if (chain && last && touches(last, run)) {
       chain.push(run);
     } else {
       chains.push([run]);
@@ -409,8 +509,16 @@ function stackedStarts(spans: readonly Span[]): number[] {
   );
 }
 
-/** A chain's edge as its text is set: its centre, its end, or its start (the left, or the right in a right-to-left run). */
-function chainEdge(chain: readonly Run[]): { at: number; first: Run } | null {
+/**
+ * A chain's edge as its text is set: its centre, its end, or its start (the
+ * left, or the right in a right-to-left run); null where that edge is out
+ * of view: cut away, or in one of the group's runs that are `gone` and the
+ * chain carries on from. A centre is of both ends, so it takes both.
+ */
+function chainEdge(
+  chain: readonly Run[],
+  gone: readonly Stretch[]
+): { at: number; first: Run } | null {
   const [first] = chain;
   const last = chain.at(-1);
   if (!(first && last)) {
@@ -418,11 +526,27 @@ function chainEdge(chain: readonly Run[]): { at: number; first: Run } | null {
   }
   const { left } = first;
   const { right } = last;
-  const [start, end] = first.rtl ? [right, left] : [left, right];
+  const onLine = (one: Stretch, run: Run) =>
+    one.clip === run.clip && shareLine(one, run);
+  const seen = {
+    left: !(
+      first.cutAt.left ||
+      gone.some(
+        (one) => one.left < left && onLine(one, first) && touches(one, first)
+      )
+    ),
+    right: !(
+      last.cutAt.right ||
+      gone.some(
+        (one) => one.right > right && onLine(one, last) && touches(last, one)
+      )
+    ),
+  };
   if (first.align === "centre") {
-    return { at: (left + right) / 2, first };
+    return seen.left && seen.right ? { at: (left + right) / 2, first } : null;
   }
-  return { at: first.align === "end" ? end : start, first };
+  const side = (first.align === "end") === first.rtl ? "left" : "right";
+  return seen[side] ? { at: side === "left" ? left : right, first } : null;
 }
 
 /**
@@ -431,7 +555,9 @@ function chainEdge(chain: readonly Run[]): { at: number; first: Run } | null {
  * px from the frame's corner, at the frame's zoom.
  */
 class LayoutReader {
-  readonly #boxes = new Map<Element, LayoutBox>();
+  readonly #boxes = new Map<Element, Seen>();
+  /** A clip in the drawing's px, by the same one in its document's: one object each, so runs one clip cuts share it. */
+  readonly #clips = new Map<Edges, Edges>();
   readonly #drawing: HTMLElement;
   readonly #groupOf = new Map<Element, number>();
   /** The layers the drawing opened that stand outside it (a popover portalled to its document's body): read with it. */
@@ -444,8 +570,16 @@ class LayoutReader {
   readonly #places = new Map<Element, LayoutPlace>();
   readonly #readings: Reading[] = [];
   readonly #root: string;
+  /** What each element lets show of what it holds, in its document's px. */
+  readonly #shows = new Map<Element, Shows>();
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
+  /** How the drawing's document stands in the page. */
+  readonly #to: Mapping;
   readonly #trims: TrimRooms;
+  /** What the frame and the drawing's window let show, in its document's px: what nothing in it clips shows as far. */
+  readonly #window: Shows;
+  /** Each element's box as laid out ({@link wholeOf}). */
+  readonly #wholes = new Map<Element, LayoutBox | null>();
   readonly #zoomed: number;
 
   constructor(
@@ -461,8 +595,93 @@ class LayoutReader {
     this.#trims = new TrimRooms(drawing, this.styleOf);
     this.#zoomed = Number(frame.style.zoom) || 1;
     this.#origin = frame.getBoundingClientRect();
-    this.#groupOf.set(drawing, this.#newReading(drawing, null));
+    this.#to = mappingOf(drawing);
+    const { sx, sy, x, y } = this.#to;
+    const shown = cutTo(windowOf(drawing), this.#origin);
+    const flow: Edges = {
+      left: (shown.left - x) / sx,
+      top: (shown.top - y) / sy,
+      right: (shown.right - x) / sx,
+      bottom: (shown.bottom - y) / sy,
+    };
+    this.#window = { absolute: flow, flow };
+    const box = this.drawn();
+    this.#groupOf.set(
+      drawing,
+      this.#newReading(drawing, null, {
+        box,
+        clip: this.#clipIn(flow),
+        whole: box,
+      })
+    );
   }
+
+  /** `edges`, in the page's px, in the drawing's. */
+  readonly edgesIn = ({ bottom, left, right, top }: Edges): Edges => ({
+    left: (left - this.#origin.left) / this.#zoomed,
+    top: (top - this.#origin.top) / this.#zoomed,
+    right: (right - this.#origin.left) / this.#zoomed,
+    bottom: (bottom - this.#origin.top) / this.#zoomed,
+  });
+
+  /** `clip`, in its document's px, in the drawing's. */
+  #clipIn(clip: Edges): Edges {
+    let known = this.#clips.get(clip);
+    if (!known) {
+      const { sx, sy, x, y } = this.#to;
+      known = this.edgesIn({
+        left: x + clip.left * sx,
+        top: y + clip.top * sy,
+        right: x + clip.right * sx,
+        bottom: y + clip.bottom * sy,
+      });
+      this.#clips.set(clip, known);
+    }
+    return known;
+  }
+
+  /** What lets `el` show: the window alone for one placed by it, else what holds it. */
+  #heldIn(el: Element): Shows {
+    return this.styleOf(el).position === "fixed" || inTopLayer(el)
+      ? this.#window
+      : this.#showsOf(drawnBy(el));
+  }
+
+  /** What `el` lets show of what it holds. The body's own clip is its window's. */
+  #showsOf(el: Element | null): Shows {
+    if (!el || el.contains(el.ownerDocument.body)) {
+      return this.#window;
+    }
+    let shows = this.#shows.get(el);
+    if (!shows) {
+      const style = this.styleOf(el);
+      const held = this.#heldIn(el);
+      shows =
+        style.display === "contents"
+          ? held
+          : showsIn(el, style, el.getBoundingClientRect(), held);
+      this.#shows.set(el, shows);
+    }
+    return shows;
+  }
+
+  /** What lets `el` show, its own clip with it, in the drawing's px. */
+  readonly clipOn = (el: Element): Edges => {
+    const style = this.styleOf(el);
+    const { absolute, flow } = this.#heldIn(el);
+    return this.#clipIn(
+      shapedTo(
+        el,
+        style,
+        el.getBoundingClientRect(),
+        style.position === "absolute" ? absolute : flow
+      )
+    );
+  };
+
+  /** What lets the text and the children laid out in `el` show, in the drawing's px. */
+  readonly clipWithin = (el: Element): Edges =>
+    this.#clipIn(this.#showsOf(el).flow);
 
   readonly boxIn = (box: DOMRect | DOMRectReadOnly): LayoutBox => ({
     x: px((box.left - this.#origin.left) / this.#zoomed),
@@ -511,7 +730,8 @@ class LayoutReader {
     ];
   };
 
-  get boxes(): Map<Element, LayoutBox> {
+  /** Each element a person can see some of. */
+  get boxes(): ReadonlyMap<Element, Seen> {
     return this.#boxes;
   }
 
@@ -519,10 +739,11 @@ class LayoutReader {
     return this.#readings;
   }
 
-  #newReading(el: Element, parent: number | null): number {
+  #newReading(el: Element, parent: number | null, seen: Seen): number {
     this.#readings.push({
-      box: this.boxIn(rectOf(el)),
+      ...seen,
       el,
+      gone: [],
       lines: [],
       parent,
       runs: [],
@@ -564,49 +785,68 @@ class LayoutReader {
     );
   }
 
-  /** `el`'s box, when it is drawn and larger than a hairline. */
-  #shown(el: Element): LayoutBox | null {
-    const style = this.styleOf(el);
-    if (style.display === "none" || style.visibility === "hidden") {
+  /** `el`'s box as laid out, in view or not, when it is larger than a hairline. */
+  readonly wholeOf = (el: Element): LayoutBox | null => {
+    let whole = this.#wholes.get(el);
+    if (whole === undefined) {
+      const box = this.boxIn(rectOf(el));
+      whole = stands(box) ? box : null;
+      this.#wholes.set(el, whole);
+    }
+    return whole;
+  };
+
+  /** Whether `el` is drawn at all, wherever it stands: laid out, neither hidden nor faded out whole. */
+  #isDrawn(el: Element): boolean {
+    return (
+      this.wholeOf(el) !== null &&
+      el.checkVisibility({ opacityProperty: true, visibilityProperty: true })
+    );
+  }
+
+  /** `el` as far as a person can see it; null where they see none of it, or no more than a hairline. */
+  #seen(el: Element): Seen | null {
+    const whole = this.wholeOf(el);
+    if (!(whole && this.#isDrawn(el))) {
       return null;
     }
-    const box = this.boxIn(rectOf(el));
-    return box.w > 1 && box.h > 1 ? box : null;
+    const clip = this.clipOn(el);
+    const box = partIn(whole, clip);
+    return stands(box) ? { box, clip, whole } : null;
   }
 
   /**
-   * Each element's box, and each surface a group of its own: its start and
-   * end among the edges of the group it stands in, so a card's edge and a
-   * bordered control's are scanned with the words beside them.
+   * Each element a person can see, and each surface of them a group of its
+   * own: its start and end, where they stand in view, among the edges of the
+   * group it stands in, so a card's edge and a bordered control's are
+   * scanned with the words beside them.
    */
   readSurfaces(elements: readonly Element[]): void {
     for (const el of elements) {
-      const box = this.#shown(el);
-      if (!box) {
+      const seen = this.#seen(el);
+      if (!seen) {
         continue;
       }
-      this.#boxes.set(el, box);
+      this.#boxes.set(el, seen);
       const style = this.styleOf(el);
       if (!isSurface(style)) {
         continue;
       }
       const outer = el.parentElement ? this.#contentGroup(el.parentElement) : 0;
-      const id = this.#newReading(el, outer);
+      const id = this.#newReading(el, outer, seen);
       this.#groupOf.set(el, id);
       const place = this.placeOf(el);
+      const { box, clip, whole } = seen;
+      const { left, right } = edgesOf(whole);
       const rtl = style.direction === "rtl";
-      this.scanOf(outer, "start").push({
-        at: rtl ? box.x + box.w : box.x,
-        box,
-        owner: id,
-        place,
-      });
-      this.scanOf(outer, "end").push({
-        at: rtl ? box.x : box.x + box.w,
-        box,
-        owner: id,
-        place,
-      });
+      for (const [kind, at] of [
+        ["start", rtl ? right : left],
+        ["end", rtl ? left : right],
+      ] as const) {
+        if (seenAcross(at, clip)) {
+          this.scanOf(outer, kind).push({ at, box, owner: id, place });
+        }
+      }
     }
   }
 
@@ -618,7 +858,11 @@ class LayoutReader {
       return known;
     }
     const size = Number.parseFloat(style.fontSize) || 16;
-    let read: FontMetrics = { ascent: size * 0.8, descent: size * 0.2 };
+    let read: FontMetrics = {
+      ascent: size * 0.8,
+      descent: size * 0.2,
+      ink: { over: size * 0.7, under: size * 0.2 },
+    };
     if (this.#pen) {
       this.#pen.font = font;
       const measured = this.#pen.measureText("Hg");
@@ -626,6 +870,10 @@ class LayoutReader {
         read = {
           ascent: measured.fontBoundingBoxAscent,
           descent: measured.fontBoundingBoxDescent,
+          ink: {
+            over: measured.actualBoundingBoxAscent,
+            under: measured.actualBoundingBoxDescent,
+          },
         };
       }
     }
@@ -641,7 +889,7 @@ class LayoutReader {
       const texts = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       for (let node = texts.nextNode(); node; node = texts.nextNode()) {
         const parent = node.parentElement;
-        if (parent && node.textContent?.trim() && this.#boxes.has(parent)) {
+        if (parent && node.textContent?.trim() && this.#isDrawn(parent)) {
           range.selectNodeContents(node);
           this.#runsOf(
             parent,
@@ -652,29 +900,47 @@ class LayoutReader {
     }
   }
 
-  /** The runs of one text node under `parent`, a rect a line. */
+  /** The runs of one text node under `parent`, a rect a line, each as far as it shows: one whose letters are all out of view, the room over and under them in it or not, is `gone`. */
   #runsOf(parent: Element, rects: readonly DOMRect[]): void {
+    const reading = this.#readings[this.#contentGroup(parent)];
+    if (!reading) {
+      return;
+    }
     const style = this.styleOf(parent);
-    const font = this.#fontOf(style);
+    const { ascent, descent, ink } = this.#fontOf(style);
     const em = Number.parseFloat(style.fontSize) || 16;
-    const runs = this.#readings[this.#contentGroup(parent)]?.runs;
+    const clip = this.clipWithin(parent);
     // The run's content area centred in its box: its baseline the font's ascent down from the area's top.
-    const area = (font.ascent + font.descent) / this.#zoomed;
+    const area = (ascent + descent) / this.#zoomed;
     for (const rect of rects) {
-      const box = this.boxIn(rect);
-      if (box.w > 1 && box.h > 1) {
-        runs?.push({
-          align: alignOf(style),
-          baseline: px(box.y + (box.h - area) / 2 + font.ascent / this.#zoomed),
-          bottom: box.y + box.h,
-          el: parent,
-          em,
-          left: box.x,
-          right: box.x + box.w,
-          rtl: style.direction === "rtl",
-          top: box.y,
-        });
+      const whole = this.boxIn(rect);
+      if (!stands(whole)) {
+        continue;
       }
+      const baseline = whole.y + (whole.h - area) / 2 + ascent / this.#zoomed;
+      const letters = {
+        ...whole,
+        y: baseline - ink.over / this.#zoomed,
+        h: (ink.over + ink.under) / this.#zoomed,
+      };
+      if (!stands(partIn(letters, clip))) {
+        reading.gone.push({ ...edgesOf(whole), clip, em });
+        continue;
+      }
+      const { left, right } = edgesOf(whole);
+      reading.runs.push({
+        ...edgesOf(partIn(whole, clip)),
+        align: alignOf(style),
+        baseline: px(baseline),
+        clip,
+        cutAt: {
+          left: !seenAcross(left, clip),
+          right: !seenAcross(right, clip),
+        },
+        el: parent,
+        em,
+        rtl: style.direction === "rtl",
+      });
     }
   }
 
@@ -682,7 +948,8 @@ class LayoutReader {
    * Group `id`'s runs joined into lines, each line's start, end or centre
    * and baselines kept as its text is set. Its text edges are said to the
    * group it stands in too, and its first baseline, so the surfaces standing
-   * there are scanned against each other.
+   * there are scanned against each other: not where lines stand over the
+   * first in view, which is then wherever the scroll left it.
    */
   lineEdges(id: number): void {
     const reading = this.#readings[id];
@@ -695,7 +962,7 @@ class LayoutReader {
     const spans: Span[] = [];
     for (const [index, line] of lines.entries()) {
       for (const chain of chainsOf(line)) {
-        const span = this.#chainSaid(id, outer, chain, guides);
+        const span = this.#chainSaid(id, outer, chain, reading.gone, guides);
         if (span) {
           spans.push({ ...span, line: index });
         }
@@ -712,7 +979,13 @@ class LayoutReader {
     };
     const [firstLine] = lines;
     const first = firstLine?.[0];
-    if (firstLine && first && outer !== null) {
+    if (
+      firstLine &&
+      first &&
+      outer !== null &&
+      seenDown(first.baseline, first.clip) &&
+      !reading.gone.some((one) => one.top < first.top)
+    ) {
       this.scanOf(outer, "baseline").push({
         at: first.baseline,
         box: boxOfRuns(firstLine),
@@ -722,14 +995,15 @@ class LayoutReader {
     }
   }
 
-  /** A chain's edge kept in `edges` and said to its group and the one it stands in; its span when it starts a line. */
+  /** A chain's edge kept in `edges` and said to its group and the one it stands in; its span when it starts a line. Nothing where that edge is out of view. */
   #chainSaid(
     id: number,
     outer: number | null,
     chain: readonly Run[],
+    gone: readonly Stretch[],
     guides: Guides
   ): Omit<Span, "line"> | null {
-    const edge = chainEdge(chain);
+    const edge = chainEdge(chain, gone);
     if (!edge) {
       return null;
     }
@@ -756,7 +1030,8 @@ class LayoutReader {
   }
 
   /** A line's distinct baselines kept in `edges` and said to its group: two a near-miss apart are runs that should sit on one. */
-  #baselinesSaid(id: number, line: readonly Run[], guides: Guides): void {
+  #baselinesSaid(id: number, runs: readonly Run[], guides: Guides): void {
+    const line = runs.filter((run) => seenDown(run.baseline, run.clip));
     for (const at of distinct(line.map((run) => run.baseline))) {
       const on = line.filter((one) => Math.abs(one.baseline - at) < SAME_EDGE);
       const [run] = on;
@@ -811,11 +1086,13 @@ class LayoutReader {
 
   /** Every colour its words, fills and borders are painted in, no token named yet. */
   painted(): Painted[] {
-    return paintsAsked(this.#boxes, this.styleOf, ownWords).map((one) => ({
-      ...one,
-      colour: this.styleOf(one.el).getPropertyValue(one.property),
-      token: null,
-    }));
+    return paintsAsked(this.#boxes.keys(), this.styleOf, ownWords).map(
+      (one) => ({
+        ...one,
+        colour: this.styleOf(one.el).getPropertyValue(one.property),
+        token: null,
+      })
+    );
   }
 
   /** Every text line's box, as read. */
@@ -1109,7 +1386,7 @@ function paintReads(
   const kept = new Map<string, PaintRead>();
   for (const one of painted) {
     const { colour, el, kind, token } = one;
-    const box = reader.boxes.get(el);
+    const box = reader.boxes.get(el)?.box;
     if (!box) {
       continue;
     }
@@ -1134,8 +1411,6 @@ const PAST_SIDES = ["top", "right", "bottom", "left"] as const;
 const COLOUR = /[a-z-]+\([^()]*\)|\btransparent\b|\bcurrentcolor\b/giu;
 /** An inset shadow layer's keyword. */
 const INSET = /\binset\b/u;
-/** A `contain` that clips its paint. */
-const PAINTS = /\b(?:paint|strict|content)\b/u;
 /** A length in a computed shadow layer. */
 const LENGTH = /-?[\d.]+px/gu;
 
@@ -1212,27 +1487,11 @@ function edgeReach(
   return by.size > 0 ? { by: [...by], past } : null;
 }
 
-/** Whether `style` clips what overflows its padding box: across (x) and down (y). */
-function clipsOf(style: CSSStyleDeclaration): { x: boolean; y: boolean } {
-  const paints = PAINTS.test(style.contain);
-  return {
-    x: paints || style.overflowX !== "visible",
-    y: paints || style.overflowY !== "visible",
-  };
-}
-
-/** A box's sides, in the page's px. */
-interface Sides {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
-}
-
 /**
  * The nearest ancestor of `el` that clips it, up to the drawing, and the
  * axes it clips; null where none does. A box in the top layer (a float the
- * kit shows in place) escapes every ancestor's clip: none past it clips.
+ * kit shows in place) escapes every ancestor's clip: none past it clips;
+ * one placed `absolute`, those of the ancestors it isn't placed against.
  */
 function clipOf(
   el: Element,
@@ -1241,9 +1500,13 @@ function clipOf(
 ): { clip: Element; clips: { x: boolean; y: boolean } } | null {
   let below: Element = el;
   let clip: Element | null = el.parentElement;
+  let escapes = false;
   while (clip && !inTopLayer(below)) {
-    const clips = clipsOf(reader.styleOf(clip));
-    if (clips.x || clips.y) {
+    const style = reader.styleOf(clip);
+    escapes ||= reader.styleOf(below).position === "absolute";
+    escapes &&= !places(style);
+    const clips = clipsOf(style);
+    if (!escapes && (clips.x || clips.y)) {
       return { clip, clips };
     }
     below = clip;
@@ -1252,19 +1515,8 @@ function clipOf(
   return null;
 }
 
-/** `el`'s padding box, in the page's px: what it clips to. */
-function paddingBox(el: Element, style: CSSStyleDeclaration): Sides {
-  const outer = rectOf(el);
-  return {
-    top: outer.top + lengthOf(style.borderTopWidth),
-    right: outer.right - lengthOf(style.borderRightWidth),
-    bottom: outer.bottom - lengthOf(style.borderBottomWidth),
-    left: outer.left + lengthOf(style.borderLeftWidth),
-  };
-}
-
 /** Whether `rect` stands inside `inner`: a box that runs past its clip is scrolled or overflowing. */
-const standsIn = (rect: DOMRect, inner: Sides): boolean =>
+const standsIn = (rect: DOMRect, inner: Edges): boolean =>
   rect.top >= inner.top - CLIP_PAST_PX &&
   rect.bottom <= inner.bottom + CLIP_PAST_PX &&
   rect.left >= inner.left - CLIP_PAST_PX &&
@@ -1274,7 +1526,7 @@ const standsIn = (rect: DOMRect, inner: Sides): boolean =>
 function cutOf(
   rect: DOMRect,
   reach: Past,
-  inner: Sides,
+  inner: Edges,
   clips: { x: boolean; y: boolean }
 ): Past {
   const past: Past = {
@@ -1339,23 +1591,20 @@ function maskedReach(
   return cut;
 }
 
-/** `el`'s cut edge, when a clip cuts its ring, shadow or outline and its own box stands inside that clip; null otherwise. */
+/** `el`'s cut edge, when a clip cuts its ring, shadow or outline and its own box stands inside that clip, on the sides where a person sees the cut; null otherwise. */
 function clippedEdgeOf(
   el: Element,
   drawing: HTMLElement,
   reader: LayoutReader
 ): ClippedEdge | null {
-  const style = reader.styleOf(el);
-  const reach = style.display === "none" ? null : edgeReach(style);
-  const rect = rectOf(el);
-  const held =
-    reach && rect.width > 0 && rect.height > 0
-      ? clipOf(el, drawing, reader)
-      : null;
-  if (!(reach && held)) {
+  const seen = reader.boxes.get(el);
+  const reach = seen ? edgeReach(reader.styleOf(el)) : null;
+  const held = reach ? clipOf(el, drawing, reader) : null;
+  if (!(seen && reach && held)) {
     return null;
   }
-  const inner = paddingBox(held.clip, reader.styleOf(held.clip));
+  const rect = rectOf(el);
+  const inner = paddingBox(reader.styleOf(held.clip), rectOf(held.clip));
   if (!standsIn(rect, inner)) {
     return null;
   }
@@ -1365,13 +1614,21 @@ function clippedEdgeOf(
     inner,
     held.clips
   );
+  const cutAt = reader.edgesIn(inner);
+  const shows = reader.clipOn(held.clip);
+  for (const side of PAST_SIDES) {
+    const inView = side === "top" || side === "bottom" ? seenDown : seenAcross;
+    if (!inView(cutAt[side], shows)) {
+      past[side] = 0;
+    }
+  }
   if (PAST_SIDES.every((side) => past[side] === 0)) {
     return null;
   }
   const padded = paddedOf(held.clip, past, drawing, reader);
   return {
     ...reader.placeOf(el),
-    box: reader.boxIn(rect),
+    box: seen.box,
     by: reach.by,
     clip: {
       ...reader.placeOf(held.clip),
@@ -1470,8 +1727,9 @@ const ROW_PAIRS_MAX = 60;
 /**
  * The near-misses among the surfaces standing side by side in group
  * `group`: two whose boxes share some of a row stand aligned when their
- * tops, middles or bottoms meet; when none meets and the nearest pair of
- * one kind is within {@link NEAR_MISS_PX}, that pair is a near-miss.
+ * tops, middles or bottoms meet, in view or not; when none meets and the
+ * nearest pair of one kind in view is within {@link NEAR_MISS_PX}, that pair
+ * is a near-miss. A middle is of both ends, so it takes both in view.
  */
 function rowMisses(
   group: number,
@@ -1481,6 +1739,11 @@ function rowMisses(
   keep: KeepMiss
 ): void {
   const ends = (box: LayoutBox) => [box.y, box.y + box.h / 2, box.y + box.h];
+  const inView = ({ clip, whole }: Reading) => {
+    const { bottom, top } = edgesOf(whole);
+    const [over, under] = [seenDown(top, clip), seenDown(bottom, clip)];
+    return [over, over && under, under];
+  };
   const kept = ids.slice(0, ROW_PAIRS_MAX);
   for (const [at, one] of kept.entries()) {
     for (const other of kept.slice(at + 1)) {
@@ -1495,14 +1758,18 @@ function rowMisses(
       if (shared <= 0) {
         continue;
       }
-      const mine = ends(a.box);
-      const theirs = ends(b.box);
+      const mine = ends(a.whole);
+      const theirs = ends(b.whole);
       const apart = mine.map((y, kind) => Math.abs(y - (theirs[kind] ?? y)));
       if (apart.some((each) => each < SAME_EDGE)) {
         continue;
       }
-      const nearest = apart.indexOf(Math.min(...apart));
-      const gap = apart[nearest] ?? Number.POSITIVE_INFINITY;
+      const [seenA, seenB] = [inView(a), inView(b)];
+      const shown = apart.map((each, kind) =>
+        seenA[kind] && seenB[kind] ? each : Number.POSITIVE_INFINITY
+      );
+      const gap = Math.min(...shown);
+      const nearest = shown.indexOf(gap);
       if (gap > NEAR_MISS_PX) {
         continue;
       }
@@ -1552,6 +1819,15 @@ type Keep = (
   box: LayoutBox
 ) => void;
 
+/** The strip of `box` `deep` px in from its edge on `side`. */
+const stripOf = (box: LayoutBox, side: BoxSide, deep: number): LayoutBox =>
+  ({
+    top: { ...box, h: deep },
+    bottom: { ...box, y: box.y + box.h - deep, h: deep },
+    left: { ...box, w: deep },
+    right: { ...box, x: box.x + box.w - deep, w: deep },
+  })[side];
+
 /** `el`'s four paddings, each a strip inside its border. */
 function paddingsOf(
   el: Element,
@@ -1559,34 +1835,14 @@ function paddingsOf(
   style: CSSStyleDeclaration,
   keep: Keep
 ): void {
-  const top = lengthOf(style.paddingTop);
-  const right = lengthOf(style.paddingRight);
-  const bottom = lengthOf(style.paddingBottom);
-  const left = lengthOf(style.paddingLeft);
-  const inner = {
-    x: box.x + lengthOf(style.borderLeftWidth),
-    y: box.y + lengthOf(style.borderTopWidth),
-    w:
-      box.w -
-      lengthOf(style.borderLeftWidth) -
-      lengthOf(style.borderRightWidth),
-    h:
-      box.h -
-      lengthOf(style.borderTopWidth) -
-      lengthOf(style.borderBottomWidth),
-  };
-  keep(el, "padding", "top", top, { ...inner, h: top });
-  keep(el, "padding", "bottom", bottom, {
-    ...inner,
-    y: inner.y + inner.h - bottom,
-    h: bottom,
-  });
-  keep(el, "padding", "left", left, { ...inner, w: left });
-  keep(el, "padding", "right", right, {
-    ...inner,
-    x: inner.x + inner.w - right,
-    w: right,
-  });
+  const { bottom, left, right, top } = paddingBox(style, edgesOf(box));
+  const inner = { x: left, y: top, w: right - left, h: bottom - top };
+  for (const [index, value] of paddingOf(style).entries()) {
+    const side = SIDES[index];
+    if (side) {
+      keep(el, "padding", side, value, stripOf(inner, side, value));
+    }
+  }
 }
 
 /** How much of two boxes' spans along one axis they share; 0 or less where none. */
@@ -1595,17 +1851,21 @@ const sharedAcross = (a: LayoutBox, b: LayoutBox): number =>
 const sharedDown = (a: LayoutBox, b: LayoutBox): number =>
   Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
 
-/** A child as its container's gaps are read: its element and its box. */
+/** A child as its container's gaps are read: its element, its box as laid out, and whether a person sees any of it. */
 interface Child {
   box: LayoutBox;
   el: Element;
+  seen: boolean;
 }
 
-/** Of the children `before` one at `box`, the nearest above it sharing some of its width, and the nearest beside it sharing some of its height (to its left, or its right in a right-to-left row). */
+/** Of the children `before` one, the nearest above it sharing some of its width, and the nearest beside it sharing some of its height (to its left, or its right in a right-to-left row); null for one unseen, and for an unseen one's own. */
 function neighboursOf(
-  box: LayoutBox,
+  { box, seen }: Child,
   before: readonly Child[]
 ): { above: Child | null; beside: Child | null } {
+  if (!seen) {
+    return { above: null, beside: null };
+  }
   let above: Child | null = null;
   let beside: Child | null = null;
   const nearer = (b: LayoutBox, now: Child | null) =>
@@ -1622,7 +1882,10 @@ function neighboursOf(
       beside = one;
     }
   }
-  return { above, beside };
+  return {
+    above: above?.seen ? above : null,
+    beside: beside?.seen ? beside : null,
+  };
 }
 
 /** Distributed room: `space-between`, `space-around`, `space-evenly`. */
@@ -1685,13 +1948,14 @@ function freeRoom(
 /** The gaps between `el`'s children: each child to the nearest one before it above and beside it, a gap its container hands out of its free room left out (no written spacing to fix). */
 function gapsOf(
   el: Element,
-  style: CSSStyleDeclaration,
   children: readonly Child[],
   keep: Keep,
   styleOf: (el: Element) => CSSStyleDeclaration
 ): void {
-  for (const [at, { box, el: child }] of children.entries()) {
-    const { above, beside } = neighboursOf(box, children.slice(0, at));
+  const style = styleOf(el);
+  for (const [at, one] of children.entries()) {
+    const { box, el: child } = one;
+    const { above, beside } = neighboursOf(one, children.slice(0, at));
     if (above) {
       const from = above.box.y + above.box.h;
       const x = Math.max(above.box.x, box.x);
@@ -1725,7 +1989,7 @@ function gapsOf(
   }
 }
 
-/** The most children of one element whose gaps are read. Ours: a long list's first screenfuls. */
+/** The most children of one element whose gaps are read, from the first in view. Ours: a long list's first screenfuls. */
 const CHILDREN_READ = 200;
 
 /** A spacing as it is read, before the same written one is folded. */
@@ -1758,9 +2022,11 @@ const spacedKey = (
 ): string => `${writtenOf(el)}|${kind}|${side}|${px(value)}`;
 
 /**
- * Every padding side and every gap in the drawing: a gap the room between
- * a child and the nearest one before it that stands above it (down) or
- * beside it (across), sharing some of its span.
+ * Every padding side and every gap in view: a gap the room between a child
+ * and the nearest one before it that stands above it (down) or beside it
+ * (across), sharing some of its span. A child that holds its place unseen (a
+ * button faded out until a hover) has no gaps read, and the ones beside it
+ * none across it.
  */
 function spacedOf(
   walked: Element[],
@@ -1770,8 +2036,16 @@ function spacedOf(
 ): Spaced[] {
   const { boxes, styleOf } = reader;
   const spaced: Spaced[] = [];
-  const keep: Keep = (el, kind, side, value, box) => {
-    if (value >= OPTICAL_MOST) {
+  const keep: Keep = (el, kind, side, value, whole) => {
+    const box =
+      value >= OPTICAL_MOST
+        ? spanIn(
+            whole,
+            side,
+            kind === "padding" ? reader.clipOn(el) : reader.clipWithin(el)
+          )
+        : null;
+    if (box) {
       const token =
         (kind === "padding" ? recipeOf(el, side, value) : null) ??
         tokenFor(tokens, value);
@@ -1779,14 +2053,19 @@ function spacedOf(
     }
   };
   for (const el of walked) {
-    const box = boxes.get(el);
-    if (box) {
-      paddingsOf(el, box, styleOf(el), keep);
-      const children = laidChildren(el, styleOf).flatMap((child) => {
-        const one = boxes.get(child);
-        return one ? [{ el: child, box: one }] : [];
-      });
-      gapsOf(el, styleOf(el), children.slice(0, CHILDREN_READ), keep, styleOf);
+    const seen = boxes.get(el);
+    if (!seen) {
+      continue;
+    }
+    paddingsOf(el, seen.whole, styleOf(el), keep);
+    const laid = laidChildren(el, styleOf).flatMap((child) => {
+      const box = reader.wholeOf(child);
+      return box ? [{ el: child, box, seen: boxes.has(child) }] : [];
+    });
+    const from = laid.findIndex((child) => child.seen);
+    if (from !== -1) {
+      const children = laid.slice(from, from + CHILDREN_READ);
+      gapsOf(el, children, keep, styleOf);
     }
   }
   return spaced;
@@ -2213,26 +2492,27 @@ function stackedOf(
 ): StackedPadding[] {
   const said: StackedPadding[] = [];
   for (const el of elements) {
-    const box = reader.boxes.get(el);
+    const seen = reader.boxes.get(el);
     const style = reader.styleOf(el);
     const [top, right, bottom, left] = reader.roomOf(el);
     const outer: Record<BoxSide, number> = { top, right, bottom, left };
     if (
-      !box ||
+      !seen ||
       ownWords(el) ||
       !SIDES.some((side) => outer[side] >= SAME_EDGE)
     ) {
       continue;
     }
+    const inner = paddingBox(style, edgesOf(seen.whole));
     const content: Record<BoxSide, number> = {
-      top: box.y + lengthOf(style.borderTopWidth) + top,
-      right: box.x + box.w - lengthOf(style.borderRightWidth) - right,
-      bottom: box.y + box.h - lengthOf(style.borderBottomWidth) - bottom,
-      left: box.x + lengthOf(style.borderLeftWidth) + left,
+      top: inner.top + top,
+      right: inner.right - right,
+      bottom: inner.bottom - bottom,
+      left: inner.left + left,
     };
     const kids = laidChildren(el, reader.styleOf).flatMap((child) => {
       const one = reader.boxes.get(child);
-      return one ? [{ el: child, box: one }] : [];
+      return one ? [{ el: child, box: one.whole }] : [];
     });
     const bySides = new Map<string, StackedPadding>();
     for (const side of SIDES) {
@@ -2240,7 +2520,14 @@ function stackedOf(
         outer[side] >= SAME_EDGE
           ? stackOn(el, kids, side, content[side], reader)
           : null;
-      if (!stack) {
+      if (!(
+        stack &&
+        spanIn(
+          stripOf(seen.whole, side, outer[side] + stack.inner),
+          side,
+          seen.clip
+        )
+      )) {
         continue;
       }
       const key = `${px(outer[side])}|${px(stack.inner)}`;
@@ -2251,7 +2538,7 @@ function stackedOf(
       }
       const stacked: StackedPadding = {
         ...reader.placeOf(el),
-        box,
+        box: seen.box,
         child: reader.placeOf(stack.first),
         children: stack.on,
         edge: px(outer[side] + stack.inner),
@@ -2365,7 +2652,7 @@ function inertOf(
 ): InertBox[] {
   const said: InertBox[] = [];
   for (const el of elements) {
-    const box = reader.boxes.get(el);
+    const box = reader.boxes.get(el)?.box;
     const style = reader.styleOf(el);
     if (!box || isSurface(style) || outlined(style)) {
       continue;
@@ -2461,15 +2748,7 @@ function missLines(miss: NearMiss): SVGLineElement[] {
 function stackStrips(stack: StackedPadding): SVGRectElement[] {
   const { box, edge } = stack;
   return stack.sides.map((side) =>
-    svgRect(
-      "stacked",
-      {
-        top: { ...box, h: edge },
-        bottom: { ...box, y: box.y + box.h - edge, h: edge },
-        left: { ...box, w: edge },
-        right: { ...box, x: box.x + box.w - edge, w: edge },
-      }[side]
-    )
+    svgRect("stacked", stripOf(box, side, edge))
   );
 }
 
