@@ -224,7 +224,7 @@ export function panelOf(node: HTMLElement): { panel: number; track: number } {
 export interface FootParts {
   /** How high the stack is drawn over the composer's foot, where it lands, whatever is in front on it; 0 with none up. */
   drawnRise: number;
-  /** The find line's drawn height on the pill and the places' over it; 0 with find shut. */
+  /** Find's places' height over the pill; 0 with none standing. Its line is in `panel`. */
   find: number;
   /** The tray row's height. */
   lift: number;
@@ -245,7 +245,7 @@ export interface FootParts {
  * dock-foot.svelte.ts `ComposerFoot`): `standing`, all told; `drawn`, how
  * high the highest thing it draws stands over its dock's foot; `rows`, the
  * panel as drawn; `rises`, the room past those rows and the tray row for
- * what parks there, what waits and find; `over`,
+ * what parks there, what waits and find's places; `over`,
  * what is drawn past them that nothing riding with the tray row is lifted
  * over.
  */

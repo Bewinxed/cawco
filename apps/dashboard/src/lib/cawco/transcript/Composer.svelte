@@ -55,7 +55,7 @@
   } from "#lib/icons.js";
   import { fades, turns } from "#lib/platform/arrives.js";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
-  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
@@ -413,8 +413,7 @@
     {
       rise: () => stack.rise,
       drawnRise: () => stack.drawnRise,
-      findHeight: () =>
-        findDock.finding ? findDock.findLineH + stack.cardRise("find") : 0,
+      findHeight: () => stack.cardRise("find"),
       flowing: () => stack.flowing,
       onfoot: () => onfoot,
       move: () => stack.move,
@@ -2162,12 +2161,6 @@
                 }
               };
             }}
-            {@attach frameSize(
-              (node: HTMLElement) => node.offsetHeight,
-              (value) => {
-                findDock.findLineH = value;
-              }
-            )}
           >
             <FindLine {find} />
           </div>

@@ -50,8 +50,6 @@ export class FindDock {
   readonly #parts: FindDockParts;
   /** Find stands open on this composer's conversation: its field is on the pill's top. */
   readonly finding = $derived.by(() => !!this.#parts.find()?.open);
-  /** The find line's height on the pill: with the places' over it (the stack's card), what the transcript's foot grows by while find stands. */
-  findLineH = $state(0);
   /**
    * The find line is on its way out of the pill: carried down under the
    * pill's head, out of its flow (`cut`), or fading in its flow with less

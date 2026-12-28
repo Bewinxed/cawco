@@ -44,7 +44,7 @@ export interface ComposerFoot {
 export interface DockFootParts {
   /** How high the composer's stack is drawn over the composer's foot, where it lands, the plan or the list of what waits in front of it or not; 0 with none up (ComposerStack `drawnRise`). */
   drawnRise: () => number;
-  /** The find line's drawn height on the pill and the places' over it; 0 with find shut. */
+  /** Find's places' height over the pill; 0 with none standing. Its line is a row of the pill's own, in {@link DockFoot.panel}. */
   findHeight: () => number;
   /** The composer's stack stands where the page's HTML drew it, unmeasured (ComposerStack `flowing`): what it stands over the foot is the page's own until it is measured, and nothing is told. */
   flowing: () => boolean;
@@ -168,8 +168,7 @@ export class DockFoot {
       if (parts.flowing()) {
         return;
       }
-      // What find grows out of the composer stands over the foot too: its
-      // line on the pill and its places over it, so the transcript's end
+      // Find's places stand over the foot too, so the transcript's end
       // reads above them (`footOf`).
       const foot = this.#foot;
       parts.onfoot()?.({
