@@ -10337,10 +10337,11 @@ export const createServer = (
     },
     // Not cut yet, for a reason that passes: filed as a start its machine had
     // no place for is, all it was sent kept, and said once however often the
-    // cut is tried meanwhile.
+    // cut is tried meanwhile. Its row says that it was, whether it failed or
+    // had been stopped, as clearing its workspace does, and stays so.
     recutWaits: (instanceId, reason) => {
       const [row] = db.getInstancesByIds([instanceId]);
-      if (row?.status !== "error" || row.lastErrorKind !== "not-written") {
+      if (row?.lastErrorKind !== "not-written") {
         processFailed(instanceId, reason, "not-written");
       } else if (row.lastError !== reason) {
         db.failInstance(instanceId, reason, "not-written");

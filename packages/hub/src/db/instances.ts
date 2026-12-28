@@ -805,6 +805,9 @@ export interface InstancesDb {
   /**
    * The agent reported the session dead: what killed it, kept for late
    * readers, and its kind when what failed typed it (core `LastErrorKind`).
+   * One that was stopped, and sent something since that can't start it yet
+   * (`not-written`), stays stopped: its row says why that waits, until it
+   * starts, is ended again, or this says that it never will.
    */
   readonly failInstance: (
     id: string,
@@ -2699,6 +2702,19 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             eq(instances.id, id),
             ne(instances.status, "discarded"),
             isNull(instances.endIntent)
+          )
+        )
+        .run();
+      db.update(instances)
+        .set({ lastError: error, lastErrorKind: kind ?? null })
+        .where(
+          and(
+            eq(instances.id, id),
+            eq(instances.endIntent, "stop"),
+            isNotNull(instances.endConfirmedAt),
+            kind === "not-written"
+              ? undefined
+              : eq(instances.lastErrorKind, "not-written")
           )
         )
         .run();
