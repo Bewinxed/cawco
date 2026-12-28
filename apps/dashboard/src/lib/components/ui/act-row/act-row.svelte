@@ -11,7 +11,6 @@
     | "failed"
     | "form"
     | "icon"
-    | "inert"
     | "onclick"
     | "onkeydown"
     | "pending"
@@ -99,14 +98,7 @@
   data-slot="acts"
 >
   {#if other}
-    <!-- One nothing can call back any more (`inert`) fades where it stands,
-         holding its room. -->
-    <span
-      class="inline-flex transition-[opacity] duration-(--duration-fast) ease-out inert:opacity-0"
-      inert={other.inert}
-    >
-      <Button {...drawn(other)} hit="always" {holdsIcon} {size} {words} />
-    </span>
+    <Button {...drawn(other)} hit="always" {holdsIcon} {size} {words} />
   {/if}
   {#if likely}
     <Button

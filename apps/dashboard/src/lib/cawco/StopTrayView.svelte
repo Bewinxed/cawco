@@ -486,8 +486,9 @@
   /**
    * The button in Cancel's place says what it does: before the press it
    * drops the ask; while the stops land or after a refusal it ends the
-   * attempt and keeps the project; while the end itself runs nothing can
-   * call it back, so it is not there; once done it closes.
+   * attempt and keeps the project; once done it closes. While the end itself
+   * runs nothing can call it back: it stands where it was, its name kept,
+   * and can't be pressed.
    */
   const cancelLabel = $derived.by(() => {
     switch (phase) {
@@ -498,7 +499,7 @@
       case "done":
         return projectEndWords.close;
       case "ending":
-        return null;
+        return total > 0 ? words.keep : projectEndWords.cancel;
       case "none":
       case "list":
       case "armed":
@@ -953,8 +954,8 @@
         <!-- The end refused: the hub's words, beside the confirm that goes on
            from here, from the title's own start. -->
         <RowFault end="0" indent="0" reason={job.refusal} />
-        <!-- While the end itself runs nothing can call it back: its Cancel
-             fades where it stands, and Close fades in there. -->
+        <!-- While the end itself runs nothing can call it back: the button in
+             Cancel's place stays, unpressable, and becomes Close. -->
         <ActRow
           likely={{
             arrivals: landed,
@@ -971,8 +972,8 @@
           }}
           other={{
             "data-stop-cancel": true,
-            inert: cancelLabel === null,
-            label: cancelLabel ?? words.keep,
+            disabled: phase === "ending",
+            label: cancelLabel,
             onclick: cancelPress,
             words: cancelWords,
           }}
