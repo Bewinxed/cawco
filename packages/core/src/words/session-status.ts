@@ -7,7 +7,7 @@ export const sessionStatusWords = {
   done: "Finished",
   fail: "Failed",
   idle: "Idle",
-  away: "Unreachable",
+  away: "Offline",
   /** A session stopped at its account's limit. */
   stalled: "Stopped at its limit",
 };

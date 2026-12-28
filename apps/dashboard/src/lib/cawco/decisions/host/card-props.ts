@@ -13,7 +13,6 @@ import type {
   StackPiece,
 } from "@cawco/core/option-pieces";
 import { askStanceLine } from "@cawco/core/words/ask-lines";
-import { decisionsWords as words } from "@cawco/core/words/decisions";
 
 /** A piece a card or an option shows, as the card's program names it. */
 export type PieceNode =
@@ -94,19 +93,8 @@ export const cardProps = (
   })),
 });
 
-/**
- * One sentence of what a card says beside its options: the writer's words,
- * and the product's lead to them where it has one. The lead stands apart (a
- * `bdi`), so the paragraph takes its direction from the writer's words and
- * the lead's colon stays with it.
- */
-export interface CardSaid {
-  lead?: string;
-  words: string;
-}
-
 /** What parked card `card` says beside its question and its options ({@link cardReads}). */
-export const parkedCardReads = (card: DecisionCard): CardSaid[][] =>
+export const parkedCardReads = (card: DecisionCard): string[][] =>
   cardReads({ ...card, ...card.waits });
 
 /**
@@ -120,15 +108,10 @@ export const cardReads = (said: {
   since?: string;
   stopped?: string;
   why?: string;
-}): CardSaid[][] => {
-  const led = (
-    text: string | undefined,
-    lead?: string
-  ): CardSaid | undefined => (text ? { lead, words: text } : undefined);
-  return [
-    [led(said.since), led(askStanceLine(said))],
-    [led(said.why), led(said.doubt, words.doubtLead)],
+}): string[][] =>
+  [
+    [said.since, askStanceLine(said)],
+    [said.why, said.doubt],
   ]
-    .map((paragraph) => paragraph.filter((one) => one !== undefined))
+    .map((paragraph) => paragraph.filter((one): one is string => !!one))
     .filter((paragraph) => paragraph.length > 0);
-};

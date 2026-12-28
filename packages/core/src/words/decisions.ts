@@ -91,7 +91,6 @@ export const decisionsWords = {
   /** The writer's mark on an option that can't be undone, or reaches beyond his machines. */
   irreversible: "Can't be undone",
   /** Leads what the writer is unsure of that would change its recommendation, after the recommendation. */
-  doubtLead: "Unsure:",
   /** A Preview of a page-sized design: it at the front of the session's panel, at the panel's whole size. */
   openFull: "Open full size",
   /** A picture's press: it opens over the page at its own size, `alt` its writer's words for what it shows, its closing stop dropped. */

@@ -103,7 +103,7 @@ export const recommendedWords = (recommended: {
   [
     `${decisionsWords.adviceLead} ${recommended.option}.`,
     recommended.why,
-    recommended.doubt ? `${decisionsWords.doubtLead} ${recommended.doubt}` : "",
+    recommended.doubt,
   ]
     .filter(Boolean)
     .join(" ");

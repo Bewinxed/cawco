@@ -66,25 +66,44 @@ const listed = (
     return [plain(at === items.length - 1 ? last : ", "), ...item];
   });
 
+/** The reaches a grant's button says itself, so the sentence over it says none. */
+const grantButtonReach: Partial<Record<GrantScope, string>> = {
+  restart: "Allow until restart",
+  session: "Allow for this session",
+};
+
+/** The one reach the button names for all of `grants`; undefined where it names none. */
+const buttonReach = (grants: readonly StandingGrant[]): string | undefined => {
+  const [first] = grants;
+  return first && grants.every((grant) => grant.scope === first.scope)
+    ? grantButtonReach[first.scope]
+    : undefined;
+};
+
+/** The button that gives `grants`, under {@link standingGrantLine}. */
+export const standingGrantButton = (grants: readonly StandingGrant[]): string =>
+  buttonReach(grants) ?? "Always allow";
+
 /**
- * What pressing "Always allow" saves, whole, in the sentence over the
- * button: every rule its harness keeps, each with how far it reaches. The
- * grants that reach as far are said together.
+ * What pressing {@link standingGrantButton} saves, whole, in the sentence
+ * over it: every rule its harness keeps, each with how far it reaches where
+ * the button doesn't say it. The grants that reach as far are said together.
  */
 export const standingGrantLine = (
   grants: readonly StandingGrant[]
 ): readonly Piece[] => {
+  const said = buttonReach(grants);
   const byScope = Map.groupBy(grants, (grant) => grant.scope);
   return [
     plain("This would allow "),
     ...listed(
       [...byScope].map(([scope, reaching]) => [
         ...listed(reaching.map(grantPieces), " and "),
-        plain(` ${grantReach[scope]}`),
+        ...(said ? [] : [plain(` ${grantReach[scope]}`)]),
       ]),
       ", and "
     ),
-    plain(", a wider grant than the request above."),
+    plain("."),
   ];
 };
 
@@ -104,9 +123,6 @@ export const DENY = "Deny";
 
 /** Puts away an approved action that failed, or whose outcome is unknown, once it is read. */
 export const REMOVE = "Remove";
-
-/** The button that gives a standing grant, under {@link standingGrantLine}. */
-export const ALWAYS_ALLOW = "Always allow";
 
 /**
  * What a harness hears when the person denies its tool ask and gives no

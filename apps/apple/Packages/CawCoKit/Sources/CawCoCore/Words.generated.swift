@@ -3548,9 +3548,6 @@ public enum Words {
         /// The writer's mark on an option that can't be undone, or reaches beyond his machines.
         public static let irreversible = "Can't be undone"
 
-        /// Leads what the writer is unsure of that would change its recommendation, after the recommendation.
-        public static let doubtLead = "Unsure:"
-
         /// A Preview of a page-sized design: it at the front of the session's panel, at the panel's whole size.
         public static let openFull = "Open full size"
 

@@ -711,8 +711,7 @@
         data-slot="why"
         dir="auto"
       >
-        {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
-            >{" "}{/if}<Words text={one.words} />{" "}{/each}
+        {#each said as one, at (at)}<Words text={one} />{" "}{/each}
       </p>
     {/each}
     {#if picked[id]?.settled}

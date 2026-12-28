@@ -54,11 +54,11 @@
   import { decisionsWords } from "@cawco/core/words/decisions";
   import { elementAskWords } from "@cawco/core/words/element-asks";
   import {
-    ALWAYS_ALLOW,
     approveWord,
     askerLine,
     DENY,
     isPlanAsk,
+    standingGrantButton,
     standingGrantLine,
   } from "@cawco/core/words/permission-lines";
   /**
@@ -323,9 +323,14 @@
       !!presentation.setTables?.length ||
       presentation.fields.length > 0
   );
-  /** What "Always allow" would save, whole, in words; null where the harness can't remember the call, and the card offers no such button. */
+  /** What the grant's button would save, whole, in words, and the button's own; null where the harness can't remember the call, and the card offers no such button. */
   const standing = $derived(
-    request.grants?.length ? standingGrantLine(request.grants) : null
+    request.grants?.length
+      ? {
+          button: standingGrantButton(request.grants),
+          line: standingGrantLine(request.grants),
+        }
+      : null
   );
 
   const requestId = $derived(request.requestId);
@@ -1266,9 +1271,7 @@
             data-slot="why"
             dir="auto"
           >
-            {advice.why}{#if advice.doubt}{" "}<bdi
-                >{decisionsWords.doubtLead}</bdi
-              >{" "}{advice.doubt}{/if}
+            {advice.why}{#if advice.doubt}{" "}{advice.doubt}{/if}
           </p>
         {/if}
         <!-- Whether work waits on the answer: what is paused until it, or
@@ -1557,7 +1560,7 @@
             id="{claimId}-standing"
             class="type-body text-tx-2 mb-items max-w-measure wrap-anywhere"
           >
-            {#each standing as piece, at (at)}{#if piece.code}<code
+            {#each standing.line as piece, at (at)}{#if piece.code}<code
                   class="type-code">{piece.text}</code
                 >{:else}{piece.text}{/if}{/each}
           </p>
@@ -1569,7 +1572,7 @@
             fit="prompt"
             failed={failedOf("always")}
             icon={IconShield}
-            label={ALWAYS_ALLOW}
+            label={standing.button}
             onclick={() => answer("always")}
             pending={pendingOf("always")}
             pendingLabel="Allowing…"

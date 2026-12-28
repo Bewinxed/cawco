@@ -44,11 +44,11 @@ import type { PermissionPresentation } from "./permission-presentation";
 import type { TaskSummary } from "./task-views";
 import { askWords } from "./words/asks";
 import {
-  ALWAYS_ALLOW,
   APPROVE,
   approveWord,
   DENY,
   REMOVE,
+  standingGrantButton,
   standingGrantLine,
 } from "./words/permission-lines";
 
@@ -179,14 +179,16 @@ const questionOf = (question: CardQuestion): OverviewQuestion => {
 const actOf = (
   question: string,
   shown: OverviewShown,
-  answers: { allow: string; always?: string; deny: string }
+  answers: {
+    allow: string;
+    always?: { name: string; next: string };
+    deny: string;
+  }
 ): OverviewQuestion => ({
   drawn: false,
   options: [
     { id: "allow", name: answers.allow },
-    ...(answers.always
-      ? [{ id: "always", name: ALWAYS_ALLOW, next: answers.always }]
-      : []),
+    ...(answers.always ? [{ id: "always", ...answers.always }] : []),
     { id: "deny", name: answers.deny },
   ],
   question,
@@ -271,9 +273,12 @@ const saidIn = (
           allow: approveWord(request.toolName),
           ...(grants?.length
             ? {
-                always: standingGrantLine(grants)
-                  .map((piece) => piece.text)
-                  .join(""),
+                always: {
+                  name: standingGrantButton(grants),
+                  next: standingGrantLine(grants)
+                    .map((piece) => piece.text)
+                    .join(""),
+                },
               }
             : {}),
           deny: DENY,

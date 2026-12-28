@@ -484,8 +484,7 @@
         >
           {#each parkedCardReads(item.card) as said, place (place)}
             <p dir="auto">
-              {#each said as one, at (at)}{#if one.lead}<bdi>{one.lead}</bdi
-                  >{" "}{/if}{one.words}{" "}{/each}
+              {#each said as one, at (at)}{one}{" "}{/each}
             </p>
           {/each}
         </div>

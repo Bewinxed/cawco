@@ -44,7 +44,7 @@ const ANSWERED: Record<NamedSession["state"], Omit<Status, "mark">> = {
   idle: { label: "Idle", tone: "quiet" },
   sleeping: { label: "Sleeping", tone: "quiet" },
   ended: { label: STOPPED_LABEL, tone: "quiet" },
-  unknown: { label: "Unreachable", tone: "quiet" },
+  unknown: { label: "Offline", tone: "quiet" },
 };
 
 /**
@@ -68,7 +68,7 @@ function statusOf(sessionId: string): Status {
     return { label: STALLED_LABEL, mark: "needs", tone: "attention" };
   }
   if (row && isStale(row)) {
-    return { label: "Unreachable", mark: "away", tone: "quiet" };
+    return { label: "Offline", mark: "away", tone: "quiet" };
   }
   // Something of its conversation waits on you: a top at rest still holds
   // what its delegates put to you (core `shownNeedingYou`).

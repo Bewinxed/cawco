@@ -97,7 +97,7 @@ Away from a desk, the operator uses the Caw&Co app on iPhone, iPad and Mac, or t
 - An empty surface claims "nothing" only while the hub connection is live. While connecting, disconnected or in error, the board keeps its last good rows, marks them stale, and suppresses the needs-you count instead of showing zero.
 - An empty state renders only once the data is known to be empty, never while it is still being read. While data loads, a skeleton stands in at the real layout's size.
 - First-use empty ("no machine has joined") and user-cleared empty ("all clear, nothing running") are different answers and are always shown differently.
-- A machine the hub cannot reach is marked on its own rows (hollow status, "Unreachable"); the rest of the board stays live.
+- A machine the hub cannot reach is marked on its own rows (hollow status, "Offline"); the rest of the board stays live.
 - No answer to a permission prompt and no spawn is ever posted optimistically. A control that cannot be carried by the socket is disabled with the reason stated.
 
 ## Brand Commitments

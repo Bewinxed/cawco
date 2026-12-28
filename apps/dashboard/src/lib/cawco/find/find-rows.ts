@@ -8,7 +8,7 @@
  *
  * A state is drawn as a mark and said to a screen reader (the owner,
  * 2026-12-08: "visuals for online status, not words"). Its words are DESIGN.md's state words (Working, Needs you, Idle, Sleeping,
- * Stopped, Failed, Unreachable) and core/words' nouns (session, delegate,
+ * Stopped, Failed, Offline) and core/words' nouns (session, delegate,
  * task, routine, preview, decision, report, machine, project).
  */
 import type { ArtifactKind } from "@cawco/core/artifact-kinds";
@@ -150,7 +150,7 @@ const STATE: Record<FindLiveState, Shape> = {
   idle: { mark: "idle", tone: "quiet", word: "Idle" },
   sleeping: { mark: "idle", tone: "quiet", word: "Sleeping" },
   ended: { mark: "done", tone: "quiet", word: "Stopped" },
-  unknown: { mark: "away", tone: "quiet", word: "Unreachable" },
+  unknown: { mark: "away", tone: "quiet", word: "Offline" },
 };
 
 /** What a session's mark plays for the state the hub's names give it. */
