@@ -22,6 +22,7 @@
 
 import { isA, viewOf } from "@cawco/core/realm";
 import { screenOf, TOP_LAYER } from "./screen";
+import { allClass, PSEUDO_STATES } from "./state-class";
 
 /** A box by its edges. */
 export interface Edges {
@@ -343,10 +344,30 @@ interface Held {
   outermost: boolean;
 }
 
+/** The classes a drawing's body forces a state on all of it by. */
+const FORCED = PSEUDO_STATES.map(allClass);
+
+/** A box of its own an element draws: its own, or a pseudo-element's. */
+type Part = "own" | "::before" | "::after";
+/**
+ * What drew nothing of its own as its drawing was last read at rest. A state
+ * forced on a drawing is forced on every element of it, the boxes that only
+ * lay it out too: a focus ring round each would make a 72 px button as wide
+ * as its window. So what a state draws round one of these widens nothing,
+ * and a story is as wide in every state as at rest, and what a state brings in.
+ */
+const bare: Record<Part, WeakSet<Element>> = {
+  own: new WeakSet(),
+  "::before": new WeakSet(),
+  "::after": new WeakSet(),
+};
+
 /** One reading of drawing `body` ({@link paintedIn}). */
 class PaintRead {
   readonly #across: number;
   readonly #at: DOMRect;
+  /** A state is forced on the drawing. */
+  readonly #forced: boolean;
   /** Where what is painted past the body is near enough to be seen with it. */
   readonly #near: Edges;
   readonly #range: Range;
@@ -362,6 +383,7 @@ class PaintRead {
     this.#view = viewOf(body);
     this.#at = body.getBoundingClientRect();
     this.#across = this.#at.width;
+    this.#forced = FORCED.some((name) => body.classList.contains(name));
     const { tall, wide } = screenOf(this.#view);
     this.#near = {
       left: this.#at.left - wide / 2,
@@ -517,15 +539,32 @@ class PaintRead {
     }
   }
 
-  /** Element `el`'s own box, where it shows: its outermost boxes narrower than the body count whatever they paint, for a row's padding past its last control is part of the row as it is of one that paints a ground. */
+  /** Whether `part` of element `el`, which draws something now or doesn't (`draws`), widens the drawing: not where only a forced state draws it ({@link bare}). */
+  #counts(el: Element, part: Part, draws: boolean): boolean {
+    if (this.#forced) {
+      return draws && !bare[part].has(el);
+    }
+    bare[part][draws ? "delete" : "add"](el);
+    return draws;
+  }
+
+  /**
+   * Element `el`'s own box, where it shows. One narrower than the body counts
+   * whatever it paints where it is one of the outermost, for a row's padding
+   * past its last control is part of the row as it is of one that paints a
+   * ground; and where it stands at the body's end, for a pane beside another
+   * is laid out to the window's edge, however far inside it its card stands.
+   */
   #box(el: Element, style: CSSStyleDeclaration, box: DOMRect, held: Held) {
     const { flow: within, outermost } = held;
-    if (outermost && box.width < this.#across - 1) {
+    const narrower = box.width < this.#across - 1;
+    if (outermost && narrower) {
       this.#wide(box, UNCUT);
     }
     if (
       this.#widens(box, within) &&
-      drawsOwn(el, style, box.width, this.#across)
+      ((narrower && Math.abs(box.right - this.#at.right) < 1) ||
+        this.#counts(el, "own", drawsOwn(el, style, box.width, this.#across)))
     ) {
       this.#wide(box, within);
     }
@@ -556,10 +595,13 @@ class PaintRead {
     )) {
       return;
     }
-    for (const pseudo of ["::before", "::after"]) {
+    for (const pseudo of ["::before", "::after"] as const) {
       const style = this.#view.getComputedStyle(el, pseudo);
       const box = pseudoBox(style, against);
-      if (box && this.#widens(box, clip)) {
+      // One that writes is something a state brings in (a tooltip), never a ground or a ring round what stands there.
+      const counts =
+        this.#counts(el, pseudo, box !== null) || WRITES.test(style.content);
+      if (box && counts && this.#widens(box, clip)) {
         this.#wide(box, clip);
       }
       if (box && this.#isPast(box)) {
