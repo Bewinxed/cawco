@@ -1363,7 +1363,9 @@ function fromRefusalText(row: KeepAliveRow, unlanded: Unlanded): string {
 /**
  * Attach or fresh (§5.9) with a caller: a message to a session whose
  * prompt cache has expired. The hub's records alone say whether it has, and
- * the same call again after a refusal is delivered on them. Before a first
+ * the same call again after a refusal is delivered on them. One that costs no
+ * more to wake than a fresh one's first turn (session-calls.ts `coldCosts`)
+ * is not refused, a fresh one being what a refusal advises. Before a first
  * refusal, what its workspace holds on no remote is read
  * ({@link unlandedIn}): uncommitted changes, which only its clone reaches,
  * attach; commits with a clean tree are refused naming `delegate` with
@@ -1394,6 +1396,14 @@ async function checkCold(
   ) {
     return;
   }
+  // Its size before anything is weighed: read off its conversation where no
+  // result of its has said it, and kept on its row.
+  const contextTokens =
+    row.contextTokens ?? (await lifetime.run(measuredContext(calls, row.id)));
+  const { fresh, wake } = calls.coldCosts(row.id);
+  if (fresh !== null && wake !== null && wake <= fresh) {
+    return;
+  }
   const unlanded = await lifetime.run(unlandedIn(calls, row.id));
   const read = unlanded && !("error" in unlanded) ? unlanded : undefined;
   if (read && read.changed > 0) {
@@ -1406,10 +1416,6 @@ async function checkCold(
       detail: fromRefusalText(row, read),
     });
   }
-  const contextTokens =
-    row.contextTokens === null
-      ? await lifetime.run(measuredContext(calls, row.id))
-      : row.contextTokens;
   return problem(409, {
     code: "session-cold",
     detail: coldRefusalText(

@@ -1585,6 +1585,7 @@ export const createServer = (
     fleetMcp: () => fleetMcp,
     fleetSyncs: () => fleetSyncs,
     followupState: () => followupState,
+    turnFacts: () => turnFacts,
     forgetInstances: () => forgetInstances,
     handoffs: () => handoffs,
     harnessConfigDelete: () => harnessConfigDelete,
@@ -12198,6 +12199,11 @@ export const createServer = (
       },
     };
   };
+  /** {@link turnFactsOf} a session by its id; undefined for one the hub has no row of. */
+  const turnFacts = (instanceId: string, now: number) => {
+    const [row] = db.getInstancesByIds([instanceId]);
+    return row ? turnFactsOf(row, now) : undefined;
+  };
   /**
    * The one decision (decide.ts) on a turn a send from `origin` would start
    * in `instanceId`, by what its words are (hub-words.ts `hubWordOf`): its
@@ -12390,10 +12396,7 @@ export const createServer = (
         harness: type.harness,
         first: db.turnUsage.firstTurnUsd(type.name, type.harness, false),
       })),
-    turnFacts: (instanceId, now) => {
-      const [row] = db.getInstancesByIds([instanceId]);
-      return row ? turnFactsOf(row, now) : undefined;
-    },
+    turnFacts,
     landingWait: (itemId) => workItems.landingWaitOf(itemId),
     machineName,
     machinePaused: (machineId) => machinePause.words(machineId),

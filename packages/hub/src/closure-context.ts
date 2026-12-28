@@ -1582,6 +1582,7 @@ export interface ClosureContext {
   treeStops: ReturnType<typeof createTreeStops>;
   /** The trigger router (triggers.ts), once made. */
   triggers: Triggers | undefined;
+  turnFacts: SessionCallsDeps["turnFacts"];
   turnInFlight: ReturnType<typeof turnState>;
   turnOver: (instanceId: string) => void;
   turnWaiters: Map<

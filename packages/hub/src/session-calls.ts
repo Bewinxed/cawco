@@ -35,6 +35,7 @@ import type {
   ContinueRequest,
   PreparedContinuation,
 } from "./db/stored-types";
+import { nextTurnPrice, type TurnFacts } from "./decide";
 import type {
   ContinuationUnfound,
   ContinuationUnplaced,
@@ -132,6 +133,11 @@ export interface SessionCallsDeps {
   ) => ContinuationRow;
   /** The project's tasks (tasks.ts), as an overtaken question's evidence and what one is withdrawn until read them. */
   readonly tasks: Pick<Tasks, "get" | "keptWait">;
+  /** What session `instanceId`'s next turn is priced on now (server.ts `turnFactsOf`); undefined for one the hub has no row of. */
+  readonly turnFacts: (
+    instanceId: string,
+    now: number
+  ) => TurnFacts | undefined;
   /** The write door (writes.ts): a session's `git_post` goes through it. */
   readonly writes: Writes;
 }
@@ -185,6 +191,31 @@ export const contextSizeCalls = ({
     return "kind" in reported
       ? { reason: reported.reason === "dead" ? "offline" : "timeout" }
       : reported;
+  },
+});
+
+/** What a cold session costs to wake, beside a fresh one. */
+const coldCostCalls = ({
+  db,
+  turnFacts,
+}: Pick<SessionCallsDeps, "db" | "turnFacts">) => ({
+  /**
+   * What waking cold session `id` pays against starting a fresh one, dollars:
+   * its context written again, and the first turn of a new session of its
+   * type and harness, each as `delegate_list` shows it (delegation-tree.ts
+   * `turnCost` and `freshStarts`). Null where a size, a price or a recorded
+   * first turn is missing, and for a session of no delegate type.
+   */
+  coldCosts: (id: string): { fresh: number | null; wake: number | null } => {
+    const [row] = db.getInstancesByIds([id]);
+    const facts = turnFacts(id, Date.now());
+    return {
+      fresh: row?.delegateType
+        ? (db.turnUsage.firstTurnUsd(row.delegateType, row.harness, false)
+            ?.usd ?? null)
+        : null,
+      wake: facts ? nextTurnPrice(facts) : null,
+    };
   },
 });
 
@@ -720,6 +751,7 @@ export const sessionCalls = (deps: SessionCallsDeps) => ({
   ...delegateTypesCalls(deps),
   ...contextSizeCalls(deps),
   ...followupCalls(deps),
+  ...coldCostCalls(deps),
   /** What a cold session's workspace holds on no remote, read on its machine ({@link SessionCallsDeps.coldWork}). */
   coldWork: deps.coldWork,
   ...openItemsCalls(deps),
