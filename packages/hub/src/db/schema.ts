@@ -6279,7 +6279,8 @@ export const designChecks = sqliteTable(
 /**
  * An agent's change to a project's design system, waiting for the person
  * (design-system.ts): the call's files as it made them, applied through
- * `design_write` on Approve, at the place it was proposed. Deleted once
+ * `design_write` on Approve, at the place it was proposed, or on the default
+ * branch once the work item whose clone that was has ended. Deleted once
  * answered.
  */
 export const designProposals = sqliteTable("design_proposals", {

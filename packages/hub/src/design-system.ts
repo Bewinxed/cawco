@@ -82,6 +82,7 @@ import { shortSha } from "@cawco/core/short-id";
 import { type TuneScales, tuneScalesOf } from "@cawco/core/stage-tune";
 import { askWords } from "@cawco/core/words/asks";
 import { lastLines } from "@cawco/core/words/helpers";
+import { noticeWords } from "@cawco/core/words/notices";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { FOLDER_FILE_LIMIT } from "@cawco/core/workspace/controls";
 import {
@@ -1893,14 +1894,19 @@ export const createDesignSystem = (deps: {
    * sentence with no stop) closed by the hub because it no longer applies.
    */
   settle: (requestId: string, closed?: string) => void;
-  /** A word from the hub to a session (work-items.ts `tellSession`). */
-  tell: (instanceId: string, content: string, personSaid?: string[]) => void;
   /**
-   * Tells a proposal's session that it closed, as a delegate type proposal's is
-   * told (server.ts `tellProposer`): under the ask's origin, its transcript
-   * reading `line`; false when that session can never act again.
+   * Tells a proposal's session what became of it, as a delegate type
+   * proposal's is told (server.ts `tellProposer`): under the ask's origin,
+   * its transcript reading `line`, with what the person wrote of `text`
+   * (`personSaid`); false when that session can never act again. One whose
+   * work item is over has it as a note, and the item stays over.
    */
-  tellClosed: (instanceId: string, text: string, line: string) => boolean;
+  tell: (
+    instanceId: string,
+    text: string,
+    line: string,
+    personSaid?: string[]
+  ) => boolean;
 }) => {
   /** Open proposals, by id. */
   const open = new Set<string>();
@@ -2229,9 +2235,8 @@ export const createDesignSystem = (deps: {
   /**
    * Where an approved proposal is written: its repository, inside its
    * proposing session's workspace's boundary when that clone is the
-   * repository, or the project's folder. A problem, saying so, when that
-   * session's work item has ended (nothing would land a commit in its clone
-   * any more) or its machine is offline.
+   * repository, or the project's folder. A problem, saying so, when its
+   * machine is offline.
    */
   const placeOfProposal = (row: DesignProposalRow) => {
     if (!(row.machineId && row.root)) {
@@ -2282,29 +2287,41 @@ export const createDesignSystem = (deps: {
   });
 
   /**
-   * THE TARGET IS GONE: a proposal made in its work item's own clone, that
-   * item ended, so nothing would land a commit there any more. Its closing;
-   * undefined while the proposal still has somewhere to go.
+   * The repository's own checkout, for a proposal made in its work item's
+   * clone once that item has ended: nothing lands a commit from the clone any
+   * more, so the change goes to the default branch instead. Undefined while
+   * the proposal is written where it was made.
    */
-  const itemGone = (row: DesignProposalRow): Closing | undefined => {
-    if (!(row.machineId && row.root)) {
-      return;
-    }
+  const leftClone = (row: DesignProposalRow): string | undefined => {
+    const own = workspaceOfSession(row.instanceId);
     // A host-scope item's folder is the machine's own, not a clone: an
     // approval writes there whether or not the item still runs.
-    const own = workspaceOfSession(row.instanceId);
-    if (
-      !own?.ended ||
-      isHostFolder(own.workspace) ||
-      own.workspace.path !== row.root
-    ) {
-      return;
+    return own?.ended &&
+      !isHostFolder(own.workspace) &&
+      own.workspace.machineId === row.machineId &&
+      own.workspace.path === row.root
+      ? own.workspace.repoRoot
+      : undefined;
+  };
+
+  /**
+   * `row` where it can still be written: one whose clone's item ended
+   * ({@link leftClone}) moves to the default branch ({@link landedStore}) and
+   * stays there. It keeps the base it was made against, and the one rule
+   * (proposal-base.ts) carries over only what the proposal itself changes, so
+   * a commit of the clone that never landed is not brought along, and a
+   * change that builds on one no longer applies.
+   */
+  const settled = (row: DesignProposalRow): DesignProposalRow => {
+    const root = leftClone(row);
+    if (root === undefined) {
+      return row;
     }
-    return {
-      why: askWords.proposalItemEnded(row.root),
-      told: askWords.proposalItemEndedTold(row.id, row.root),
-      line: askWords.proposalItemEndedLine,
-    };
+    deps.db.designChecks.moveProposal(row.id, root);
+    console.log(
+      `[design] ${row.projectId}: ${row.id} goes to the default branch of ${root}'s origin, its work item over`
+    );
+    return { ...row, root };
   };
 
   /**
@@ -2318,7 +2335,7 @@ export const createDesignSystem = (deps: {
     deps.db.designChecks.dropProposal(row.id);
     open.delete(row.id);
     deps.settle(row.id, why);
-    const told = deps.tellClosed(row.instanceId, closing.told, closing.line);
+    const told = deps.tell(row.instanceId, closing.told, closing.line);
     console.log(
       `[design] ${row.projectId}: ${row.id} closed, ${why}; ${told ? `${row.instanceId} told` : "no session to tell"}`
     );
@@ -2327,7 +2344,7 @@ export const createDesignSystem = (deps: {
 
   /**
    * The open proposals `which` names, read again against design/ where
-   * each was proposed: one that no longer applies closes
+   * each is written ({@link settled}): one that no longer applies closes
    * ({@link closeStale}). One whose place can't be read now (its machine
    * offline) is read at its Approve; one being answered is the answer's.
    */
@@ -2339,14 +2356,9 @@ export const createDesignSystem = (deps: {
       .filter(
         (row) => open.has(row.id) && !answering.has(row.id) && which(row)
       );
-    for (const row of rows) {
-      const gone = itemGone(row);
-      if (gone) {
-        closeStale(row, gone);
-        continue;
-      }
-      // Read where the proposal was made; one whose place or files cannot be
-      // read now is read at its Approve.
+    for (const listed of rows) {
+      const row = settled(listed);
+      // One whose place or files cannot be read now is read at its Approve.
       const place = placeOfProposal(row);
       if (place instanceof ElysiaStatus) {
         continue;
@@ -2384,7 +2396,7 @@ export const createDesignSystem = (deps: {
       : Promise.resolve();
   };
 
-  /** Approve: `files` written through design_write where it was proposed, and committed. Answers the commit and where it is. */
+  /** Approve: `files` written through design_write at `place`, and committed. Answers the commit and where it is. */
   const apply = async (
     row: DesignProposalRow,
     place: ProposalPlace,
@@ -2429,15 +2441,8 @@ export const createDesignSystem = (deps: {
    * carried, or one landing with the press), it closes then and the answer
    * is a problem saying so.
    */
-  const approve = async (row: DesignProposalRow) => {
-    const gone = itemGone(row);
-    if (gone && row.root) {
-      closeStale(row, gone);
-      return problem(409, {
-        code: "design-proposal-item-ended",
-        detail: askWords.proposalItemEndedOnAnswer(row.root),
-      });
-    }
+  const approve = async (kept: DesignProposalRow) => {
+    const row = settled(kept);
     const place = placeOfProposal(row);
     if (place instanceof ElysiaStatus) {
       return place;
@@ -2488,7 +2493,8 @@ export const createDesignSystem = (deps: {
       deps.tell(
         row.instanceId,
         `The person declined your design proposal ${row.id} (${files})${reason ? `: “${reason}”` : ""}. design/ is as it was; nothing was written.`,
-        [`: “${reason}”`]
+        noticeWords.askAnswered.declined,
+        reason ? [`: “${reason}”`] : undefined
       );
     } else {
       const { sha, where } = answer;
@@ -2497,7 +2503,8 @@ export const createDesignSystem = (deps: {
       );
       deps.tell(
         row.instanceId,
-        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)}: ${where}.`
+        `The person approved your design proposal ${row.id} (${files}): it is written and committed as ${shortSha(sha)}: ${where}.`,
+        noticeWords.askAnswered.ran
       );
     }
     deps.db.designChecks.dropProposal(row.id);
@@ -2565,10 +2572,11 @@ export const createDesignSystem = (deps: {
     },
 
     /**
-     * A work item ended: each open proposal made in its own clone closes,
-     * having nowhere to land ({@link itemGone}).
+     * A work item ended: each open proposal made in its own clone goes on
+     * waiting on the person, for the default branch ({@link settled}).
      */
-    itemEnded: (): Promise<void> => recheck((row) => !!itemGone(row)),
+    itemEnded: (): Promise<void> =>
+      recheck((row) => leftClone(row) !== undefined),
 
     /**
      * A session folded into `to`, the one it went on in (db `foldContinued`
@@ -2604,11 +2612,10 @@ export const createDesignSystem = (deps: {
     owns: (requestId: string): boolean => open.has(requestId),
 
     /**
-     * The person's answer: approved, it is written and committed where it
-     * was proposed, if it still applies ({@link approve}); denied, design/
-     * stays as it was. Either way its session is told and the ask leaves
-     * the ledger; a write that fails is answered as its problem, and its ask
-     * stays.
+     * The person's answer: approved, it is written and committed, if it
+     * still applies ({@link approve}); denied, design/ stays as it was.
+     * Either way its session is told and the ask leaves the ledger; a write
+     * that fails is answered as its problem, and its ask stays.
      */
     async answer(requestId: string, result: PermissionResult) {
       const row = deps.db.designChecks.proposal(requestId);
@@ -2646,11 +2653,8 @@ export const createDesignSystem = (deps: {
     /** Every open proposal, parked again as the hub starts: the person's asks outlive it. */
     start: (): void => {
       for (const row of deps.db.designChecks.proposals()) {
-        const closing = row.files.some((file) => file.before === undefined)
-          ? unbased(row)
-          : itemGone(row);
-        if (closing) {
-          closeStale(row, closing);
+        if (row.files.some((file) => file.before === undefined)) {
+          closeStale(row, unbased(row));
         } else {
           park(row);
         }

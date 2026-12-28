@@ -3321,13 +3321,18 @@ export const createServer = (
   const tellOfAsk = (
     instanceId: string,
     text: string,
-    { line, quiet = false }: { line?: string; quiet?: boolean }
+    {
+      line,
+      personSaid,
+      quiet = false,
+    }: { line?: string; personSaid?: string[]; quiet?: boolean }
   ) => {
     const [row] = db.getInstancesByIds([instanceId]);
     const item = row?.workItemId ? db.workItem(row.workItemId) : undefined;
     tellSession(instanceId, text, {
       name: ASK_TOLD_ORIGIN,
       ...(line ? { line } : {}),
+      ...(personSaid ? { personSaid } : {}),
       quiet: quiet || (item !== undefined && !isLive(item.state)),
     });
   };
@@ -10216,7 +10221,7 @@ export const createServer = (
         acceptanceCheck.itemEnded(item);
         // Its own readings go with its work (artifact_create's `reading`).
         artifacts.itemEnded(item.instanceId);
-        // A design proposal made in its clone has nowhere to land now.
+        // A design proposal made in its clone goes to the default branch now.
         detach(designSystem.itemEnded(), "design proposals of an ended item");
         watchPort.now()?.itemEnded(item);
         endBrowserOf(item);
@@ -10765,7 +10770,7 @@ export const createServer = (
       }),
   });
   /**
-   * A proposal's session told that its proposal closed (proposal-base.ts):
+   * A proposal's session told what became of its proposal (proposal-base.ts):
    * the session as it is now (a former id is the one it went on in), under
    * CawCo's own word about an ask ({@link tellOfAsk}), its transcript
    * reading `line`. One that can never act again is told nothing: false.
@@ -10773,13 +10778,14 @@ export const createServer = (
   const tellProposer = (
     instanceId: string,
     text: string,
-    line: string
+    line: string,
+    personSaid?: string[]
   ): boolean => {
     const now = db.instanceIdOf(instanceId);
     if (endedForGood(now)) {
       return false;
     }
-    tellOfAsk(now, text, { line });
+    tellOfAsk(now, text, { line, personSaid });
     return true;
   };
   /** A parked ask of a type proposal or a system change settled, `closed` when it was withdrawn. */
@@ -13223,10 +13229,8 @@ export const createServer = (
     // as a delegate type proposal is, answered below with the rest.
     park: (envelope) => parkForPerson(envelope),
     settle: settleParked,
-    tell: (instanceId, content, personSaid) =>
-      workItems.tellSession(instanceId, content, personSaid),
-    tellClosed: (instanceId, text, line) =>
-      tellProposer(instanceId, text, line),
+    tell: (instanceId, text, line, personSaid) =>
+      tellProposer(instanceId, text, line, personSaid),
   });
   // The task store's hold is words: a task or folder the design system could
   // not read holds the approval in the problem's own words.

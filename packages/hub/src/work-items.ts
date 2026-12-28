@@ -6120,15 +6120,8 @@ export const createWorkItems = ({
   };
 
   /** A word from the hub about an item, to the item's session: how its send went. */
-  const tell = (row: InstanceRow, content: string, personSaid?: string[]) =>
-    send(
-      sessionWord(
-        row,
-        content,
-        WAKE_ORIGIN,
-        personSaid ? { personSaid } : undefined
-      )
-    );
+  const tell = (row: InstanceRow, content: string) =>
+    send(sessionWord(row, content, WAKE_ORIGIN));
 
   const uiMocks = createUiMocks({ call, command, db, online });
   const workspaces = createWorkspaces({
@@ -6488,15 +6481,11 @@ export const createWorkItems = ({
       }
     },
 
-    /** A word from the hub to a session, as its own item's notices go (`tell`); `personSaid`: what the person wrote of it. */
-    tellSession: (
-      instanceId: string,
-      content: string,
-      personSaid?: string[]
-    ): void => {
+    /** A word from the hub to a session, as its own item's notices go (`tell`). */
+    tellSession: (instanceId: string, content: string): void => {
       const [row] = db.getInstancesByIds([instanceId]);
       if (row) {
-        tell(row, content, personSaid);
+        tell(row, content);
       }
     },
 
