@@ -371,8 +371,12 @@ export const keepAliveResult = (
   } else if (!ping && measured) {
     cold = { cacheColdAt: null, cacheColdReason: null, cacheColdUnread: null };
   }
-  // Counted against the cap for what each cost: one never served cost nothing.
-  const sent = ping ? row.keepAliveSent + (measured ? 1 : 0) : 0;
+  // Counted against the cap for what each cost, since a real turn last wrote
+  // the cache: a turn never served, a ping or a real one, leaves the count.
+  let sent = row.keepAliveSent;
+  if (measured) {
+    sent = ping ? sent + 1 : 0;
+  }
   // An unknown lifetime remains unknown. Cache reads retain the last observed write lifetime.
   let ttl = row.cacheTtl;
   if ((cache.write1h ?? 0) > 0) {
