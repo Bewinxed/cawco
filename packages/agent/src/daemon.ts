@@ -3720,7 +3720,7 @@ const startDaemon = (rediscover = false) =>
             )
           )
         ),
-        Schedule.fixed(Duration.hours(1))
+        Schedule.spaced(Duration.minutes(1))
       )
     );
 

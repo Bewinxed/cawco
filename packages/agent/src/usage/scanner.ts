@@ -778,7 +778,7 @@ export class UsageScanner {
    * tick commits once however many transcripts moved; a tick where nothing
    * moved writes nothing.
    *
-   * Rates are refreshed first (`refreshPricing` throttles itself to 24h and
+   * Rates are refreshed first (`refreshPricing` reads when one is due and
    * swallows its own failures; offline keeps the snapshot): the bundled
    * snapshot goes stale the moment a new model ships, and a model it does not
    * know prices at 0, which incremental scans never revisit. Refreshed rates

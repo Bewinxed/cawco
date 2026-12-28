@@ -263,7 +263,7 @@ import {
   WIRE_PROTOCOL,
 } from "@cawco/core/stream";
 import type { AttemptStart } from "@cawco/core/task-views";
-import { DAY_MS, HOUR_MS, secondsOf } from "@cawco/core/time";
+import { DAY_MS, HOUR_MS, MINUTE_MS, secondsOf } from "@cawco/core/time";
 import { deriveTitleFromFirstMessage, namesItsReader } from "@cawco/core/title";
 import type { ToolStatus } from "@cawco/core/tools";
 import { toolSpec } from "@cawco/core/tools";
@@ -15347,7 +15347,7 @@ export const createServer = (
                 "model prices refreshed",
                 Effect.repeat(
                   Effect.promise(refreshPricing),
-                  Schedule.fixed(HOUR_MS)
+                  Schedule.spaced(MINUTE_MS)
                 )
               );
             },
