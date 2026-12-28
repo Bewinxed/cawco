@@ -219,7 +219,12 @@
   {#if asking}
     <p class="m-0 type-body text-tx">{words.markMetAsk}</p>
   {/if}
-  <div data-slot="acts" class="flex flex-wrap items-center gap-items">
+  <!-- Asked, the pair stands at the trailing end; marking it met can't be
+       undone, so neither answer is prominent. -->
+  <div
+    data-slot="acts"
+    class={["flex flex-wrap items-center gap-items", asking && "justify-end"]}
+  >
     {#if asking}
       <ActRow
         likely={{
@@ -234,6 +239,7 @@
             asking = false;
           },
         }}
+        tone="plain"
       />
     {:else}
       {#if standing === "timed-out"}
