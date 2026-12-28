@@ -157,16 +157,17 @@ const make = ({
    * Each call to a machine that waits in {@link waiting}: its machine, the
    * socket it went out on (none while the machine is away: it is held), and
    * the frame it went out as, sent again under the same id when the machine
-   * is back ({@link resendHeld}). `unsent`: asked of a machine that was away
-   * and handed to none since, so nothing of it ran.
+   * is back ({@link resendHeld}). `firstOn`: the connection it was first
+   * handed to; none for one asked of a machine that has been away since, so
+   * nothing of it ran.
    */
   const waitingMachines = new Map<
     string,
     {
       again: HubEnvelope | undefined;
+      firstOn: MachineSocket | undefined;
       machineId: string;
       socketId: string | undefined;
-      unsent: boolean;
     }
   >();
   /**
@@ -202,11 +203,12 @@ const make = ({
   };
   /** A call to `machineId` now waits on the socket the machine has now. */
   const waitOn = (requestId: string, machineId: string): void => {
+    const agent = registry.agent(machineId);
     waitingMachines.set(requestId, {
       machineId,
-      socketId: registry.agent(machineId)?.id,
+      firstOn: agent,
+      socketId: agent?.id,
       again: undefined,
-      unsent: false,
     });
   };
   /**
@@ -227,7 +229,7 @@ const make = ({
         call.again
       ) {
         call.socketId = agent.id;
-        call.unsent = false;
+        call.firstOn ??= agent;
         sendToMachine(agent, call.again);
         again += 1;
       }
@@ -350,7 +352,7 @@ const make = ({
    * 2026-12-27 two older machines refused `commitMakers` some 200 times in
    * half an hour.
    */
-  const unknownTo = new WeakMap<MachineSocket, Set<ControlName>>();
+  const unknownTo = new WeakMap<MachineSocket, Set<string>>();
   /** What machine `machineId`'s agent answers control `method`, when it is known not to know it: its own refusal, nothing sent. */
   const knownUnknown = (
     machineId: string,
@@ -361,28 +363,35 @@ const make = ({
       ? { ok: false, error: unknownControlWords(method) }
       : undefined;
   };
-  /** Keeps that the agent on `asked`, the connection control `method` went out on, answered `reply` that it doesn't know it; the first such says in the log that its machine needs the update. */
-  const noteUnknown = (
-    machineId: string,
-    asked: MachineSocket | undefined,
-    method: ControlName,
-    reply: Bounded<CallAnswer<unknown>>
-  ): void => {
+  /**
+   * Keeps that the agent `reply` came from doesn't know the control it
+   * answers, the call `requestId` ({@link waitingMachines}); the first such
+   * says in the log that its machine needs the update. One held while its
+   * machine was away counts for the connection it then went out on. One that
+   * an earlier connection had first may have the answer of the agent there,
+   * which is not this one's word.
+   */
+  const noteUnknown = (requestId: string, reply: ControlResult): void => {
+    const call = waitingMachines.get(requestId);
+    if (reply.ok || !call?.firstOn || call.again?.verb !== "control") {
+      return;
+    }
+    const { firstOn, machineId } = call;
+    const { harness, instanceId, method } = call.again.payload;
     if (
-      reply.kind !== "answered" ||
-      reply.value.ok ||
-      !reply.value.error?.includes(unknownControlWords(method)) ||
-      !asked ||
-      registry.agent(machineId) !== asked
+      harness ||
+      instanceId ||
+      !reply.error?.includes(unknownControlWords(method)) ||
+      registry.agent(machineId) !== firstOn
     ) {
       return;
     }
-    const known = unknownTo.get(asked);
+    const known = unknownTo.get(firstOn);
     if (known) {
       known.add(method);
       return;
     }
-    unknownTo.set(asked, new Set([method]));
+    unknownTo.set(firstOn, new Set([method]));
     console.warn(machineReadWords.olderLine(machineName(machineId), method));
   };
 
@@ -412,8 +421,8 @@ const make = ({
     if (!agent && machinePresence(machineId).kind !== "reconnecting") {
       return Effect.succeed({ kind: "unanswered", reason: "dead", after: 0 });
     }
-    const isAgents = !(harness || instanceId);
-    const unknown = isAgents ? knownUnknown(machineId, method) : undefined;
+    const unknown =
+      harness || instanceId ? undefined : knownUnknown(machineId, method);
     if (unknown) {
       return Effect.succeed({ kind: "answered", value: unknown });
     }
@@ -433,25 +442,12 @@ const make = ({
         ...(instanceId && { instanceId }),
         payload,
       } satisfies HubEnvelope<"control">;
+      // Away: held, with no socket, for its machine's next register.
       if (agent) {
         sendToMachine(agent, frame);
-        return frame;
-      }
-      // Away: held, with no socket, for its machine's next register.
-      const held = waitingMachines.get(requestId);
-      if (held) {
-        held.unsent = true;
       }
       return frame;
-    }).pipe(
-      Effect.tap((reply) =>
-        Effect.sync(() => {
-          if (isAgents) {
-            noteUnknown(machineId, agent, method, reply);
-          }
-        })
-      )
-    );
+    });
   };
 
   /** The promise edge of {@link askMachine}. */
@@ -622,15 +618,16 @@ const make = ({
     args: ControlArgs<K>,
     ask: ReadAsk & { harness?: HarnessKind; instanceId?: string }
   ): Promise<Bounded<ControlAnswer<K>>> => {
-    const isAgents = !(ask.harness || ask.instanceId);
-    const unknown = isAgents ? knownUnknown(machineId, method) : undefined;
+    const unknown =
+      ask.harness || ask.instanceId
+        ? undefined
+        : knownUnknown(machineId, method);
     if (unknown) {
       ask.signal.throwIfAborted();
       return { kind: "answered", value: unknown };
     }
-    const asked = registry.agent(machineId);
     const requestId = crypto.randomUUID();
-    const answer = await readLetGo(machineId, method, requestId, ask, () => {
+    return await readLetGo(machineId, method, requestId, ask, () => {
       const agent = registry.agent(machineId);
       const frame = {
         verb: "control",
@@ -649,10 +646,6 @@ const make = ({
       }
       return frame;
     });
-    if (isAgents) {
-      noteUnknown(machineId, asked, method, answer);
-    }
-    return answer;
   };
 
   /**
@@ -807,6 +800,7 @@ const make = ({
     };
     waitOn(requestId, machineId);
     waiting.set(requestId, (frame) => {
+      noteUnknown(requestId, frame);
       forget();
       Deferred.doneUnsafe(answer, Effect.succeed(frame));
     });
@@ -870,7 +864,7 @@ const make = ({
       sentAt: call.sentAt,
       lapsedAt: Date.now(),
     });
-    if (awayAtDeadline && held?.unsent) {
+    if (awayAtDeadline && !held?.firstOn) {
       return { kind: "unanswered", reason: "dead", after: 0 };
     }
     return awayAtDeadline
