@@ -351,9 +351,11 @@ const goingFile = (id: string): string =>
 /** The record of the view's holder: `<pid> <mount namespace> <user namespace>`. */
 const viewFile = (id: string): string => join(layerDir(id), "view");
 
-/** Workspace `id`'s layer, when it has one on record. */
-export const readLayer = (id: string): Promise<Layer | undefined> =>
-  readRecord(layerFile(id), LayerSchema);
+/** Workspace `id`'s layer, when it has one on record: {@link consistent}, whichever build wrote it. */
+export const readLayer = async (id: string): Promise<Layer | undefined> => {
+  const layer = await readRecord(layerFile(id), LayerSchema);
+  return layer && consistent(layer);
+};
 
 /**
  * How workspace `id`'s folder tells what its delegate wrote from the
@@ -420,13 +422,14 @@ export const removalBegun = async (
 };
 
 /**
- * Writes workspace `id`'s layer record, with the files its landings left in F
- * among those it `had` ({@link HISTORY.had}), and no folder `landed` as gone
- * that a landing put something in since: else the delegate deleting it once
- * more is no change ({@link changeSetOf}), and to an agent of 0.1.24 nothing
- * was ever in it, whatever `had` says (its layer.ts `stoodThere`).
+ * `layer` with all it says in keeping with what its landings `placed`: the
+ * files they left in F are among those it `had` ({@link HISTORY.had}), and no
+ * folder is `landed` as gone that one put something in since. Else the
+ * delegate deleting that folder once more is no change ({@link changeSetOf}),
+ * and to an agent of 0.1.24 nothing was ever in it, whatever `had` says (its
+ * layer.ts `stoodThere`).
  */
-export const writeLayer = (id: string, layer: Layer): Promise<void> => {
+const consistent = (layer: Layer): Layer => {
   const { had = [], landed, placed = {} } = layer;
   const there = Object.entries(placed).filter(
     ([, version]) => version !== GONE
@@ -440,7 +443,7 @@ export const writeLayer = (id: string, layer: Layer): Promise<void> => {
       standing.add(at);
     }
   }
-  const record: Layer = {
+  return {
     ...layer,
     had: [...new Set([...had, ...files])],
     landed:
@@ -451,7 +454,13 @@ export const writeLayer = (id: string, layer: Layer): Promise<void> => {
         )
       ),
   };
-  return writeStateFile(layerFile(id), `${JSON.stringify(record, null, 2)}\n`);
+};
+
+/** Writes workspace `id`'s layer record, and answers it as it is there ({@link consistent}): what goes on after a change to `placed` or `landed` goes on from that. */
+export const writeLayer = async (id: string, layer: Layer): Promise<Layer> => {
+  const record = consistent(layer);
+  await writeStateFile(layerFile(id), `${JSON.stringify(record, null, 2)}\n`);
+  return record;
 };
 
 /**

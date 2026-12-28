@@ -1415,10 +1415,9 @@ const cutShort = async (id: string, layer: Layer): Promise<Layer> => {
     ...withKept(layer, kept),
     landings: { ...landings, changed: [...landings.changed, ...went] },
   };
-  if (layer.staging !== undefined || going.length + making.length > 0) {
-    await writeLayer(id, now);
-  }
-  return now;
+  return layer.staging !== undefined || going.length + making.length > 0
+    ? await writeLayer(id, now)
+    : now;
 };
 
 /** The paths of `changed`, each once, as it went last. */
