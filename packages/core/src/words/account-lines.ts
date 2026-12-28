@@ -102,10 +102,8 @@ export const heldAccountWords = (one: HeldAccount, now: number): string => {
     one.backAt === undefined ? "" : ` until ${clockWords(one.backAt)}`;
   const { reason } = one;
   switch (reason.kind) {
-    // A move is held only for a provider CawCo carries at a limit (core
-    // `AT_LIMIT_PROVIDERS`), and of those ChatGPT alone has plans.
     case "plan":
-      return onePlanWords("openai-codex").otherPlan(name);
+      return onePlanWords(reason.provider ?? "openai-codex").otherPlan(name);
     case "signin":
       return `${name} not signed in here`;
     case "allowed":

@@ -54762,6 +54762,9 @@
                 "enum": [
                   "plan"
                 ]
+              },
+              "provider": {
+                "type": "string"
               }
             },
             "required": [

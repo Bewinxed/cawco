@@ -4996,6 +4996,9 @@
                             "kind": {
                               "type": "string",
                               "const": "plan"
+                            },
+                            "provider": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -5682,6 +5685,9 @@
                             "kind": {
                               "type": "string",
                               "const": "plan"
+                            },
+                            "provider": {
+                              "type": "string"
                             }
                           },
                           "required": [
@@ -11311,6 +11317,9 @@
                         "kind": {
                           "type": "string",
                           "const": "plan"
+                        },
+                        "provider": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -11756,6 +11765,9 @@
                         "kind": {
                           "type": "string",
                           "const": "plan"
+                        },
+                        "provider": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -13356,6 +13368,9 @@
                         "kind": {
                           "type": "string",
                           "const": "plan"
+                        },
+                        "provider": {
+                          "type": "string"
                         }
                       },
                       "required": [
@@ -14042,6 +14057,9 @@
                         "kind": {
                           "type": "string",
                           "const": "plan"
+                        },
+                        "provider": {
+                          "type": "string"
                         }
                       },
                       "required": [

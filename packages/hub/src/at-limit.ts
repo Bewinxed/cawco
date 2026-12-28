@@ -216,7 +216,8 @@ type Cause = "limit" | "refused-credential" | "extra-usage";
 const outOf = (
   row: AccountRow,
   how: {
-    otherPlan: boolean;
+    /** Its provider, when it is another plan of it. */
+    otherPlan: string | null;
     pinned: string | null;
     /** Where a sign-in of it would be made. */
     signIn: { forWhat: string; machine: string };
@@ -225,7 +226,7 @@ const outOf = (
   now: number
 ): HeldReason | null => {
   if (how.otherPlan) {
-    return { kind: "plan" };
+    return { kind: "plan", provider: how.otherPlan };
   }
   if (!row.signedIn) {
     // Held out for the sign-in alone: nothing else would keep it out after.
@@ -375,7 +376,10 @@ export const accountsRead = (
       out: outOf(
         one,
         {
-          otherPlan: onePlan && account !== undefined && isOnePlan(account),
+          otherPlan:
+            onePlan && account !== undefined && isOnePlan(account)
+              ? account.provider
+              : null,
           pinned: strategy.pinned,
           signIn: {
             forWhat: signedInForWords(row.harness),
