@@ -439,6 +439,12 @@ export class TranscriptBuilder {
   /** How many reads this transcript has merged: the first is the transcript, and says nothing. */
   private reads = 0;
   /**
+   * The rows held as what is held was first in doubt ({@link openGap}), until
+   * a read is merged: rows the stored conversation has may be missing after
+   * them, and only after them. Null: none is.
+   */
+  private beforeGap: ReadonlySet<string> | null = null;
+  /**
    * Whether the rows held reach back to the conversation's start. A
    * transcript is read a window at a time from the newest back
    * ({@link prepend}); until the oldest is in, a page that reaches the front
@@ -511,6 +517,51 @@ export class TranscriptBuilder {
     return this.rowIds.has(id);
   }
 
+  /**
+   * From here on, what the conversation stored may not have reached this
+   * builder, until a read is merged ({@link merge}): the rows held now are
+   * the ones that read has to go back to ({@link joins}). One already open
+   * stays where it is.
+   */
+  openGap(): void {
+    if (this.reads > 0) {
+      this.beforeGap ??= new Set(this.rowIds);
+    }
+  }
+
+  /** Whether rows may be missing from what is held ({@link openGap}). */
+  get gapped(): boolean {
+    return this.beforeGap !== null;
+  }
+
+  /**
+   * Whether a window of the stored conversation goes back to what was held
+   * before the gap, so that nothing stands between the two: it names a row
+   * held then. A row heard since says nothing, as the gap is before it; nor
+   * does a send, which a window can name again far from where it was first
+   * read (handed over a second time, {@link inStoredOrder}). The first read
+   * has nothing to go back to, and neither has a rewind's (`cut`) that
+   * names nothing held: all of it goes ({@link merge}).
+   */
+  joins(entries: SessionMessage[], cut = false): boolean {
+    const { beforeGap } = this;
+    if (beforeGap === null) {
+      return true;
+    }
+    const { rows } = this.build(entries);
+    return (
+      rows.some((row) => row.type !== "send.ref" && beforeGap.has(row.id)) ||
+      (cut && !rows.some((row) => this.rowIds.has(row.id)))
+    );
+  }
+
+  /** What is served that came after the gap opened, each taken out: a screen without them reads back to what stood before it. */
+  withoutSinceGap(): TranscriptEvent[] {
+    return this.placed.flatMap(({ id }) =>
+      this.beforeGap?.has(id) ? [] : [{ type: "block.remove" as const, id }]
+    );
+  }
+
   /** How many main-transcript blocks are served. */
   get size(): number {
     return this.placed.length;
@@ -539,7 +590,9 @@ export class TranscriptBuilder {
    * first placed ({@link HubLine}); one never placed is placed by its clock,
    * once, and said back in `placed` for the hub to keep. The live tail is
    * dropped (what the partials painted is in the read now) and the facts a
-   * read can state are taken from it. Returns the changes, in order.
+   * read can state are taken from it. Returns the changes, in order. The
+   * read goes back to what was held before the gap ({@link joins}), and
+   * closes it.
    */
   merge(
     entries: SessionMessage[],
@@ -572,6 +625,7 @@ export class TranscriptBuilder {
     };
     const initialized = this.facts.initialized || entries.length > 0;
     this.reads += 1;
+    this.beforeGap = null;
     if (this.reads === 1) {
       this.rows = read;
       this.rowIds = new Set(read.map((row) => row.id));

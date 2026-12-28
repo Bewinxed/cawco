@@ -15,7 +15,10 @@
  * with its machine's agent, that agent on a new build) is merged into what is
  * built, never put in its place (`TranscriptBuilder.merge`): the order is the
  * stored conversation's, and what the merge changed goes out as events like
- * any fold's.
+ * any fold's. Such a read goes back, window by window, to a row held before
+ * whatever was missed, so nothing is left out between the two; one that would
+ * have to go back too far starts the transcript again instead
+ * ({@link JOIN_WINDOWS}).
  *
  * What a fold changes goes out on the session's Ledger stream as one
  * `transcript` frame of events, sequenced like everything else the stream
@@ -185,6 +188,14 @@ const IDLE_MS = 10 * 60_000;
 const IDLE_KEEP = 40;
 const SWEEP_MS = 60_000;
 
+/**
+ * How many windows a read again reads back, at most, to reach what is held:
+ * the session's frames wait behind the read, and its rows go to its followers
+ * as one change. Past them the transcript starts again at the windows read,
+ * and the older ones are read as pages reach them. Ours: ten are 3,000 entries.
+ */
+const JOIN_WINDOWS = 10;
+
 /** What a session says that changes its transcript: a frame, or a send's record. */
 export type TranscriptPayload = Extract<
   FramePayload,
@@ -334,7 +345,7 @@ export interface TranscriptsShape {
    *   hub holds such a read for the agent coming back, which answers it.
    * - Every transcript of a session in `gone` is read again too: what its
    *   process stored last may be in frames that went with that agent, and
-   *   nothing sends them again.
+   *   nothing sends them again. So is one whose last read failed.
    * - Every session it runs that has no transcript yet gets one, so opening
    *   it is a page off what is built, before any of them speaks.
    *
@@ -474,10 +485,84 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       : entry.builder.applyFrame(payload.message, payload.harness);
   };
 
+  const builderFor = (instanceId: string): TranscriptBuilder => {
+    const builder = new TranscriptBuilder(instanceId);
+    const commands = ports.commands(instanceId);
+    if (commands) {
+      builder.carryCommands(commands);
+    }
+    const tooling = ports.tooling(instanceId);
+    if (tooling) {
+      builder.carryTooling(tooling);
+    }
+    builder.carryCuts(ports.cuts(instanceId));
+    if (ports.inCall(instanceId) && !ports.rewinding(instanceId)) {
+      builder.runTurn();
+    }
+    return builder;
+  };
+
   /**
-   * Reads the stored transcript and merges it in, then whatever arrived
-   * while it was read ({@link replayHeld}). A read that fails leaves what is
-   * built as it was and folds in what arrived meanwhile, a first read's too:
+   * The session's newest stored window, cut after `at` when given, and the
+   * windows before it until one goes back to what `entry` held before the gap
+   * (`TranscriptBuilder.joins`), as one window: a window starts where nothing
+   * before it is still answered (core `WindowAsk`), so theirs, end to end,
+   * are the entries one read of them all gives. `joined` is false when
+   * {@link JOIN_WINDOWS} of them do not reach it. A window that could not be
+   * read fails the read: merged without it, the others would leave a hole.
+   */
+  const readToHeld = async (
+    instanceId: string,
+    entry: Entry,
+    at: string | undefined
+  ): Promise<{ joined: boolean; read: HistoryRead }> => {
+    const { signal } = ports.lifetime;
+    const newest = await ports.readHistory(instanceId, at, signal);
+    if ("fault" in newest) {
+      return { joined: false, read: newest };
+    }
+    let read = newest;
+    let joined = ports.laws.raise(() =>
+      entry.builder.joins(newest.entries, at !== undefined)
+    );
+    for (let windows = 1; windows < JOIN_WINDOWS; windows += 1) {
+      if (joined || read.older === null || entries.get(instanceId) !== entry) {
+        break;
+      }
+      const before = await ports.readOlder(instanceId, read.older, signal);
+      if ("fault" in before) {
+        return { joined, read: before };
+      }
+      joined = ports.laws.raise(() => entry.builder.joins(before.entries));
+      read = {
+        ...read,
+        entries: [...before.entries, ...read.entries],
+        older: before.older,
+        records: { ...read.records, ...before.records },
+      };
+    }
+    return { joined: joined || read.older === null, read };
+  };
+
+  /**
+   * The transcript starts again, at a read that does not go back to what is
+   * held: each follower keeps its rows from before the gap, loses those since,
+   * and reads the newest page again (`stream.reset`), back to the ones it kept.
+   */
+  const startAgain = (instanceId: string, entry: Entry): void => {
+    console.warn(
+      `[transcripts] ${shortId(instanceId)}: ${JOIN_WINDOWS} windows read back do not reach what was held; its transcript starts again at them`
+    );
+    emit(instanceId, entry.builder.withoutSinceGap());
+    entry.builder = builderFor(instanceId);
+    ports.reset(instanceId);
+  };
+
+  /**
+   * Reads the stored transcript back to what is held ({@link readToHeld}) and
+   * merges it in, then whatever arrived while it was read
+   * ({@link replayHeld}). A read that fails leaves what is built as it was
+   * and folds in what arrived meanwhile, a first read's too:
    * a send's record the hub made while it read (a send its machine refused,
    * {@link ingest}) reaches every screen that follows the session, whatever
    * became of its history. A transcript no read has reached yet is never
@@ -490,79 +575,86 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     at?: string
   ): Promise<HistoryRead> => {
     const began = Date.now();
+    entry.builder.openGap();
     // One read every dashboard of the session joins: the hub holds it.
-    const loading = ports
-      .readHistory(instanceId, at, ports.lifetime.signal)
-      .then(
-        (read) => {
-          const readIn = Date.now() - began;
-          if (entries.get(instanceId) !== entry) {
-            return read;
-          }
-          entry.loading = null;
-          if ("fault" in read) {
-            // What the hub keeps for it stands in what is built, as a send
-            // made while it read does: the page of an away machine draws it
-            // ({@link TranscriptsShape.keptPage}).
-            emit(
-              instanceId,
-              folded(instanceId, entry, () => [
-                ...(entry.where === null ? (read.kept ?? []) : []).flatMap(
-                  (record) => entry.builder.applyRecord(record)
-                ),
-                ...replayHeld(instanceId, entry),
-              ])
-            );
-            readNext(instanceId, entry);
-            return read;
-          }
-          entry.where = read.where;
-          entry.build = ports.build(read.where.machineId);
-          // A law broken building it leaves no half-built transcript: the read
-          // fails by the law's name, and the next frame or page reads again.
-          const building = Date.now();
-          try {
-            ports.laws.raise(() => {
-              const { events, placed, front } = entry.builder.merge(
-                read.entries,
-                read.records,
-                read.lines,
-                at !== undefined,
-                read.older === null
-              );
-              // The first read, or one that now opens the transcript (a rewind
-              // to before what was held), says where the older windows are.
-              if (front) {
-                entry.older = read.older;
-              }
-              entry.reads += 1;
-              for (const line of placed) {
-                ports.anchor(instanceId, line.id, line.after);
-              }
-              emit(instanceId, [...events, ...replayHeld(instanceId, entry)]);
-            });
-          } catch (error) {
-            entries.delete(instanceId);
-            throw error;
-          }
-          const builtIn = Date.now() - building;
-          if (readIn + builtIn >= SLOW_LOAD_MS) {
-            console.info(
-              `[transcripts] ${shortId(instanceId)}: ${read.entries.length} stored entries read in ${readIn} ms, built in ${builtIn} ms`
-            );
-          }
+    const loading = readToHeld(instanceId, entry, at).then(
+      ({ joined, read }) => {
+        const readIn = Date.now() - began;
+        if (entries.get(instanceId) !== entry) {
+          return read;
+        }
+        entry.loading = null;
+        if ("fault" in read) {
+          // What the hub keeps for it stands in what is built, as a send
+          // made while it read does: the page of an away machine draws it
+          // ({@link TranscriptsShape.keptPage}).
+          emit(
+            instanceId,
+            folded(instanceId, entry, () => [
+              ...(entry.where === null ? (read.kept ?? []) : []).flatMap(
+                (record) => entry.builder.applyRecord(record)
+              ),
+              ...replayHeld(instanceId, entry),
+            ])
+          );
           readNext(instanceId, entry);
           return read;
-        },
-        // A read that threw is a read that failed: no transcript is left
-        // holding frames behind a promise that will never resolve.
-        (error: unknown) => {
-          if (entries.get(instanceId) === entry) {
-            entries.delete(instanceId);
-          }
+        }
+        entry.where = read.where;
+        entry.build = ports.build(read.where.machineId);
+        // A law broken building it leaves no half-built transcript: the read
+        // fails by the law's name, and the next frame or page reads again.
+        const building = Date.now();
+        try {
+          ports.laws.raise(() => {
+            if (!joined) {
+              startAgain(instanceId, entry);
+            }
+            const { events, placed, front } = entry.builder.merge(
+              read.entries,
+              read.records,
+              read.lines,
+              at !== undefined,
+              read.older === null
+            );
+            // The first read, or one that now opens the transcript (a rewind
+            // to before what was held), says where the older windows are.
+            if (front) {
+              entry.older = read.older;
+            }
+            entry.reads += 1;
+            if (entry.next) {
+              // What it is asked for may be missing from here on, before
+              // the frames held.
+              entry.builder.openGap();
+            }
+            for (const line of placed) {
+              ports.anchor(instanceId, line.id, line.after);
+            }
+            emit(instanceId, [...events, ...replayHeld(instanceId, entry)]);
+          });
+        } catch (error) {
+          entries.delete(instanceId);
           throw error;
         }
-      );
+        const builtIn = Date.now() - building;
+        if (readIn + builtIn >= SLOW_LOAD_MS) {
+          console.info(
+            `[transcripts] ${shortId(instanceId)}: ${read.entries.length} stored entries read in ${readIn} ms, built in ${builtIn} ms`
+          );
+        }
+        readNext(instanceId, entry);
+        return read;
+      },
+      // A read that threw is a read that failed: no transcript is left
+      // holding frames behind a promise that will never resolve.
+      (error: unknown) => {
+        if (entries.get(instanceId) === entry) {
+          entries.delete(instanceId);
+        }
+        throw error;
+      }
+    );
     entry.loading = loading;
     return loading;
   };
@@ -598,22 +690,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       known.usedAt = Date.now();
       return known;
     }
-    const builder = new TranscriptBuilder(instanceId);
-    const commands = ports.commands(instanceId);
-    if (commands) {
-      builder.carryCommands(commands);
-    }
-    const tooling = ports.tooling(instanceId);
-    if (tooling) {
-      builder.carryTooling(tooling);
-    }
-    builder.carryCuts(ports.cuts(instanceId));
-    if (ports.inCall(instanceId) && !ports.rewinding(instanceId)) {
-      builder.runTurn();
-    }
     const entry: Entry = {
       build: undefined,
-      builder,
+      builder: builderFor(instanceId),
       loading: null,
       next: null,
       held: [],
@@ -787,7 +866,8 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
   /**
    * A transcript whose history no read has reached (its first read failed)
    * is read again: what arrived without it is no page. A read again that
-   * failed leaves what is built as it was: that is the page.
+   * failed leaves what is built as it was: that is the page ({@link page}
+   * asks for it once more).
    */
   const firstRead = async (
     instanceId: string,
@@ -823,6 +903,11 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     const built = entry.builder.page(span, before);
     if (!built) {
       return { gone: before ?? "" };
+    }
+    // The last read failed, and rows may be missing for it: they reach this
+    // page as changes to it, once read.
+    if (entry.loading === null && entry.builder.gapped) {
+      reread(instanceId);
     }
     return {
       ...built,
@@ -955,6 +1040,16 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     machineRegistered: async (machineId, instanceIds, gone) => {
       const ended = new Set(gone);
       const build = ports.build(machineId);
+      // What each missed is before anything it says from now on, however
+      // long its read waits for the others'.
+      for (const instanceId of ended) {
+        const entry = entries.get(instanceId);
+        if (entry && entry.loading !== null) {
+          missed(instanceId);
+        } else {
+          entry?.builder.openGap();
+        }
+      }
       // One transcript's read failing is that transcript's: the rest of the
       // machine's are still read.
       const settled = (read: Promise<HistoryRead> | null): Promise<unknown> =>
@@ -966,7 +1061,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         const stale =
           entries.get(instanceId) === entry &&
           entry.where?.machineId === machineId &&
-          (entry.build !== build || ended.has(instanceId));
+          (entry.build !== build ||
+            ended.has(instanceId) ||
+            entry.builder.gapped);
         if (stale && !entry.loading) {
           await settled(load(instanceId, entry));
         }
