@@ -373,6 +373,8 @@ export interface WorkspaceConflict {
   /** Whether the folder's version is another than the delegate was shown before. Absent when it is not, and from an agent of before it was told. */
   again?: true;
   delegate: ChangeVersion;
+  /** The permissions of each version, a file in both, where they differ. Absent where they don't, and from an agent of before it was told. */
+  modes?: { delegate: number; yours: number };
   path: string;
   /** Whether nothing changed there, but the folder's disk has no way to put a file there, or take one away, that is sure to replace nothing: handing in again comes to the same. Absent when it has, and from an agent of before it was told apart. */
   stuck?: true;

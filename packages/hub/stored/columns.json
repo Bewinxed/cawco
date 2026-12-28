@@ -19404,6 +19404,21 @@
                     }
                   ]
                 },
+                "modes": {
+                  "type": "object",
+                  "properties": {
+                    "delegate": {
+                      "type": "number"
+                    },
+                    "yours": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "delegate",
+                    "yours"
+                  ]
+                },
                 "path": {
                   "type": "string"
                 },

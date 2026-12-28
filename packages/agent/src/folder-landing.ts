@@ -136,6 +136,7 @@ import {
   wayFrom,
 } from "./text-names";
 import {
+  fileModeOf,
   folderModeOf,
   folderVersion,
   GONE,
@@ -311,10 +312,23 @@ const conflictAt = async (
       : { kind: "gone" },
     isUnsure: (await scan.expects(path)) === undefined,
     isWritten,
+    ...modesOf(now),
     now,
     path,
     yours,
   };
+};
+
+/** The permissions of two versions of a file, the delegate's as it would land, where they are not the same. */
+const modesOf = ({
+  delegate,
+  folder,
+}: Conflict["now"]): Pick<Conflict, "modes"> => {
+  const mine = fileModeOf(landedAs(delegate));
+  const yours = fileModeOf(folder);
+  return mine === undefined || yours === undefined || mine === yours
+    ? {}
+    : { modes: { delegate: mine, yours } };
 };
 
 /** What F changed too of what `step` changes: the path itself, or, where the delegate's file takes the place of a folder of F's, each path that would stay in that folder. */
@@ -358,12 +372,14 @@ const shownAs = ({
   again,
   delegate,
   isUnsure,
+  modes,
   path,
   stuck,
   yours,
 }: Conflict): WorkspaceConflict => ({
   ...(again ? { again } : {}),
   delegate,
+  ...(modes ? { modes } : {}),
   path,
   ...(stuck ? { stuck } : {}),
   ...(isUnsure ? { unsure: true } : {}),

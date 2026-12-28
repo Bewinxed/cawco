@@ -36,6 +36,12 @@ const PARTS =
 /** Whether `text` is a version as this module writes one: a record of a build before it holds stamps of another make. */
 export const isVersion = (text: string): boolean => PARTS.test(text);
 
+/** The permission bits of the file `version` is of; undefined for anything else. */
+export const fileModeOf = (version: Version): number | undefined => {
+  const mode = PARTS.exec(version)?.groups?.fileMode;
+  return mode === undefined ? undefined : Number.parseInt(mode, 8);
+};
+
 /** The permission bits of the folder `version` is of; undefined for anything else. */
 export const folderModeOf = (
   version: Version | undefined

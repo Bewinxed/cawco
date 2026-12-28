@@ -78714,6 +78714,22 @@
           "delegate": {
             "$ref": "#/components/schemas/ChangeVersion"
           },
+          "modes": {
+            "description": "The permissions of each version, a file in both, where they differ. Absent where they don't, and from an agent of before it was told.",
+            "type": "object",
+            "properties": {
+              "delegate": {
+                "type": "number"
+              },
+              "yours": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "delegate",
+              "yours"
+            ]
+          },
           "path": {
             "type": "string"
           },

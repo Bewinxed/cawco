@@ -405,7 +405,7 @@ export const folderConflictWords = {
     conflicts
       .map(
         (each) =>
-          `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${isGone(each) && isUnsure(each) ? " no such file" : versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
+          `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${isGone(each) && isUnsure(each) ? " no such file" : versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}${modesWords(each, folder)}`
       )
       .join("\n\n"),
   /** What a workspace made again says of them: nothing when there is none. */
