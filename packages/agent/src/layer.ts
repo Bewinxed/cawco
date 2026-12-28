@@ -579,6 +579,9 @@ const LAYERED_TYPES = new Set([
   "ntfs3",
 ]);
 
+/** Those of them whose names are looked up without regard to case, which overlayfs takes for no layer: EINVAL (fs/overlayfs/util.c `ovl_dentry_weird`; `d_hash` and `d_compare` of fs/exfat/namei.c and fs/fat/namei_vfat.c). */
+const NO_CASE_TYPES: ReadonlySet<string> = new Set(["exfat", "vfat"]);
+
 const within = (path: string, root: string): boolean =>
   root === "/" || path === root || path.startsWith(`${root}/`);
 
@@ -1553,6 +1556,10 @@ const refusal = (at: string, code: number, kind: MountKind): string => {
     return overlayLoadable()
       ? `${at} could not be layered: ${call}, so the kernel has no overlay filesystem loaded, and it can load one. Load it with \`sudo modprobe overlay\` (and name \`overlay\` in /etc/modules-load.d to keep it).`
       : `${at} could not be layered: ${call}, so the kernel has no overlay filesystem, and none is among its modules. Run a kernel built with overlayfs.`;
+  }
+  const type = fsTypeOf(at);
+  if (errno === "EINVAL" && overlay && type && NO_CASE_TYPES.has(type)) {
+    return folderViewWords.noViewOn(at, type);
   }
   if (errno === "EINVAL" && overlay && hasUserNamespace()) {
     const inside = mountedIn(at);

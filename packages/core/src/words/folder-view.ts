@@ -26,6 +26,9 @@ export const folderViewWords = {
     );
     return `${pathWords(at)} has ${isOne ? "another filesystem" : "other filesystems"} mounted in it, at ${named}, and Linux gives a user who isn't root no private view of such a folder. Start the work in a folder with nothing mounted in it, or unmount ${isOne ? "that one" : "those"} first.`;
   },
+  /** No view of the folder `at`, which lies on a disk of the kind `type`, as the system calls it: Linux lays none over one that takes `a` and `A` for one name. */
+  noViewOn: (at: string, type: string): string =>
+    `${pathWords(at)} is on a disk formatted as ${type}, and Linux gives no private view of a folder on one, so no work can start there. Move the folder to a disk with a Linux filesystem, such as ext4 or btrfs, and start it there.`,
   failed: (why: string) =>
     `The folder could not be read again, so a file that changed there may still show as you last looked it up: ${why}`,
 } as const;
