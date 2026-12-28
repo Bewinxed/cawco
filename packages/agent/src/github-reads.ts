@@ -23,6 +23,8 @@ import { fromPromise, type Rejected } from "./rejected";
 export interface Pull {
   base: string;
   head: string;
+  /** Whether its head is a branch of the repository itself, not of another; one whose repository is gone is not. */
+  isOwn: boolean;
   repo: string;
 }
 
@@ -60,8 +62,14 @@ const Listed = Schema.Struct({
   truncated: Schema.Boolean,
 });
 const PullRead = Schema.Struct({
-  base: Schema.Struct({ ref: Schema.String }),
-  head: Schema.Struct({ sha: Schema.String }),
+  base: Schema.Struct({
+    ref: Schema.String,
+    repo: Schema.Struct({ id: Schema.Number }),
+  }),
+  head: Schema.Struct({
+    repo: Schema.NullOr(Schema.Struct({ id: Schema.Number })),
+    sha: Schema.String,
+  }),
 });
 const InRepo = Schema.Struct({ nameWithOwner: Schema.String });
 const NodeRead = Schema.Struct({
@@ -69,6 +77,7 @@ const NodeRead = Schema.Struct({
     Schema.Struct({
       baseRefName: Schema.optional(Schema.String),
       headRefOid: Schema.optional(Schema.String),
+      isCrossRepository: Schema.optional(Schema.Boolean),
       nameWithOwner: Schema.optional(Schema.String),
       repository: Schema.optional(InRepo),
     })
@@ -86,7 +95,7 @@ const NODE = `query ($id: ID!) {
     ... on Repository { nameWithOwner }
     ... on Ref { repository { nameWithOwner } }
     ... on Issue { repository { nameWithOwner } }
-    ... on PullRequest { baseRefName headRefOid repository { nameWithOwner } }
+    ... on PullRequest { baseRefName headRefOid isCrossRepository repository { nameWithOwner } }
   }
 }`;
 
@@ -360,7 +369,12 @@ export const readsOf = (token: string | undefined) => {
       `which commit pull request ${number} is at`,
       PullRead
     ).pipe(
-      Effect.map(({ base, head }) => ({ base: base.ref, head: head.sha, repo }))
+      Effect.map(({ base, head }) => ({
+        base: base.ref,
+        head: head.sha,
+        isOwn: head.repo?.id === base.repo.id,
+        repo,
+      }))
     );
 
   /** What the GraphQL id `id` names: a repository, or a branch, issue or pull request in one. */
@@ -373,12 +387,16 @@ export const readsOf = (token: string | undefined) => {
       });
     }
     const repo = repoPath(name);
-    const { baseRefName: base, headRefOid: head } = node ?? {};
+    const {
+      baseRefName: base,
+      headRefOid: head,
+      isCrossRepository,
+    } = node ?? {};
     return {
       repo,
       ...(base === undefined || head === undefined
         ? {}
-        : { pull: { base, head, repo } }),
+        : { pull: { base, head, isOwn: isCrossRepository === false, repo } }),
     } satisfies Named;
   });
 

@@ -31,6 +31,7 @@ import {
   fieldsIn,
   inBase64,
   listIn,
+  MergesLater,
   maybeTextIn,
   numberIn,
   type Put,
@@ -54,6 +55,17 @@ const mergeOf = (pull: Pull, fields: Fields, name: string): Puts =>
         : { at: given, repo: pull.repo },
     ])
   );
+
+/** {@link mergeOf} for a merge that GitHub makes later, once `pull` may merge: only of a branch of the repository itself, whose every push is judged. `now` is the call that merges it at once. */
+const laterMergeOf = (
+  pull: Pull,
+  fields: Fields,
+  name: string,
+  now: string
+): Puts =>
+  pull.isOwn
+    ? mergeOf(pull, fields, name)
+    : Effect.fail(new MergesLater({ now }));
 
 /** What a REST call on `repo` puts there, by its fields. */
 type RestPuts = (reads: GitHubReads, repo: string, fields: Fields) => Puts;
@@ -109,8 +121,24 @@ const syncsFork: RestPuts = (reads, repo, fields) =>
 /** A write on pull request `number`, by the last word of its path. */
 const pullPuts = (number: string, word: string): RestPuts | undefined => {
   switch (word) {
-    case "merge":
     case "merge-async":
+      // It goes to the merge queue unless it says that it merges directly.
+      return (reads, repo, fields) =>
+        reads
+          .pullAt(repo, number)
+          .pipe(
+            Effect.flatMap((pull) =>
+              fields.merge_action === "direct_merge"
+                ? mergeOf(pull, fields, "sha")
+                : laterMergeOf(
+                    pull,
+                    fields,
+                    "sha",
+                    '`merge_action: "direct_merge"`'
+                  )
+            )
+          );
+    case "merge":
       return (reads, repo, fields) =>
         reads
           .pullAt(repo, number)
@@ -341,6 +369,19 @@ const mergesPull: MutationPuts = (reads, fields) =>
     Effect.flatMap((pull) => mergeOf(pull, fields, "expectedHeadOid"))
   );
 
+/** A pull request that merges by itself, or from the queue, later. */
+const mergesPullLater: MutationPuts = (reads, fields) =>
+  pullOf(reads, fields).pipe(
+    Effect.flatMap((pull) =>
+      laterMergeOf(
+        pull,
+        fields,
+        "expectedHeadOid",
+        "`mergePullRequest` (`gh pr merge` without `--auto`)"
+      )
+    )
+  );
+
 /** Puts the commit that field `oid` names in the repository that field `by` names. */
 const movesTo =
   (by: string, oid: string): MutationPuts =>
@@ -398,8 +439,8 @@ const MUTATIONS: ReadonlyMap<string, MutationPuts> = new Map([
       ),
   ],
   ["createRef", movesTo("repositoryId", "oid")],
-  ["enablePullRequestAutoMerge", mergesPull],
-  ["enqueuePullRequest", mergesPull],
+  ["enablePullRequestAutoMerge", mergesPullLater],
+  ["enqueuePullRequest", mergesPullLater],
   ["mergeBranch", movesTo("repositoryId", "head")],
   ["mergePullRequest", mergesPull],
   ["revertPullRequest", revertsPull],
@@ -607,7 +648,9 @@ const TOOLS: Readonly<Record<CommittingTool<"github">, RestPuts>> = {
     ),
   enable_pull_request_auto_merge: (reads, repo, fields) =>
     numbered(reads, repo, fields, "pull_number").pipe(
-      Effect.flatMap((pull) => mergeOf(pull, fields, "expected_head_sha"))
+      Effect.flatMap((pull) =>
+        laterMergeOf(pull, fields, "expected_head_sha", "`merge_pull_request`")
+      )
     ),
   merge_pull_request: (reads, repo, fields) =>
     numbered(reads, repo, fields, "pullNumber").pipe(

@@ -5,6 +5,7 @@
  */
 import { posix } from "node:path";
 import { Effect, Predicate, Schema } from "effect";
+import { pullIsOwn } from "./forges/forge";
 
 /** What a call puts on a branch can't be told, `why` in words: nothing that turns on it goes. */
 export class Untold extends Schema.TaggedError<Untold>()("Untold", {
@@ -15,6 +16,12 @@ export class Untold extends Schema.TaggedError<Untold>()("Untold", {
 export class Unrecognized extends Schema.TaggedError<Unrecognized>()(
   "Unrecognized",
   {}
+) {}
+
+/** A pull request merged later than now, by itself, that isn't known to be the repository's own: what another repository's owner pushes to it until then is judged by nobody. `now` is the call that merges it at once. */
+export class MergesLater extends Schema.TaggedError<MergesLater>()(
+  "MergesLater",
+  { now: Schema.String }
 ) {}
 
 export type Fields = Record<string, unknown>;
@@ -43,7 +50,10 @@ export interface Put {
 }
 
 /** What a call puts on branches; none, or why it can't be told. */
-export type Puts = Effect.Effect<readonly Put[], Unrecognized | Untold>;
+export type Puts = Effect.Effect<
+  readonly Put[],
+  MergesLater | Unrecognized | Untold
+>;
 
 /** A call that may put commits on a branch. */
 export interface Call {
@@ -108,6 +118,18 @@ export const inBase64 = (text: string): string =>
 /** The one put of `at` in `repo`. */
 export const putAt = (repo: string, at: Effect.Effect<string, Untold>): Puts =>
   at.pipe(Effect.map((rev) => [{ at: rev, repo }]));
+
+/** Fails unless pull or merge request `number` of the GitLab or Gitea repository at `url` brings a branch of that repository itself, whose every push is judged: only such a one may merge later than `now`, the call that merges it at once. */
+export const mergesOwnLater = (
+  url: string,
+  number: number,
+  now: string
+): Effect.Effect<void, MergesLater> =>
+  Effect.promise(() => pullIsOwn(url, number).catch(() => undefined)).pipe(
+    Effect.flatMap((isOwn) =>
+      isOwn ? Effect.void : Effect.fail(new MergesLater({ now }))
+    )
+  );
 
 /** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
 export const toolCall = (

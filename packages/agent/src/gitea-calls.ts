@@ -11,6 +11,7 @@ import {
   inBase64,
   listIn,
   maybeTextIn,
+  mergesOwnLater,
   numberIn,
   type Put,
   type ToolPuts,
@@ -78,8 +79,8 @@ const putsNamed = Effect.fnUntraced(function* (
   ];
 });
 
-/** A pull request merged or put in the merge queue, held to its head; its branch brought up to the one it goes to is Gitea's to make. */
-const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields) {
+/** A pull request merged or put in the merge queue, held to its head, and later only where it is the repository's own; its branch brought up to the one it goes to is Gitea's to make. */
+const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
   const number = yield* numberIn(fields, "pull_number");
   if (fields.method === "update_branch") {
     return yield* new Untold({
@@ -88,6 +89,13 @@ const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields) {
   }
   const given = yield* maybeTextIn(fields, "head_commit_id");
   const repo = yield* repoOf(fields);
+  if (fields.method === "enqueue" || fields.merge_when_checks_succeed) {
+    yield* mergesOwnLater(
+      `${origin}/${repo}`,
+      number,
+      '`method: "merge"` without `merge_when_checks_succeed`'
+    );
+  }
   return [
     given === undefined
       ? { at: `refs/pull/${number}/head`, heldBy: "head_commit_id", repo }

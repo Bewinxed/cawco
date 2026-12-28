@@ -240,6 +240,8 @@ const refusalOf = Effect.fnUntraced(function* (
   for (const call of calls) {
     const why = yield* refusedCall(rule, looks, call).pipe(
       Effect.catchTags({
+        MergesLater: ({ now }) =>
+          Effect.succeed(forgeCallWords.mergesLater(now)),
         Rejected: ({ message }) =>
           Effect.succeed(forgeCallWords.unknown(message)),
         Unrecognized: () => Effect.succeed(forgeCallWords.unrecognized),

@@ -11,6 +11,8 @@ import {
   inBase64,
   listIn,
   maybeTextIn,
+  mergesOwnLater,
+  numberIn,
   putAt,
   type ToolPuts,
   textIn,
@@ -103,12 +105,34 @@ const putsNamed =
       Effect.flatMap((repo) => putAt(repo, textIn(fields, name)))
     );
 
+const MERGE_REQUEST = /\/merge_requests\/(\d+)/u;
+
+/** `accept_merge_request`: it merges only the head it names, or nothing; later, with a `strategy`, only a branch of the project itself, whose every push is judged. */
+const mergesRequest: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
+  const repo = yield* projectOf(fields, origin);
+  if (yield* maybeTextIn(fields, "strategy")) {
+    const number = yield* numberIn(
+      {
+        merge_request_iid:
+          MERGE_REQUEST.exec(String(fields.url ?? ""))?.[1] ??
+          fields.merge_request_iid,
+      },
+      "merge_request_iid"
+    );
+    yield* mergesOwnLater(
+      `${origin}/${repo}`,
+      number,
+      "`accept_merge_request` without `strategy`"
+    );
+  }
+  return yield* putAt(repo, textIn(fields, "sha"));
+});
+
 /** What each puts there. */
 export const GITLAB_TOOLS: Readonly<
   Record<CommittingTool<"gitlab">, ToolPuts>
 > = {
-  // It merges only the head it names, or nothing.
-  accept_merge_request: putsNamed("sha"),
+  accept_merge_request: mergesRequest,
   add_branch: putsNamed("ref"),
   add_commit: addsCommit,
   apply_suggestion: () =>

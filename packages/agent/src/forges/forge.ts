@@ -27,7 +27,10 @@ import {
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { mayBeMadeWords } from "@cawco/core/words/forge";
 import { giteaItems } from "@cawco/providers/gitea/items";
-import { giteaRepositoryId } from "@cawco/providers/gitea/repository";
+import {
+  giteaPullIsOwn,
+  giteaRepositoryId,
+} from "@cawco/providers/gitea/repository";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
 import {
   githubAnonymousClient,
@@ -40,7 +43,10 @@ import { githubWrites } from "@cawco/providers/github/writes";
 import { gitlabClient } from "@cawco/providers/gitlab/client";
 import { gitlabPullDetails } from "@cawco/providers/gitlab/details";
 import { gitlabItems } from "@cawco/providers/gitlab/items";
-import { gitlabRepositoryId } from "@cawco/providers/gitlab/repository";
+import {
+  gitlabPullIsOwn,
+  gitlabRepositoryId,
+} from "@cawco/providers/gitlab/repository";
 import { gitlabWrites } from "@cawco/providers/gitlab/writes";
 import type {
   ForgeId,
@@ -405,3 +411,14 @@ export const repositoryId = (url: string): Promise<string | undefined> =>
     }[on.forge]();
     return id.pipe(Effect.map((one) => `${on.forge}:${one}`));
   });
+
+/** Whether pull or merge request `number` of the GitLab or Gitea repository at `url` brings a branch of that repository itself; undefined where that can't be known. */
+export const pullIsOwn = (
+  url: string,
+  number: number
+): Promise<boolean | undefined> =>
+  askedOf(url, (on, path) =>
+    on.forge === "gitlab"
+      ? gitlabPullIsOwn(gitlabReader(on), path, number, CALL_MS)
+      : giteaPullIsOwn(on, path, number, CALL_MS)
+  );

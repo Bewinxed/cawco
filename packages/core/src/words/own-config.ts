@@ -31,6 +31,9 @@ const PUSH_IT = "make the change as a commit in the clone and `git push` it";
 
 /** What is said of a call to a forge that did not go, by its API or by a connection's tool: `call` names it (agent forge-judge.ts, hub connection-judge.ts). */
 export const forgeCallWords = {
+  /** A pull request that would merge by itself later, and isn't known to be a branch of the repository itself: `now`, the call that merges it at once. */
+  mergesLater: (now: string) =>
+    `only a branch of the repository itself can be left to merge later. A pull request from another repository can still be changed there until it merges, and no one judges that. Merge it now instead, with ${now}: that merges the commit that is judged`,
   /** The machine that judges it runs a CawCo from before it could. */
   olderMachine: (machine: string) =>
     `the commits it makes are judged on this session's machine, and CawCo on ${machine} is too old to. Update it there, or ${PUSH_IT}`,

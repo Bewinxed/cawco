@@ -1,6 +1,6 @@
 /**
  * What a Gitea (or a Forgejo, whose API is the same here) knows a repository
- * by whatever it is called: its id.
+ * by whatever it is called, its id, and whose branch a pull request is of.
  * Read from its REST API as it is, signed in or not: gitea-mcp, the client of
  * everything else here (client.ts), isn't on every machine that clones from a
  * Gitea, and answers no ids.
@@ -15,6 +15,11 @@ export interface GiteaApi {
 }
 
 const Known = Schema.Struct({ id: Schema.Number });
+const Sides = Schema.Struct({
+  base: Schema.Struct({ repo_id: Schema.Number }),
+  head: Schema.Struct({ repo_id: Schema.Number }),
+});
+
 const giteaRead = <A, I>(
   { api, token }: GiteaApi,
   path: string,
@@ -56,3 +61,14 @@ export const giteaRepositoryId = (
   requestMs: number
 ): Effect.Effect<number, ProviderFailure> =>
   giteaRead(at, inUrl(path), requestMs, Known).pipe(Effect.map(({ id }) => id));
+
+/** Whether pull request `number` brings a branch of the repository itself; one whose own is gone brings none of it. */
+export const giteaPullIsOwn = (
+  at: GiteaApi,
+  path: string,
+  number: number,
+  requestMs: number
+): Effect.Effect<boolean, ProviderFailure> =>
+  giteaRead(at, `${inUrl(path)}/pulls/${number}`, requestMs, Sides).pipe(
+    Effect.map(({ base, head }) => base.repo_id === head.repo_id)
+  );
