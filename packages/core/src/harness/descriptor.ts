@@ -378,14 +378,14 @@ interface HarnessDescriptorFacts<K extends string> {
    */
   readonly procIdPrefix: string | null;
   /**
-   * The longest its prompt cache lives after a request, for a harness whose
-   * results report the cache's use; null for one whose don't. The hub times
-   * an idle session's cache from those reports and keeps it warm with
-   * keep-alive turns; a session with no measurement, or no recorded turn,
-   * reads its cache as expired at the latest this long after its last
-   * activity.
+   * The longest its prompt cache is documented to live after a request;
+   * `by-provider` for a harness whose models are several providers', each
+   * with a life of its own (core prompt-cache-life.ts `promptCacheLife`,
+   * which reads this); null where none is documented. A session whose cache
+   * nothing measured, or with no recorded turn, reads as expired this long
+   * after its last answer, or its last activity.
    */
-  readonly promptCacheMaxMs: number | null;
+  readonly promptCacheMaxMs: number | "by-provider" | null;
   /**
    * Which provider limit a session reads against. `account`: the account's
    * own windows. `go`: OpenCode Go's, for models under its prefix. `none`:
@@ -419,6 +419,12 @@ interface HarnessDescriptorFacts<K extends string> {
    * from the files the harness stored, CLI or none.
    */
   readonly readsThroughCli: boolean;
+  /**
+   * Whether its results report the cache's use: the hub times an idle
+   * session's cache from those reports, and keeps it warm with keep-alive
+   * turns.
+   */
+  readonly reportsCacheUse: boolean;
   /** Whether a machine with it missing fails the fleet's check: the one every machine runs, and that accounts sign in on. */
   readonly requiredOnEveryMachine: boolean;
   /**

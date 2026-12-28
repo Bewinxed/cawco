@@ -183,7 +183,8 @@ export const PI = {
   commandAsideFor: "directing",
   // `AgentSession.sendCustomMessage` with `triggerTurn: false`.
   quietNotes: "stored-once-written",
-  promptCacheMaxMs: null,
+  promptCacheMaxMs: "by-provider",
+  reportsCacheUse: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   // Its prefix lost each `-`, so it is given back the name of the server it

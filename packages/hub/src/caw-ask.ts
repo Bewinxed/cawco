@@ -9,11 +9,10 @@
  * existing session just to say hi".
  *
  * - **`conversation`**: the project's conversation stands, its prompt cache
- *   warm and its context under its token cap: his panel opens on it, and
- *   the person's words go to it as any send does. So do words written
- *   before its first answer, with nothing yet to summarise, and while it is
- *   already going on from a summary, whose opening is made: a send goes on
- *   with it to the session it becomes.
+ *   not proven cold and its context under its token cap: his panel opens on
+ *   it, and the person's words go to it as any send does. So do words written
+ *   while it is already going on from a summary, whose opening is made: a
+ *   send goes on with it to the session it becomes.
  * - **`summary`**: it stands, cold or over its cap: his panel opens on a new
  *   conversation's field, and the person's words go on it from a summary as
  *   the same session, riding its opening (`POST …/caw/continue`).
@@ -38,8 +37,8 @@ export type CawAsk =
   | { opens: "new" };
 
 export interface CawAskDeps {
-  /** Whether the session's prompt cache is warm now (keep-alive.ts `cacheState`). */
-  readonly cacheWarm: (instanceId: string) => boolean;
+  /** Whether the session's prompt cache is proven cold now (keep-alive.ts `provenCold`): one nothing measures or documents never is, and its token cap alone decides. */
+  readonly cold: (instanceId: string) => boolean;
   /** `owner` goes on from a summary as the same session, `ride` on its opening (server.ts `continueOwner`). */
   readonly continueOwner: (
     owner: InstanceRow,
@@ -59,7 +58,7 @@ export interface CawAskDeps {
 const COLD = "its prompt cache is cold";
 
 export const createCawAsk = ({
-  cacheWarm,
+  cold,
   continueOwner,
   db,
   goingOn,
@@ -99,12 +98,10 @@ export const createCawAsk = ({
       return none;
     }
     const over = await overCap(row);
-    // Not answered yet, it has no context to summarise. Going on is read
-    // after the wait: another message may have started it meanwhile.
-    const why =
-      row.contextTokens === null || goingOn(row.id)
-        ? undefined
-        : (over ?? (cacheWarm(row.id) ? undefined : COLD));
+    // Read after the wait: another message may have it going on meanwhile.
+    const why = goingOn(row.id)
+      ? undefined
+      : (over ?? (cold(row.id) ? COLD : undefined));
     const ask: CawAsk = why
       ? { opens: "summary", instanceId: row.id, why }
       : standsAs(row);

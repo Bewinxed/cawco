@@ -17,7 +17,7 @@ import type { HistoryFault } from "../transcripts";
 
 /** Why keep-alive is refused a session: its harness's prompt cache is one nothing times. */
 const keepAliveRefused = harnessWords.keepAliveIsFor(
-  harnessesWith((traits) => traits.promptCacheMaxMs !== null)
+  harnessesWith((traits) => traits.reportsCacheUse)
 );
 
 /**
@@ -391,7 +391,7 @@ export const instanceEditRoutes = (
           }
           if (
             body.keepAlive !== undefined &&
-            traitsOf(current.harness).promptCacheMaxMs === null
+            !traitsOf(current.harness).reportsCacheUse
           ) {
             return problem(409, {
               code: "keep-alive-refused",

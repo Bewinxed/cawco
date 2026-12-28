@@ -4675,10 +4675,7 @@ export class SessionSupervisor {
     message: NeutralMessage,
     keepAlive: boolean
   ): void {
-    if (
-      traitsOf(harness).promptCacheMaxMs === null ||
-      message.type !== "result"
-    ) {
+    if (!traitsOf(harness).reportsCacheUse || message.type !== "result") {
       return;
     }
     const usage = promptCacheUsage(message);
@@ -6104,10 +6101,10 @@ export class SessionSupervisor {
         "Keep-alive refused: the last keep-alive missed the prompt cache; a real turn must refresh it."
       );
     }
-    if (traitsOf(session.harness).promptCacheMaxMs === null) {
+    if (!traitsOf(session.harness).reportsCacheUse) {
       throw new Error(
         `${harnessWords.keepAliveIsFor(
-          harnessesWith((traits) => traits.promptCacheMaxMs !== null)
+          harnessesWith((traits) => traits.reportsCacheUse)
         )}.`
       );
     }

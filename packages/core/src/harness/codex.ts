@@ -5,9 +5,18 @@
  * probe each comment names (C-…).
  */
 import { IMAGE_MEDIA_TYPES } from "../attachments";
+import { MINUTE_MS } from "../time";
 import { CODEX_WORDS } from "../words/harness-plugins";
 import type { HarnessDescriptor } from "./descriptor";
 import { SHARED_MODES } from "./modes";
+
+/**
+ * How long OpenAI keeps a prompt cached: "30 minutes" is the default minimum
+ * lifetime from GPT-5.6 on, and GPT-5.5 keeps an entry "typically around 30
+ * minutes" (developers.openai.com/api/docs/guides/prompt-caching, Cache
+ * lifetime).
+ */
+export const OPENAI_CACHE_MS = 30 * MINUTE_MS;
 
 const DIR = { kind: "dir" } as const;
 
@@ -223,7 +232,8 @@ export const CODEX = {
   commandAsideFor: null,
   // `thread/inject_items`.
   quietNotes: "stored",
-  promptCacheMaxMs: null,
+  promptCacheMaxMs: OPENAI_CACHE_MS,
+  reportsCacheUse: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   callNaming: {

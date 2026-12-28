@@ -401,7 +401,11 @@ export const AGY = {
   // ACP has one way to hand agy words, `session/prompt`, and each starts a
   // turn.
   quietNotes: "with-next-send",
+  // Antigravity documents none (antigravity.google/docs), and Google's own
+  // implicit caching "offers no guaranteed retention window"
+  // (ai.google.dev/gemini-api/docs/caching).
   promptCacheMaxMs: null,
+  reportsCacheUse: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   // `mcp_<server>_<tool>` (its `mcp_%s_%s`, §P-d).

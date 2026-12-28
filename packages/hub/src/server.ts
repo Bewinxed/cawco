@@ -157,6 +157,7 @@ import {
 } from "@cawco/core/preview/hub-previews";
 import { previewEnterUrl } from "@cawco/core/preview/routes";
 import { startedUnderOf } from "@cawco/core/project-membership";
+import { promptCacheLife } from "@cawco/core/prompt-cache-life";
 import type {
   AgentRow,
   BuildInfo,
@@ -11191,7 +11192,6 @@ export const createServer = (
           ? undefined
           : { since: null, why: "its turn is under way" });
       startContinuation(prepared, request, asker, work);
-      return undefined;
     });
   const taskTurns = makeTaskTurns();
   /** Whether an attempt at the task still waits for its brief (work-items.ts `handInWhenStarted`). */
@@ -11921,7 +11921,10 @@ export const createServer = (
   // its token cap, else on from a summary, else a new one (caw-ask.ts).
   const cawAsk = createCawAsk({
     db,
-    cacheWarm: (instanceId) => cacheWarm(instanceId),
+    cold: (instanceId) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      return !!row && provenCold(row, followupState(row));
+    },
     goingOn,
     overCap: (row) => sessionOverCap(row),
     continueOwner: (owner, ride, asker) => continueOwner(owner, ride, asker),
@@ -12153,7 +12156,7 @@ export const createServer = (
     const turns = db.recordedTurns(row.id);
     const activityBound =
       turns.unbounded ||
-      (traitsOf(row.harness).promptCacheMaxMs !== null &&
+      (promptCacheLife(row.harness, row.model) !== null &&
         !!row.sessionId &&
         !turns.hasTurns);
     // Activity writes are throttled; the closing pulse can land within that window.

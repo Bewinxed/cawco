@@ -53,6 +53,7 @@ export type HarnessTraits = HarnessHomeLogin &
     | "permissionModes"
     | "pictureTypes"
     | "promptCacheMaxMs"
+    | "reportsCacheUse"
     | "providerLimit"
     | "queuesSends"
     | "quietNotes"
@@ -101,6 +102,7 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   queuesSends: false, // nothing claimed
   quietNotes: "with-next-send", // nothing claimed
   promptCacheMaxMs: null, // nothing claimed
+  reportsCacheUse: false, // nothing claimed
   boundaryBeforeCompactionFailure: false, // nothing claimed
   sessionControls: [], // nothing claimed
   subagentEndsWithCall: false, // nothing claimed

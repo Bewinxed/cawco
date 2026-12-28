@@ -47,7 +47,7 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     const { instanceId, neutral } = turn;
     const [cacheRow] = ctx.db.getInstancesByIds([instanceId]);
     turn.cacheRow = cacheRow;
-    if (traitsOf(cacheRow?.harness).promptCacheMaxMs !== null) {
+    if (traitsOf(cacheRow?.harness).reportsCacheUse) {
       ctx.db.updateKeepAlive(
         cacheRow.id,
         keepAliveResult(

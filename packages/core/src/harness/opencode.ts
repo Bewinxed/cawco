@@ -195,7 +195,8 @@ export const OPENCODE = {
   commandAsideFor: "directing",
   // `session.prompt` with `resume: false`.
   quietNotes: "stored",
-  promptCacheMaxMs: null,
+  promptCacheMaxMs: "by-provider",
+  reportsCacheUse: false,
   boundaryBeforeCompactionFailure: true,
   // Its `subagent` ends with its call's result.
   subagentEndsWithCall: true,

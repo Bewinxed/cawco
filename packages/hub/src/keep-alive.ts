@@ -1,6 +1,7 @@
 import type { HubEnvelope } from "@cawco/core/envelopes";
 import { isQuietNote } from "@cawco/core/harness";
 import { traitsOf } from "@cawco/core/harness/traits";
+import { promptCacheLife } from "@cawco/core/prompt-cache-life";
 import { type KeepAlive, OVER_STATUSES } from "@cawco/core/protocol";
 import {
   cacheHit,
@@ -90,8 +91,8 @@ const coldReading = (
  * the person's answer (an ask, a permission prompt) makes none, so it goes
  * cold there as anywhere. Cold is proven only by a measurement: a
  * keep-alive ping that missed (`measuredCold`), or a measured lifetime (its
- * TTL from its last request) that has run out, or its harness's longest
- * lifetime past since its last request or turn. Anything else is unknown,
+ * TTL from its last request) that has run out, or the lifetime documented
+ * for it (core prompt-cache-life.ts) past since its last request or turn. Anything else is unknown,
  * and unknown is never priced as warm or as free (decide.ts).
  */
 export type CacheState =
@@ -120,7 +121,7 @@ const SHORTEST_LIFE_MS = 300_000;
  * cache again since.
  */
 const turnCache = (
-  harness: KeepAliveRow["harness"],
+  row: Pick<KeepAliveRow, "harness" | "model">,
   life: number | null,
   requestAt: number | null,
   now: number
@@ -132,7 +133,7 @@ const turnCache = (
   if (until > now) {
     return { kind: "warm", inTurn: true, until };
   }
-  const longest = life ?? traitsOf(harness).promptCacheMaxMs;
+  const longest = life ?? promptCacheLife(row.harness, row.model);
   return longest !== null && requestAt + longest <= now
     ? { kind: "cold" }
     : { kind: "unknown" };
@@ -158,14 +159,19 @@ export interface TurnReading {
 export const cacheState = (
   row: Pick<
     KeepAliveRow,
-    "cacheColdAt" | "cacheColdUnread" | "cacheTtl" | "harness" | "lastRequestAt"
+    | "cacheColdAt"
+    | "cacheColdUnread"
+    | "cacheTtl"
+    | "harness"
+    | "lastRequestAt"
+    | "model"
   >,
   how: TurnReading,
   now: number
 ): CacheState => {
   const life = ttlMs(row.cacheTtl);
   if (how.midTurn) {
-    return turnCache(row.harness, life, how.requestAt ?? null, now);
+    return turnCache(row, life, how.requestAt ?? null, now);
   }
   if (measuredCold(row)) {
     return { kind: "cold" };
@@ -176,8 +182,8 @@ export const cacheState = (
       ? { kind: "warm", inTurn: false, until }
       : { kind: "cold" };
   }
-  // Without a measured lifetime only its harness's longest proves expiry.
-  const longest = traitsOf(row.harness).promptCacheMaxMs;
+  // Without a measured lifetime only the documented one proves expiry.
+  const longest = promptCacheLife(row.harness, row.model);
   if (longest !== null && how.lastTurnAt) {
     return new Date(how.lastTurnAt).getTime() + longest <= now
       ? { kind: "cold" }
@@ -397,7 +403,7 @@ const tickKeepAlive = async (
   for (const row of ports.rows()) {
     if (!(
       row.keepAliveEnabled &&
-      traitsOf(row.harness).promptCacheMaxMs !== null &&
+      traitsOf(row.harness).reportsCacheUse &&
       row.status === "running" &&
       !row.keepAliveTurn
     )) {
