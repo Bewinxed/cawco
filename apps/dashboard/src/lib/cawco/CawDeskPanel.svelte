@@ -8,10 +8,11 @@
    * leave it open. What needs you and the notices stand at its
    * top (CawPanel, NeedsCaw's live fleet), and his composer at its foot,
    * about the project in view: the project open in front, or the project
-   * of the conversation in front, named on the composer's chip. Its first
-   * words start a conversation with Caw in that project (conversation.ts),
-   * which opens in front as a tab. With no project in view (the board) the
-   * composer stands down: Caw is a project's.
+   * of the conversation in front, named on the composer's chip. Its words go
+   * to that project's Caw where the hub puts them (conversation.ts
+   * `sendToCaw`), and the conversation that has them opens in front as a
+   * tab. With no project in view (the board) the composer stands down: Caw
+   * is a project's.
    *
    * A phone keeps his head on the bar's glass and his panel opens from it
    * (NeedsCaw, ShellCards); this panel is the desk's alone.
@@ -23,9 +24,10 @@
   import { liveFeed } from "./home/caw-feed.svelte";
   import { liveAnswers } from "./home/chat-asks.svelte";
   import { cawQuiet } from "./NeedsCaw.svelte";
-  import { startConversation } from "./project/conversation";
+  import { sendToCaw, takeBack } from "./project/conversation";
   import { boardStore } from "./stores/board.svelte";
   import { projectsStore } from "./stores/projects.svelte";
+  import type { HeldSend } from "./stores/session-start.svelte";
   import Composer from "./transcript/Composer.svelte";
   import { ComposerDraft } from "./transcript/composer-draft.svelte";
   import { composerFleet } from "./transcript/composer-fleet";
@@ -61,19 +63,31 @@
   let sending = $state(false);
   let refused = $state<string | undefined>(undefined);
 
-  /** His first words: a conversation in the project, opened in front as it starts. */
+  /**
+   * The person's words to the project's Caw, the conversation that has them
+   * opened in front. Refused, they stand back in the field (`takeBack`).
+   */
   async function ask(text: string): Promise<void> {
     if (!project) {
       return;
     }
     sending = true;
     refused = undefined;
+    let held: HeldSend[] = [];
     try {
-      await startConversation(project.id, text, {}, undefined, (id) =>
-        workspace.reveal(id)
+      await sendToCaw(
+        project.id,
+        text,
+        {},
+        undefined,
+        (id) => workspace.reveal(id),
+        (withdrawn) => {
+          held = withdrawn;
+        }
       );
-      draft.text = "";
+      draft.settle();
     } catch (error) {
+      takeBack(draft, text, {}, held);
       refused = error instanceof Error ? error.message : String(error);
     } finally {
       sending = false;

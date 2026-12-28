@@ -11151,6 +11151,16 @@ export const createServer = (
       : undefined;
   };
 
+  /** Whether the session is going on from a summary now: a continuation of it is under way. */
+  const goingOn = (instanceId: string): boolean =>
+    db
+      .continuationSlips()
+      .some(
+        (job) =>
+          job.sourceInstanceId === instanceId &&
+          !CONTINUATION_SETTLED.has(job.stage)
+      );
+
   /**
    * `owner` goes on from a summary as the same session, `ride` on its
    * opening (continuations.ts): why it could not, or nothing once its
@@ -11164,14 +11174,7 @@ export const createServer = (
     },
     asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
   ): Promise<string | undefined> => {
-    const open = db
-      .continuationSlips()
-      .some(
-        (job) =>
-          job.sourceInstanceId === owner.id &&
-          !CONTINUATION_SETTLED.has(job.stage)
-      );
-    if (open) {
+    if (goingOn(owner.id)) {
       return;
     }
     try {
@@ -11916,6 +11919,7 @@ export const createServer = (
   const cawAsk = createCawAsk({
     db,
     cacheWarm: (instanceId) => cacheWarm(instanceId),
+    goingOn: (instanceId) => goingOn(instanceId),
     overCap: (row) => sessionOverCap(row),
     continueOwner: (owner, ride, asker) => continueOwner(owner, ride, asker),
   });

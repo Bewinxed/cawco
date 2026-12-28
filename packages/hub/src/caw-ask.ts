@@ -10,7 +10,10 @@
  *
  * - **`conversation`**: the project's conversation stands, its prompt cache
  *   warm and its context under its token cap: his panel opens on it, and
- *   the person's words go to it as any send does.
+ *   the person's words go to it as any send does. So do words written
+ *   before its first answer, with nothing yet to summarise, and while it is
+ *   already going on from a summary, whose opening is made: a send goes on
+ *   with it to the session it becomes.
  * - **`summary`**: it stands, cold or over its cap: his panel opens on a new
  *   conversation's field, and the person's words go on it from a summary as
  *   the same session, riding its opening (`POST …/caw/continue`).
@@ -23,9 +26,12 @@ import type { DbShape } from "./db";
 import type { ContinueRequest } from "./db/stored-types";
 import { continueBody } from "./routes/session-bodies";
 
-/** Where the person's words to Caw go now, and why not to the conversation as it stands. */
+/**
+ * Where the person's words to Caw go now, and why not to the conversation as
+ * it stands. A warm one names its machine too: a send is addressed to both.
+ */
 export type CawAsk =
-  | { opens: "conversation"; instanceId: string }
+  | { opens: "conversation"; instanceId: string; machineId: string }
   | { opens: "summary"; instanceId: string; why: string }
   | { opens: "new" };
 
@@ -41,6 +47,8 @@ export interface CawAskDeps {
     asker: { id: string; kind: "caw" }
   ) => Promise<string | undefined>;
   readonly db: Pick<DbShape, "getInstancesByIds" | "project">;
+  /** Whether the session is already going on from a summary (server.ts `goingOn`). */
+  readonly goingOn: (instanceId: string) => boolean;
   /** Why the session's context is over its token cap, or nothing (server.ts `overCap`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
 }
@@ -52,6 +60,7 @@ export const createCawAsk = ({
   cacheWarm,
   continueOwner,
   db,
+  goingOn,
   overCap,
 }: CawAskDeps) => {
   const projectOf = (projectId: string) =>
@@ -80,42 +89,42 @@ export const createCawAsk = ({
       const none: CawAsk = { opens: "new" };
       return none;
     }
-    const why = (await overCap(row)) ?? (cacheWarm(row.id) ? undefined : COLD);
+    const over = await overCap(row);
+    // Not answered yet, it has no context to summarise. Going on is read
+    // after the wait: another message may have started it meanwhile.
+    const why =
+      row.contextTokens === null || goingOn(row.id)
+        ? undefined
+        : (over ?? (cacheWarm(row.id) ? undefined : COLD));
     const ask: CawAsk = why
       ? { opens: "summary", instanceId: row.id, why }
-      : { opens: "conversation", instanceId: row.id };
+      : {
+          opens: "conversation",
+          instanceId: row.id,
+          machineId: row.machineId,
+        };
     return ask;
   };
 
   /**
    * The person's words to Caw where the decision is `summary`: the
    * conversation goes on from a summary as the same session, the words
-   * riding its opening. Refused, saying where they go instead, where it is
-   * not (the conversation warm again, or none standing).
+   * riding its opening. Answers the decision as it stands now: `summary`
+   * once they went, else where they go instead, nothing sent (the
+   * conversation warm again or already going on, or none standing).
    */
   const continued = async (
     projectId: string,
     said: Pick<ContinueRequest, "attachments" | "images" | "note">
   ) => {
     const ask = await decide(projectId);
-    if (ask instanceof ElysiaStatus) {
+    if (ask instanceof ElysiaStatus || ask.opens !== "summary") {
       return ask;
-    }
-    if (ask.opens !== "summary") {
-      return problem(409, {
-        code: "caw-ask-not-summary",
-        detail:
-          ask.opens === "new"
-            ? "The project has no conversation standing: start one."
-            : "The project's conversation is warm: send your words to it.",
-      });
     }
     const [row] = db.getInstancesByIds([ask.instanceId]);
     if (!row) {
-      return problem(409, {
-        code: "caw-ask-gone",
-        detail: "The project's conversation is gone: start one.",
-      });
+      const none: CawAsk = { opens: "new" };
+      return none;
     }
     const project = db.project(projectId);
     const refused = await continueOwner(
@@ -126,7 +135,7 @@ export const createCawAsk = ({
     if (refused) {
       return problem(409, { code: "caw-ask-refused", detail: refused });
     }
-    return { instanceId: row.id };
+    return ask;
   };
 
   return { continued, decide };

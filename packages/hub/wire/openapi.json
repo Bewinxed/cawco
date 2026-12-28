@@ -110495,6 +110495,9 @@
               "instanceId": {
                 "type": "string"
               },
+              "machineId": {
+                "type": "string"
+              },
               "opens": {
                 "type": "string",
                 "enum": [
@@ -110504,6 +110507,7 @@
             },
             "required": [
               "instanceId",
+              "machineId",
               "opens"
             ]
           },
@@ -183128,14 +183132,65 @@
         ]
       },
       "postApiProjectsByIdCawContinue200": {
-        "type": "object",
-        "properties": {
-          "instanceId": {
-            "type": "string"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "machineId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "conversation"
+                ]
+              }
+            },
+            "required": [
+              "instanceId",
+              "machineId",
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              }
+            },
+            "required": [
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "opens",
+              "why"
+            ]
           }
-        },
-        "required": [
-          "instanceId"
         ]
       },
       "postApiProjectsByIdCawContinue404": {
@@ -183175,115 +183230,39 @@
         ]
       },
       "postApiProjectsByIdCawContinue409": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "caw-ask-gone"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "caw-ask-refused"
             ]
           },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "caw-ask-not-summary"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              409
             ]
           },
-          {
-            "type": "object",
-            "properties": {
-              "code": {
-                "type": "string",
-                "enum": [
-                  "caw-ask-refused"
-                ]
-              },
-              "detail": {
-                "type": "string"
-              },
-              "instance": {
-                "type": "string"
-              },
-              "status": {
-                "type": "number",
-                "enum": [
-                  409
-                ]
-              },
-              "title": {
-                "type": "string"
-              },
-              "type": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "code",
-              "detail",
-              "status",
-              "title",
-              "type"
-            ]
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
           }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "postApiProjectsByIdCawContinue422": {

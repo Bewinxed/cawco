@@ -718,12 +718,15 @@ import type { TailnetServing } from "./tailnet-https";
  *    conversations can't be read (core frames.ts `ControlRefusal`
  *    `store-unread`), and a notice in Needs you names the store that
  *    deletions wait for (core fleet-watch.ts `FleetWatchNotice.store`).
+ * 152: words sent to go on from a summary of a project's conversation are
+ *    answered with where they go instead when it takes them another way
+ *    (hub caw-ask.ts `continued`), which an older page would read as sent.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 151;
+export const WIRE_PROTOCOL = 152;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

@@ -216,14 +216,13 @@ export class CawLead {
    * What his panel is asked to show, which it takes and clears
    * (ProjectConversation): his conversation as it stands (Ask Caw, the
    * conversation warm and under its token cap), or the hero, its composer
-   * taking the caret: a new conversation (the views bar's "+", none
-   * standing), or one whose words go on the standing one from a summary
-   * (`continues`, Ask Caw with it cold or over its cap; hub caw-ask.ts).
+   * taking the caret: another conversation whatever stands (`another`, the
+   * views bar's "+"), or Ask Caw with none standing, or one cold or over its
+   * cap, whose words go where the hub puts them as they are sent
+   * (conversation.ts `sendToCaw`).
    */
   wants = $state<
-    | { show: "conversation" }
-    | { show: "fresh"; continues: string | null }
-    | null
+    { show: "conversation" } | { show: "fresh"; another: boolean } | null
   >(null);
   /** Your half-written words to him, in his panel's composer, kept while it is put away. */
   readonly draft = new ComposerDraft();
@@ -440,10 +439,7 @@ export class CawLead {
     if (decided?.opens === "conversation") {
       this.wants = { show: "conversation" };
     } else if (decided) {
-      this.wants = {
-        show: "fresh",
-        continues: decided.opens === "summary" ? decided.instanceId : null,
-      };
+      this.wants = { show: "fresh", another: false };
       if (!this.#open) {
         this.#newWork = true;
       }
@@ -572,7 +568,7 @@ export class CawLead {
    * starts a session, asks back) is his.
    */
   newConversation(): void {
-    this.wants = { show: "fresh", continues: null };
+    this.wants = { show: "fresh", another: true };
     this.draft.focusWanted = true;
     if (!this.#open) {
       this.#newWork = true;

@@ -110,9 +110,10 @@
   import type { CawLead } from "./caw-lead.svelte";
   import {
     cawStartsOf,
-    continueCaw,
     makeHis,
+    sendToCaw,
     startConversation,
+    takeBack,
   } from "./conversation";
   import SetupWell from "./SetupWell.svelte";
   import StartWays from "./StartWays.svelte";
@@ -156,11 +157,11 @@
   /** The conversation on show as New conversation was asked for: the hero's way back to it; null with none. */
   let left = $state<string | null>(null);
   /**
-   * The standing conversation the hero's first words go on from a summary
-   * (Ask Caw found it cold or over its token cap, CawLead `wants`); null:
-   * they start a new one.
+   * New conversation was pressed, so the hero's words start another whatever
+   * stands (`startConversation`); otherwise they go where the hub puts them
+   * (`sendToCaw`).
    */
-  let continues = $state<string | null>(null);
+  let another = $state(false);
   $effect(() => {
     if (chosen && lead.conversationId === chosen) {
       chosen = null;
@@ -205,7 +206,7 @@
       left = shown;
     }
     fresh = true;
-    continues = null;
+    another = true;
     chosen = null;
     lead.draft.focusWanted = true;
   }
@@ -213,6 +214,7 @@
   function backToLeft() {
     chosen = left;
     fresh = false;
+    another = false;
     left = null;
   }
   /** The conversation the hero took the place of, by its title, as every surface names a session. */
@@ -236,12 +238,12 @@
         lead.wants = null;
         if (wants.show === "conversation") {
           fresh = false;
-          continues = null;
+          another = false;
           chosen = null;
           left = null;
         } else {
           newConversation();
-          ({ continues } = wants);
+          ({ another } = wants);
         }
       });
     }
@@ -429,31 +431,6 @@
   /** Why the last start was refused, said over the field. */
   let startError = $state("");
   /**
-   * The first words go on the standing conversation from a summary (Ask
-   * Caw found it cold or over its token cap), which the panel then shows;
-   * refused, they stand back in the field with why over it.
-   */
-  async function goOn(text: string, extras: SendExtras) {
-    starting = true;
-    startError = "";
-    try {
-      await continueCaw(projectId, text, extras);
-      sentWith();
-      lead.draft.settle();
-      // The conversation goes on as the same session: the panel shows the
-      // project's, which its continuation becomes once it opens.
-      chosen = null;
-      fresh = false;
-      continues = null;
-    } catch (error) {
-      startError = failureWords(error);
-      lead.draft.restore(text, extras);
-    } finally {
-      starting = false;
-    }
-  }
-
-  /**
    * The words that set the project up, sent through the hub as New project
    * sends them (CawLead `sendSetUp`): the panel draws the conversation from
    * the moment his view says the hub is starting it. Refused, they stand
@@ -465,6 +442,7 @@
     startError = "";
     chosen = null;
     fresh = false;
+    another = false;
     try {
       await lead.sendSetUp(text, extras);
       sentWith();
@@ -488,12 +466,12 @@
     ranOn = now;
   });
 
-  /** The first words start a conversation in the project, which the panel then shows. */
+  /**
+   * The hero's words, sent: into another conversation where the person asked
+   * for one, else where the hub puts them (`sendToCaw`). The panel then shows
+   * the conversation that has them.
+   */
   async function start(text: string, extras: SendExtras) {
-    if (continues) {
-      await goOn(text, extras);
-      return;
-    }
     if (lead.setsUp) {
       await setItUp(text, extras);
       return;
@@ -504,7 +482,7 @@
     try {
       // Drawn at once: the conversation stands with the person's words in
       // it, him at work after them, while its session is asked for.
-      const id = await startConversation(
+      const id = await (another ? startConversation : sendToCaw)(
         projectId,
         text,
         extras,
@@ -533,6 +511,7 @@
       lead.draft.settle();
       chosen = id;
       fresh = false;
+      another = false;
       left = null;
     } catch (error) {
       // The hero again, the words back in the field and why over it: their
@@ -540,22 +519,7 @@
       // session the start made before it failed is no conversation of his.
       chosen = null;
       fresh = true;
-      // Every word written to it, the first and those held while it
-      // started, back in the field in the order written, with what rode
-      // them, ahead of anything written there since.
-      const back = [text, ...held.map((one) => one.text)];
-      const typed = lead.draft.text.trim();
-      lead.draft.restore(
-        [...back, ...(typed ? [typed] : [])].filter(Boolean).join("\n\n"),
-        {
-          attachments: [extras, ...held.map((one) => one.extras)].flatMap(
-            (one) => one.attachments ?? []
-          ),
-          images: [extras, ...held.map((one) => one.extras)].flatMap(
-            (one) => one.images ?? []
-          ),
-        }
-      );
+      takeBack(lead.draft, text, extras, held);
       // The hub's own reason, with its ways on, where it has one.
       await lead.read();
       startError = lead.problem ? "" : failureWords(error);
@@ -587,9 +551,10 @@
         if (one.state === "started" && one.target) {
           chosen = one.target;
           fresh = false;
-          makeHis(projectId, one.target);
+          detach(makeHis(projectId, one.target), "makeHis");
         } else {
           fresh = true;
+          another = true;
           startError = conversationWords.reloadedStart;
           lead.draft.restore(one.draft.prompt, one.draft.extras);
         }
