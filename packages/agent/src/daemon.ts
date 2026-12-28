@@ -101,6 +101,7 @@ import {
 } from "@cawco/core/harness/traits";
 import { crashOnBrokenLaw, invariant } from "@cawco/core/invariant";
 import { machineEndpoint } from "@cawco/core/keepers";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { capLaunchdLogs, sweepLaunchdLogs } from "@cawco/core/launchd";
 import { endProcess } from "@cawco/core/listeners";
 import { createLoopProfiler, loopMinute } from "@cawco/core/loop-profile";
@@ -255,7 +256,7 @@ import {
   Schedule,
 } from "effect";
 import { forgetUnknownAccounts } from "./account-sweep";
-import { claudeAuthNote, onSigninsChanged } from "./accounts";
+import { accountAway, claudeAuthNote, onSigninsChanged } from "./accounts";
 import { type Activity, desktopReadable, watchActivity } from "./activity";
 import { AgentLayer } from "./agent-layer";
 import type { AgentPorts } from "./agent-ports";
@@ -2393,6 +2394,29 @@ const attach = (
       beat({ harnesses: reportedHarnesses });
     };
 
+    /** Claude's report sent again where an account whose folder it says is away is there now. */
+    const sendAccountsBack = async (): Promise<void> => {
+      const away = reportedHarnesses.flatMap(
+        (report) => report.awayAccounts ?? []
+      );
+      const why = await Promise.all(away.map(accountAway));
+      if (why.includes(undefined)) {
+        await sendClaudeIfMoved();
+      }
+    };
+    /** One such read at a time: many sessions wait for one disk. */
+    const accountsBack = makeLock();
+    // The hub starts the session on a yes, on the account its machine last
+    // said it can run on: that word goes ahead of this one, on the same
+    // socket, or the session leaves an account that is back.
+    supervisor.declareControl(CONTROL_HEARS_OF, async (ask) => {
+      const hears = await supervisor.hearsOf(ask);
+      if (hears) {
+        await accountsBack.run(sendAccountsBack);
+      }
+      return hears;
+    });
+
     /**
      * The machine's login keychain unlocked with the password the reader
      * typed in the dashboard (auth.ts `unlockKeychain`), then Claude's report
@@ -4206,9 +4230,6 @@ const startDaemon = (rediscover = false) =>
     supervisor.declareControl(CONTROL_GIVE_UP_STORE, giveUp);
     supervisor.declareControl(CONTROL_NAME_CONVERSATIONS, (ran) =>
       supervisor.nameConversations(ran)
-    );
-    supervisor.declareControl(CONTROL_HEARS_OF, (ask) =>
-      supervisor.hearsOf(ask)
     );
     supervisor.declareControl(
       CONTROL_FOLDER_MOVE_DROP,

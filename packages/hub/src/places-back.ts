@@ -14,7 +14,7 @@
  * asked while something it was sent waits for a turn, or that item does, and
  * the session is started as that send would have started it.
  */
-import { CONTROL_HEARS_OF } from "@cawco/core/session/controls";
+import { CONTROL_HEARS_OF, type HearsOf } from "@cawco/core/session/controls";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { AwaitingPlace } from "./db/instances";
@@ -32,6 +32,11 @@ export type PlacesBackDeps = Pick<
   Pick<ReturnType<typeof createSends>, "owedTurn"> &
   Pick<ReturnType<typeof createStartHolds>, "wakeForSend"> & {
     db: Pick<DbShape, "awaitingPlaces" | "liveWorkItems">;
+    /** What the next start of session `id` runs on, as its launch will name it: the account, and the conversation it goes on or is forked from. */
+    nextStart: (
+      machineId: string,
+      id: string
+    ) => Pick<HearsOf, "accountId" | "sessionId">;
   };
 
 export const watchPlacesBack = (deps: PlacesBackDeps): void => {
@@ -48,11 +53,13 @@ export const watchPlacesBack = (deps: PlacesBackDeps): void => {
         lifetime.signal
       );
     }
-    const { accountId, cwd, harness, machineId, sessionId } = one;
+    const { cwd, harness, id, machineId } = one;
+    // Of the very start that would be made: asked of another account or of no
+    // conversation, it said yes to one its machine refuses again.
     const answer = await machineCalls.readStoppable(
       machineId,
       CONTROL_HEARS_OF,
-      [{ accountId, cwd, harness, sessionId }],
+      [{ ...deps.nextStart(machineId, id), cwd, harness }],
       { caller: "whether a conversation can be read", signal: lifetime.signal }
     );
     return answer.kind === "answered" && answer.value.ok

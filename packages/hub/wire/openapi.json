@@ -42687,6 +42687,11 @@
                     "const": true,
                     "type": "boolean"
                   },
+                  "away": {
+                    "description": "With `signedOut`: nobody signed it out. Its folder was not on that machine, as when its disk is away, so it read as signed out there.",
+                    "const": true,
+                    "type": "boolean"
+                  },
                   "because": {
                     "description": "Why it moved other than at a limit ({@link MoveBecause}); absent: its account's limit refused a turn, or a person asked.",
                     "anyOf": [
@@ -61195,6 +61200,11 @@
                 "properties": {
                   "asked": {
                     "description": "Moved because a person asked (`POST /api/instances/:id/account`), not at a limit.",
+                    "const": true,
+                    "type": "boolean"
+                  },
+                  "away": {
+                    "description": "With `signedOut`: nobody signed it out. Its folder was not on that machine, as when its disk is away, so it read as signed out there.",
                     "const": true,
                     "type": "boolean"
                   },

@@ -32,7 +32,7 @@ export interface OwedMove {
   /** What the session is told once it lands ({@link OwedCarry}); told once, by whoever lands it (limit-moves.ts). */
   carry?: OwedCarry;
   /** It must leave its account, for this (hub-shapes.ts `MoveOffWhy`): where to is decided as it is carried. */
-  leave?: (typeof MOVE_OFF_WHYS)[number];
+  leave?: "away" | (typeof MOVE_OFF_WHYS)[number];
   /**
    * A model a person picked while the move waited, checked against the
    * account it lands on (limit-moves.ts `pickWithMove`): the launch that
@@ -84,7 +84,14 @@ const carryOf = (row: Row): OwedCarry | undefined => {
   }
 };
 
+/** Why a row's session leaves its account: `away` is kept as `signed-out`, its line saying which (core `AccountMove` `away`), as a hub from before it knows no other word. */
+const leaveOf = ({ leave, move }: Row): OwedMove["leave"] =>
+  leave !== null && move?.kind === "moved" && move.away
+    ? "away"
+    : (leave ?? undefined);
+
 const toOwed = (row: Row): OwedMove => {
+  const leave = leaveOf(row);
   const carry = carryOf(row);
   return {
     move: row.move ?? null,
@@ -93,7 +100,7 @@ const toOwed = (row: Row): OwedMove => {
     ...(row.byHand ? { byHand: true as const } : {}),
     ...(row.pickedModel === null ? {} : { model: row.pickedModel }),
     ...(carry ? { carry } : {}),
-    ...(row.leave === null ? {} : { leave: row.leave }),
+    ...(leave === undefined ? {} : { leave }),
     at: row.createdAt.getTime(),
   };
 };
@@ -125,7 +132,7 @@ export const owedMovesDb = (db: BunSQLiteDatabase): OwedMovesDb => {
         pickedModel: owed.model ?? null,
         carryOn: owed.carry?.kind ?? null,
         carryLine: owed.carry?.kind === "model" ? owed.carry.line : null,
-        leave: owed.leave ?? null,
+        leave: owed.leave === "away" ? "signed-out" : (owed.leave ?? null),
         createdAt: new Date(),
       };
       db.insert(owedMoves)

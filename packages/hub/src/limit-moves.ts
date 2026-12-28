@@ -223,6 +223,8 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     // Asked, a leave not yet decided reads as no account: the gate asks
     // placement whether any account takes it, as a row a removal left on
     // none is asked, and decides nothing (launch-accounts.ts `accountLaunch`).
+    // One whose account's folder is away needs none to: it stays, and waits
+    // for that, where none does ({@link leavesAtWake}).
     if (use === "ask" && leavesAtWake(row)) {
       return { ...row, accountId: null };
     }
@@ -1143,7 +1145,10 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     row: StoredRow,
     use: AccountUse = "claim"
   ): OwedMove | undefined => {
-    const owed = ctx.owedMoves.get(row.id) ?? signedOutLeave(row);
+    const { back, owed } = owedOrRead(row);
+    if (back && use === "claim") {
+      staysFor(row, owed);
+    }
     if (!owed) {
       return;
     }
@@ -1170,9 +1175,46 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
   };
 
   /**
+   * What `row` owes: the move on its record, else the leave its sign-in reads
+   * ({@link signedOutLeave}). `back`: its record had it leave an account whose
+   * folder was away, and that is there again, so it leaves it no more; a model
+   * picked meanwhile stays.
+   */
+  const owedOrRead = (row: StoredRow): { back: boolean; owed?: OwedMove } => {
+    const kept = ctx.owedMoves.get(row.id);
+    if (kept && (kept.leave !== "away" || kept.byHand)) {
+      return { back: false, owed: kept };
+    }
+    const reads = signedOutLeave(row);
+    if (kept === undefined || reads?.leave === "away") {
+      return { back: false, owed: kept ?? reads };
+    }
+    const { model } = kept;
+    return {
+      back: true,
+      owed:
+        model === undefined
+          ? reads
+          : { ...(reads ?? { move: null, waits: "turn" }), model },
+    };
+  };
+
+  /** `row`'s record to leave its account goes, as that is back ({@link owedOrRead}), but for the model picked on it (`owed`). */
+  const staysFor = (row: StoredRow, owed: OwedMove | undefined): void => {
+    ctx.owedMoves.delete(row.id);
+    if (owed?.model !== undefined) {
+      ctx.owedMoves.set(row.id, owed);
+    }
+    console.info(
+      `[accounts] ${ctx.sessionName(row)} no longer leaves ${ctx.accountWords(row.accountId)} for its folder, which is on ${ctx.machineName(row.machineId)} again.`
+    );
+  };
+
+  /**
    * The leave `row` owes with no record of it: its account is not signed in
    * for its harness on its machine (a refused credential, a person's
-   * sign-out there, Codex signed out of it there), so it can't run there and
+   * sign-out there, Codex signed out of it there), or its folder is not on
+   * that machine now (`away`: nobody signed it out), so it can't run there and
    * goes, as it next launches, where the decision carries it. Read from the
    * sign-ins, never written per session: a session at rest is not moved
    * before something wakes it, and an account signed out under a thousand
@@ -1212,6 +1254,9 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     if (signins.some((one) => one.state === "signed-in")) {
       return;
     }
+    if (ctx.accountAway(row.machineId, row.harness, account.id)) {
+      return { move: null, waits: "turn", leave: "away" };
+    }
     return {
       move: null,
       waits: "turn",
@@ -1221,11 +1266,12 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     };
   };
 
-  /** Whether `row`'s next launch leaves its account, where to not decided yet (or decided too long ago): its launch decides it ({@link owedNow}). */
+  /** Whether `row`'s next launch has to leave its account, where to not decided yet (or decided too long ago): its launch decides it ({@link owedNow}). Not one whose account's folder is away, which leaves it only for an account that takes it. */
   const leavesAtWake = (row: StoredRow): boolean => {
-    const owed = ctx.owedMoves.get(row.id) ?? signedOutLeave(row);
+    const { owed } = owedOrRead(row);
     return (
       owed?.leave !== undefined &&
+      owed.leave !== "away" &&
       (owed.to === undefined || staleOwed(owed, Date.now()))
     );
   };
@@ -2355,10 +2401,10 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    */
   const holdSignedOut = (instanceId: string): boolean => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
+    const leave = row && signedOutLeave(row)?.leave;
     if (
-      !(row && signedOutLeave(row)) ||
-      (row.accountId !== null &&
-        ctx.accountAway(row.machineId, row.harness, row.accountId)) ||
+      !(row && leave) ||
+      leave === "away" ||
       ctx.atLimit.credentialMoveTo(row.id) !== undefined ||
       !ctx.atLimit.holdSignedOut(row.id)
     ) {
@@ -2401,9 +2447,15 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     machineId: string
   ): Pick<
     Extract<AccountMove, { kind: "moved" }>,
-    "because" | "removed" | "signedOut" | "signedOutOn"
+    "away" | "because" | "removed" | "signedOut" | "signedOutOn"
   > => {
     switch (why) {
+      case "away":
+        return {
+          signedOut: true,
+          signedOutOn: ctx.machineName(machineId),
+          away: true,
+        };
       case "refused":
         return { because: { kind: "refused" } };
       case "removed":

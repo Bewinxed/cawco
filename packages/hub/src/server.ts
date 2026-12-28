@@ -7396,6 +7396,18 @@ export const createServer = (
     db,
     lifetime,
     machineCalls,
+    nextStart: (machineId, instanceId) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      // On the machine's own login until that has moved into its account.
+      const own = row && homeLoginMoveOf(machineId, row) !== undefined;
+      return {
+        accountId: own
+          ? null
+          : (nextLaunchOn(machineId, instanceId) ?? row?.accountId ?? null),
+        sessionId:
+          (row && resumeOf(relaunchOf(row)).resume?.sessionKey) ?? null,
+      };
+    },
     owedTurn: (...asked) => owedTurn(...asked),
     registry,
     wakeForSend: (...asked) => wakeForSend(...asked),

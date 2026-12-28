@@ -145,8 +145,8 @@ export type LoginMoveResults = Map<
 /** A session's row as the hub stores it. */
 export type StoredRow = ReturnType<DbShape["getInstancesByIds"]>[number];
 
-/** Why a session leaves its account ({@link oweMoveOff}). */
-export type MoveOffWhy = (typeof MOVE_OFF_WHYS)[number];
+/** Why a session leaves its account ({@link oweMoveOff}); `away`: its folder is not on its machine now, though nobody signed it out. */
+export type MoveOffWhy = "away" | (typeof MOVE_OFF_WHYS)[number];
 
 /**
  * What becomes of a pending send its harness has not taken up, once a

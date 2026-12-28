@@ -355,6 +355,7 @@ const AccountMoveShape = /* @__PURE__ */ builtOnUse(() =>
         removed: z.literal(true).optional(),
         signedOut: z.literal(true).optional(),
         signedOutOn: z.string().optional(),
+        away: z.literal(true).optional(),
         compact: CompactStageShape.unwrap().optional(),
         compactFirst: z.literal(true).optional(),
         compactBy: CompactNamedKindShape.unwrap().optional(),

@@ -312,6 +312,12 @@ const movedWords = (
       detail: reread,
     };
   }
+  if (move.away) {
+    return {
+      line: `Moved to ${move.to.name}: ${accountsWords.awayFrom(move.from.name, move.signedOutOn ?? null)}`,
+      detail: reread,
+    };
+  }
   if (move.signedOut) {
     return {
       line: accountsWords.signedOutMove(
@@ -399,6 +405,7 @@ const endedWorkWords = (ended: { tasks: number }): string => {
 /** What sent a move, as its line's last clause reads it: the account it left, and why. */
 interface MoveSent {
   asked?: true;
+  away?: true;
   because?: MoveBecause;
   from: { name: string };
   removed?: true;
@@ -436,6 +443,9 @@ const costWords = (
 const hitWords = (move: MoveSent, now: number): string => {
   if (move.because?.kind === "refused") {
     return accountsWords.refusedFrom(move.from.name);
+  }
+  if (move.away) {
+    return accountsWords.awayFrom(move.from.name, move.signedOutOn ?? null);
   }
   if (move.signedOut) {
     return accountsWords.signedOutFrom(

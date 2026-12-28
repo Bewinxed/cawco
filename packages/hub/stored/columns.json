@@ -4431,6 +4431,10 @@
               "signedOutOn": {
                 "type": "string"
               },
+              "away": {
+                "type": "boolean",
+                "const": true
+              },
               "compact": {
                 "type": "string",
                 "enum": [
@@ -9866,6 +9870,10 @@
       "signedOutOn": {
         "type": "string"
       },
+      "away": {
+        "type": "boolean",
+        "const": true
+      },
       "compact": {
         "type": "string",
         "enum": [
@@ -10155,6 +10163,10 @@
           },
           "signedOutOn": {
             "type": "string"
+          },
+          "away": {
+            "type": "boolean",
+            "const": true
           },
           "compact": {
             "type": "string",
@@ -12524,6 +12536,10 @@
           },
           "signedOutOn": {
             "type": "string"
+          },
+          "away": {
+            "type": "boolean",
+            "const": true
           },
           "compact": {
             "type": "string",

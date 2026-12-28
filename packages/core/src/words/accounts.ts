@@ -55,6 +55,9 @@ export const accountsWords = {
   /** The same move as a line's last clause says why it went. */
   signedOutFrom: (from: string, machine: string | null) =>
     `${from} was signed out on ${machine ?? "its machine"}`,
+  /** Why a session moved off an account whose folder wasn't on its machine, as when its disk is away, as a line's last clause says it (core `AccountMove` `away`); its move line is "Moved to B: " and this. */
+  awayFrom: (from: string, machine: string | null) =>
+    `${from}’s folder isn’t on ${machine ?? "its machine"}`,
   /** Why a session moved off an account Claude Code refused for good, as a line's last clause says it; its move line is "Moved to B: " and this. */
   refusedFrom: (from: string) => `${from}’s sign-in was refused`,
   // ── The list (accounts/+page.svelte, AccountListRow) ──────────────────

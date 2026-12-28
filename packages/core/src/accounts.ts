@@ -1874,6 +1874,8 @@ export type AccountMove =
       signedOut?: true;
       /** With `signedOut`: that machine, as it was named then. */
       signedOutOn?: string;
+      /** With `signedOut`: nobody signed it out. Its folder was not on that machine, as when its disk is away, so it read as signed out there. */
+      away?: true;
       /**
        * Moved to another organization with a context of the policy's
        * `moveWholeUnderK` or more, compacted natively as the decision chose

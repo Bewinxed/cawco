@@ -186,7 +186,6 @@ const sessionLists = {
 
 /** A session whose start was refused for a place its machine has to have, and what says whether it has it (places-back.ts). */
 export type AwaitingPlace = {
-  accountId: string | null;
   cwd: string;
   harness: HarnessKind;
   id: string;
@@ -197,7 +196,7 @@ export type AwaitingPlace = {
       folder: MachinePath | string;
       waits: "folder";
     }
-  | { sessionId: string | null; waits: "store" }
+  | { waits: "store" }
 );
 
 /**
@@ -1882,14 +1881,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     awaitingPlaces: () =>
       db
         .select({
-          accountId: instances.accountId,
           cwd: instances.cwd,
           folderGone: instances.folderGone,
           harness: instances.harness,
           id: instances.id,
           machineId: instances.machineId,
           own: instances.scratchWorktree,
-          sessionId: instances.sessionId,
         })
         .from(instances)
         .where(
@@ -1901,10 +1898,10 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           )
         )
         .all()
-        .map(({ folderGone, own, sessionId, ...row }): AwaitingPlace =>
+        .map(({ folderGone, own, ...row }): AwaitingPlace =>
           folderGone
             ? { ...row, folder: own?.root ?? row.cwd, waits: "folder" }
-            : { ...row, sessionId, waits: "store" }
+            : { ...row, waits: "store" }
         ),
     workplaceOf: (id) =>
       db
