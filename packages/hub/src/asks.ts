@@ -358,6 +358,10 @@ const PIN_RESOLVED = "He resolved the pin without a reply.";
 /** Why a session's ask goes unanswered when it ends. */
 const ENDED_WHY = "its session ended before anyone answered";
 
+/** Why a session's ask goes unanswered when nothing can start the session again. */
+const CONVERSATION_LOST_WHY =
+  "its session's conversation is gone, so no answer can reach it";
+
 /** Why a session's ask goes unanswered when its work item ends. */
 const ITEM_ENDED_WHY = `${askWorkEndedWhy} before anyone answered`;
 
@@ -605,7 +609,12 @@ export const createAsks = (deps: AsksDeps) => {
     if (deps.itemEnded(instanceId)) {
       return ITEM_ENDED_WHY;
     }
-    return deps.ended(instanceId) ? ENDED_WHY : undefined;
+    if (!deps.ended(instanceId)) {
+      return;
+    }
+    return deps.instance(instanceId)?.lastErrorKind === "conversation-gone"
+      ? CONVERSATION_LOST_WHY
+      : ENDED_WHY;
   };
 
   /** Throws, in a sentence, when `actor`'s work item ended: nothing new is asked for it. */

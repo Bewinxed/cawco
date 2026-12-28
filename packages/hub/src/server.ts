@@ -574,6 +574,7 @@ import {
 } from "./keep-alive";
 import { isBlockProgram, moveKeptBlocks, pageSourcePaths } from "./kept-blocks";
 import { createKeptBothTasks } from "./kept-both-tasks";
+import { createKeptConversations } from "./kept-conversations";
 import { createKeptSignIns } from "./kept-sign-ins";
 import { boardTitle, sessionLabel } from "./labels";
 import { createLaunchAccounts } from "./launch-accounts";
@@ -1879,6 +1880,7 @@ export const createServer = (
     blockStills: () => blockStills,
     board: () => board,
     launches: () => launches,
+    conversationLost: () => conversationLost,
     processFailed: () => processFailed,
     startsFreed: () => startsFreedPort.now(),
     startSent: () => startSentPort.now(),
@@ -1912,6 +1914,7 @@ export const createServer = (
     usageCounter: () => usageCounter,
     awaySends: () => awaySends,
     sessionItems: () => sessionItems,
+    keptConversations: () => keptConversations,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
     embedKeyOf: () => embedKeyOf,
@@ -2104,6 +2107,7 @@ export const createServer = (
   } = createCompaction(ctx);
   const {
     awaitsSend,
+    conversationLost,
     processDied,
     goneWithProcess,
     keepTasks,
@@ -7228,9 +7232,10 @@ export const createServer = (
         restore(agent, row, true);
       }
     },
-    changed: (_machineId, removed) => {
+    changed: (machineId, removed) => {
       if (removed) {
         forgetInstances([removed]);
+        keptConversations.deleted(machineId);
       }
     },
     // A deletion that keeps failing is said in Needs you, once while it
@@ -12321,6 +12326,17 @@ export const createServer = (
     online: onlineMachines,
     workItems,
   });
+  // Which stored conversations have to stay on each machine, past Claude
+  // Code's own clean-up (kept-conversations.ts).
+  const keptConversations = createKeptConversations({
+    call: callMachine,
+    db,
+    lifetime,
+    machineName,
+    needs: () => artifactLane.now().needs,
+    online: onlineMachines,
+    parked: () => pending.list(),
+  });
   // `delegate_list`: a session's own delegation tree (§5.2).
   const delegationTree = createDelegationTree({
     db,
@@ -15552,6 +15568,7 @@ export const createServer = (
       returningRemoved: new Set(),
       cutoff: 0,
       heldRows: new Set(),
+      lost: [],
       revivable: [],
       toEnd: [],
     });

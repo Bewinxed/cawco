@@ -14,136 +14,30 @@
  * the way Claude Code sets a transcript aside (`.superseded-<ms>`).
  */
 
-import type { Dirent } from "node:fs";
 import { cp, lstat, readdir, rmdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { isGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
-import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   claudeConfigDirs,
   projectSlug,
-  SESSION_ENTRIES,
-  type SessionEntry,
   sessionConfigDir,
 } from "@cawco/core/paths/claude";
 import type { Effect } from "effect";
+import {
+  carrying,
+  entriesOf,
+  indexConfigDir,
+  projectEntryOwner,
+  type SessionIndex,
+  transcriptIn,
+} from "./claude-entries";
+import { bringBack } from "./claude-kept";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
 import { endMove, relocate, sameEntry, samePlace } from "./relocate";
 
-/** Claude Code names every session by a UUID; a name that starts with one is that session's. */
-const SESSION_ID =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/iu;
-
 /** A session or account id as a path segment: a plain token, never `..`. */
 const TOKEN = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/u;
-
-/** What Claude Code puts before an orphaned transcript's session id. */
-const ORPHANED = ".orphaned-";
-
-/** One session's entries in one config dir, as paths relative to it. */
-type SessionIndex = Map<string, string[]>;
-
-/** A dir's entries; none when it is not there. */
-const entriesOf = async (dir: string): Promise<Dirent[]> => {
-  try {
-    return await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if (
-      isGone(error) ||
-      (error instanceof Error && "code" in error && error.code === "ENOTDIR")
-    ) {
-      return [];
-    }
-    throw error;
-  }
-};
-
-const add = (index: SessionIndex, id: string, path: string): void => {
-  const list = index.get(id);
-  if (list) {
-    list.push(path);
-  } else {
-    index.set(id, [path]);
-  }
-};
-
-/** The session a name in `projects/<slug>/` belongs to, if it is one's. */
-const projectEntryOwner = (entry: Dirent): string | undefined => {
-  const { name } = entry;
-  if (name.startsWith(ORPHANED)) {
-    return SESSION_ID.exec(name.slice(ORPHANED.length))?.[0];
-  }
-  const id = SESSION_ID.exec(name)?.[0];
-  if (!id) {
-    return;
-  }
-  const rest = name.slice(id.length);
-  if (entry.isDirectory()) {
-    return rest === "" ? id : undefined;
-  }
-  return rest === ".jsonl" || rest.startsWith(".jsonl.") ? id : undefined;
-};
-
-/** The session one name under a per-session root belongs to, if it is one's. */
-const rootEntryOwner = (
-  entry: Exclude<SessionEntry, { kind: "project" }>,
-  item: Dirent
-): string | undefined => {
-  const { name } = item;
-  switch (entry.kind) {
-    case "dir":
-      return item.isDirectory() ? name : undefined;
-    case "file":
-      return name.endsWith(entry.suffix) && name.length > entry.suffix.length
-        ? name.slice(0, -entry.suffix.length)
-        : undefined;
-    case "prefix": {
-      const id = SESSION_ID.exec(name)?.[0];
-      return id && name.slice(id.length).startsWith(entry.suffix)
-        ? id
-        : undefined;
-    }
-  }
-};
-
-/** Every transcript and transcript folder under `projects/`, into `index`. */
-const indexProjects = async (
-  configDir: string,
-  index: SessionIndex
-): Promise<void> => {
-  const projects = join(configDir, "projects");
-  for (const project of await entriesOf(projects)) {
-    if (!project.isDirectory()) {
-      continue;
-    }
-    for (const item of await entriesOf(join(projects, project.name))) {
-      const id = projectEntryOwner(item);
-      if (id) {
-        add(index, id, join("projects", project.name, item.name));
-      }
-    }
-  }
-};
-
-/** Every per-session entry in one config dir, by session id: one pass over it. */
-const indexConfigDir = async (configDir: string): Promise<SessionIndex> => {
-  const index: SessionIndex = new Map();
-  for (const entry of SESSION_ENTRIES) {
-    if (entry.kind === "project") {
-      await indexProjects(configDir, index);
-      continue;
-    }
-    for (const item of await entriesOf(join(configDir, entry.root))) {
-      const id = rootEntryOwner(entry, item);
-      if (id) {
-        add(index, id, join(entry.root, item.name));
-      }
-    }
-  }
-  return index;
-};
 
 /**
  * Moves `from` to `to`. What `to` holds already, whole, as a move cut short
@@ -189,7 +83,9 @@ export interface CarryRequest {
   /**
    * The folder it runs in now: its conversation is filed under that folder's
    * name in the dir too ({@link fileUnder}). Absent: left under whichever
-   * folder's name it is.
+   * folder's name it is. A start names it, and Claude Code reads the
+   * conversation next: what its clean-up took of it is brought back first
+   * (claude-kept.ts `bringBack`).
    */
   cwd?: string;
   sessionId: string;
@@ -258,9 +154,6 @@ const carryOne = async (
   );
 };
 
-/** Each session's carries, by session id: the next carry of a session waits for the one before it ({@link carrySessions}). */
-const carrying = makeKeyedLock<string>();
-
 /**
  * Carries each session into the dir its row names: every per-session entry
  * any other config dir on this machine holds for it is moved there. A
@@ -289,7 +182,7 @@ export const carrySessions = (
       )
   );
 
-/** {@link carrySessions}' work, once no other carry of these sessions runs. */
+/** {@link carrySessions}' work, once nothing else moves or keeps these sessions' files. */
 const carryNow = async (
   requests: readonly CarryRequest[]
 ): Promise<Map<string, Carried>> => {
@@ -321,6 +214,7 @@ const carryNow = async (
         carried.from.push(dir);
       }
       if (request.cwd) {
+        await bringBack(into, request.sessionId);
         await fileUnder(into, request.sessionId, request.cwd);
       }
       results.set(request.sessionId, carried);
@@ -401,44 +295,3 @@ export const retireConfigDir = async (
   }
   return index.size;
 };
-
-/**
- * A session's transcript in one config dir: under its cwd's project folder
- * when that resolves, else whichever project folder holds it; null when the
- * dir has none.
- */
-export const transcriptIn = async (
-  configDir: string,
-  sessionId: string,
-  cwd?: string
-): Promise<string | null> => {
-  const projects = join(configDir, "projects");
-  const name = `${sessionId}.jsonl`;
-  if (cwd) {
-    const exact = join(projects, projectSlug(cwd), name);
-    if (await lstat(exact).catch(() => undefined)) {
-      return exact;
-    }
-  }
-  for (const project of await entriesOf(projects)) {
-    if (!project.isDirectory()) {
-      continue;
-    }
-    const candidate = join(projects, project.name, name);
-    if (await lstat(candidate).catch(() => undefined)) {
-      return candidate;
-    }
-  }
-  return null;
-};
-
-/**
- * Every entry `configDir` holds of `sessionId`, as paths relative to it:
- * its transcript and side folder under `projects/<slug>/`, set-aside copies
- * of it, and its per-session entries elsewhere ({@link SESSION_ENTRIES}).
- * What a move of its folder carries to another machine (folder-carry.ts).
- */
-export const sessionEntriesIn = async (
-  configDir: string,
-  sessionId: string
-): Promise<string[]> => (await indexConfigDir(configDir)).get(sessionId) ?? [];

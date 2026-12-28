@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { type Dirent, existsSync, lstatSync, readdirSync } from "node:fs";
 import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import {
   CLAUDE_DIR_NAME,
   CLAUDE_JSON_NAME,
@@ -81,6 +81,16 @@ export const sessionConfigDir = ({
 }: {
   accountId?: string | null;
 }): string => (accountId ? accountConfigDir(accountId) : claudeHome());
+
+/**
+ * Where this machine keeps a second name for every file of a conversation
+ * that has to stay (agent claude-kept.ts): laid out as a config dir is
+ * ({@link SESSION_ENTRIES}), and no Claude Code ever runs on it, so none of
+ * them cleans it up. Beside {@link accountsRoot}, on the disk the accounts'
+ * dirs are on, as a hard link needs.
+ */
+export const keptClaudeDir = (): string =>
+  join(dirname(accountsRoot()), "kept", "claude");
 
 /** A project's own Claude Code dir: `<cwd>/.claude`, read whatever config dir a session runs in. */
 export const projectClaudeDir = (cwd: string, ...parts: string[]): string =>
@@ -402,13 +412,29 @@ async function walk(
   }
 }
 
-/** Every `*.jsonl` under each Claude config dir's `projects/`, with its project name. */
+/**
+ * Every `*.jsonl` under each Claude config dir's `projects/`, with its
+ * project name, and each one kept that stands in none of them any more
+ * ({@link keptClaudeDir}).
+ */
 export const listClaudeFiles = async (): Promise<ClaudeFile[]> => {
   const files: ClaudeFile[] = [];
+  const standing = new Set<string>();
   for (const dir of claudeConfigDirs()) {
+    const from = files.length;
     await walk(join(dir, "projects"), null, files);
+    for (const { path } of files.slice(from)) {
+      standing.add(relative(dir, path));
+    }
   }
-  return files;
+  const kept: ClaudeFile[] = [];
+  await walk(join(keptClaudeDir(), "projects"), null, kept);
+  return [
+    ...files,
+    ...kept.filter(
+      ({ path }) => !standing.has(relative(keptClaudeDir(), path))
+    ),
+  ];
 };
 
 /**

@@ -199,6 +199,7 @@ import {
 import type {
   CarrySessionOutcome,
   ContextUsage,
+  ConversationsKept,
   CustodyPresence,
   FleetMcpTakeAnswer,
   FolderFileSides,
@@ -229,6 +230,7 @@ import {
   CONTROL_GET_SESSION_MESSAGES,
   CONTROL_GIT_CHANGES,
   CONTROL_INTERRUPT,
+  CONTROL_KEEP_CONVERSATIONS,
   CONTROL_LIST_SESSIONS,
   CONTROL_MCP_FLEET_CHANGED,
   CONTROL_MCP_FLEET_HEAL,
@@ -739,6 +741,13 @@ const CONTROLS = {
   ),
   [CONTROL_CARRY_SESSIONS]: reply<Record<string, CarrySessionOutcome>>(
     z.record(z.string(), CarrySessionOutcomeSchema)
+  ),
+  [CONTROL_KEEP_CONVERSATIONS]: reply<ConversationsKept>(
+    z.object({
+      failed: z.array(z.object({ error: z.string(), sessionId: z.string() })),
+      kept: z.number(),
+      released: z.number(),
+    })
   ),
   [CONTROL_MODEL_CATALOG]: reply<ModelInfo[]>(z.array(ModelInfoSchema)),
   [CONTROL_FOLDER_COMMANDS]: reply<SupportedCommands>(SupportedCommandsSchema),

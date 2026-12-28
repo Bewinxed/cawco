@@ -63,6 +63,10 @@ import { type HubSettingsDb, hubSettingsDb } from "./hub-settings";
 import { type IngressDb, ingressDb } from "./ingress";
 import { type InstancesDb, instancesDb } from "./instances";
 import { type IntakeDb, intakeDb } from "./intake";
+import {
+  type KeptConversationsDb,
+  keptConversationsDb,
+} from "./kept-conversations";
 import { type KeptSignInsDb, keptSignInsDb } from "./kept-sign-ins";
 import { type LfsRefusalsDb, lfsRefusalsDb } from "./lfs-refusals";
 import { type MachinesDb, machinesDb } from "./machines";
@@ -196,6 +200,7 @@ interface HubStore {
   readonly ingress: IngressDb;
   /** The door's store: inbound events and the mirror's content, once each (intake.ts). */
   readonly intake: IntakeDb;
+  readonly keptConversations: KeptConversationsDb;
   readonly keptSignIns: KeptSignInsDb;
   /** LFS servers a checkout named that the project never declared (routes/lfs.ts). */
   readonly lfsRefusals: LfsRefusalsDb;
@@ -514,6 +519,7 @@ const make = async (path: string): Promise<DbShape> => {
     streamMarks: streamMarksDb(db),
     streamRelay: streamRelayDb(db),
     browsers: browsersDb(db),
+    keptConversations: keptConversationsDb(db),
     keptSignIns: keptSignInsDb(db),
     actions: actionsDb(db),
 

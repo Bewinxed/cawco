@@ -125,6 +125,7 @@ import type {
   CarrySessionRequest,
   CatalogDir,
   ContextUsage,
+  ConversationsKept,
   CustodyPresence,
   CustodyRow,
   FleetMcpChange,
@@ -133,6 +134,7 @@ import type {
   FolderFiles,
   FolderPatch,
   GitChanges,
+  KeepConversationsRequest,
   MessagesAsk,
   PermissionModeSet,
   SendWithdrawal,
@@ -463,6 +465,10 @@ interface ControlTable {
   joinProviderAccount: Entry<
     [from: string, into: string, expected: AccountIdentity],
     AccountJoinedOn
+  >;
+  keepConversations: Entry<
+    [request: KeepConversationsRequest],
+    ConversationsKept
   >;
   lendAccount: Entry<[account: string], LentAccess>;
   listSessions: Entry<[ask?: SessionListAsk | null], NeutralSessionInfo[]>;

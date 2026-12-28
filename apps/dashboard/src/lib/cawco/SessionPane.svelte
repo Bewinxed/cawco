@@ -19,6 +19,7 @@
   import { askWords } from "@cawco/core/words/asks";
   import { planWords } from "@cawco/core/words/plan";
   import { CONTINUED_IN } from "@cawco/core/words/relaunch";
+  import { conversationGoneWords } from "@cawco/core/words/session-ends";
   import { toolUpdateWords } from "@cawco/core/words/tool-updates";
   import { transcriptWords } from "@cawco/core/words/transcript";
   /**
@@ -49,7 +50,7 @@
   import { MediaQuery } from "svelte/reactivity";
   import { presenceDocked } from "#lib/cawco/presence.js";
   import { Alert, AlertDescription } from "#lib/components/ui/alert/index.js";
-  import { claimPrimary } from "#lib/components/ui/button/index.js";
+  import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import HeadFade from "#lib/components/ui/scroll-edge/head-fade.svelte";
@@ -68,7 +69,7 @@
   import { pickDrafts, questionDrafts } from "./ask-drafts.svelte";
   import { cleanDetail } from "./command-detail";
   import type { AnswerHeard } from "./decisions/host/page.svelte";
-  import { askFirst, firstAskLabel } from "./empty-asks";
+  import { askFirst, firstAskLabel, startWhere } from "./empty-asks";
   import { findIn } from "./find/conversation-find.svelte";
   import { fleetCommands, refreshFleetCommands } from "./fleet-commands.svelte";
   import { FOLDS_ARRIVAL_QUERY } from "./folds-arrival";
@@ -884,6 +885,23 @@
     }
     const said = session?.continuedTo;
     return said ? { id: said.instanceId, title: said.title } : null;
+  });
+
+  /**
+   * The conversation is gone from its machine (core relaunch.ts
+   * `conversation-gone`): this one never runs again, so its page says so and
+   * offers a new session in its composer's place, before a word is written
+   * to it. The hub refuses a message to it all the same.
+   */
+  const gone = $derived.by((): boolean => {
+    // The row while the board lists it; else its newest page's word.
+    const row = boardStore.rowOf(viewId);
+    return (
+      !continuedTo &&
+      (row
+        ? row.lastErrorKind === "conversation-gone"
+        : (session?.conversationGone ?? false))
+    );
   });
 
   /**
@@ -2255,7 +2273,7 @@
   /** Whether this conversation takes messages from here at all. */
   const writable = $derived(
     !!session &&
-      !(prestart || unaddressable || readOnly || continuedTo) &&
+      !(prestart || unaddressable || readOnly || continuedTo || gone) &&
       // An ask alone has a composer only while the ask stands: it is the card.
       (asking || !askAlone) &&
       // A transcript that could not be read leaves the conversation as
@@ -2755,18 +2773,33 @@
           in:crossIn
           out:leave
         >
-          <!-- Its own agent fills it (The Empty Starts Work Rule, a
+          {#if gone}
+            <EmptyState
+              kind="failed"
+              line={conversationGoneWords.line(machineName(machineId))}
+              pad="transcript"
+              primary={{
+                label: conversationGoneWords.start,
+                onclick: (anchor) => startWhere(viewId, anchor),
+              }}
+              role="alert"
+              scene="session-missing"
+              title={conversationGoneWords.title}
+            />
+          {:else}
+            <!-- Its own agent fills it (The Empty Starts Work Rule, a
                session's own case): the ask goes in this composer, unsent;
                with none here, the New Session form in its folder. -->
-          <EmptyState
-            pad="transcript"
-            scene="transcript"
-            primary={{
-              label: firstAskLabel(session?.harness),
-              onclick: (anchor) => askFirst(viewId, writable, anchor),
-            }}
-            title="No messages yet"
-          />
+            <EmptyState
+              pad="transcript"
+              scene="transcript"
+              primary={{
+                label: firstAskLabel(session?.harness),
+                onclick: (anchor) => askFirst(viewId, writable, anchor),
+              }}
+              title="No messages yet"
+            />
+          {/if}
         </div>
       {:else if veiled || mounted}
         <!-- The transcript stands mounted under the skeleton of its rows,
@@ -2845,6 +2878,24 @@
           href={rowHref(continuedTo.id)}
           ><span class="block truncate">{continuedTo.title}</span></a
         >
+      </p>
+    {:else if gone && !blank}
+      <!-- What its page still shows stands above; one with nothing left of
+           it says so there (its named state). -->
+      <p
+        data-slot="gone"
+        class="mx-auto mt-0 mb-groups flex max-w-full flex-wrap items-center justify-center gap-x-items px-inset py-items text-center type-meta text-tx-2"
+        in:crossIn
+        out:crossOut
+      >
+        <span>{conversationGoneWords.under}</span>
+        <Button
+          label={conversationGoneWords.start}
+          onclick={(event: MouseEvent & { currentTarget: HTMLElement }) =>
+            startWhere(viewId, event.currentTarget)}
+          size="sm"
+          variant="ghost"
+        />
       </p>
     {:else if !fault && (unaddressable || readOnly)}
       <p

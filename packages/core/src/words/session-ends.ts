@@ -16,6 +16,17 @@ export const RESTART_LOST =
 export const CONVERSATION_GONE =
   "This conversation is gone and cannot be resumed. Start a new session to continue working.";
 
+/** The same on the session's own page, where its composer stood: what is gone, and the way on ({@link CONVERSATION_GONE}). */
+export const conversationGoneWords = {
+  title: "This conversation is gone",
+  /** Its page has none of it to show. */
+  line: (machine: string): string =>
+    `${machine} no longer has it, so it can't go on.`,
+  /** Under what its page still shows. */
+  under: "This conversation is gone and can't go on.",
+  start: "Start a new session",
+};
+
 /**
  * Why a fork nobody has written to can't start again (core relaunch.ts
  * `relaunchOf`): it has no conversation of its own yet, and the point it was

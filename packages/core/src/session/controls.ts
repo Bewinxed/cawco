@@ -465,6 +465,45 @@ export type CarrySessionOutcome =
  */
 export const CONTROL_CARRY_SESSIONS = "carrySessions";
 
+/** One stored Claude conversation, and the account whose dir it is in (null: the machine's own, core paths/claude.ts `claudeHome`). */
+export interface StoredConversation {
+  accountId: string | null;
+  sessionId: string;
+}
+
+/**
+ * Which of a machine's Claude conversations have to stay, by what the hub
+ * knows of each (hub kept-conversations.ts). One named in none of these is
+ * left as it is.
+ */
+export interface KeepConversationsRequest {
+  /** The person deleted them: what is kept of them goes too. */
+  deleted: string[];
+  /** The person started them, or their work goes on: every file of them stays, past Claude Code's own clean-up. `running`: a process of it may run, which is a use of it. */
+  keep: (StoredConversation & { running?: true })[];
+  /** Their work is over: they are Claude Code's to clean up again, whole. */
+  over: StoredConversation[];
+}
+
+/** What {@link CONTROL_KEEP_CONVERSATIONS} came to. */
+export interface ConversationsKept {
+  /** Those that could not be kept, or handed back, each with why; the next ask tries them again. */
+  failed: { error: string; sessionId: string }[];
+  /** How many of `keep` are kept now. */
+  kept: number;
+  /** How many of `over` and `deleted` were let go of now. */
+  released: number;
+}
+
+/**
+ * Machine control (arg: {@link KeepConversationsRequest}): keeps a second
+ * name for each file of the conversations that have to stay, and lets go of
+ * the rest (agent claude-kept.ts). Claude Code deletes a transcript nothing
+ * wrote to for `cleanupPeriodDays`, in every process on its config dir, the
+ * person's own too.
+ */
+export const CONTROL_KEEP_CONVERSATIONS = "keepConversations";
+
 /**
  * The models a harness can run on this machine, each with the context window
  * the harness itself reports for it (`ModelInfo[]`). Machine-scoped: answered

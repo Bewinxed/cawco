@@ -504,6 +504,19 @@ const SCHEMAS = {
       })
     ),
   ]),
+  keepConversations: tuple([
+    object({
+      deleted: texts,
+      keep: array(
+        object({
+          accountId: nullable(text),
+          running: optional(literal(true)),
+          sessionId: text,
+        })
+      ),
+      over: array(object({ accountId: nullable(text), sessionId: text })),
+    }),
+  ]),
   spinOffHeld: tuple([text]),
   modelCatalog: tuple([]),
   folderCommands: tuple([text, maybe(text), maybe(text)]),

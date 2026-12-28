@@ -177,6 +177,7 @@ import type {
   Unstored,
 } from "./hub-shapes";
 import type { createKeepAliveScheduler, KeepAliveRow } from "./keep-alive";
+import type { KeptConversations } from "./kept-conversations";
 import type { KeptSignIns } from "./kept-sign-ins";
 import type { LabelledRow } from "./labels";
 import type { Laws } from "./laws";
@@ -506,6 +507,8 @@ export interface ClosureContext {
     accountId?: string | null;
     id?: string;
   }) => MovableAccount | undefined;
+  /** What ends with a session whose conversation is gone (cut-turns.ts). */
+  conversationLost: (instanceId: string, reason: string) => void;
   /** project-joining.ts `createOrJoinProject`, typed from project-making.ts, the leaf it is declared with. */
   createOrJoinProject: CreateOrJoinProject;
   credentialTurns: Set<string>;
@@ -806,6 +809,8 @@ export interface ClosureContext {
       status: string;
     } & ControlledRow & { id: string }
   ) => boolean;
+  /** The requests sessions opened before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
+  keptConversations: KeptConversations;
   keptNextWords: (why: Kept, toName: string) => string;
   /** The release each kept CLI's copies are kept at, by tool id (tool-releases.ts `keptReleases`). */
   keptReleases: () => Record<string, string>;
@@ -1119,7 +1124,6 @@ export interface ClosureContext {
   publishSend: (row: SentMessageRow) => void;
   publishStalls: () => void;
   publishUsage: (machineId?: string) => void;
-  /** The requests sessions opened before ownership was recorded, read once from each machine's transcripts (pull-owners-backfill.ts). */
   pullOwnersBackfill: PullOwnersBackfill;
   pulses: Map<string, SessionPulse>;
   push: ReturnType<typeof createPush>;

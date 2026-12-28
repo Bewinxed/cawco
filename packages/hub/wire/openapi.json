@@ -76040,6 +76040,11 @@
               "title"
             ]
           },
+          "conversationGone": {
+            "description": "Newest page only: the session's conversation is gone from its machine\n(core relaunch.ts `conversation-gone`), so nothing sent to it is ever\nread: its page says so in its composer's place, from its first paint and\nfor a reader whose board no longer lists its row.",
+            "const": true,
+            "type": "boolean"
+          },
           "cursor": {
             "description": "Pass as `before` for the page older than this; null at the conversation's start.",
             "type": "string"

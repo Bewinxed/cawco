@@ -262,6 +262,8 @@ export class SessionState {
    * lists its row. Null on every other.
    */
   continuedTo = $state<{ instanceId: string; title: string } | null>(null);
+  /** Its conversation is gone from its machine, as its newest page said (core `TranscriptPage.conversationGone`): what its pane reads while the board does not list its row. */
+  conversationGone = $state(false);
   /** The main loop's tool in flight, cleared by its result or the turn's end. */
   currentTool = $state<ToolGlance | null>(null);
   /**

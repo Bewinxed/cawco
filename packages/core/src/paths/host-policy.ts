@@ -14,6 +14,7 @@ import {
   claudeConfigDirs,
   claudeHome,
   claudeHomeJson,
+  keptClaudeDir,
 } from "./claude";
 import { harnessStoresDir, piAgentDir } from "./harnesses";
 import { hubDbPath } from "./hub";
@@ -459,6 +460,9 @@ export const credentialStores = (): string[] => {
     // Each account's Claude Code dir (its `.credentials.json`, its
     // `.claude.json`) and each provider account's `credential.json`.
     accountsRoot(),
+    // Every conversation kept past Claude Code's own clean-up: what a tool
+    // printed is in it, a credential too.
+    keptClaudeDir(),
     // Session credentials, OpenCode's bridge credentials, the host key, what
     // a launch is started with.
     ...sessionIdentityDirs(),

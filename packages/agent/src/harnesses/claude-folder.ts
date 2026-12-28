@@ -10,7 +10,8 @@ import { readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FolderCarrySession } from "@cawco/core/folder-move";
 import { projectSlug, sessionConfigDir } from "@cawco/core/paths/claude";
-import { sessionEntriesIn, transcriptIn } from "../claude-sessions";
+import { sessionEntriesIn, transcriptIn, withSession } from "../claude-entries";
+import { bringBack, dropKept } from "../claude-kept";
 import { fileAt, fileReceived, stands } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
@@ -32,39 +33,43 @@ export const claudeFolderCarry: FolderCarry = {
    * under the new folder's name, in the same config dir; the folder's own
    * memory follows the first conversation that moves.
    */
-  here: async (one) => {
-    const config = configOf(one);
-    const into = join(config, "projects", projectSlug(one.to));
-    const transcript = await transcriptIn(config, one.sessionId, one.from);
-    if (!transcript) {
-      throw new Error(
-        `Claude Code has no conversation ${one.sessionId} in ${config}`
-      );
-    }
-    const from = dirname(transcript);
-    if (from === into) {
-      return;
-    }
-    for (const name of await readdir(from)) {
-      if (name.startsWith(one.sessionId)) {
-        await fileAt(join(from, name), join(into, name));
+  here: (one) =>
+    withSession(one.sessionId, async () => {
+      const config = configOf(one);
+      const into = join(config, "projects", projectSlug(one.to));
+      await bringBack(config, one.sessionId);
+      const transcript = await transcriptIn(config, one.sessionId, one.from);
+      if (!transcript) {
+        throw new Error(
+          `Claude Code has no conversation ${one.sessionId} in ${config}`
+        );
       }
-    }
-    if (
-      (await stands(join(from, "memory"))) &&
-      !(await stands(join(into, "memory")))
-    ) {
-      await fileAt(join(from, "memory"), join(into, "memory"));
-    }
-  },
-  /** Every entry its config dir holds of the session, by its path there. */
-  tops: async (one) => {
-    const config = configOf(one);
-    return (await sessionEntriesIn(config, one.sessionId)).map((rel) => ({
-      from: join(config, rel),
-      name: rel,
-    }));
-  },
+      const from = dirname(transcript);
+      if (from === into) {
+        return;
+      }
+      for (const name of await readdir(from)) {
+        if (name.startsWith(one.sessionId)) {
+          await fileAt(join(from, name), join(into, name));
+        }
+      }
+      if (
+        (await stands(join(from, "memory"))) &&
+        !(await stands(join(into, "memory")))
+      ) {
+        await fileAt(join(from, "memory"), join(into, "memory"));
+      }
+    }),
+  /** Every entry its config dir holds of the session, by its path there, what a clean-up took of it brought back first. */
+  tops: (one) =>
+    withSession(one.sessionId, async () => {
+      const config = configOf(one);
+      await bringBack(config, one.sessionId);
+      return (await sessionEntriesIn(config, one.sessionId)).map((rel) => ({
+        from: join(config, rel),
+        name: rel,
+      }));
+    }),
   /** Filed in its account's config dir here, under the new folder's name; an account never signed in here takes none. */
   take: async (one, mine) => {
     const config = configOf(one);
@@ -79,10 +84,12 @@ export const claudeFolderCarry: FolderCarry = {
       (rel) => filedFor(config, rel, one.to)
     );
   },
-  drop: async (one) => {
-    const config = configOf(one);
-    for (const rel of await sessionEntriesIn(config, one.sessionId)) {
-      await removeTree(join(config, rel));
-    }
-  },
+  drop: (one) =>
+    withSession(one.sessionId, async () => {
+      const config = configOf(one);
+      for (const rel of await sessionEntriesIn(config, one.sessionId)) {
+        await removeTree(join(config, rel));
+      }
+      await dropKept(one.sessionId);
+    }),
 };

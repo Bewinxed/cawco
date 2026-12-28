@@ -149,6 +149,7 @@ import {
   claudeHome,
   claudeSkillsDir,
   fleetClaudeRoot,
+  keptClaudeDir,
   projectSlug,
   sessionConfigDir,
 } from "@cawco/core/paths/claude";
@@ -170,6 +171,7 @@ import {
   CONTROL_FLEET_SETTINGS,
   CONTROL_FOLDER_COMMANDS,
   CONTROL_INTERRUPT,
+  CONTROL_KEEP_CONVERSATIONS,
   CONTROL_MCP_FLEET_CHANGED,
   CONTROL_MCP_FLEET_HEAL,
   CONTROL_MCP_RECONNECT,
@@ -275,7 +277,9 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
+import { transcriptIn, withSession } from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
+import { dropKept, keepConversations } from "../claude-kept";
 import {
   refuseCredentialOnArgv,
   removeLaunchFile,
@@ -286,7 +290,7 @@ import {
   writeLaunchSettings,
 } from "../claude-launch-files";
 import { joinedRows } from "../claude-rows";
-import { carryRefusal, carrySessions, transcriptIn } from "../claude-sessions";
+import { carryRefusal, carrySessions } from "../claude-sessions";
 import {
   claudeHostVersion,
   claudeToStart,
@@ -900,7 +904,8 @@ function attachQuestionResult(
 /**
  * The session file the CLI stores a session under, by its id alone, or null
  * when it is not found: the lookup for a caller with no row to name its dir,
- * so every config dir on the machine is searched. Not found means looked for
+ * so every config dir on the machine is searched, and last what is kept of
+ * the conversations a clean-up took (claude-kept.ts). Not found means looked for
  * everywhere and absent (ENOENT, ENOTDIR): a place that could not be looked
  * in (a projects folder at mode 000, a disk error) fails the lookup with
  * why once no other place holds the file, so a transcript that can't be
@@ -910,7 +915,9 @@ async function claudeSessionFile(
   sessionId: string,
   dir?: string
 ): Promise<string | null> {
-  const projects = claudeConfigDirs().map((config) => join(config, "projects"));
+  const projects = [...claudeConfigDirs(), keptClaudeDir()].map((config) =>
+    join(config, "projects")
+  );
   const fileName = `${sessionId}.jsonl`;
   const looks = new PlaceLooks();
   // The CLI names the project dir from the session's cwd: realpath, then
@@ -7355,7 +7362,8 @@ class ClaudeHarness implements Harness<"claude"> {
   }
 
   /**
-   * Every stored session, in the agent's own config dir and each account's:
+   * Every stored session, in the agent's own config dir and each account's,
+   * and each one kept that stands in none of them any more (claude-kept.ts):
    * the SDK never looks in an account's dir, so each is read here, from the
    * machine's index of them where a transcript has not moved
    * (catalog-index.ts).
@@ -7380,9 +7388,18 @@ class ClaudeHarness implements Harness<"claude"> {
       watchCatalogDir(projects, STORED_READER);
     }
     // Found and stat'd on the stores thread, off the loop (stores/ops.ts).
-    const files = await storeWork("catalog.transcripts", {
+    // One kept stands in its dir too until a clean-up takes it there.
+    const standing = new Set(own.map((info) => info.sessionId));
+    const found = await storeWork("catalog.transcripts", {
       only: slug,
-      roots,
+      roots: [...roots, join(keptClaudeDir(), "projects")],
+    });
+    const files = found.filter(({ file, sessionId }) => {
+      if (file.startsWith(`${keptClaudeDir()}/`)) {
+        return !standing.has(sessionId);
+      }
+      standing.add(sessionId);
+      return true;
     });
     // Each transcript read again only when it moved (catalog-index.ts).
     const { infos } = await indexedListing(
@@ -7498,12 +7515,16 @@ class ClaudeHarness implements Harness<"claude"> {
   }
 
   async deleteSession(sessionKey: string, dir?: string): Promise<void> {
-    const file = await requireSessionFile(sessionKey, dir);
-    await deleteSession(sessionKey, { sessionStore: transcriptStore(file) });
+    await withSession(sessionKey, async () => {
+      const file = await requireSessionFile(sessionKey, dir);
+      await deleteSession(sessionKey, { sessionStore: transcriptStore(file) });
+      await dropKept(sessionKey);
+    });
   }
 
   /** The machine-scoped controls Claude's harness answers: its account dirs', its fleet files' and its stored sessions'. */
   readonly machineControls: SomeControls = {
+    [CONTROL_KEEP_CONVERSATIONS]: (request) => keepConversations(request),
     [CONTROL_READ_SESSION_CONTEXT]: async (key, dir) => {
       const file = await claudeSessionFile(key, dir ?? undefined);
       return file

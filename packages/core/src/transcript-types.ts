@@ -415,6 +415,13 @@ export interface TranscriptPage {
    * its first paint and for a reader whose board no longer lists either row.
    */
   continuedTo?: { instanceId: string; title: string };
+  /**
+   * Newest page only: the session's conversation is gone from its machine
+   * (core relaunch.ts `conversation-gone`), so nothing sent to it is ever
+   * read: its page says so in its composer's place, from its first paint and
+   * for a reader whose board no longer lists its row.
+   */
+  conversationGone?: true;
   /** Pass as `before` for the page older than this; null at the conversation's start. */
   cursor: string | null;
   /** Newest page only: what the session has said about itself. */

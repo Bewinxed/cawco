@@ -1281,7 +1281,11 @@ export interface InstancesDb {
      * when the hub last wrote something down about it.
      */
     resumableAt?: Record<string, number>
-  ) => SettledInstance[];
+  ) => {
+    /** The sessions found now to have no conversation left on the machine: nothing runs them again, so what waits on them is over. */
+    lost: string[];
+    settled: SettledInstance[];
+  };
   /** Files a row's launch directory as read: `cwd` when its conversation named one, else unknown. */
   readonly settleLaunchDir: (id: string, cwd?: MachinePath) => void;
   /**
@@ -3207,33 +3211,37 @@ export const instancesDb = (core: DbCore): InstancesDb => {
     // and the ones whose transcript went with the process.
     settleInstances: (machineId, liveIds, heldIds, resumable, resumableAt) => {
       const alive = [...new Set([...liveIds, ...heldIds])];
+      let lost: string[] = [];
       if (resumable && isReadonlyArrayNonEmpty(CATALOG_PROVES_GONE_HARNESSES)) {
         // The authoritative catalog says which Claude conversations still exist.
         // A previously failed resume is checked too, without launching it again.
         // A process still running is not a conversation gone, catalogued or not.
+        const gone = and(
+          eq(instances.machineId, machineId),
+          eq(instances.machineRemoved, false),
+          inArray(instances.harness, CATALOG_PROVES_GONE_HARNESSES),
+          isNotNull(instances.sessionId),
+          notInArray(instances.status, ["stopping", "stopped", "discarded"]),
+          alive.length ? notInArray(instances.id, alive) : undefined,
+          resumable.length
+            ? notInArray(instances.sessionId, resumable)
+            : undefined
+        );
+        lost = db
+          .select({ id: instances.id, kind: instances.lastErrorKind })
+          .from(instances)
+          .where(gone)
+          .all()
+          .flatMap(({ id, kind }) =>
+            kind === "conversation-gone" ? [] : [id]
+          );
         db.update(instances)
           .set({
             status: "error",
             lastError: CONVERSATION_GONE,
             lastErrorKind: "conversation-gone",
           })
-          .where(
-            and(
-              eq(instances.machineId, machineId),
-              eq(instances.machineRemoved, false),
-              inArray(instances.harness, CATALOG_PROVES_GONE_HARNESSES),
-              isNotNull(instances.sessionId),
-              notInArray(instances.status, [
-                "stopping",
-                "stopped",
-                "discarded",
-              ]),
-              alive.length ? notInArray(instances.id, alive) : undefined,
-              resumable.length
-                ? notInArray(instances.sessionId, resumable)
-                : undefined
-            )
-          )
+          .where(gone)
           .run();
       }
       // First, the ones it *does* carry. A dropped socket marks every session on
@@ -3321,7 +3329,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
       // Last, the truth about when each of these sessions actually moved.
       dateStoredSessions(machineId, liveIds, resumableAt);
 
-      return settled;
+      return { lost, settled };
     },
     // Every 15 seconds, the machine says what it is actually carrying. This is
     // the only place `running` is minted from evidence rather than intent.

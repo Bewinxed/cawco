@@ -542,6 +542,18 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   };
 
   /**
+   * What ends with a session whose conversation is gone, as nothing runs it
+   * again: what it was sent and never read fails for `reason`, its open
+   * questions are withdrawn, and it directs nothing from here. What it was
+   * told of the person's plan changes goes on to a new session.
+   */
+  const conversationLost = (instanceId: string, reason: string): void => {
+    ctx.losePending(instanceId, false, reason);
+    ctx.planChanges?.cannotGoOn(instanceId, reason);
+    ctx.db.control.release([instanceId]);
+  };
+
+  /**
    * A session failed to start, or its process died of something the reader
    * should see: the row records it — and its live work item fails with it,
    * its parent told why, as every row in `error` takes its item
@@ -552,7 +564,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * The owner's own session pushes that it failed (push.ts `sessionFailed`);
    * one another session directs tells that one, and the person too when its
    * turn was theirs; one with a live work item tells it by that item's
-   * failure. One whose conversation is gone directs nothing from here.
+   * failure.
    */
   const processFailed = (
     instanceId: string,
@@ -561,15 +573,12 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
   ): void => {
     ctx.turnWaiters.get(instanceId)?.reject(new Error(reason));
     ctx.db.failInstance(instanceId, reason, kind);
-    if (kind === "conversation-gone" || kind === "not-written") {
-      ctx.losePending(instanceId, kind === "not-written", reason);
+    if (kind === "conversation-gone") {
+      conversationLost(instanceId, reason);
+    } else if (kind === "not-written") {
+      ctx.losePending(instanceId, true, reason);
     } else {
       ctx.failWithSession(instanceId, reason);
-    }
-    // What it was told of the person's plan changes goes on to a new session.
-    if (kind === "conversation-gone") {
-      ctx.planChanges?.cannotGoOn(instanceId, reason);
-      ctx.db.control.release([instanceId]);
     }
     ctx.escalateRoutedAsks(instanceId);
     const [row] = ctx.db.getInstancesByIds([instanceId]);
@@ -757,6 +766,7 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     keepTasks,
     goneWithProcess,
     awaitsSend,
+    conversationLost,
     resumeCutTurn,
     processFailed,
     processDied,

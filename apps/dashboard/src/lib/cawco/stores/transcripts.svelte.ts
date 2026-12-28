@@ -727,6 +727,7 @@ export function adoptTranscriptPage(
   );
   seesCompaction(page);
   target.continuedTo = page.continuedTo ?? null;
+  target.conversationGone = page.conversationGone ?? false;
   mergeRows(target, page.blocks, page.cursor, page.removed ?? []);
   target.queued = (page.queued ?? []).map((block) =>
     take(target, block, "queued")

@@ -1,6 +1,7 @@
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
 import type { PaneHolds, SessionAttachments } from "@cawco/core/protocol";
 import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
+import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { isHubParent } from "@cawco/core/triggers";
 import { harnessWords } from "@cawco/core/words/harness";
 import { Effect } from "effect";
@@ -119,6 +120,24 @@ export const instanceEditRoutes = (
     const read = await everyPage(id);
     return "pages" in read ? attachmentsOfPages(read.pages).length > 0 : null;
   };
+  /**
+   * Why session `id` takes no message any more, as its newest page carries it
+   * for a first paint and a reader whose board no longer lists its row: where
+   * a continued one's work went, or that its conversation is gone. Nothing
+   * for one that goes on.
+   */
+  const cannotGoOn = (
+    id: string
+  ): Pick<TranscriptPage, "continuedTo" | "conversationGone"> => {
+    const now = continuationNow(id);
+    const [row] = db.getInstancesByIds([now]);
+    if (row && now !== id) {
+      return { continuedTo: { instanceId: row.id, title: sessionName(row) } };
+    }
+    return row?.lastErrorKind === "conversation-gone"
+      ? { conversationGone: true }
+      : {};
+  };
   /** What a read of session `id` is answered with while its machine is away: what the hub itself keeps of it, for the newest page of a reader that draws that (`kept`), else that the machine is away. */
   const offlinePage = (
     id: string,
@@ -214,16 +233,7 @@ export const instanceEditRoutes = (
             });
           }
           if (!("fault" in page)) {
-            // Where a continued session's work went rides its newest page,
-            // for a first paint and a reader whose board no longer lists it.
-            const now = query.before ? id : continuationNow(id);
-            const [to] = now === id ? [] : db.getInstancesByIds([now]);
-            return to
-              ? {
-                  ...page,
-                  continuedTo: { instanceId: to.id, title: sessionName(to) },
-                }
-              : page;
+            return query.before ? page : { ...page, ...cannotGoOn(id) };
           }
           switch (page.fault) {
             case "offline":

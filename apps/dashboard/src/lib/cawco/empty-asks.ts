@@ -137,6 +137,27 @@ const firstAskWords = (cwd: string): string =>
 export const firstAskLabel = (harness: string | null | undefined): string =>
   `Ask ${speakerName(harness)} about this folder`;
 
+/** Where session `instanceId` works, as the New Session form opens there. */
+const placeOf = (
+  instanceId: string
+): Pick<SpawnPrefill, "cwd" | "machineId" | "projectId"> => {
+  const row = sessionsStore.session(instanceId);
+  const listed = boardStore.instanceIndex.byId.get(instanceId);
+  const cwd = (listed && startedInOf(listed)) || row?.cwd;
+  const projectId = listed?.projectId;
+  return {
+    ...(row?.machineId ? { machineId: row.machineId } : {}),
+    ...(cwd ? { cwd } : {}),
+    ...(projectId ? { projectId } : {}),
+  };
+};
+
+/** The New Session form where session `instanceId` worked, for one that can't go on. */
+export const startWhere = (
+  instanceId: string,
+  anchor: HTMLElement | null
+): void => newSession(placeOf(instanceId), anchor);
+
 /**
  * The first ask: in this session's own composer while it takes words, the
  * caret after them, nothing sent; a session that takes none here opens the
@@ -147,19 +168,11 @@ export function askFirst(
   writable: boolean,
   anchor: HTMLElement | null
 ): void {
-  const row = sessionsStore.session(instanceId);
-  const listed = boardStore.instanceIndex.byId.get(instanceId);
-  const cwd = (listed && startedInOf(listed)) || row?.cwd;
-  const words = firstAskWords(cwd ?? "");
+  const words = firstAskWords(placeOf(instanceId).cwd ?? "");
   const draft = paneDrafts.get(instanceId);
   if (draft && writable) {
     draft.ask(words);
     return;
   }
-  const projectId = listed?.projectId;
-  askNewSession(words, anchor, {
-    ...(row?.machineId ? { machineId: row.machineId } : {}),
-    ...(cwd ? { cwd } : {}),
-    ...(projectId ? { projectId } : {}),
-  });
+  askNewSession(words, anchor, placeOf(instanceId));
 }

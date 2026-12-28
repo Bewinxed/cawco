@@ -1,6 +1,7 @@
 /** What a machine's return does, one step each, listed in order by machineReturnStepsOf. */
 
 import { traitsOf } from "@cawco/core/harness/traits";
+import { CONVERSATION_GONE } from "@cawco/core/words/session-ends";
 import { Effect } from "effect";
 import { TURN_UNRECORDED } from "../db/sends";
 import type { HubContext } from "../hub-context";
@@ -30,6 +31,7 @@ export type MachineReturnContext = Pick<
   | "browsers"
   | "claudeSessionsOn"
   | "continuationsWhole"
+  | "conversationLost"
   | "db"
   | "decideCustody"
   | "delegateWaits"
@@ -54,6 +56,7 @@ export type MachineReturnContext = Pick<
   | "keepAliveScheduler"
   | "keepCustody"
   | "keepPrompt"
+  | "keptConversations"
   | "releaseTurns"
   | "launchingOn"
   | "learnCheckout"
@@ -345,7 +348,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       registrationCustody,
       "register"
     );
-    const settled = ctx.db.settleInstances(
+    const { lost, settled } = ctx.db.settleInstances(
       message.machineId,
       agentFrame.instances,
       [
@@ -427,6 +430,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       settled,
       heldIds,
       heldOpencode,
+      lost,
       outlived,
       returningRemoved,
     });
@@ -824,6 +828,28 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     }
   };
 
+  const conversationsKept = (ret: MachineReturn): void => {
+    const { message } = ret;
+    // Behind its ack, which it waits for to take requests, and ahead of
+    // anything else: the sessions restored there clean their config dirs up
+    // seconds after they start, and after a month away all of it is old.
+    ctx.keptConversations.connected(message.machineId);
+  };
+
+  const lostSettled = async (ret: MachineReturn): Promise<void> => {
+    // Nothing runs these again, so what waits on them ends now: an open
+    // question goes before anyone writes an answer that can reach nobody.
+    // Every delegate whose conversation Claude Code cleaned up since the last
+    // register is among them, so the loop has a turn between a few.
+    for (const [at, id] of ret.lost.entries()) {
+      ctx.conversationLost(id, CONVERSATION_GONE);
+      ctx.escalateRoutedAsks(id);
+      if (at % 8 === 7) {
+        await nextTurn();
+      }
+    }
+  };
+
   const feedbackSignInRead = (ret: MachineReturn): void => {
     const { message } = ret;
     // Whether it signs in to GitHub, which files agents' usability
@@ -868,11 +894,13 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     restoresSent,
     boardPublished,
     ackSent,
+    conversationsKept,
     picksApplied,
     heldResent,
     summarisersEnded,
     reconciled,
     windowEnded,
+    lostSettled,
     movesTakenUp,
     cutTurnsResumed,
     delegateWaitsAsked,
