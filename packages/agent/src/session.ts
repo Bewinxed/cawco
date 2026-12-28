@@ -40,7 +40,11 @@ import { SHELL_TOOLS } from "@cawco/core/delegate-types";
 import { detach } from "@cawco/core/detach";
 import { lookUntil } from "@cawco/core/effect/poll";
 import type { MachineInbound, MachineSend } from "@cawco/core/envelopes";
-import { FLEET_DELTA, FLEET_STATUS } from "@cawco/core/fleet";
+import {
+  FLEET_DELTA,
+  FLEET_STATUS,
+  type SessionInstruction,
+} from "@cawco/core/fleet";
 import {
   CONTROL_PAUSE_FOR_MOVE,
   type PausedForMove,
@@ -196,6 +200,7 @@ import {
   roomHeldSentence,
 } from "@cawco/core/words/harness-lines";
 import { lastLines } from "@cawco/core/words/helpers";
+import { ownConfigWords } from "@cawco/core/words/own-config";
 import { restartHoldWords } from "@cawco/core/words/restart-hold";
 import { stopRefusedWords } from "@cawco/core/words/session-ends";
 import { processLimitSentence } from "@cawco/core/words/sessiond";
@@ -366,7 +371,7 @@ import {
   startedWay,
 } from "./session-credential";
 import { errorText, warn } from "./session-log";
-import { hostGitProblem } from "./session-made";
+import { hostGitProblem, isOthersFolder } from "./session-made";
 import { sessionServers } from "./session-servers";
 import {
   endProc,
@@ -400,11 +405,7 @@ import {
 } from "./taken-sends";
 import { installTool, probeTools } from "./tools";
 import { beingCutIn, cutEnded } from "./workspace-cuts";
-import {
-  cloneHolding,
-  cloneRemoved,
-  workspaceHolding,
-} from "./workspace-records";
+import { cloneRemoved, workspaceHolding } from "./workspace-records";
 
 /** Every harness whose sessions live in a server that outlives the agent. */
 const serverAdapters = (registry: HarnessRegistry): ServerHarness[] =>
@@ -700,6 +701,20 @@ class NotRunning extends Schema.TaggedError<NotRunning>()("NotRunning", {
     return `no session ${this.instanceId}`;
   }
 }
+
+/** The line a session is told as it starts in a folder that another session made (core words/own-config.ts). */
+const OTHERS_FOLDER: SessionInstruction = {
+  content: ownConfigWords.othersFolder,
+  path: "this-folder.md",
+};
+
+/** Refuses a start in a folder that another session made on a harness that can't leave out the config there: one that can't start clean reads the folder's whatever it is told (descriptor `cleanStartRefused`). */
+const refuseOthersFolder = (harness: HarnessKind): void => {
+  const { cleanStartRefused, words } = descriptorOf(harness);
+  if (cleanStartRefused !== null) {
+    throw new Error(ownConfigWords.othersFolderRefused(words.name));
+  }
+};
 
 /** Why a control was refused, typed (core frames.ts `ControlRefusal`), `message` its words. */
 const refusalOf = (error: unknown, message: string): ControlRefusal => {
@@ -3785,6 +3800,10 @@ export class SessionSupervisor {
       }
       // Read before the grant is asked, which takes the reading to the hub.
       const place = await this.#placeOf(payload, workdir);
+      const othersFolder = await isOthersFolder(workdir);
+      if (othersFolder && !payload.reattachOnly) {
+        refuseOthersFolder(adapter.kind);
+      }
       // A launch runs on what the hub grants it now, as its process starts,
       // and on nothing it was sent ({@link #granted}). A reattach launches
       // nothing: its process holds its credential, and runs where it runs.
@@ -3798,7 +3817,9 @@ export class SessionSupervisor {
             ...payload,
             accountDir: grant.accountDir,
             homeLoginMove: grant.homeLoginMove,
-            instructions: grant.instructions,
+            instructions: othersFolder
+              ? [...(grant.instructions ?? []), OTHERS_FOLDER]
+              : grant.instructions,
           }
         : payload;
       if (!spec.reattachOnly) {
@@ -3825,7 +3846,7 @@ export class SessionSupervisor {
         workdir,
         adapter,
         holder,
-        place,
+        { othersFolder, place },
         !!spec.reattachOnly,
         spill?.dir,
         grant?.sessionCredential
@@ -4092,8 +4113,9 @@ export class SessionSupervisor {
    * launch's and a takeover's alike, whatever stands at its folder now. A
    * spawn with no word (the session's first start, a session or a hub from
    * before the hub kept it) has its folder read, `folder` as it is launched
-   * or was: inside a workspace's clone it is that workspace's, anywhere else
-   * it is in none, a place (a person's own folder) among them, and the hub is
+   * or was: inside a workspace's clone, or among what its session made
+   * elsewhere (workspace-records.ts `madeBy`), it is that workspace's,
+   * anywhere else it is in none, a place (a person's own folder) among them, and the hub is
    * told, to say it from then on (core `SessionWorkplace`). A folder that
    * can't be read whole throws: that is never none. A workspace being cut is
    * waited for: nothing starts in one that isn't whole (workspace-cuts.ts).
@@ -4111,7 +4133,7 @@ export class SessionSupervisor {
     if (workplace) {
       return;
     }
-    const held = await cloneHolding(folder);
+    const held = await workspaceHolding(folder);
     if (processGeneration) {
       const read = {
         kind: "session_workplace" as const,
@@ -4139,7 +4161,10 @@ export class SessionSupervisor {
     workdir: string,
     adapter: Harness,
     holder: { session: HarnessSession | null },
-    place: WorkspaceRef | undefined,
+    {
+      othersFolder,
+      place,
+    }: { othersFolder: boolean; place: WorkspaceRef | undefined },
     recovery: boolean,
     spill?: string,
     sessionCredential?: string
@@ -4206,8 +4231,11 @@ export class SessionSupervisor {
       sessionCredential,
       recovery,
       gateOf(spec, workdir, place?.id),
-      containerEnv,
-      hostTmp
+      {
+        ...(containerEnv ? { containerEnv } : {}),
+        ...(hostTmp ? { hostTmp } : {}),
+        ...(othersFolder ? { othersFolder: true } : {}),
+      }
     );
     return { boundary, ctx };
   }
@@ -4229,8 +4257,7 @@ export class SessionSupervisor {
     sessionCredential: string | undefined,
     recovery: boolean,
     gate: SessionGate,
-    containerEnv?: Readonly<Record<string, string>>,
-    hostTmp?: string
+    told: Pick<HarnessContext, "containerEnv" | "hostTmp" | "othersFolder">
   ): HarnessContext {
     const boundary = bounded?.boundary;
     if (!processGeneration) {
@@ -4334,8 +4361,7 @@ export class SessionSupervisor {
       ...(sessionCredential ? { sessionCredential } : {}),
       credentialEnv: (credential) =>
         credentialEnv(credentialHolder, credential),
-      ...(containerEnv ? { containerEnv } : {}),
-      ...(hostTmp ? { hostTmp } : {}),
+      ...told,
       mcpGate: mcpGateOf(gate.id, member),
       /**
        * The sessiond line the NEXT frame is derived from. Optional on purpose:
@@ -4876,7 +4902,7 @@ export class SessionSupervisor {
       spec.cwd,
       adapter,
       holder,
-      place,
+      { othersFolder: await isOthersFolder(spec.cwd), place },
       true
     );
     // Read off its keeper, never asked of the child: this ends.
@@ -6187,7 +6213,7 @@ export class SessionSupervisor {
       const placed = this.#placed.get(instanceId);
       const dir = cwd ?? this.#resumable.get(instanceId)?.cwd;
       const read = async () =>
-        dir ? (await cloneHolding(dir))?.id : undefined;
+        dir ? (await workspaceHolding(dir))?.id : undefined;
       const workspace = named ?? (placed ? placed.workspace : await read());
       // Stopped before its first launch: the session id its workspace's cut
       // minted for it goes with it, never another's (first-session.ts).

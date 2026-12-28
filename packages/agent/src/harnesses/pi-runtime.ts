@@ -133,6 +133,7 @@ import {
   acknowledgeReplacement,
   acknowledgeSessionCredential,
 } from "../session-identity";
+import { isOthersFolder } from "../session-made";
 import { piCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import { accountRuntime } from "./pi-accounts";
@@ -2669,7 +2670,13 @@ export async function startPiHost(
   const tools = new CawcoTools(ctx.instanceId, credential);
   const shells = new PiShells();
   const agentDir = getAgentDir();
-  const settingsManager = SettingsManager.create(ctx.cwd, agentDir);
+  // Asked here, as this host is a process of its own. Of a project it is told
+  // not to trust, pi reads no settings, extension, skill, prompt, theme,
+  // system prompt or `mcp.json` (settings-manager.js `projectTrusted`,
+  // package-manager.js, resource-loader.js).
+  const settingsManager = SettingsManager.create(ctx.cwd, agentDir, {
+    projectTrusted: !(await isOthersFolder(ctx.cwd)),
+  });
   const { memory, loader } = await loaderSources(spec, ctx.cwd);
   // The fleet's MCP servers, registered for this session alone (`FleetMcp`),
   // and pi's own MCP and tool-search extensions, which the SDK does not load

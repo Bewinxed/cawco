@@ -239,6 +239,12 @@ export interface HarnessContext {
    * supervisor runs has one; a context built for anything else has none.
    */
   readonly mcpGate?: import("./mcp-gate").McpGate;
+  /**
+   * Another session made its folder (session-made.ts `isOthersFolder`): the
+   * harness loads none of the config there. One that can't leave it out is
+   * never started in one (session.ts `refuseOthersFolder`).
+   */
+  readonly othersFolder?: true;
   /** The asks the hub holds open of a session taken back, by request id (core `RegisterAckPayload.parkedAsks`). */
   readonly parkedAsks?: readonly string[];
   /** Park a permission request; the supervisor forwards it and tracks the reply. */

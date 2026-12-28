@@ -21,6 +21,12 @@ export const ownConfigWords = {
   /** The session of a workspace whose origin only a session named. */
   withheld: (paths: readonly string[]) =>
     `This workspace was cut from a repository that a session made or cloned, so the config in it that a coding agent loads outside any boundary is not among your files: ${everyName(paths)}. Git knows, shows no change there, and your commits keep each as it is. To read one, use \`git show HEAD:<path>\`.`,
+  /** A session started in a folder that another session made, of the config there. */
+  othersFolder:
+    "Another session made the folder you work in, so the config there that a coding agent loads (settings, hooks, skills, agents, commands, servers) was not loaded. You can still read the files.",
+  /** The start there of a session on `harness`, which can't leave that config out. */
+  othersFolderRefused: (harness: string) =>
+    `${harness} can't start in this folder: another session made it, and ${harness} always loads the config that is there. Start it on Claude Code, Codex or pi, or start a delegate on this folder. Nothing was started.`,
   /** A machine that can't tell. */
   unknown:
     "this machine has no copy of origin's default branch, so it can't tell whether its commits change config that a coding agent loads outside any boundary",

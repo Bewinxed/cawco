@@ -80,7 +80,7 @@ import {
 } from "./own-tree";
 import { removeTree } from "./remove-tree";
 import { nameIn } from "./text-names";
-import { cloneHolding } from "./workspace-records";
+import { workspaceHolding } from "./workspace-records";
 
 const within = (path: string, root: string): boolean =>
   path === root || path.startsWith(`${root}/`);
@@ -860,7 +860,7 @@ const inputsHome = async (
   }
   const held = asked.workplace
     ? asked.workplace.workspace
-    : await cloneHolding(asked.cwd);
+    : await workspaceHolding(asked.cwd);
   if (held) {
     return {
       scratch: workspaceScratchDir(held.id),

@@ -1081,12 +1081,15 @@ class CodexSession implements HarnessSession {
     await this.#peer.handshake();
     const model = codexModelOf(launch.model);
     const ctx = this.#ctx;
+    const off = ctx.othersFolder
+      ? (await this.#foundSkills()).inFolder.map(({ path }) => path)
+      : [];
     const settings = {
       cwd: ctx.cwd,
       approvalPolicy: CODEX_MODES[this.#mode].approval,
       approvalsReviewer: REVIEWER,
       sandbox: "danger-full-access" as const,
-      config: this.#threadConfig(spec, launch.fleet),
+      config: this.#threadConfig(spec, launch.fleet, off),
       ...(model ? { model: model.id } : {}),
       ...(launch.instructions
         ? { developerInstructions: launch.instructions }
@@ -1201,12 +1204,13 @@ class CodexSession implements HarnessSession {
    * answered without Codex's own ask (the hub gates them); each fleet server
    * it starts with, through its MCP gate, asked about as the session's mode
    * says, without the tools the session is denied; its hook; a clean session's
-   * reads of project instructions and skills off (C-o); what the session's
-   * denials switch off ({@link codexDenials}).
+   * reads of project instructions and skills off (C-o); the skills `off`, by
+   * their files; what the session's denials switch off ({@link codexDenials}).
    */
   #threadConfig(
     spec: SpawnPayload,
-    fleet: CodexLaunch["fleet"]
+    fleet: CodexLaunch["fleet"],
+    off: readonly string[]
   ): Record<string, JsonValue> {
     const cawco = delegationMcp(
       this.#ctx.instanceId,
@@ -1227,12 +1231,16 @@ class CodexSession implements HarnessSession {
             : {}),
         },
       },
-      ...(spec.clean
+      ...(spec.clean ? { project_doc_max_bytes: 0 } : {}),
+      ...(spec.clean || off.length > 0
         ? {
-            project_doc_max_bytes: 0,
             skills: {
-              include_instructions: false,
-              bundled: { enabled: false },
+              ...(spec.clean
+                ? { include_instructions: false, bundled: { enabled: false } }
+                : {}),
+              ...(off.length > 0
+                ? { config: off.map((path) => ({ enabled: false, path })) }
+                : {}),
             },
           }
         : {}),
@@ -2485,9 +2493,37 @@ class CodexSession implements HarnessSession {
     }
   }
 
+  /** Every skill Codex finds for the session's folder, those of the folder's own repository apart: it finds them in one it is told not to trust too (0.180.0). */
+  async #foundSkills(): Promise<{
+    elsewhere: V2.SkillMetadata[];
+    inFolder: V2.SkillMetadata[];
+  }> {
+    const { data } = await this.#peer.request("skills/list", {
+      cwds: [this.#ctx.cwd],
+    });
+    const found = data.flatMap(({ skills }) => skills);
+    return {
+      elsewhere: found.filter(({ scope }) => scope !== "repo"),
+      inFolder: found.filter(({ scope }) => scope === "repo"),
+    };
+  }
+
+  /** The skills the session has, each name once: none of a folder's that another session made, which its thread has off ({@link #threadConfig}). */
+  async #ownSkills(): Promise<V2.SkillMetadata[]> {
+    if (!this.#ctx.othersFolder) {
+      return await codexSkills(this.#peer, this.#ctx.cwd);
+    }
+    const { elsewhere } = await this.#foundSkills();
+    const named = Map.groupBy(
+      elsewhere.filter(({ enabled }) => enabled),
+      ({ name }) => name
+    );
+    return [...named.values()].flatMap(([first]) => (first ? [first] : []));
+  }
+
   /** The skills Codex lists for the session's folder, by name, each with its file: the first of a name, of those switched on. */
   async #listSkills(): Promise<Map<string, string>> {
-    const skills = await codexSkills(this.#peer, this.#ctx.cwd);
+    const skills = await this.#ownSkills();
     return new Map(skills.map((skill) => [skill.name, skill.path]));
   }
 
@@ -2812,9 +2848,7 @@ class CodexSession implements HarnessSession {
   }
 
   async #commands(): Promise<SlashCommand[]> {
-    return codexCommandsOf(
-      await codexSkills(this.#peer, this.#ctx.cwd).catch(() => [])
-    );
+    return codexCommandsOf(await this.#ownSkills().catch(() => []));
   }
 
   readonly controls: SessionControls<"codex"> = {
@@ -3080,11 +3114,12 @@ export const spawnCodex = async (
   };
   // A workspace's clone is untrusted before its first thread, so Codex
   // never loads a `.codex/config.toml` written there (C-k3); its tools run
-  // in its boundary's execution environment (C-a3).
+  // in its boundary's execution environment (C-a3). Nor does it one of a
+  // folder that another session made.
   await prepareHome(accountId, {
+    ...(ctx.boundary || ctx.othersFolder ? { untrust: [ctx.cwd] } : {}),
     ...(ctx.boundary && ctx.workspace
       ? {
-          untrust: [ctx.cwd],
           environments: workspaceEnvironments(
             ctx.workspace,
             ctx.boundary.exec,

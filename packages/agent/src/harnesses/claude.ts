@@ -2102,16 +2102,21 @@ const CLEAN_OPTIONS: Pick<SdkOptions, "settingSources"> = {
  * `--strict-mcp-config`. It keeps the servers of `agents` passed in ("and
  * servers declared by explicitly-passed agent definitions in `agents`",
  * sdk.d.ts 0.3.296), so it takes no caller's agents. A clean one reads no
- * settings file ({@link CLEAN_OPTIONS}). One with a starting set lists its
+ * settings file ({@link CLEAN_OPTIONS}). One in a folder that another session
+ * made reads the person's alone, and so no settings, agents, commands, skills,
+ * `CLAUDE.md` or `.mcp.json` of that folder's ({@link
+ * HarnessContext.othersFolder}). One with a starting set lists its
  * skills alone and takes its servers alone ({@link startingSetOptions}).
  */
 const isolation = (
   fence: boolean,
   clean: boolean,
-  set: StartingSet | undefined
-) => ({
+  set: StartingSet | undefined,
+  othersFolder: boolean
+): Partial<SdkOptions> => ({
   ...startingSetOptions(set),
   ...(fence ? { strictMcpConfig: true, agents: undefined } : {}),
+  ...(othersFolder ? { settingSources: ["user"] } : {}),
   ...(clean ? CLEAN_OPTIONS : {}),
 });
 
@@ -3512,7 +3517,7 @@ class ClaudeSession implements HarnessSession {
         // that is never run.
         mcpServersDelivery: sessiond.attach ? "argv" : "initialize",
         // Set after the caller's options so none of them undoes it.
-        ...isolation(fence, clean, startingSet),
+        ...isolation(fence, clean, startingSet, ctx.othersFolder === true),
         hooks: {
           ...compactionHooks(
             clean,

@@ -2,7 +2,9 @@
  * Whether this host may run git in a folder ({@link hostGitProblem}), by whose
  * repository it is in (workspace-records.ts `madeBy`). A session writes
  * everything in one it made: its config, its hooks, where its `.git` leads.
- * The person's own is theirs, and is never looked at.
+ * The person's own is theirs, and is never looked at. And whether what a
+ * harness loads from a folder is only a session's word ({@link
+ * isOthersFolder}).
  */
 import { lstat, readFile, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
@@ -122,4 +124,28 @@ export const hostGitProblem = async (
       return await problemOf(repository, made.workspace);
     }
   }
+};
+
+const within = (path: string, root: string): boolean =>
+  path === root || path.startsWith(`${root}/`);
+
+/**
+ * Whether the config a harness finds in the folder `dir`, where a session is
+ * started, is only another session's word: a session made the folder
+ * (workspace-records.ts `madeBy`), and it is in no copy that CawCo cut, whose
+ * config its boundary keeps as origin's default branch has it (core
+ * clone-denies.ts), or in a repository of its own within one.
+ */
+export const isOthersFolder = async (dir: string): Promise<boolean> => {
+  const real = await realOf(dir);
+  const made = await madeBy(real);
+  if (!made) {
+    return false;
+  }
+  const copy = made.workspace && (await realOf(made.workspace.path));
+  if (copy === undefined || !within(real, copy)) {
+    return true;
+  }
+  const top = (await repositoryFrom(real))?.top;
+  return top !== undefined && top !== copy && within(top, copy);
 };
