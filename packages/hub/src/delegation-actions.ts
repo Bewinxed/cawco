@@ -697,6 +697,8 @@ const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
     "It called finish_item, and its turn ends with that call, so the message is kept at the hub until the call answers: if the landing sends the work back, the message joins the turn that goes on; if the work lands, it goes as the session's next turn once that turn is over, and reopens the item.",
   folder:
     "The folder it works in is missing on its machine, so it can't start. The message is kept at the hub and goes to it by itself once the folder is back.",
+  store:
+    "Its harness's stored conversations can't be read on its machine now, so it can't start. The message is kept at the hub and goes to it by itself once they can be.",
   held: "An interrupt stopped it, and only its parent, its project's conversation or the person wakes it, so the message is kept at the hub and goes to it when one of them next writes to it.",
   recut:
     "Its workspace retired once its work was over, so the hub is opening it again first (a clone is cut at the same path, at the commit it was on, its own commits with it); the message is kept at the hub and goes to the same session, on its transcript, once that is done.",

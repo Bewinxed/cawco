@@ -34,6 +34,7 @@ import { resumeCursor } from "@cawco/core/stream";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { codexWords } from "@cawco/core/words/codex";
 import { toolVersion } from "../capabilities";
+import type { StartPlace } from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import { heldSkills, syncSkillFiles } from "../fleet";
 import { hookStatesInSet, syncedHarnessSet } from "../fleet-harness-set";
@@ -59,6 +60,7 @@ import { codexFolderCarry } from "./codex-folder";
 import {
   codexEntries,
   codexFolderCommands,
+  codexStore,
   codexThreadRan,
   deleteCodexThread,
   inStore,
@@ -229,6 +231,11 @@ class CodexHarness implements Harness<"codex"> {
   /** Every turn runs in its session's keeper-held app-server. */
   restartHolds(): RestartHold[] {
     return [];
+  }
+
+  /** The machine's one store of threads, whichever the account; its folder there is the day's, made as it starts. */
+  startsIn(): Promise<StartPlace> {
+    return Promise.resolve({ store: codexStore() });
   }
 
   /** Codex keeps a large output's head and tail and saves no file (C-s). */

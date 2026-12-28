@@ -652,6 +652,14 @@ export interface HarnessReport {
    * in to or set up says that in {@link auth} alone.
    */
   authReason?: string;
+  /**
+   * Claude only: the accounts whose dirs CawCo has seen here and which are
+   * not there now, as when their disk is away (agent accounts.ts
+   * `accountAway`). Nothing new goes to one, and a session on one that no
+   * other account takes starts there all the same: its machine says what is
+   * away, and starts it once that is back.
+   */
+  awayAccounts?: string[];
   capabilities: HarnessCapabilities;
   harness: HarnessKind;
   installed: boolean;

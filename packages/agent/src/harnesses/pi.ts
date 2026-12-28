@@ -6,6 +6,7 @@ import { workspaceSpillDir } from "@cawco/core/paths/workspace";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { resumeCursor } from "@cawco/core/stream";
 import { toolVersion } from "../capabilities";
+import type { StartPlace } from "../conversation-store";
 import { sessionFleetDenials } from "../denied-tools";
 import type {
   Harness,
@@ -13,6 +14,7 @@ import type {
   HarnessSession,
   KeeperCustody,
   SessionCarry,
+  StartAsk,
 } from "../harness";
 import { cannot, noCarry } from "../harness";
 import type { HarnessCli } from "../harness-cli";
@@ -24,7 +26,7 @@ import { hostLastEnd } from "./host-line";
 import { keeperCustody, liveChild } from "./keeper-custody";
 import { neutralSubagentChange } from "./neutral-subagents";
 import { piFolderCarry } from "./pi-folder";
-import { PI_SPEC, PiProfile } from "./pi-services";
+import { PI_SPEC, PiProfile, piStartsIn } from "./pi-services";
 import { adoptPi, piKeepers, piSnapshot, spawnPi } from "./pi-sessiond";
 
 class PiHarness extends PiProfile implements Harness<"pi"> {
@@ -91,6 +93,10 @@ class PiHarness extends PiProfile implements Harness<"pi"> {
     workspace: string
   ): Promise<{ dir: string; spec: SpawnPayload }> {
     return { dir: workspaceSpillDir(workspace, spec.instanceId), spec };
+  }
+
+  startsIn({ cwd }: StartAsk): Promise<StartPlace> {
+    return Promise.resolve(piStartsIn(cwd));
   }
 
   async spawn(

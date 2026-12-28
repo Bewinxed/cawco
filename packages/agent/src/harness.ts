@@ -61,7 +61,7 @@ import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import type { leakWords } from "@cawco/core/words/leaks";
 import { Schema } from "effect";
-import type { StoreUnread } from "./conversation-store";
+import type { StartPlace, StoreUnread } from "./conversation-store";
 import type { FleetPart } from "./fleet-parts";
 import type { TreeTop } from "./folder-tree";
 import type { HarnessCli } from "./harness-cli";
@@ -784,6 +784,12 @@ type CustodyOf<K extends HarnessKind> = K extends KeeperHarnessKind
   ? KeeperCustody
   : ServerCustody;
 
+/** What says where a start keeps its conversation ({@link Harness.startsIn}). */
+export type StartAsk = Pick<
+  SpawnPayload,
+  "accountDir" | "cwd" | "homeLoginMove" | "resume" | "workspace"
+>;
+
 /** One harness adapter. Implemented per runtime; registered in `./harnesses`. */
 export interface Harness<K extends HarnessKind = HarnessKind> {
   /**
@@ -958,6 +964,12 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
     cwd: string,
     workspace: string
   ) => Promise<{ dir: string; spec: SpawnPayload }>;
+  /**
+   * Where a start as asked keeps its conversation: every start is refused
+   * while it does not read (conversation-store.ts `refuseShut`), before
+   * anything of it runs. Undefined where that is told only as it starts.
+   */
+  startsIn: (ask: StartAsk) => Promise<StartPlace | undefined>;
   /** What a stored session ran with, from this harness's own records (core `StoredRun`). */
   storedRun: (sessionKey: string, dir?: string) => Promise<StoredRun>;
   /** The subagent this frame starts or ends, for the pulse's count of a session's running subagents; which frames say so is the harness's. */

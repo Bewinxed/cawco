@@ -2594,7 +2594,8 @@ export const createWorkItems = ({
       }
       return;
     }
-    if (row.status === "error") {
+    // One that waits for its conversation to be read goes on once it is (places-back.ts).
+    if (row.status === "error" && db.waitsForPlace(row.id) !== "store") {
       sessionFailed(row, row.lastError ?? SESSION_FAILED_UNSAID);
     }
   };

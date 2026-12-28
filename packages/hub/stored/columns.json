@@ -366,6 +366,12 @@
       "authReason": {
         "type": "string"
       },
+      "awayAccounts": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "installed": {
         "type": "boolean"
       },

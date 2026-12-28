@@ -119,6 +119,7 @@ import type {
   CarrySessionRequest,
   EndedTask,
   GitChanges,
+  HearsOf,
   WorkInFlight,
 } from "@cawco/core/session/controls";
 import {
@@ -240,7 +241,13 @@ import {
   type MachineControls,
   workspaceLaneOf,
 } from "./control-lanes";
-import { deleteOwed, noteDeleted, StoreUnread } from "./conversation-store";
+import {
+  deleteOwed,
+  hearsOf,
+  noteDeleted,
+  refuseShut,
+  StoreUnread,
+} from "./conversation-store";
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
@@ -3765,6 +3772,12 @@ export class SessionSupervisor {
             instructions: grant.instructions,
           }
         : payload;
+      if (!spec.reattachOnly) {
+        const at = await adapter.startsIn({ ...spec, cwd: workdir });
+        if (at) {
+          await refuseShut(at, spec.resume?.sessionKey);
+        }
+      }
       // A launch in a workspace keeps the tool results its harness saves in
       // a folder of its own, which its boundary reads (`Harness.spill`); a
       // reattach launches nothing, and its folder is read already. A harness
@@ -6587,6 +6600,17 @@ export class SessionSupervisor {
         new Error(`${CONTROL_LIST_SESSIONS} is answered by the machine`)
       ),
   };
+
+  /** Whether a start of the session `ask` names would hear of its conversation now ({@link CONTROL_HEARS_OF}). */
+  async hearsOf(ask: HearsOf): Promise<boolean> {
+    const { accountId, cwd, harness, sessionId } = ask;
+    const at = await adapterFor(this.#harnesses, harness).startsIn({
+      cwd,
+      ...(sessionId === null ? {} : { resume: { sessionKey: sessionId } }),
+      ...(accountId === null ? {} : { accountDir: { accountId } }),
+    });
+    return at === undefined || (await hearsOf(at, sessionId));
+  }
 
   /** Catalog control `method` run by `adapter` with its own arguments ({@link #catalogs}). */
   #catalog<K extends CatalogMethod>(

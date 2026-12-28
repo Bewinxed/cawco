@@ -34,6 +34,7 @@ import {
 export type LaunchAccountsContext = Pick<
   HubContext,
   | "db"
+  | "harnessReportOf"
   | "homeMovedAccountOn"
   | "machineName"
   | "placementInput"
@@ -64,6 +65,22 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
           one.machineId === machineId &&
           one.state === "signed-in"
       );
+  /**
+   * Whether the folder of account `accountId`, where `harness` keeps its
+   * sign-in and its conversations, is not on `machineId` now, as when its
+   * disk is away (core `HarnessReport.awayAccounts`). It reads signed out,
+   * so nothing new goes there and a session on it moves where it can; one
+   * that no other account takes starts on it, and its machine says why it
+   * can't and starts it once the folder is back.
+   */
+  const accountAway = (
+    machineId: string,
+    harness: HarnessKind,
+    accountId: string
+  ): boolean =>
+    ctx
+      .harnessReportOf(machineId, harness)
+      ?.awayAccounts?.includes(accountId) === true;
   /** The account `instanceId`'s last turn ran on, one the hub removed since included. */
   const ranOn = (instanceId: string): MovableAccount | undefined => {
     const last = ctx.db.turnUsage.lastAccountOf(instanceId);
@@ -493,7 +510,10 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
           }
         : {};
     }
-    if (signedInFor(harness, accountId, machineId)) {
+    if (
+      signedInFor(harness, accountId, machineId) ||
+      accountAway(machineId, harness, accountId)
+    ) {
       return { accountId };
     }
     const account = ctx.db.accounts.get(accountId);
@@ -633,6 +653,7 @@ export const createLaunchAccounts = (ctx: LaunchAccountsContext) => {
     claimAccount,
     conversationAccount,
     launchAccount,
+    accountAway,
     accountLaunch,
     movingLogins,
     moveKey,

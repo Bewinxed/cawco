@@ -11,6 +11,7 @@
  * agy's own default home. Adoption's proof is a later item of tsk-340.
  */
 
+import { existsSync } from "node:fs";
 import { CONTROL_PROBE_ACCOUNT } from "@cawco/core/accounts/controls";
 import type { RestartHold } from "@cawco/core/binary-updates";
 import type { FleetSyncReport, PlacedFleetConfig } from "@cawco/core/fleet";
@@ -35,7 +36,11 @@ import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { agyWords } from "@cawco/core/words/agy";
 import { beforeAccountGoes } from "../accounts";
 import { toolVersion } from "../capabilities";
-import { absentAnywhere, provenAbsent } from "../conversation-store";
+import {
+  absentAnywhere,
+  provenAbsent,
+  type StartPlace,
+} from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
 import {
@@ -47,6 +52,7 @@ import {
   type KeeperCustody,
   type SessionCarry,
   type SomeControls,
+  type StartAsk,
   type TranscriptSpan,
 } from "../harness";
 import { probeStarted } from "../probe-count";
@@ -88,6 +94,8 @@ import {
   accountStore,
   agyAbsent,
   agyAccountIds,
+  conversationDatabase,
+  conversationsOf,
   deleteAgyConversation,
   ownStore,
 } from "./agy-store-files";
@@ -376,6 +384,18 @@ class AgyHarness implements Harness<"agy"> {
     }
     await deleteAgyConversation(store, sessionKey);
     provenAbsent("agy", await absentAnywhere("agy", sessionKey));
+  }
+
+  /** Its account's own store of conversations, or agy's own where the person began the conversation in agy's terminal (agy-sessiond.ts `continuesOwn`). */
+  startsIn({ accountDir, resume }: StartAsk): Promise<StartPlace> {
+    const own =
+      resume !== undefined &&
+      existsSync(conversationDatabase(ownStore(), resume.sessionKey));
+    return Promise.resolve({
+      store: conversationsOf(
+        accountDir && !own ? accountStore(accountDir.accountId) : ownStore()
+      ),
+    });
   }
 
   /**

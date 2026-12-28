@@ -43,9 +43,10 @@ import {
   type AgyAccountRecord,
   agyRecordRefusal,
 } from "@cawco/core/harness/agy-account";
-import { harnessName } from "@cawco/core/harness/kinds";
+import { harnessLabel, harnessName } from "@cawco/core/harness/kinds";
 import { signsInApart, traitsOf } from "@cawco/core/harness/traits";
 import { agyWords } from "@cawco/core/words/agy";
+import { spawnWords } from "@cawco/core/words/spawn";
 import { ElysiaStatus, problem } from "elysia";
 import { marksRenewed } from "./account-marks";
 import {
@@ -78,6 +79,7 @@ export type AccountSigninContext = Pick<
   | "advanceMove"
   | "db"
   | "forgetOn"
+  | "harnessReportOf"
   | "liveFrom"
   | "machineCalls"
   | "machineName"
@@ -314,9 +316,13 @@ export const createAccountSignin = (ctx: AccountSigninContext) => {
       traitsOf(harness).homeLogin === "dir"
         ? hasAccountToRun(machineId, harness)
         : hasHarnessSignin(harness, machineId, signinFacts());
-    return runs
-      ? undefined
-      : noHarnessSigninRefusal(harness, ctx.machineName(machineId));
+    if (runs) {
+      return;
+    }
+    const machine = ctx.machineName(machineId);
+    return ctx.harnessReportOf(machineId, harness)?.awayAccounts?.length
+      ? spawnWords.accountsAway(harnessLabel(harness), machine)
+      : noHarnessSigninRefusal(harness, machine);
   };
 
   /**

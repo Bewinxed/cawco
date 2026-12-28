@@ -26,15 +26,15 @@ import {
 } from "@cawco/core/paths/claude";
 import {
   claudeStore,
-  entriesOf,
-  indexConfigDir,
+  indexReadable,
+  indexToRetire,
   projectEntryOwner,
   type SessionIndex,
   transcriptIn,
   withSessions,
 } from "./claude-entries";
 import { bringBack, isTranscriptLog, joinInto } from "./claude-kept";
-import { refuseAway } from "./conversation-store";
+import { folderEntries, refuseAway } from "./conversation-store";
 import { versionsOf } from "./file-versions";
 import { endMove, relocate, sameEntry, samePlace } from "./relocate";
 import { removeTree } from "./remove-tree";
@@ -125,10 +125,10 @@ export interface CarryRequest {
   sessionId: string;
 }
 
-/** What one carry did: the dirs it took entries from and how many, or why it stopped. */
+/** What one carry did: the dirs it took entries from and how many, or why it stopped, and what it met. */
 export type Carried =
   | { entries: number; from: string[] }
-  | { error: string; entries: number; from: string[] };
+  | { cause?: unknown; error: string; entries: number; from: string[] };
 
 /**
  * Why a session cannot be carried as asked, before anything is done to it:
@@ -151,7 +151,13 @@ export const carryRefusal = async (
     : `${into} is not on this machine: its account was never signed in here`;
 };
 
-/** The dirs the sessions in `requests` may be in, each indexed once: one by two names, the person's own leading into an account's, is one. */
+/**
+ * The dirs the sessions in `requests` may be in, each indexed once: one by
+ * two names, the person's own leading into an account's, is one. What of one
+ * can't be read now is left where it is: another account's disk away stops
+ * no session of this one, a session's next start carries what is left of it,
+ * and one found nowhere is told so by its start (conversation-store.ts).
+ */
 const indexAll = async (
   requests: readonly CarryRequest[]
 ): Promise<Map<string, SessionIndex>> => {
@@ -168,7 +174,7 @@ const indexAll = async (
     }
   }
   const indexed = await Promise.all(
-    dirs.map(async (dir) => [dir, await indexConfigDir(dir)] as const)
+    dirs.map(async (dir) => [dir, await indexReadable(dir)] as const)
   );
   return new Map(indexed);
 };
@@ -257,6 +263,7 @@ const carryNow = async (
     } catch (error) {
       results.set(request.sessionId, {
         ...carried,
+        cause: error,
         error: error instanceof Error ? error.message : String(error),
       });
     }
@@ -289,7 +296,7 @@ const fileUnder = async (
     return;
   }
   const there = dirname(found);
-  const entries = (await entriesOf(there)).filter(
+  const entries = (await folderEntries(there)).filter(
     (entry) => projectEntryOwner(entry) === sessionId
   );
   for (const entry of entries) {
@@ -325,7 +332,7 @@ export const retireConfigDir = async (
   if (await sameEntry(from, target)) {
     return 0;
   }
-  const index = await indexConfigDir(from);
+  const index = await indexToRetire(from);
   for (const [sessionId, entries] of index) {
     await carryOne(from, target, sessionId, entries);
   }

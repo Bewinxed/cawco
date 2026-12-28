@@ -6,7 +6,7 @@
 
 import type { WindowAsk } from "@cawco/core/transcript-types";
 import { storedTranscripts } from "../catalog-index";
-import { readForSessions } from "../claude-entries";
+import { readForSessions, type SessionsAsk } from "../claude-entries";
 import { type ClaudeFork, writeClaudeFork } from "../harnesses/claude-fork";
 import { type ClaudeJoin, joinClaude } from "../harnesses/claude-join";
 import {
@@ -61,8 +61,7 @@ const opsOf = {
   "catalog.transcripts": (read: { only: string | null; roots: string[] }) =>
     storedTranscripts(read),
   /** What Claude Code's config dirs, and what is kept of them, hold of the sessions asked of (claude-entries.ts). */
-  "claude.entries": (read: { dirs: string[]; sessions: string[] }) =>
-    readForSessions(read),
+  "claude.entries": (ask: SessionsAsk) => readForSessions(ask),
 } satisfies Record<string, (arg: never, tell: Tell) => Promise<unknown>>;
 
 type StoreOps = typeof opsOf;

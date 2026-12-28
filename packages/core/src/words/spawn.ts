@@ -43,6 +43,9 @@ export const spawnWords = {
    */
   notSignedIn: (harness: string, machine: string) =>
     `${harness} isn't signed in on ${machine}. Sign in to it in ${configurePage("accounts")}.`,
+  /** The same where the folders of the harness's accounts there are away with their disk (agent accounts.ts `accountAway`). */
+  accountsAway: (harness: string, machine: string) =>
+    `${harness}'s account folder on ${machine} isn't there, as when its disk is away, so nothing starts there. Once it is back, start the session again.`,
   /** "Sign spare in on macbook": `accounts`, any one of which will do; `forWhat`, " for Codex". */
   signIn: (accounts: readonly string[], machine: string, forWhat: string) =>
     `Sign ${accounts.join(" or ")} in${forWhat} on ${machine}`,

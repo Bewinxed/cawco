@@ -297,6 +297,12 @@ type ModeRefused<Status extends 400 | 502> = ReturnType<
 >;
 
 export interface ClosureContext {
+  /** Whether the folder of account `accountId` is not on `machineId` now, as when its disk is away (launch-accounts.ts). */
+  accountAway: (
+    machineId: string,
+    harness: HarnessKind,
+    accountId: string
+  ) => boolean;
   accountKindRefusal: (
     provider: string,
     kind: AccountKind,

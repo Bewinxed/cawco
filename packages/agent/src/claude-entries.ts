@@ -6,7 +6,7 @@
  * session's files ({@link withSession}).
  */
 import type { Dirent } from "node:fs";
-import { lstat, readdir } from "node:fs/promises";
+import { lstat, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -16,10 +16,12 @@ import {
   SESSION_ENTRIES,
   type SessionEntry,
 } from "@cawco/core/paths/claude";
+import { storeWords } from "@cawco/core/words/harness";
 import { Effect } from "effect";
 import {
   type Absence,
   absenceOf,
+  folderEntries,
   folderStore,
   lastSeen,
   recorded,
@@ -43,21 +45,6 @@ const TRANSCRIPT = ".jsonl";
 
 /** One session's entries in one config dir, as paths relative to it. */
 export type SessionIndex = Map<string, string[]>;
-
-/** A dir's entries; none when it is not there. */
-export const entriesOf = async (dir: string): Promise<Dirent[]> => {
-  try {
-    return await readdir(dir, { withFileTypes: true });
-  } catch (error) {
-    if (
-      isGone(error) ||
-      (error instanceof Error && "code" in error && error.code === "ENOTDIR")
-    ) {
-      return [];
-    }
-    throw error;
-  }
-};
 
 const add = (index: SessionIndex, id: string, path: string): void => {
   const list = index.get(id);
@@ -116,6 +103,8 @@ interface DirRead {
   /** The first look in it that failed, for any reason but nothing being there. */
   failed?: unknown;
   index: SessionIndex;
+  /** The first look that failed at a folder that is there. */
+  refused?: unknown;
   /** The first look that failed beside `projects/`: what is there of each session is on no record. */
   sides?: unknown;
 }
@@ -127,8 +116,11 @@ const wordsOf = (error: unknown): string =>
 const readConfigDir = async (configDir: string): Promise<DirRead> => {
   const read: DirRead = { index: new Map() };
   const look = (dir: string, side = false): Promise<Dirent[]> =>
-    entriesOf(dir).catch((error: unknown) => {
+    folderEntries(dir).catch((error: unknown) => {
       read.failed ??= error;
+      if (!(error instanceof Error && isGone(error.cause))) {
+        read.refused ??= error;
+      }
       if (side) {
         read.sides ??= error;
       }
@@ -161,6 +153,21 @@ const readConfigDir = async (configDir: string): Promise<DirRead> => {
     }
   }
   return read;
+};
+
+/** Every per-session entry in one config dir that can be read, by session id. */
+export const indexReadable = async (configDir: string): Promise<SessionIndex> =>
+  (await readConfigDir(configDir)).index;
+
+/** Every per-session entry in one config dir that goes, by session id; throws when any of it that is there can't be read. What a link leads to that is away stays there, whatever becomes of the link. */
+export const indexToRetire = async (
+  configDir: string
+): Promise<SessionIndex> => {
+  const { index, refused } = await readConfigDir(configDir);
+  if (refused !== undefined) {
+    throw refused;
+  }
+  return index;
 };
 
 /** Every per-session entry in one config dir, by session id; throws when any of it can't be read. */
@@ -224,30 +231,64 @@ const heldOf = async (
   };
 };
 
+/** Where a dir leads: two names of one lead to the same. */
+const leadsTo = (dir: string): Promise<string> =>
+  realpath(dir).catch(() => dir);
+
+/** The conversations the hub names of each dir, by where the dir leads. */
+const namedIn = async (
+  ran: ReadonlyMap<string, readonly string[]>,
+  but: ReadonlySet<string>
+): Promise<Map<string, Set<string>>> => {
+  const named = new Map<string, Set<string>>();
+  for (const [dir, sessions] of ran) {
+    const at = await leadsTo(dir);
+    named.set(
+      at,
+      new Set(sessions).difference(but).union(named.get(at) ?? new Set())
+    );
+  }
+  return named;
+};
+
+/** What {@link readForSessions} is asked. */
+export interface SessionsAsk {
+  dirs: readonly string[];
+  /** Every conversation the hub says ran in each dir and is not marked gone, where it was the hub that asked (conversation-store.ts `unmet`). */
+  ran?: ReadonlyMap<string, readonly string[]>;
+  sessions: readonly string[];
+}
+
 /**
  * Each of `dirs` as it was read, and what is kept, of `sessions` alone, each
  * in one pass, and every conversation the dirs hold put on record
  * (conversation-store.ts). Run on the stores thread (stores/ops.ts
  * `claude.entries`): a machine's dirs hold thousands of project folders.
  */
-export const readForSessions = async (ask: {
-  dirs: readonly string[];
-  sessions: readonly string[];
-}): Promise<SessionsRead> => {
+export const readForSessions = async (
+  ask: SessionsAsk
+): Promise<SessionsRead> => {
   const asked = new Set(ask.sessions);
+  const keptWalk = await claudeStore(keptClaudeDir()).walk();
+  const keptIds = new Set([...keptWalk.held.values()].flat());
+  const { ran } = ask;
+  const named = ran && (await namedIn(ran, keptIds));
   const dirs = new Map<string, StoredRead>();
   for (const dir of new Set(ask.dirs)) {
     const store = claudeStore(dir);
     const walk = await store.walk();
     dirs.set(dir, {
       ...(await heldOf(dir, walk, asked)),
-      look: await recorded(store, walk),
+      look: await recorded(
+        store,
+        walk,
+        named && (named.get(await leadsTo(dir)) ?? new Set())
+      ),
     });
   }
-  const kept = keptClaudeDir();
   return {
     dirs,
-    kept: await heldOf(kept, await claudeStore(kept).walk(), asked),
+    kept: await heldOf(keptClaudeDir(), keptWalk, asked),
     seen: await lastSeen(
       "claude",
       [...dirs.values()].map(({ look }) => look),
@@ -266,6 +307,11 @@ export const absentIn = (
     return { proven: false, why: kept.failed };
   }
   const looks = [...dirs].map(([dir, { look }]) => ({ dir, look }));
+  const unasked = looks.find(({ dir, look }) => dir === own && look.unasked);
+  if (unasked) {
+    // Before the hub's first pass, nothing tells the store from a folder in its place.
+    return { proven: false, why: storeWords.unmet(unasked.look.root) };
+  }
   return absenceOf(
     seen.get(sessionId),
     looks.filter(({ dir }) => dir === own).map(({ look }) => look),
@@ -350,7 +396,7 @@ export const transcriptIn = async (
       return exact;
     }
   }
-  for (const project of await entriesOf(projects)) {
+  for (const project of await folderEntries(projects)) {
     if (!(project.isDirectory() || project.isSymbolicLink())) {
       continue;
     }

@@ -49325,6 +49325,7 @@
           "not-written",
           "restart-lost",
           "start-refused",
+          "store-unread",
           "workspace-copy-broken"
         ]
       },
@@ -54230,6 +54231,13 @@
           "authReason": {
             "description": "What is wrong with this harness here, without credential data: its\nversion refused, pi's sign-in check failed, or OpenCode's server\nrefusing to start (and not tried again until its inputs change). The\nhome marks the machine at fault with it, so a harness nobody has signed\nin to or set up says that in {@link auth} alone.",
             "type": "string"
+          },
+          "awayAccounts": {
+            "description": "Claude only: the accounts whose dirs CawCo has seen here and which are\nnot there now, as when their disk is away (agent accounts.ts\n`accountAway`). Nothing new goes to one, and a session on one that no\nother account takes starts there all the same: its machine says what is\naway, and starts it once that is back.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "capabilities": {
             "$ref": "#/components/schemas/HarnessCapabilities"

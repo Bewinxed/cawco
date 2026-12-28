@@ -471,26 +471,31 @@ interface WorkHolds {
  * Why a send waits, as its sender and the log are told: a stored
  * {@link SendHold}; `stopping`, a stop given before it that has still to end
  * the session's process (`stopStands`), after which it goes to the next one;
- * `folder`, a folder that has to stand again (folders-back.ts); or `offline`,
+ * `folder`, a folder that has to stand again, and `store`, its harness's
+ * conversations, which have to read again (places-back.ts); or `offline`,
  * its machine away past its reconnecting window, however long.
- * Those three are read off the stop, the session and the machine each time and
+ * Those four are read off the stop, the session and the machine each time and
  * stored as {@link STORED_AS} says: a rollback hands a pending send to the
  * build before this one, which leaves out a whole row with a value it does not
  * know (db/undone-trial.ts), and only reads this column to say why a send
  * waited.
  */
-export type SendWait = SendHold | "folder" | "offline" | "stopping";
+export type SendWait = SendHold | "folder" | "offline" | "stopping" | "store";
 
 /** How each {@link SendWait} no build before it knows is stored: as the hold those builds treat the same way. */
 const STORED_AS = {
   folder: "behind",
   offline: "agent",
   stopping: "behind",
+  store: "behind",
 } as const satisfies Record<Exclude<SendWait, SendHold>, SendHold>;
 
 /** `wait` as a send's record keeps it ({@link STORED_AS}). */
 const storedHold = (wait: SendWait): SendHold =>
-  wait === "folder" || wait === "offline" || wait === "stopping"
+  wait === "folder" ||
+  wait === "offline" ||
+  wait === "stopping" ||
+  wait === "store"
     ? STORED_AS[wait]
     : wait;
 
@@ -3809,8 +3814,9 @@ export const createSends = (ctx: SendsContext) => {
     if (stopStands(record.instanceId)) {
       return "stopping";
     }
-    if (ctx.db.waitsForFolder(record.instanceId)) {
-      return "folder";
+    const place = ctx.db.waitsForPlace(record.instanceId);
+    if (place) {
+      return place;
     }
     if (!ctx.db.startStands(record.instanceId)) {
       return "behind";

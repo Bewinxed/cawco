@@ -1,0 +1,1 @@
+ALTER TABLE `instances` ADD `store_unread` integer DEFAULT false NOT NULL;

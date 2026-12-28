@@ -114,6 +114,7 @@ const LOGGED: readonly Logged[] = [
       "workplace",
       "launched",
       "folder_gone",
+      "store_unread",
       "end_retry_at",
       "end_attempts",
       "owed_spawn",

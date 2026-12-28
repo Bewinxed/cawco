@@ -252,6 +252,7 @@ import {
   Scope,
 } from "effect";
 import {
+  accountAway,
   accountEnv,
   accountReports,
   changingSignins,
@@ -275,11 +276,12 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
-import { transcriptIn } from "../claude-entries";
+import { claudeStore, transcriptIn } from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
 import {
   absentFromDir,
   deleteConversation,
+  heardIn,
   keepConversations,
   notHeldHere,
 } from "../claude-kept";
@@ -293,14 +295,24 @@ import {
   writeLaunchSettings,
 } from "../claude-launch-files";
 import { joinedRows } from "../claude-rows";
-import { carryRefusal, carrySessions } from "../claude-sessions";
+import {
+  type CarryRequest,
+  carryRefusal,
+  carrySessions,
+} from "../claude-sessions";
 import {
   claudeHostVersion,
   claudeToStart,
   INITIALIZE_SAYS_VERSION_FROM,
   versionRefusal,
 } from "../claude-version";
-import { conversationMissing } from "../conversation-store";
+import {
+  conversationMissing,
+  folderShut,
+  type StartPlace,
+  StoreUnread,
+  startWaits,
+} from "../conversation-store";
 import { letGo, runPromise, runSync } from "../daemon-runtime";
 import { onBranchMoved } from "../default-branch";
 import {
@@ -353,6 +365,7 @@ import {
   type SessionCarry,
   type SessionControls,
   type SomeControls,
+  type StartAsk,
   type TranscriptSpan,
   type TurnExtras,
   unreadSendsHeld,
@@ -1003,7 +1016,7 @@ class PlaceLooks {
  * there, else `~/.claude`.
  */
 async function launchAccountOf(
-  spec: SpawnPayload
+  spec: Pick<SpawnPayload, "accountDir" | "homeLoginMove">
 ): Promise<string | undefined> {
   if (spec.accountDir) {
     return spec.accountDir.accountId;
@@ -1018,6 +1031,25 @@ async function launchAccountOf(
     ? move.accountId
     : undefined;
 }
+
+/** The conversation `ask` names carried whole into `configDir`, for a start there; thrown, saying why, where it can't be. */
+const broughtInto = async (
+  configDir: string,
+  ask: CarryRequest
+): Promise<void> => {
+  const carried = (await carrySessions([ask])).get(ask.sessionId);
+  if (!(carried && "error" in carried)) {
+    return;
+  }
+  const { cause, error } = carried;
+  if (cause instanceof StoreUnread) {
+    throw startWaits("claude", cause.why);
+  }
+  throw new Error(
+    `Claude Code's conversation could not be brought into ${configDir}: ${error}`,
+    { cause }
+  );
+};
 
 /**
  * Fork `asked` with a conversation of its own in `configDir`, filed for
@@ -6965,6 +6997,24 @@ class ClaudeHarness implements Harness<"claude"> {
     return claudeLaunchSpill(spec, cwd, workspace, await launchAccountOf(spec));
   }
 
+  /** Its account's config dir, from what is kept of it where a clean-up took it there; none where that dir isn't the account's own now (accounts.ts `accountAway`). */
+  async startsIn(ask: StartAsk): Promise<StartPlace> {
+    // A start with neither is refused in words by its launch.
+    const account =
+      ask.accountDir || ask.homeLoginMove
+        ? await launchAccountOf(ask)
+        : undefined;
+    const configDir = sessionConfigDir({ accountId: account ?? null });
+    return {
+      hears: (id) => heardIn(configDir, id),
+      folder: projectSlug(await realpath(ask.cwd).catch(() => ask.cwd)),
+      shut: async () =>
+        (await folderShut(join(keptClaudeDir(), "projects"))) ??
+        (account === undefined ? undefined : await accountAway(account)),
+      store: claudeStore(configDir),
+    };
+  }
+
   async spawn(
     asked: SpawnPayload,
     given: HarnessContext
@@ -7021,17 +7071,13 @@ class ClaudeHarness implements Harness<"claude"> {
               )
       : undefined;
     if (resume) {
-      // A conversation goes on in the dir it runs in now, carried whole
-      // into it first, for the launch that places a row on its account
-      // carries it here.
-      const carried = (
-        await carrySessions([{ sessionId: resume.sessionKey, ...place, cwd }])
-      ).get(resume.sessionKey);
-      if (carried && "error" in carried) {
-        throw new Error(
-          `Claude Code's conversation could not be brought into ${configDir}: ${carried.error}`
-        );
-      }
+      // A conversation goes on in the dir it runs in now: the launch that
+      // places a row on its account carries it here.
+      await broughtInto(configDir, {
+        sessionId: resume.sessionKey,
+        ...place,
+        cwd,
+      });
       const gone = await missing?.();
       if (gone) {
         throw gone;

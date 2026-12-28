@@ -4144,6 +4144,7 @@ const HarnessReportShape = /* @__PURE__ */ builtOnUse(() =>
       accounts: z.array(AccountReportShape.unwrap()).optional(),
       auth: AuthStateShape.unwrap(),
       authReason: z.string().optional(),
+      awayAccounts: z.array(z.string()).optional(),
       capabilities: HarnessCapabilitiesShape.unwrap(),
       harness: HarnessKindShape.unwrap(),
       installed: z.boolean(),

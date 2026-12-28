@@ -150,6 +150,7 @@ import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_COMMIT_MAKERS,
   CONTROL_GIVE_UP_STORE,
+  CONTROL_HEARS_OF,
   CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_SEARCH_TRANSCRIPTS,
   CONTROL_TRANSCRIPT_PLACES,
@@ -4202,6 +4203,9 @@ const startDaemon = (rediscover = false) =>
       folderMoveLane
     );
     supervisor.declareControl(CONTROL_GIVE_UP_STORE, giveUp);
+    supervisor.declareControl(CONTROL_HEARS_OF, (ask) =>
+      supervisor.hearsOf(ask)
+    );
     supervisor.declareControl(
       CONTROL_FOLDER_MOVE_DROP,
       folderMoveDrop,

@@ -528,6 +528,7 @@ const SCHEMAS = {
           sessionId: text,
         })
       ),
+      whole: optional(literal(true)),
     }),
   ]),
   spinOffHeld: tuple([text]),
@@ -535,6 +536,14 @@ const SCHEMAS = {
   folderCommands: tuple([text, maybe(text), maybe(text)]),
   gitChanges: tuple([text, text]),
   giveUpStore: tuple([picklist(HARNESSES), absolute]),
+  hearsOf: tuple([
+    object({
+      accountId: nullable(text),
+      cwd: text,
+      harness: picklist(HARNESSES),
+      sessionId: nullable(text),
+    }),
+  ]),
   folderChanged: tuple([text]),
   folderFiles: tuple([text]),
   folderWork: tuple([texts, texts]),

@@ -846,15 +846,21 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         ? ctx.workItems.copyLost(process.id)
         : undefined;
     // Its folder is gone: what it was sent waits for one to stand there
-    // again (folders-back.ts). A work item's ends with its failure.
+    // again (places-back.ts). A work item's ends with its failure.
     const awaitsFolder = kind === "folder-gone" && !process.workItemId;
     if (awaitsFolder) {
-      ctx.db.noteFolderGone(process.id);
+      ctx.db.noteAwaits(process.id, "folder");
+    }
+    // Its conversation can't be read: what it was sent waits for that, and
+    // starts it then, its work item open meanwhile.
+    const unread = kind === "store-unread";
+    if (unread) {
+      ctx.db.noteAwaits(process.id, "store");
     }
     ctx.processFailed(
       process.id,
       lost ? `${why}\n\n${lost}` : why,
-      awaitsFolder ? "not-written" : asLastErrorKind(kind)
+      awaitsFolder || unread ? "not-written" : asLastErrorKind(kind)
     );
   };
 

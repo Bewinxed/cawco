@@ -134,6 +134,7 @@ import type {
   FolderFiles,
   FolderPatch,
   GitChanges,
+  HearsOf,
   KeepConversationsRequest,
   MessagesAsk,
   PermissionModeSet,
@@ -422,6 +423,7 @@ interface ControlTable {
   gitChanges: Entry<[dir: string, since: string], GitChanges>;
   gitPost: Entry<[ask: ForgeAsk], ForgeVerdict>;
   giveUpStore: Unread<[harness: HarnessKind, root: string]>;
+  hearsOf: Entry<[ask: HearsOf], boolean>;
   hostOutputs: Entry<[asked: HostScratchAsk], OutputsListed>;
   hostScratchRemove: Unread<[asked: HostScratchAsk]>;
   inputsAdmit: Entry<

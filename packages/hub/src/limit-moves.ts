@@ -101,6 +101,7 @@ type MoverRow = ReturnType<DbShape["getInstancesByIds"]>[number];
 export type LimitMovesContext = Pick<
   ClosureContext,
   | "SETTLED"
+  | "accountAway"
   | "accountProviderFor"
   | "accountWords"
   | "admission"
@@ -2343,12 +2344,16 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * was owed, a wake, the sweep's of a work item asleep, and one its machine
    * refused. So a sign-in lost between two processes fails no work item, as
    * one lost in a turn doesn't. Whether it is held: false for one that never
-   * began a conversation, which has nothing to wait with.
+   * began a conversation, which has nothing to wait with, and for one whose
+   * account's folder is not there: nobody can sign that in, and its machine
+   * says what is away and starts it once it is back (places-back.ts).
    */
   const holdSignedOut = (instanceId: string): boolean => {
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     if (
       !(row && signedOutLeave(row)) ||
+      (row.accountId !== null &&
+        ctx.accountAway(row.machineId, row.harness, row.accountId)) ||
       ctx.atLimit.credentialMoveTo(row.id) !== undefined ||
       !ctx.atLimit.holdSignedOut(row.id)
     ) {

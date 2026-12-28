@@ -176,10 +176,12 @@ import {
   absentAnywhere,
   absentFrom,
   conversationMissing,
+  folderShut,
   forgetStoresIn,
   lookAt,
   notHeld,
   provenAbsent,
+  type StartPlace,
   type Store,
 } from "../conversation-store";
 import {
@@ -208,6 +210,7 @@ import type {
   ServerStopRequest,
   SessionCarry,
   SomeControls,
+  StartAsk,
   TranscriptSpan,
 } from "../harness";
 import {
@@ -1536,6 +1539,10 @@ const opencodeStore = (root: string): Store => ({
   harness: "opencode",
   root,
   walk: async () => {
+    const shut = await folderShut(root);
+    if (shut !== undefined) {
+      return { faults: new Map([["", shut]]), held: new Map() };
+    }
     try {
       const ids = await storeWork(
         "opencode.heldIds",
@@ -1551,17 +1558,25 @@ const opencodeStore = (root: string): Store => ({
 /** What OpenCode calls its database, in its data dir. */
 const OPENCODE_DATABASE = "opencode.db";
 
-/** Whether session `sessionKey`, which no database here holds, is gone: `opencodeStore` of the server it ran on. */
-const opencodeAbsent = async (sessionKey: string): Promise<Absence> => {
-  const { account, view } = homeParts((await readHomes())[sessionKey] ?? "");
-  let home = opencodeDataDir();
+/** The store of the server of home `home` ({@link homeOf}). */
+const storeOfHome = (home: string): Store => {
+  const { account, view } = homeParts(home);
+  let dir = opencodeDataDir();
   if (view !== undefined) {
-    home = join(opencodeViewHome(view, account), "opencode");
+    dir = join(opencodeViewHome(view, account), "opencode");
   } else if (account !== undefined) {
-    home = join(opencodeAccountHome(account), "opencode");
+    dir = join(opencodeAccountHome(account), "opencode");
   }
-  return await absentFrom(opencodeStore(home), sessionKey);
+  return opencodeStore(dir);
 };
+
+/** The store of the server session `sessionKey` ran on. */
+const storeOfSession = async (sessionKey: string): Promise<Store> =>
+  storeOfHome((await readHomes())[sessionKey] ?? "");
+
+/** Whether session `sessionKey`, which no database here holds, is gone from the server it ran on. */
+const opencodeAbsent = async (sessionKey: string): Promise<Absence> =>
+  await absentFrom(await storeOfSession(sessionKey), sessionKey);
 
 /**
  * Why a resume, a fork or a send of `sessionKey` failed, from the error its server
@@ -7642,6 +7657,16 @@ class OpencodeHarness implements Harness<"opencode"> {
     workspace: string
   ): Promise<{ dir: string; spec: SpawnPayload }> {
     return { dir: workspaceSpillDir(workspace, spec.instanceId), spec };
+  }
+
+  /** The database of the server its conversation is on; a new one's, its account's, but in a workspace, whose server is known only as it starts. */
+  async startsIn(ask: StartAsk): Promise<StartPlace | undefined> {
+    if (ask.resume) {
+      return { store: await storeOfSession(ask.resume.sessionKey) };
+    }
+    return ask.workspace
+      ? undefined
+      : { store: storeOfHome(homeOf(ask.accountDir?.accountId)) };
   }
 
   spawn(spec: SpawnPayload, ctx: HarnessContext): Promise<HarnessSession> {

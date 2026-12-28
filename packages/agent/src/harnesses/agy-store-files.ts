@@ -332,7 +332,7 @@ export const conversationDatabase = (store: AgyStore, id: string): string =>
 const DATABASE = ".db";
 
 /** Store `store` as one of conversations: its databases, one each. */
-const conversationsOf = (store: AgyStore): Store =>
+export const conversationsOf = (store: AgyStore): Store =>
   folderStore({
     depth: 0,
     harness: "agy",

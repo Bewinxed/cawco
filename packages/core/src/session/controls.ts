@@ -486,6 +486,8 @@ export interface KeepConversationsRequest {
   left: StoredConversation[];
   /** Their work is over: Claude Code's to clean up again, whole, by the times their files have. */
   over: StoredConversation[];
+  /** `keep` and `over` name every conversation the hub has of the machine. */
+  whole?: true;
 }
 
 /** What {@link CONTROL_KEEP_CONVERSATIONS} came to. */
@@ -518,6 +520,26 @@ export const CONTROL_KEEP_CONVERSATIONS = "keepConversations";
  * no file is touched.
  */
 export const CONTROL_GIVE_UP_STORE = "giveUpStore";
+
+/** What {@link CONTROL_HEARS_OF} is asked: a session whose last start found its harness's conversations unreadable. */
+export interface HearsOf {
+  /** The account it starts on; null: none. */
+  accountId: string | null;
+  /** The folder it starts in. */
+  cwd: string;
+  harness: HarnessKind;
+  /** The conversation it goes on; null: it has none yet. */
+  sessionId: string | null;
+}
+
+/**
+ * Machine control (arg: {@link HearsOf}): whether a start of the session would
+ * now hear of its conversation, that it is there or that it is gone, or could
+ * begin one; false
+ * while the store it is in does not read (agent conversation-store.ts
+ * `hearsOf`). It starts nothing.
+ */
+export const CONTROL_HEARS_OF = "hearsOf";
 
 /**
  * The models a harness can run on this machine, each with the context window

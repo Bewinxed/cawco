@@ -1323,9 +1323,17 @@ export const instances = sqliteTable(
     /**
      * Its last start was refused as no folder stands where it works (core
      * relaunch.ts `folder-gone`): what it was sent waits, and it starts once
-     * one does (folders-back.ts). Cleared by its next start.
+     * one does (places-back.ts). Cleared by its next start.
      */
     folderGone: integer("folder_gone", { mode: "boolean" })
+      .notNull()
+      .default(false),
+    /**
+     * Its last start was refused as its harness's store of conversations did
+     * not read (core relaunch.ts `store-unread`): what it was sent waits, and
+     * it starts once that does (places-back.ts). Cleared by its next start.
+     */
+    storeUnread: integer("store_unread", { mode: "boolean" })
       .notNull()
       .default(false),
     endReason: text("end_reason"),

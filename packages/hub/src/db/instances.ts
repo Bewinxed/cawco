@@ -184,6 +184,22 @@ const sessionLists = {
     ),
 };
 
+/** A session whose start was refused for a place its machine has to have, and what says whether it has it (places-back.ts). */
+export type AwaitingPlace = {
+  accountId: string | null;
+  cwd: string;
+  harness: HarnessKind;
+  id: string;
+  machineId: string;
+} & (
+  | {
+      /** The folder that has to stand: its own, or the repository its own is cut from. */
+      folder: MachinePath | string;
+      waits: "folder";
+    }
+  | { sessionId: string | null; waits: "store" }
+);
+
 /**
  * A session's row as the hub's readers take it: no hub-private column. What
  * its harness reported it has is not in it (schema.ts `instanceTooling`),
@@ -198,6 +214,7 @@ export type PublicInstanceRow = Omit<
   | "machineRemoved"
   | "scratchWorktree"
   | "folderGone"
+  | "storeUnread"
   | "launched"
   | "workplace"
   | "endRetryAt"
@@ -380,6 +397,7 @@ const {
   machineRemoved: _machineRemoved,
   scratchWorktree: _scratchWorktree,
   folderGone: _folderGone,
+  storeUnread: _storeUnread,
   launched: _launched,
   workplace: _workplace,
   endReason: _endReason,
@@ -698,6 +716,8 @@ export interface InstancesDb {
     lineId: string,
     after: readonly string[]
   ) => void;
+  /** The sessions whose start waits for a place on their machines ({@link noteAwaits}). */
+  readonly awaitingPlaces: () => AwaitingPlace[];
   /**
    * Rows by id as the board reads them, listed or not: the ancestors a
    * listed row nests under, which the board carries with it. Never one the
@@ -792,12 +812,6 @@ export interface InstancesDb {
   ) => void;
   /** Transcript deletion follows confirmed process exit, never precedes it. */
   readonly finishTranscriptDelete: (id: string) => void;
-  /** The sessions failed for a folder that is gone, each with the folder that has to stand: its own, or the repository its own is cut from. */
-  readonly foldersGone: () => {
-    folder: MachinePath | string;
-    id: string;
-    machineId: string;
-  }[];
   /** Every former id, by the id its session has now ({@link instanceIdOf}). */
   readonly formerIds: () => Record<string, string>;
   /**
@@ -980,6 +994,8 @@ export interface InstancesDb {
     | undefined;
   /** Whether no launch of session `id` was ever granted; one from before that was kept, by whether its harness ever named its conversation. */
   readonly neverLaunched: (id: string) => boolean;
+  /** Session `id`, failed for a folder that is gone or for conversations that don't read, starts once that is there (schema `folderGone`, `storeUnread`). */
+  readonly noteAwaits: (id: string, place: AwaitingPlace["waits"]) => void;
   /**
    * The name the session's first user message gives it, for a row nobody named.
    * Write-once and never over a given title: a spawn's headline, or a custom
@@ -988,8 +1004,6 @@ export interface InstancesDb {
    */
   readonly noteDerivedTitle: (id: string, derivedTitle: string) => boolean;
   readonly noteEndFailure: (id: string, error: string) => void;
-  /** Session `id`, failed for a folder that is gone, starts once one stands there (schema `folderGone`). */
-  readonly noteFolderGone: (id: string) => void;
   /**
    * The effort the session's agent read back from its harness (`EFFORT_READ`),
    * as the harness named it: a level this build does not know is kept, and
@@ -1404,8 +1418,8 @@ export interface InstancesDb {
       >
     >
   ) => void;
-  /** Whether session `id` waits for its folder ({@link noteFolderGone}). */
-  readonly waitsForFolder: (id: string) => boolean;
+  /** What session `id` waits for on its machine ({@link noteAwaits}). */
+  readonly waitsForPlace: (id: string) => AwaitingPlace["waits"] | undefined;
   /**
    * Every session that went on as `id`, each before it back to the first:
    * folded into it ({@link instanceIdOf}), or standing and continued in it
@@ -1845,47 +1859,53 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .get();
       return !!row && !(row.launched ?? row.sessionId !== null);
     },
-    noteFolderGone: (id) => {
+    noteAwaits: (id, place) => {
       db.update(instances)
-        .set({ folderGone: true })
+        .set(place === "folder" ? { folderGone: true } : { storeUnread: true })
         .where(eq(instances.id, id))
         .run();
     },
-    waitsForFolder: (id) =>
-      db
-        .select({ id: instances.id })
+    waitsForPlace: (id) => {
+      const row = db
+        .select({
+          folderGone: instances.folderGone,
+          storeUnread: instances.storeUnread,
+        })
         .from(instances)
-        .where(
-          and(
-            eq(instances.id, id),
-            eq(instances.folderGone, true),
-            eq(instances.status, "error")
-          )
-        )
-        .get() !== undefined,
-    foldersGone: () =>
+        .where(and(eq(instances.id, id), eq(instances.status, "error")))
+        .get();
+      if (row?.folderGone) {
+        return "folder";
+      }
+      return row?.storeUnread ? "store" : undefined;
+    },
+    awaitingPlaces: () =>
       db
         .select({
+          accountId: instances.accountId,
           cwd: instances.cwd,
+          folderGone: instances.folderGone,
+          harness: instances.harness,
           id: instances.id,
           machineId: instances.machineId,
           own: instances.scratchWorktree,
+          sessionId: instances.sessionId,
         })
         .from(instances)
         .where(
           and(
-            eq(instances.folderGone, true),
+            or(eq(instances.folderGone, true), eq(instances.storeUnread, true)),
             eq(instances.status, "error"),
             eq(instances.machineRemoved, false),
             isNull(instances.endIntent)
           )
         )
         .all()
-        .map(({ cwd, id, machineId, own }) => ({
-          folder: own?.root ?? cwd,
-          id,
-          machineId,
-        })),
+        .map(({ folderGone, own, sessionId, ...row }): AwaitingPlace =>
+          folderGone
+            ? { ...row, folder: own?.root ?? row.cwd, waits: "folder" }
+            : { ...row, sessionId, waits: "store" }
+        ),
     workplaceOf: (id) =>
       db
         .select({ workplace: instances.workplace })
@@ -2435,6 +2455,7 @@ export const instancesDb = (core: DbCore): InstancesDb => {
             // daemon reconnect instant.
             status: "starting",
             folderGone: false,
+            storeUnread: false,
             spawnedAt: now,
             ...(keepTurn ? {} : { turnOpenAt: null }),
             // The start this opens it for takes the place of any before it.

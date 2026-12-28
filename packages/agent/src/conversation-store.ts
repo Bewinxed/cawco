@@ -14,13 +14,27 @@
  * | has the mark                              | the store         | is gone, once every folder of it read |
  * | has none, and one is on record there      | in its place, as while its disk is away | may be in the store |
  * | has none, one on record there, but conversations in it older than the last look at that one | a store of its own, marked | is gone |
- * | has none, none on record, a conversation in it | a store found now, marked | is gone                 |
+ * | has none, none on record, a conversation in it | a store found now, marked | is gone, but for what the hub names as having run there (below) |
  * | has none, and the person said that the one on record there is gone for good | what is there now | is gone          |
  * | has none, none on record, nothing in it   | never used here   | was never here, or its disk was away before CawCo first looked: a start or a delete, asked of one that ran, waits; a lookup answers that it is not held |
  *
  * And of a conversation on record in a store or a folder of one that can't
  * be read now, wherever it was found besides, that place may hold files of
  * it still ({@link lastSeen}).
+ *
+ * THE FIRST LOOK KNOWS OF NO MARK, so a folder with a conversation in it may
+ * be the store, or stand in the place of one whose disk was away already.
+ * What it can know is what the hub names as having run there: each of those
+ * that is not in it is put on its record as {@link StoreRecord.unmet}, and
+ * is never said to be gone by that store. It is once it is found anywhere,
+ * or once the person says that nothing else was there ({@link giveUp}). A
+ * folder that holds one of them is the store they were in, whenever it was
+ * last written to.
+ *
+ * NOTHING STARTS ON A STORE THAT DOES NOT READ ({@link refuseShut}): asked
+ * once before every start, whichever the harness (harness.ts `startsIn`), and
+ * again while the session waits, until a start would hear of its
+ * conversation ({@link hearsOf}).
  *
  * A folder in a store's place is never marked, however much is written into
  * it, as nothing tells it from the folder of a disk that is away: one a
@@ -47,7 +61,7 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
 import { makeLock } from "@cawco/core/keyed-lock";
@@ -55,7 +69,7 @@ import { conversationStoresDir } from "@cawco/core/paths/harnesses";
 import { conversationGone, KindedError } from "@cawco/core/relaunch";
 import { writeStateFile } from "@cawco/core/state-file";
 import { controlWords } from "@cawco/core/words/controls";
-import { harnessWords } from "@cawco/core/words/harness";
+import { harnessWords, storeWords } from "@cawco/core/words/harness";
 import { Option, Schema } from "effect";
 import { sameEntry } from "./relocate";
 
@@ -70,14 +84,6 @@ export type Absence =
   | { readonly proven: true }
   | (Unread & { readonly never?: true; readonly proven: false });
 
-/** `store` holds no conversation at all, as said of it. */
-const holdsNone = (store: string): string =>
-  `nothing is stored in ${store}, as when its disk is away`;
-
-/** The folder at `store` is not the store that was there. */
-const inItsPlace = (store: string): string =>
-  `${store} isn't the folder it was, as when its disk is away`;
-
 /** A conversation whose store can't be read now, so it can be neither found nor said to be gone (core frames.ts `ControlRefusal` `store-unread`). */
 export class StoreUnread extends Error {
   readonly harness: HarnessKind;
@@ -85,6 +91,7 @@ export class StoreUnread extends Error {
   readonly never: boolean;
   /** The root of the store that is not there ({@link Unread}). */
   readonly store: string | undefined;
+  readonly why: string;
 
   constructor(
     harness: HarnessKind,
@@ -95,6 +102,7 @@ export class StoreUnread extends Error {
     this.harness = harness;
     this.never = never === true;
     this.store = store;
+    this.why = why;
   }
 }
 
@@ -113,22 +121,19 @@ export const notHeld = (harness: HarnessKind, absence: Absence): null => {
   return null;
 };
 
-/**
- * What a session is told that starts on a conversation its harness has none
- * of: that it is gone; else that the store can't be read, which is no word
- * on the conversation, and keeps all the session was sent for its next start
- * (core relaunch.ts `not-written`).
- */
+/** What a session is told that can't start as its harness's store does not read, for `why`: no word on its conversation, and all it was sent waits for the store (core relaunch.ts `store-unread`). */
+export const startWaits = (harness: HarnessKind, why: string): KindedError =>
+  new KindedError(
+    "store-unread",
+    harnessWords.storeUnreadAtStart(harnessName(harness), why)
+  );
+
+/** What a session is told that starts on a conversation its harness has none of: that it is gone; else that the store can't be read ({@link startWaits}). */
 export const conversationMissing = (
   harness: HarnessKind,
   absence: Absence
 ): KindedError =>
-  absence.proven
-    ? conversationGone()
-    : new KindedError(
-        "not-written",
-        harnessWords.storeUnreadAtStart(harnessName(harness), absence.why)
-      );
+  absence.proven ? conversationGone() : startWaits(harness, absence.why);
 
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -144,6 +149,8 @@ const StoreRecordSchema = Schema.Struct({
   held: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   /** What its mark says. */
   id: Schema.String,
+  /** The conversations the hub named that were not in it at the first look it named any (module doc); absent before that look. */
+  unmet: Schema.optional(Schema.Array(Schema.String)),
 });
 type StoreRecord = typeof StoreRecordSchema.Type;
 
@@ -260,6 +267,8 @@ export interface StoreLook {
   /** Why its root, which is there, did not read: whether it is the store that was is not known. */
   readonly refused?: string;
   readonly root: string;
+  /** The hub never named what ran in it, so what is not in it is no word yet ({@link StoreRecord.unmet}). */
+  readonly unasked?: true;
   /** Why a folder in it did not read whose conversations are not on record: any may be there. */
   readonly unknown?: string;
 }
@@ -338,9 +347,24 @@ const foundAt = async (
   return { ...record, at };
 };
 
-/** `record` as `walk` found its store now: a folder that did not read keeps what was on record of it. */
-const readNow = (record: StoreRecord, walk: StoreWalk): StoreRecord => ({
+/** Whether `walk` found conversation `id`. */
+const holdsOne = ({ held }: StoreWalk, id: string): boolean =>
+  held.values().some((ids) => ids.includes(id));
+
+/** `record` as `walk` found its store now: a folder that did not read keeps what was on record of it. `named`: what the hub says ran there, which the first look it is named to holds against it ({@link StoreRecord.unmet}). */
+const readNow = (
+  record: StoreRecord,
+  walk: StoreWalk,
+  named: ReadonlySet<string> | undefined
+): StoreRecord => ({
   ...record,
+  ...((record.unmet ?? named)
+    ? {
+        unmet: [...new Set(record.unmet ?? named)]
+          .filter((id) => !holdsOne(walk, id))
+          .toSorted(),
+      }
+    : {}),
   held: Object.fromEntries(
     [
       ...Object.entries(record.held).filter(
@@ -361,15 +385,19 @@ const lastHere = async (
 
 /**
  * Whether the unmarked folder at `root`, where the stores `known` were, is a
- * store of its own: a folder of conversations in it has not changed since
- * before one of them was last there, so none of it was made in its place. A
- * disk that was away as CawCo first looked is back so.
+ * store of its own: it holds a conversation one of them was named and never
+ * had, or a folder of conversations in it has not changed since before one
+ * of them was last there, so none of it was made in its place. A disk that
+ * was away as CawCo first looked is back so.
  */
 const isItsOwn = async (
   { harness, root }: Pick<Store, "harness" | "root">,
   known: readonly StoreRecord[],
   walk: StoreWalk
 ): Promise<boolean> => {
+  if (known.some(({ unmet }) => unmet?.some((id) => holdsOne(walk, id)))) {
+    return true;
+  }
   const here = Math.max(
     ...(await Promise.all(known.map((one) => lastHere(harness, one))))
   );
@@ -389,14 +417,15 @@ const isItsOwn = async (
 const putOnRecord = async (
   { harness, root }: Pick<Store, "harness" | "root">,
   was: StoreRecord,
-  walk: StoreWalk
+  walk: StoreWalk,
+  named: ReadonlySet<string> | undefined
 ): Promise<StoreLook> => {
   const { faults } = walk;
   const record = await foundAt(was, root);
   if (!record) {
     return { faults, root };
   }
-  const now = readNow(record, walk);
+  const now = readNow(record, walk, named);
   const file = recordFile(harness, now.id);
   if (Bun.deepEquals(now, was)) {
     const date = new Date();
@@ -412,6 +441,7 @@ const putOnRecord = async (
     faults,
     id: now.id,
     root,
+    ...(now.unmet === undefined ? { unasked: true } : {}),
     ...(unknown === undefined ? {} : { unknown }),
   };
 };
@@ -441,10 +471,11 @@ const knownAt = async (
   return { given, known };
 };
 
-/** What `read`, a walk through the store at `root`, comes to, by the marks and the records (module doc), which are kept as it found them. */
+/** What `read`, a walk through the store at `root`, comes to, by the marks and the records (module doc), which are kept as it found them. `named`: the conversations the hub says ran in it, where the asker knows. */
 export const recorded = async (
   store: Pick<Store, "harness" | "root" | "unmarked">,
-  read: StoreWalk
+  read: StoreWalk,
+  named?: ReadonlySet<string>
 ): Promise<StoreLook> => {
   const { harness, root, unmarked } = store;
   const records = [...(await recordsOf(harness)).values()];
@@ -461,7 +492,7 @@ export const recorded = async (
     (fault !== undefined || !(await isItsOwn(store, known, walk)))
   ) {
     return {
-      away: fault ?? inItsPlace(root),
+      away: fault ?? storeWords.inItsPlace(root),
       faults,
       ...(stands && fault !== undefined ? { refused: fault } : {}),
       root,
@@ -476,7 +507,7 @@ export const recorded = async (
       held: {},
       id,
     };
-    return await putOnRecord(store, was, walk);
+    return await putOnRecord(store, was, walk, named);
   }
   const [first] = faults.values();
   return {
@@ -486,7 +517,7 @@ export const recorded = async (
     ...(first === undefined ? {} : { unknown: first }),
     ...(holds || given || first !== undefined
       ? {}
-      : { never: holdsNone(root) }),
+      : { never: storeWords.holdsNone(root) }),
   };
 };
 
@@ -517,13 +548,15 @@ const unreadOf = async (
     return () => ({ why: refused });
   }
   const [store = record.id] = record.at;
-  return () => ({ store, why: inItsPlace(store) });
+  return () => ({ store, why: storeWords.inItsPlace(store) });
 };
 
 /**
  * Why each of the conversations `ids` may still have files in a place that
  * can't be read now: it is on record in a store that is not there, and that
- * the person did not give up, or in a folder of one that did not read.
+ * the person did not give up, or in a folder of one that did not read; or it
+ * was named of a store, and is on no record as found ({@link
+ * StoreRecord.unmet}).
  * `looks`: the stores just looked through.
  */
 export const lastSeen = async (
@@ -533,7 +566,22 @@ export const lastSeen = async (
 ): Promise<Map<string, Unread>> => {
   const asked = new Set(ids);
   const seen = new Map<string, Unread>();
-  for (const record of (await recordsOf(harness)).values()) {
+  const records = [...(await recordsOf(harness)).values()];
+  const met = new Set(
+    records.flatMap(({ held }) => Object.values(held).flat())
+  );
+  for (const record of records) {
+    if (await givenUp(harness, record.id)) {
+      continue;
+    }
+    const [root = record.id] = record.at;
+    for (const id of asked.intersection(new Set(record.unmet))) {
+      if (!met.has(id)) {
+        seen.set(id, { store: root, why: storeWords.unmet(root) });
+      }
+    }
+  }
+  for (const record of records) {
     const unreadAt = await unreadOf(harness, record, looks);
     for (const [folder, there] of Object.entries(record.held)) {
       const unread = unreadAt(folder);
@@ -590,17 +638,44 @@ export const absenceOf = (
   return never ? { ...never, never: true, proven: false } : { proven: true };
 };
 
-/** The entries of the folder at `path`, or why it did not read. A link to a file is no folder of conversations, and nothing there at all holds none; a link that leads nowhere may lead to a disk away. */
-const entriesAt = async (path: string): Promise<Dirent[] | string> => {
+/** Whether the way to `path`, where nothing is, ends in a link that leads nowhere, itself or a folder above it: it may lead to a disk that is away. */
+const leadsNowhere = async (path: string): Promise<boolean> => {
+  for (let at = path; ; at = dirname(at)) {
+    const found = await lstat(at).catch(unlessGone(undefined));
+    if (found) {
+      return (
+        found.isSymbolicLink() && (await stat(at).then(() => false, isGone))
+      );
+    }
+    if (dirname(at) === at) {
+      return false;
+    }
+  }
+};
+
+/** The entries of the folder at `path`: none where nothing is there, or only a file. Thrown, in words, where it does not read, a link that leads nowhere among them. */
+export const folderEntries = async (path: string): Promise<Dirent[]> => {
   try {
     return await readdir(path, { withFileTypes: true });
   } catch (error) {
-    const none =
+    if (
       errnoCode(error) === "ENOTDIR" ||
-      (isGone(error) && !(await lstat(path).catch(unlessGone(undefined))));
-    return none ? [] : wordsOf(error);
+      (isGone(error) && !(await leadsNowhere(path)))
+    ) {
+      return [];
+    }
+    throw new Error(
+      isGone(error)
+        ? storeWords.leadsNowhere(path)
+        : storeWords.unread(path, errnoCode(error) ?? wordsOf(error)),
+      { cause: error }
+    );
   }
 };
+
+/** Why the folder at `path` does not read; undefined where it does, or nothing is there. */
+export const folderShut = (path: string): Promise<string | undefined> =>
+  folderEntries(path).then(() => undefined, wordsOf);
 
 /** A folder of conversations walked through. */
 const walkOf = async ({
@@ -610,7 +685,7 @@ const walkOf = async ({
 }: Pick<StoreFolder, "depth" | "idOf" | "root">): Promise<StoreWalk> => {
   const walk: StoreWalk = { faults: new Map(), held: new Map() };
   const look = async (folder: string, left: number): Promise<void> => {
-    const entries = await entriesAt(join(root, folder));
+    const entries = await folderEntries(join(root, folder)).catch(wordsOf);
     if (typeof entries === "string") {
       walk.faults.set(folder, entries);
       return;
@@ -659,12 +734,90 @@ export const absentAnywhere = async (
 ): Promise<Absence> =>
   absenceOf((await lastSeen(harness, [], [id])).get(id), []);
 
-/** Thrown where what is at `store`'s root is not the store that was ({@link StoreUnread}): what is put there is covered once its disk is back. */
+/** Thrown where what is at `store`'s root does not read, or is not the store that was ({@link StoreUnread}): what is put there is covered once its disk is back. */
 export const refuseAway = async (store: Store): Promise<void> => {
-  const { away, root } = await lookAt(store);
-  if (away !== undefined) {
-    throw new StoreUnread(store.harness, { store: root, why: away });
+  const { away, faults, refused, root } = await lookAt(store);
+  const why = away ?? faults.get("");
+  if (why !== undefined) {
+    throw new StoreUnread(
+      store.harness,
+      refused === undefined ? { store: root, why } : { why }
+    );
   }
+};
+
+/** Why what is at `store`'s root is not the store that was; undefined while it is, or none ever was. */
+export const standsIn = async (store: Store): Promise<string | undefined> =>
+  (await markAt(store.root)) === undefined
+    ? (await lookAt(store)).away
+    : undefined;
+
+/** Where a start keeps its conversation (harness.ts `startsIn`). */
+export interface StartPlace {
+  /** The folder of the store it writes in, where that is known before. */
+  readonly folder?: string;
+  /** Whether a start on conversation `id` hears of it, where more than the store says that. */
+  readonly hears?: (id: string) => Promise<boolean>;
+  /** Why the harness can't run there, though the store may read. */
+  readonly shut?: () => Promise<string | undefined>;
+  readonly store: Store;
+}
+
+/** Why nothing can start at `place` now: the store, the folder in it the start writes in, or one that conversation `id` was last seen in, does not read. */
+const shutAt = async (
+  { folder, shut, store }: StartPlace,
+  id: string | undefined
+): Promise<string | undefined> => {
+  const { harness, root } = store;
+  const records =
+    id === undefined ? [] : [...(await recordsOf(harness)).values()];
+  const folders = new Set([
+    "",
+    ...(folder === undefined ? [] : [folder]),
+    ...records
+      .filter(({ at }) => at.includes(root))
+      .flatMap(({ held }) => Object.entries(held))
+      .flatMap(([at, ids]) => (id && ids.includes(id) ? [at] : [])),
+  ]);
+  for (const one of folders) {
+    const why = await folderShut(join(root, one));
+    if (why !== undefined) {
+      return why;
+    }
+  }
+  return await shut?.();
+};
+
+/** Thrown where a start at `place`, on conversation `id` if it resumes one, can't read its store or write to it now ({@link startWaits}). */
+export const refuseShut = async (
+  place: StartPlace,
+  id: string | undefined
+): Promise<void> => {
+  const why = await shutAt(place, id);
+  if (why !== undefined) {
+    throw startWaits(place.store.harness, why);
+  }
+};
+
+/** Whether a start at `place` would hear of conversation `id` now, that it is there or that it is gone, or begin one, where it has none yet. */
+export const hearsOf = async (
+  place: StartPlace,
+  id: string | null
+): Promise<boolean> => {
+  if ((await shutAt(place, id ?? undefined)) !== undefined) {
+    return false;
+  }
+  if (id === null) {
+    return true;
+  }
+  const { hears, store } = place;
+  if (hears) {
+    return await hears(id);
+  }
+  const walk = await store.walk();
+  const look = await recorded(store, walk);
+  const seen = await lastSeen(store.harness, [look], [id]);
+  return holdsOne(walk, id) || absenceOf(seen.get(id), [look]).proven;
 };
 
 /**
@@ -681,7 +834,16 @@ const giveUpNow = async (harness: HarnessKind, root: string): Promise<void> => {
   let known = false;
   for (const record of records.filter(({ at }) => at.includes(root))) {
     known = true;
-    if (!((await isHere(record)) || (await givenUp(harness, record.id)))) {
+    if (await givenUp(harness, record.id)) {
+      continue;
+    }
+    if (await isHere(record)) {
+      // What it was named and never had was nowhere else.
+      await writeStateFile(
+        recordFile(harness, record.id),
+        JSON.stringify({ ...record, unmet: [] } satisfies StoreRecord)
+      );
+    } else {
       await writeGivenUp(harness, record.id, []);
     }
   }
@@ -751,6 +913,19 @@ const deleteOwedNow = async (
       await rm(givenUpFile(harness, record.id), { force: true });
     }
   }
+};
+
+/** The roots of every store of `harness` on record here, but of those the person gave up. */
+export const rootsOnRecord = async (
+  harness: HarnessKind
+): Promise<string[]> => {
+  const roots: string[] = [];
+  for (const { at, id } of (await recordsOf(harness)).values()) {
+    if (!(await givenUp(harness, id))) {
+      roots.push(...at);
+    }
+  }
+  return roots;
 };
 
 /** What is on record of every store in folder `path` forgotten, as CawCo took the conversations out and removed it. */

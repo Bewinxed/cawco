@@ -88,6 +88,7 @@ import {
   lookAt,
   notHeld,
   provenAbsent,
+  type StartPlace,
   type Store,
 } from "../conversation-store";
 import {
@@ -1098,6 +1099,12 @@ export const piStore = (): Store =>
         : undefined,
     root: join(piAgentDir(), "sessions"),
   });
+
+/** Where a pi session in `cwd` keeps its conversation. */
+export const piStartsIn = (cwd: string): StartPlace => ({
+  folder: basename(SessionManager.create(cwd).getSessionDir()),
+  store: piStore(),
+});
 
 /** What pi's session files end in. */
 const PI_SESSION = ".jsonl";

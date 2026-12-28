@@ -577,6 +577,8 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
    * and never read fails with it, saying why (sends.ts `failWithSession`).
    * Only when its machine had no place to write what the start needs is all
    * of it kept for its next start, which the reader makes once there is room.
+   * One whose conversation can't be read now goes on by itself once it can
+   * (places-back.ts), so its work item stays open, and its parent is told.
    * The owner's own session pushes that it failed (push.ts `sessionFailed`);
    * one another session directs tells that one, and the person too when its
    * turn was theirs; one with a live work item tells it by that item's
@@ -599,8 +601,11 @@ export const createCutTurns = (ctx: CutTurnsContext) => {
     ctx.escalateRoutedAsks(instanceId);
     const [row] = ctx.db.getInstancesByIds([instanceId]);
     const item = row?.workItemId ? ctx.db.workItem(row.workItemId) : undefined;
-    const directed =
-      row && !(item && isLive(item.state)) && controllerOf(row) !== null;
+    const ends =
+      item !== undefined &&
+      isLive(item.state) &&
+      ctx.db.waitsForPlace(instanceId) !== "store";
+    const directed = row && !ends && controllerOf(row) !== null;
     if (directed) {
       ctx.reportToParent(row, reason, true);
     }

@@ -9,7 +9,15 @@ import {
   symlink,
 } from "node:fs/promises";
 import { platform, userInfo } from "node:os";
-import { basename, dirname, extname, join, resolve } from "node:path";
+import {
+  basename,
+  dirname,
+  extname,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 import { query, type SlashCommand } from "@anthropic-ai/claude-agent-sdk";
 import { unlessGone } from "@cawco/core/absent";
 import {
@@ -31,6 +39,8 @@ import {
   accountConfigDir,
   accountIds,
   accountLetGoPath,
+  accountStoreIds,
+  accountsRoot,
   CLAUDE_CREDENTIALS,
   claudeHome,
   claudeHomeJson,
@@ -53,10 +63,16 @@ import type { Subprocess } from "bun";
 import { Effect, Schema, type Scope } from "effect";
 import { z } from "zod";
 import { idle } from "./auth";
+import { claudeStore } from "./claude-entries";
 import { removeLaunchFile, writeLaunchSettings } from "./claude-launch-files";
 import { retireConfigDir } from "./claude-sessions";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
-import { forgetStoresIn } from "./conversation-store";
+import {
+  folderShut,
+  forgetStoresIn,
+  rootsOnRecord,
+  standsIn,
+} from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { stands } from "./folder-files";
 import {
@@ -416,10 +432,13 @@ export const changingSignins = <T>(change: Promise<T>): Promise<T> => {
  * authStatusIn} unanswered, answered with nothing of a sign-in, or not asked
  * for a login in the locked keychain), which are neither signed in nor out:
  * the hub keeps what it last had for each. `locked` names the unread ones
- * whose login is in the locked keychain.
+ * whose login is in the locked keychain. `away` names the dirs that are not
+ * there, as when their disk is away ({@link accountAway}): nothing runs on
+ * one, and it is no account signed out.
  */
 export interface AccountsRead {
   accounts: AccountReport[];
+  away: string[];
   locked: string[];
   unread: string[];
 }
@@ -427,23 +446,23 @@ export interface AccountsRead {
 /** The account dirs whose last read went unanswered, so each is said once until it answers again. */
 const unanswered = new Set<string>();
 
-/** A dir whose sign-in was not read, and whether its login is in the locked keychain. */
+/** A dir whose sign-in was not read: it is not there, its login is in the locked keychain, or Claude Code did not say. */
 interface Unread {
   account: string;
-  locked: boolean;
+  why: "away" | "locked" | "unanswered";
 }
 
-/** A dir whose sign-in was not read, said once per streak with `why`. */
+/** A dir whose sign-in was not read, said once per streak in the words `said`. */
 const unreadAccount = (
   account: string,
-  why: string,
-  locked: boolean
+  said: string,
+  why: Unread["why"]
 ): Unread => {
   if (!unanswered.has(account)) {
     unanswered.add(account);
-    console.warn(`[accounts] ${why}`);
+    console.warn(`[accounts] ${said}`);
   }
-  return { account, locked };
+  return { account, why };
 };
 
 /** One account dir read, or the dir unread (said once). */
@@ -451,13 +470,23 @@ const readAccount = async (
   account: string
 ): Promise<AccountReport | Unread> => {
   const dir = accountConfigDir(account);
+  const shut = await folderShut(dir);
+  if (shut !== undefined) {
+    return unreadAccount(account, shut, "away");
+  }
   const status = await authStatusIn(envFor(account), dir);
   switch (status.kind) {
     case "unread":
-      return unreadAccount(account, status.why, false);
+      return unreadAccount(account, status.why, "unanswered");
     case "locked":
-      return unreadAccount(account, status.why, true);
+      return unreadAccount(account, status.why, "locked");
     case "signin": {
+      const away = status.loggedIn
+        ? undefined
+        : await standsIn(claudeStore(dir));
+      if (away !== undefined) {
+        return unreadAccount(account, away, "away");
+      }
       unanswered.delete(account);
       const kind = kindOf(status.authMethod);
       return {
@@ -473,6 +502,51 @@ const readAccount = async (
 };
 
 /**
+ * Why account `account`'s dir is not there, as when its disk is away: it
+ * can't be opened, or a folder that is not signed in stands where its
+ * conversations were (conversation-store.ts). Undefined while it is there.
+ */
+export const accountAway = async (
+  account: string
+): Promise<string | undefined> => {
+  const dir = accountConfigDir(account);
+  const shut = await folderShut(dir);
+  if (shut !== undefined) {
+    return shut;
+  }
+  const why = await standsIn(claudeStore(dir));
+  if (why === undefined) {
+    return;
+  }
+  const read = await readAccount(account);
+  return "loggedIn" in read && read.loggedIn ? undefined : why;
+};
+
+/** The accounts whose dirs CawCo knows of and which are not there at all, or lead nowhere: no read of the dirs that are there meets one. */
+const accountsMissing = async (): Promise<Unread[]> => {
+  const known = new Set(accountStoreIds());
+  for (const root of await rootsOnRecord("claude")) {
+    const [account = "", dir] = relative(accountsRoot(), root).split(sep);
+    if (dir === basename(accountConfigDir(account)) && account !== "..") {
+      known.add(account);
+    }
+  }
+  const missing: Unread[] = [];
+  for (const account of known.difference(new Set(accountIds()))) {
+    const dir = accountConfigDir(account);
+    const why =
+      (await folderShut(dir)) ??
+      ((await stands(accountLetGoPath(account)))
+        ? undefined
+        : await standsIn(claudeStore(dir)));
+    if (why !== undefined) {
+      missing.push(unreadAccount(account, why, "away"));
+    }
+  }
+  return missing;
+};
+
+/**
  * Every account dir on this machine and whether it is signed in, read when
  * no sign-in is changing here and again when one changed while it was read.
  */
@@ -481,15 +555,19 @@ export const accountReports = async (): Promise<AccountsRead> => {
   for (;;) {
     await Promise.allSettled([...signinChanges]);
     const seen = signinChanged;
-    const read = await Promise.all(accountIds().map(readAccount));
+    const read = [
+      ...(await Promise.all(accountIds().map(readAccount))),
+      ...(await accountsMissing()),
+    ];
     if (seen === signinChanged) {
-      const unread = read.filter((one): one is Unread => "locked" in one);
+      const unread = read.filter((one): one is Unread => "why" in one);
+      const named = (...why: Unread["why"][]): string[] =>
+        unread.filter((one) => why.includes(one.why)).map((one) => one.account);
       return {
-        accounts: read.filter(
-          (one): one is AccountReport => !("locked" in one)
-        ),
-        locked: unread.filter((one) => one.locked).map((one) => one.account),
-        unread: unread.map((one) => one.account),
+        accounts: read.filter((one): one is AccountReport => !("why" in one)),
+        away: named("away"),
+        locked: named("locked"),
+        unread: named("locked", "unanswered"),
       };
     }
   }
@@ -638,12 +716,13 @@ const lockedAway = Effect.fn("lockedAway")(function* (
  * The machine's word on Claude, from its account dirs alone: authenticated
  * when any account is signed in here; else `unreadable-credentials` when a
  * dir's login is in the locked login keychain ({@link lockedAway}), whatever
- * the other dirs said; else, when some dir gave no answer, undefined (its
+ * the other dirs said; else, when some dir gave no answer or is not there, undefined (its
  * dirs have not said, and the hub keeps the machine's last word); else
  * unauthenticated. The machine's own `~/.claude` has no say.
  */
 const claudeAuth = ({
   accounts,
+  away,
   locked,
   unread,
 }: AccountsRead): AuthState | undefined => {
@@ -653,7 +732,7 @@ const claudeAuth = ({
   if (locked.length > 0) {
     return "unreadable-credentials";
   }
-  if (unread.length > 0) {
+  if (unread.length + away.length > 0) {
     return undefined;
   }
   return "unauthenticated";
@@ -667,10 +746,14 @@ const claudeAuth = ({
  */
 export const claudeSignins = (
   read: AccountsRead
-): Pick<MachineHarnessReport, "accounts" | "auth" | "unreadAccounts"> => {
+): Pick<
+  MachineHarnessReport,
+  "accounts" | "auth" | "awayAccounts" | "unreadAccounts"
+> => {
   const auth = claudeAuth(read);
   return {
     accounts: read.accounts,
+    ...(read.away.length > 0 ? { awayAccounts: read.away } : {}),
     ...(read.unread.length > 0 ? { unreadAccounts: read.unread } : {}),
     ...(auth ? { auth } : {}),
   };

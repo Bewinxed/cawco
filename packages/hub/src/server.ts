@@ -532,7 +532,6 @@ import { FleetSync, warmHashes } from "./fleet-sync";
 import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
-import { watchFoldersGone } from "./folders-back";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
 import { createGoneStores, DeletionWaits } from "./gone-stores";
 import { handMoveOf } from "./hand-move";
@@ -652,6 +651,7 @@ import { createPlaceQuestion } from "./place-question";
 import { placeRefOf } from "./place-ref";
 import { createPlaceRepos } from "./place-repo";
 import { createPlaces } from "./places";
+import { watchPlacesBack } from "./places-back";
 import type { PlanWords } from "./plan-change-calls";
 import {
   createPlanChanges,
@@ -1905,6 +1905,7 @@ export const createServer = (
     owedAfterBoard: () => owedAfterBoard,
     shellNow: () => shellNow,
     delegateWaits: () => delegateWaits,
+    accountAway: () => accountAway,
     homeLoginMoveOf: () => homeLoginMoveOf,
     inCustody: () => inCustody,
     keepPrompt: () => keepPrompt,
@@ -2343,6 +2344,7 @@ export const createServer = (
     withHeldPicks,
   });
   const {
+    accountAway,
     accountLaunch,
     accountProviderFor,
     accountStartRefusal,
@@ -7386,7 +7388,7 @@ export const createServer = (
   // Locate folder: a project's checkout pointed at where its folder is now
   // (project-locate.ts); `merging` is read as a fold runs, once it is made.
   const projectLocate = createProjectLocate(ctx);
-  watchFoldersGone({
+  watchPlacesBack({
     db,
     lifetime,
     machineCalls,

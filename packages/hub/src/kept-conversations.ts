@@ -178,6 +178,7 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
     return {
       keep: [...keep.values()],
       left: db.keptConversations.left(machineId),
+      whole: true,
       over: [...over.values()].filter(({ sessionId }) => !keep.has(sessionId)),
     };
   };
