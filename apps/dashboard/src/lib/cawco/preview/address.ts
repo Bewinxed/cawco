@@ -1,8 +1,9 @@
 /**
  * Where a browser is, as its address shows it (BrowserAddress): the place
  * a person reads first is the site, its registrable domain, so that part is
- * never cut; what comes before it (a preview's long subdomain) gives way
- * first, from its end. A secure page's scheme is the norm and goes unsaid;
+ * the last to go; what comes before it (the scheme, a preview's long
+ * subdomain) gives way first, from its start, behind a "…" that says some
+ * of it is missing. A secure page's scheme is the norm and goes unsaid;
  * any other scheme is said, since it is the exception a person should see.
  */
 

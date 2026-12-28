@@ -21,6 +21,7 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { onDestroy, type Snippet, untrack } from "svelte";
   import { on } from "svelte/events";
+  import { MediaQuery } from "svelte/reactivity";
   import {
     BarGlass,
     BarItem,
@@ -37,6 +38,7 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { topLayer } from "#lib/components/ui/top-layer.js";
   import { wellVariants } from "#lib/components/ui/well/index.js";
+  import { PHONE_HELD_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconChat,
     IconComment,
@@ -800,6 +802,8 @@
     },
   ] as const;
 
+  const phoneHeld = new MediaQuery(PHONE_HELD_QUERY);
+
   /** A browser's head controls: Take over or Hand back, while held its layout switch and Reload page, and its address. */
   function browserItems(
     row: NonNullable<typeof paneBrowser.browserRow>
@@ -850,7 +854,9 @@
         priority: HEAD_PRIORITY.address,
         bar: addressBar,
         // Held, it is a field with Back: narrowed before it goes to More.
-        ...(row.takeover ? { compact: addressCompact } : {}),
+        ...(row.takeover
+          ? { compact: addressCompact, grows: phoneHeld.current }
+          : {}),
         menu: addressMenu,
         place: "lead",
       });
@@ -1138,6 +1144,7 @@
         {narrow}
         connecting={!paneBrowser.browserViewing}
         mine={!!paneBrowser.browserRow?.takeover}
+        misread={paneBrowser.browserMisread}
         onback={() => paneBrowser.browserView?.goBack()}
         ongo={(typed) => paneBrowser.browserView?.goTo(typed) ?? false}
         onleave={() => paneBrowser.browserView?.leaveAddress()}
@@ -1810,6 +1817,7 @@
           {artifactId}
           browser={paneBrowser.browserRow}
           bind:form={paneBrowser.browserForm}
+          bind:misread={paneBrowser.browserMisread}
           bind:page={paneBrowser.browserPage}
           {instanceId}
           machine={paneBrowser.browserMachine}

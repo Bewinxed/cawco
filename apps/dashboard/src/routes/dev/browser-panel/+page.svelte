@@ -47,7 +47,10 @@
    * browser as the shield does; while held the head adds Reload page on a
    * desk, as PreviewPane's does.
    */
-  import { PHONE_QUERY } from "#lib/hooks/is-mobile.svelte.js";
+  import {
+    PHONE_HELD_QUERY,
+    PHONE_QUERY,
+  } from "#lib/hooks/is-mobile.svelte.js";
   import {
     IconExternal,
     IconExternalLinear,
@@ -92,10 +95,13 @@
   }
   let view = $state<BrowserView>();
   const phone = new MediaQuery(PHONE_QUERY);
+  const phoneHeld = new MediaQuery(PHONE_HELD_QUERY);
   /** The stream is drawn: there is a page to take over. */
   let viewing = $state(false);
   /** The held page's address, for the head's address. */
   let where = $state<TakeoverPage | null>(null);
+  /** Why the address typed last opened nothing, for the head's address. */
+  let misread = $state<string | null>(null);
   /** The layout the held page is in: the head's switch. */
   let form = $state<"phone" | "desk">("desk");
   const LAYOUTS = [
@@ -559,6 +565,7 @@
     {narrow}
     connecting={!viewing}
     {mine}
+    {misread}
     onback={() => view?.goBack()}
     ongo={(typed) => view?.goTo(typed) ?? false}
     onleave={() => view?.leaveAddress()}
@@ -650,7 +657,9 @@
               key: "address",
               priority: HEAD_PRIORITY.address,
               bar: addressBar,
-              ...(mine ? { compact: addressCompact } : {}),
+              ...(mine
+                ? { compact: addressCompact, grows: phoneHeld.current }
+                : {}),
               menu: addressMenu,
               place: "lead" as const,
             },
@@ -681,6 +690,7 @@
         artifactId="northwind-billing"
         {browser}
         bind:form
+        bind:misread
         bind:page={where}
         instanceId="bench"
         {machine}

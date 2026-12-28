@@ -113,6 +113,7 @@ export const MEASURED = {
   "src/lib/cawco/home/CawMark.svelte": ["--side"],
   "src/lib/cawco/home/CawPortrait.svelte": ["--side"],
   "src/lib/cawco/home/CawPosePicture.svelte": ["--side"],
+  "src/lib/cawco/preview/BrowserAddress.svelte": ["--after"],
   "src/lib/cawco/preview/BrowserView.svelte": [
     "--keyboard-shift",
     "--page-h",

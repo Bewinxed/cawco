@@ -46,6 +46,9 @@ export class PaneBrowser {
   /** The held page's address as its machine says it, for the head's address (BrowserView `page`). */
   browserPage = $state<TakeoverPage | null>(null);
 
+  /** Why the address typed last opened nothing, for the head's address (BrowserView `misread`). */
+  browserMisread = $state<string | null>(null);
+
   /** The browser's view, for the head's Reload page and its address. */
   browserView = $state<BrowserView>();
 

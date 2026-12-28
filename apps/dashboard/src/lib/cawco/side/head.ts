@@ -35,6 +35,8 @@ export interface HeadItem {
   count?: { glyph: Component; n: number; of: string };
   /** More rules it off from its neighbours: a group of entries (the mode). */
   group?: boolean;
+  /** It takes the room the head has left, past the width it stands at (a phone's address field): only what nothing else would take, so it changes no other control's form. */
+  grows?: boolean;
   key: string;
   /** The same control as More's entries. */
   menu: Snippet;

@@ -136,6 +136,7 @@
     viewing = $bindable(false),
     form = $bindable<Form>("desk"),
     page: held = $bindable<TakeoverPage | null>(null),
+    misread = $bindable<string | null>(null),
   }: {
     instanceId: string;
     artifactId: string;
@@ -147,6 +148,8 @@
     form?: Form;
     /** The held page as its machine says it, for the address in the head; null while nobody holds it, or it is not known yet. */
     page?: TakeoverPage | null;
+    /** Why the address typed last opened nothing, until its field is left: said beside the field, by the head's address itself on a phone on its side (BrowserAddress). */
+    misread?: string | null;
     /** The browser as the hub lists it; null until its machine reported it. */
     browser: ListedBrowser | null;
     /** The session's machine: its name, and whether the hub reaches it. */
@@ -796,10 +799,7 @@
     }
   }
 
-  /** Why the address typed last opened nothing, said beside its field until the person leaves it. */
-  let misread = $state<string | null>(null);
-
-  /** The address's field left: what it said goes. */
+  /** The address's field left or changed: what was said of it goes. */
   export function leaveAddress() {
     misread = null;
   }
@@ -1664,7 +1664,7 @@
 {/snippet}
 
 <!-- Why a typed address opened nothing, beside its field: over the page
-     under the head on a desk, right above the address on a phone. -->
+     under the head on a desk, right above the address on a phone's sheet. -->
 {#snippet misreadHere(why: string)}
   <Alert data-slot="browser-misread" variant="destructive">
     <AlertTitle><span class="text-pretty wrap-anywhere">{why}</span></AlertTitle
@@ -1956,7 +1956,7 @@
           sinkFocused = false;
         }}></textarea>
     {/if}
-    {#if misread && !addressAtFoot}
+    {#if misread && !handheld}
       <div class="absolute inset-x-0 top-0 z-1 p-inset">
         {@render misreadHere(misread)}
       </div>

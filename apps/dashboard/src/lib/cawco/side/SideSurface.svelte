@@ -271,6 +271,18 @@
   const laidOut = (el: Element): number =>
     el.getBoundingClientRect().width / zoom;
 
+  /** A control's width: what it draws at, less what it grew by (`grows`), which it gives back to whatever asks. */
+  function ownWidth(one: HTMLElement): number {
+    if (one.dataset.grows === undefined) {
+      return laidOut(one);
+    }
+    const was = one.style.flex;
+    one.style.flex = "none";
+    const width = laidOut(one);
+    one.style.flex = was;
+    return width;
+  }
+
   /** The head's zoom as it is drawn now. */
   function zoomOf(el: HTMLElement): number {
     const drawn = el.getBoundingClientRect().width;
@@ -399,7 +411,7 @@
    */
   function hiddenWidth(one: HTMLElement): number {
     one.hidden = false;
-    const width = laidOut(one);
+    const width = ownWidth(one);
     one.hidden = true;
     return width;
   }
@@ -414,7 +426,7 @@
       }
       return null;
     }
-    const width = laidOut(one);
+    const width = ownWidth(one);
     if (item) {
       if (one.dataset.form === "compact") {
         widths.set(`${item}:compact`, width);
@@ -712,9 +724,11 @@
        trail (`me-auto`). -->
   <div
     data-form={formOf(one.key)}
+    data-grows={one.grows || undefined}
     data-head-item={one.key}
     class={[
-      "unhidden:flex unhidden:flex-none",
+      "unhidden:flex",
+      one.grows ? "flex-auto" : "flex-none",
       one.place === "lead" && "me-auto",
     ]}
     hidden={!stands(one.key)}
