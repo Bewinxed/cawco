@@ -15,7 +15,7 @@ import { CODEX } from "@cawco/core/harness/codex";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { COMPACTION_ORIGIN } from "@cawco/core/harness/kinds";
 import { signsInApart, traitsOf } from "@cawco/core/harness/traits";
-import { doing } from "@cawco/core/loop-watch";
+import { doingWithin } from "@cawco/core/loop-watch";
 import { modelAdmitted, modelListingOn } from "@cawco/core/model-names";
 import type { InstanceStatus } from "@cawco/core/protocol";
 import type { MoveEnded } from "@cawco/core/session/controls";
@@ -157,6 +157,11 @@ export type LimitMovesContext = Pick<
   | "taskAccounts"
   | "unstrand"
   | "tickLeaves"
+>;
+
+/** What became of a move as it was carried: kept where it is, done, or to follow later. */
+type MoveCarried = Promise<
+  { kept: Kept } | { ended?: MoveEnded } | { later: true }
 >;
 
 export const createLimitMoves = (ctx: LimitMovesContext) => {
@@ -2092,56 +2097,56 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
    * at-limit controller, a move at a turn's end or at a message, a person's
    * move and a move owed to a turn's end.
    */
-  const moveAs = async (
+  const moveAs = (
     row: MoverRow,
     decided: DecidedMove,
     stopped: false | "limit" | "signin",
     asked: MoveHow | undefined,
     work: HeldWork
-  ): Promise<{ kept: Kept } | { ended?: MoveEnded } | { later: true }> => {
+  ): MoveCarried => {
     const accountId = decided.to;
-    // A choice is carried out within moments of being made, or made again.
-    if (staleChoice(decided, Date.now())) {
-      return {
-        kept: {
-          running: false,
-          why: `its move to ${ctx.accountWords(accountId)} was decided more than ${CHOICE_FRESH_MS / 60_000} minutes ago, so it is decided again`,
-        },
-      };
-    }
-    doing(
-      `the move of ${ctx.sessionName(row)} to ${ctx.accountWords(accountId)}`
-    );
-    // A move already under way as a continuation from a summary is this
-    // session's move: a second one beside it (an owed move taken up, a
-    // person's) would compact or carry the row that job folds away.
-    const job = moveJobOf(row.id);
-    if (job?.askedBy?.kind === "move") {
-      console.info(
-        `[at-limit] ${ctx.sessionName(row)} isn't moved to ${ctx.accountWords(accountId)}: it is going on from a summary as its move to ${ctx.accountWords(job.askedBy.to)} already (${job.stage}), and that move stands.`
+    const named = `the move of ${ctx.sessionName(row)} to ${ctx.accountWords(accountId)}`;
+    return doingWithin(named, async (): MoveCarried => {
+      // A choice is carried out within moments of being made, or made again.
+      if (staleChoice(decided, Date.now())) {
+        return {
+          kept: {
+            running: false,
+            why: `its move to ${ctx.accountWords(accountId)} was decided more than ${CHOICE_FRESH_MS / 60_000} minutes ago, so it is decided again`,
+          },
+        };
+      }
+      // A move already under way as a continuation from a summary is this
+      // session's move: a second one beside it (an owed move taken up, a
+      // person's) would compact or carry the row that job folds away.
+      const job = moveJobOf(row.id);
+      if (job?.askedBy?.kind === "move") {
+        console.info(
+          `[at-limit] ${ctx.sessionName(row)} isn't moved to ${ctx.accountWords(accountId)}: it is going on from a summary as its move to ${ctx.accountWords(job.askedBy.to)} already (${job.stage}), and that move stands.`
+        );
+        return { later: true };
+      }
+      if (!asked || asked.plan.method === "whole") {
+        return carryTo(row, accountId, stopped, undefined, work, asked?.picked);
+      }
+      const how = asked;
+      if (how.plan.method === "summary") {
+        return await moveFromSummary(row, accountId, stopped, how, work);
+      }
+      if (how.plan.method === "native" && how.plan.when === "before") {
+        compactFirst(row, how);
+        return { later: true };
+      }
+      const done = await carryTo(
+        row,
+        accountId,
+        stopped,
+        { line: how.line, move: how.move },
+        work,
+        how.picked
       );
-      return { later: true };
-    }
-    if (!asked || asked.plan.method === "whole") {
-      return carryTo(row, accountId, stopped, undefined, work, asked?.picked);
-    }
-    const how = asked;
-    if (how.plan.method === "summary") {
-      return await moveFromSummary(row, accountId, stopped, how, work);
-    }
-    if (how.plan.method === "native" && how.plan.when === "before") {
-      compactFirst(row, how);
-      return { later: true };
-    }
-    const done = await carryTo(
-      row,
-      accountId,
-      stopped,
-      { line: how.line, move: how.move },
-      work,
-      how.picked
-    );
-    return done;
+      return done;
+    });
   };
 
   /**

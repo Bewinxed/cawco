@@ -31,7 +31,8 @@ export type HubTimer = ReturnType<typeof setTimeout>;
  * {@link HubLifetimeShape.close} stops every timer, so none can fire into
  * what follows; then interrupts every fiber the lifetime runs; then runs
  * the releases newest first, so the database, registered as it opens
- * before anything else, closes last; then says `[hub] closed`. Nothing the
+ * before anything else, closes last; then says `[hub] closed`, or whose it is
+ * ({@link HubLifetimeShape.who}), as every line it writes does. Nothing the
  * hub scheduled runs after it.
  *
  * Whoever builds a hub inside a process that goes on without it closes it
@@ -145,11 +146,15 @@ export interface HubLifetimeShape {
 }
 
 /**
- * A fiber's failure, `who` naming it: said in one line with its cause, the
- * hub's own words before it, as soon.ts says a timer's.
+ * A fiber's failure, `what` naming it: said in one line with its cause and
+ * the thread it ran on, as soon.ts says a timer's.
  */
-const fiberFailed = (who: string, cause: Cause.Cause<unknown>): void => {
-  console.error(`[hub] ${who} failed, and only it: ${Cause.pretty(cause)}`);
+const fiberFailed = (
+  who: LoopOwner,
+  what: string,
+  cause: Cause.Cause<unknown>
+): void => {
+  console.error(`[${who}] ${what} failed, and only it: ${Cause.pretty(cause)}`);
 };
 
 /**
@@ -198,7 +203,7 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
     return timer;
   };
   const once = (ms: number, run: () => void): HubTimer => {
-    const guardedRun = guarded(run);
+    const guardedRun = guarded(who, run);
     const timer = setTimeout(() => {
       timers.delete(timer);
       guardedRun();
@@ -208,7 +213,7 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
   const after = (name: string, ms: number, run: () => void): HubTimer =>
     once(ms, named(name, run));
   const every = (name: string, ms: number, run: () => void): HubTimer =>
-    hold(setInterval(guarded(named(name, run)), ms));
+    hold(setInterval(guarded(who, named(name, run)), ms));
   const cancel = (timer: HubTimer | undefined): void => {
     if (timer) {
       clearTimeout(timer);
@@ -297,7 +302,7 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
       const fiber = start(name, effect);
       fiber.addObserver((exit) => {
         if (exit._tag === "Failure" && !Cause.hasInterruptsOnly(exit.cause)) {
-          fiberFailed(`the fiber ${name}`, exit.cause);
+          fiberFailed(who, `the fiber ${name}`, exit.cause);
         }
       });
       return fiber;
@@ -312,7 +317,7 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
           } else if (!closed) {
             reject(Cause.squash(exit.cause));
           } else if (!Cause.hasInterruptsOnly(exit.cause)) {
-            fiberFailed("a run cut by close", exit.cause);
+            fiberFailed(who, "a run cut by close", exit.cause);
           }
         });
       }),
@@ -346,10 +351,10 @@ export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
         try {
           release();
         } catch (error) {
-          console.error("[hub] a release at close failed:", error);
+          console.error(`[${who}] a release at close failed:`, error);
         }
       }
-      console.log("[hub] closed");
+      console.log(`[${who}] closed`);
     },
   };
 };

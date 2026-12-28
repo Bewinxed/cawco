@@ -1,16 +1,18 @@
-/** A run the hub set for later threw: said in one line with its stack, the hub's own words before it. */
-const runFailed = (error: unknown): void => {
+import type { LoopOwner } from "@cawco/core/words/loop";
+
+/** A run set for later threw: said in one line with its stack and the thread it ran on. */
+const runFailed = (who: LoopOwner, error: unknown): void => {
   console.error(
-    `[hub] a scheduled run failed, and only that run: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
+    `[${who}] a scheduled run failed, and only that run: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
   );
 };
 
 /** `run`, its throw said rather than left to end the process. */
-export const guarded = (run: () => void) => (): void => {
+export const guarded = (who: LoopOwner, run: () => void) => (): void => {
   try {
     run();
   } catch (error) {
-    runFailed(error);
+    runFailed(who, error);
   }
 };
 
@@ -23,5 +25,5 @@ export const guarded = (run: () => void) => (): void => {
  * modules the preview server reads) loads it too.
  */
 export const soon = (run: () => void): void => {
-  queueMicrotask(guarded(run));
+  queueMicrotask(guarded("hub", run));
 };
