@@ -754,6 +754,8 @@ export interface InstancesDb {
     /** Told once the dates, written a chunk a turn after this returns, are in. */
     written?: () => void
   ) => number;
+  /** Every transcript's deletion owed on `machineId` is due now ({@link InstancesDb.noteEndFailure} sets its next try). */
+  readonly deleteAgain: (machineId: string) => void;
   /** A cancelled move's held row leaves the board, while no spawn has taken it on. True when it went. */
   readonly dropMovingInstance: (id: string) => boolean;
   /** Each session of the machine whose end was asked and confirmed ({@link confirmInstanceEnd}), and that was not started since. */
@@ -1891,6 +1893,17 @@ export const instancesDb = (core: DbCore): InstancesDb => {
           ),
         })
         .where(eq(instances.id, id))
+        .run();
+    },
+    deleteAgain: (machineId) => {
+      db.update(instances)
+        .set({ endRetryAt: null })
+        .where(
+          and(
+            eq(instances.machineId, machineId),
+            eq(instances.endIntent, "delete-transcript")
+          )
+        )
         .run();
     },
     settleRemovedSession: (id, present) =>

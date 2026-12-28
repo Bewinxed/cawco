@@ -149,6 +149,7 @@ import {
 import {
   CONTROL_ACKNOWLEDGE_ADDRESS,
   CONTROL_COMMIT_MAKERS,
+  CONTROL_GIVE_UP_STORE,
   CONTROL_QUERY_TRANSCRIPTS,
   CONTROL_SEARCH_TRANSCRIPTS,
   CONTROL_TRANSCRIPT_PLACES,
@@ -323,6 +324,7 @@ import {
   workspaceCreateLane,
   workspaceLane,
 } from "./control-lanes";
+import { giveUp } from "./conversation-store";
 import { DaemonLinks } from "./daemon-links";
 import {
   DaemonRuntimeLayer,
@@ -4156,6 +4158,7 @@ const startDaemon = (rediscover = false) =>
       (ask) => folderMoveRemove(ask, ports.folderMoveProgress),
       folderMoveLane
     );
+    supervisor.declareControl(CONTROL_GIVE_UP_STORE, giveUp);
     supervisor.declareControl(
       CONTROL_FOLDER_MOVE_DROP,
       folderMoveDrop,

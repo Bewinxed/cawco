@@ -283,14 +283,15 @@ export const signInsInUse = (): Promise<SignInRow[]> =>
 
 /** Every read the loop may ask of OpenCode's databases, by name. */
 export const opencodeReads = {
-  /** Whether the database at `path` holds any session. */
-  holdsAny: (path: string): Promise<boolean> =>
-    readDbOrFail<boolean>(
-      path,
-      false,
-      (db) =>
-        holdsSessions(db) &&
-        db.query("SELECT 1 FROM session_v2 LIMIT 1").get() !== null
+  /** The id of every session in the database at `path`; none where there is no database. */
+  heldIds: (path: string): Promise<string[]> =>
+    readDbOrFail<string[]>(path, [], (db) =>
+      holdsSessions(db)
+        ? db
+            .query<{ id: string }, []>("SELECT id FROM session_v2")
+            .all()
+            .map(({ id }) => id)
+        : []
     ),
 
   /**

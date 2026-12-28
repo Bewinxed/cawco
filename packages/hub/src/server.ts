@@ -127,7 +127,7 @@ import {
   type HarnessConfigKind,
   harnessConfigProblem,
 } from "@cawco/core/harness-config";
-import { harnessRefusal, harnessSpec } from "@cawco/core/harness-refusal";
+import { harnessRefusal } from "@cawco/core/harness-refusal";
 import type { FleetHook, HookDraft } from "@cawco/core/hooks";
 import { PAIRING_REQUIRED } from "@cawco/core/hub-auth";
 import { parseDelegateWaitNotice } from "@cawco/core/injected";
@@ -202,7 +202,6 @@ import {
   CONTROL_SET_PERMISSION_MODE,
   CONTROL_TRANSCRIPT_TURNS,
   DELETE_SESSION,
-  saysStoreUnread,
 } from "@cawco/core/session/controls";
 import { ORCHESTRATE } from "@cawco/core/session-control";
 import type {
@@ -294,7 +293,7 @@ import { turnCutWords } from "@cawco/core/words/cuts";
 import { decidesWords } from "@cawco/core/words/decides";
 import { delegateWaitWords } from "@cawco/core/words/delegates";
 import { elementAskWords } from "@cawco/core/words/element-asks";
-import { harnessRefusedWords, harnessWords } from "@cawco/core/words/harness";
+import { harnessWords } from "@cawco/core/words/harness";
 import { hubFailureWords } from "@cawco/core/words/hub-failure";
 import { pauseClock } from "@cawco/core/words/machine-pause";
 import { noticeWords } from "@cawco/core/words/notices";
@@ -539,6 +538,7 @@ import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
 import { watchFoldersGone } from "./folders-back";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
+import { createGoneStores, DeletionWaits } from "./gone-stores";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
 import { handleId, isHandle } from "./handles";
@@ -1915,6 +1915,7 @@ export const createServer = (
     usageCounter: () => usageCounter,
     awaySends: () => awaySends,
     sessionItems: () => sessionItems,
+    goneStores: () => goneStores,
     keptConversations: () => keptConversations,
     pullOwnersBackfill: () => pullOwnersBackfill,
     summarisers: () => summarisers,
@@ -7208,36 +7209,8 @@ export const createServer = (
         keptConversations.rowGone(machineId);
       }
     },
-    // A deletion that keeps failing is said in Needs you, once while it
-    // stands (a hub restart drops notices of ended sessions, and the next
-    // failure says it again); it goes when the deletion lands.
-    deleteFailing: (row, error, attempts) => {
-      const machine = machineName(row.machineId);
-      const [title, body] = saysStoreUnread(error)
-        ? [
-            harnessRefusedWords.deleteWaitsTitle,
-            harnessRefusedWords.deleteWaits(machine, error.message),
-          ]
-        : [
-            harnessRefusedWords.notDeletedTitle,
-            harnessRefusedWords.notDeleted(
-              harnessSpec(row.harness).name,
-              machine,
-              attempts,
-              error.message
-            ),
-          ];
-      const told = db
-        .watchNotices()
-        .some(
-          (notice) =>
-            notice.instanceId === row.id &&
-            `${notice.title}\n${notice.body}`.includes(title)
-        );
-      if (!told) {
-        watchPort.now()?.tellYou(row, title, body);
-      }
-    },
+    deleteFailing: (row, error, attempts) =>
+      goneStores.failing(row, error, attempts),
     deleteDone: (id) => watchPort.now()?.untell(id),
     deleteBegun: (id) => forgetConversation(id),
     // Each conversation of it asked of its machine by its own id, whatever a
@@ -7260,15 +7233,17 @@ export const createServer = (
             if (result.value.ok) {
               break;
             }
-            const failed = new Error(
-              result.value.error ?? "Transcript deletion failed."
-            );
+            const said = result.value.error ?? "Transcript deletion failed.";
+            const { refusal } = result.value;
+            if (refusal?.kind !== "store-unread") {
+              throw new Error(said);
+            }
             // Nobody wrote in it, so its harness never stored it: a store
             // with nothing in it can't say so, and nothing waits on that.
-            if (relaunchOf(row).kind === "fresh" && saysStoreUnread(failed)) {
+            if (relaunchOf(row).kind === "fresh") {
               break;
             }
-            throw failed;
+            throw new DeletionWaits(said, refusal.store);
           }
           default:
             throw unreachable(result);
@@ -10003,12 +9978,9 @@ export const createServer = (
         if (!tellLiveReportees(delegate, words.toSession, words.headline)) {
           watchPort
             .now()
-            ?.tellYou(
-              delegate,
-              words.toPerson.title,
-              words.toPerson.body,
-              workspaceId
-            );
+            ?.tellYou(delegate, words.toPerson.title, words.toPerson.body, {
+              workspaceId,
+            });
         }
       },
       // Files set aside from a workspace's path: heard the same way, and in
@@ -12295,6 +12267,15 @@ export const createServer = (
   });
   // Which stored conversations have to stay on each machine, past Claude
   // Code's own clean-up (kept-conversations.ts).
+  // The deletions that wait on a store of conversations that isn't there, and
+  // the person's word that it is gone for good (gone-stores.ts).
+  const goneStores = createGoneStores({
+    call: callMachine,
+    db,
+    deleteAgain: (machineId) => lifecycle.deleteAgain(machineId),
+    machineName,
+    watch: () => watchPort.now(),
+  });
   const keptConversations = createKeptConversations({
     back: (instanceId) => transcripts.reread(instanceId),
     call: callMachine,

@@ -4078,6 +4078,16 @@ const GitChangesShape = /* @__PURE__ */ builtOnUse(() =>
 export const GitChangesSchema = GitChangesShape;
 export type GitChangesOutput = z.output<typeof GitChangesShape>;
 
+const GoneStoreShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ harness: HarnessKindShape.unwrap(), root: z.string() }),
+    "GoneStore",
+    "packages/core/src/gone-store.ts"
+  )
+);
+export const GoneStoreSchema = GoneStoreShape;
+export type GoneStoreOutput = z.output<typeof GoneStoreShape>;
+
 const HarnessCapabilitiesShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({

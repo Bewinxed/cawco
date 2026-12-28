@@ -8,6 +8,7 @@ import type { WindowAsk } from "@cawco/core/transcript-types";
 import { storedTranscripts } from "../catalog-index";
 import { readForSessions } from "../claude-entries";
 import { type ClaudeFork, writeClaudeFork } from "../harnesses/claude-fork";
+import { type ClaudeJoin, joinClaude } from "../harnesses/claude-join";
 import {
   type ClaudeRewind,
   rewoundEnd,
@@ -28,7 +29,7 @@ const opsOf = {
   "opencode.ownIntegrations": (_: undefined) => opencodeReads.ownIntegrations(),
   "opencode.ownCredentials": (_: undefined) => opencodeReads.ownCredentials(),
   "opencode.sessions": (query: SessionQuery) => opencodeReads.sessions(query),
-  "opencode.holdsAny": (path: string) => opencodeReads.holdsAny(path),
+  "opencode.heldIds": (path: string) => opencodeReads.heldIds(path),
   "opencode.waits": (id: string) => opencodeReads.waits(id),
   "opencode.forkCopies": (id: string) => opencodeReads.forkCopies(id),
   "opencode.backupV1": (dataHome: string) => opencodeReads.backupV1(dataHome),
@@ -46,6 +47,8 @@ const opsOf = {
     readSaidWindow(read.path, read.ask),
   /** A Claude Code fork's own conversation (claude-fork.ts): a whole transcript read and written, however long. */
   "claude.fork": (fork: ClaudeFork) => writeClaudeFork(fork),
+  /** Two versions of a Claude Code conversation made one (claude-join.ts): both read whole, however long. */
+  "claude.join": (join: ClaudeJoin) => joinClaude(join),
   /** A Claude Code rewind written into its conversation (claude-rewind.ts): its lines read, however long, and two added. */
   "claude.rewind": (rewind: ClaudeRewind) => writeClaudeRewind(rewind),
   /** The rewind a Claude Code conversation ends on, if any (claude-rewind.ts). */

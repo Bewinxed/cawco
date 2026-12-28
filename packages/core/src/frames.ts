@@ -29,6 +29,7 @@ import type {
 import type { FleetMcpServerView } from "./fleet-secrets";
 import type { FleetWatchNoticesFrame } from "./fleet-watch";
 import type { FolderMoveProgressFrame } from "./folder-move";
+import type { GoneStore } from "./gone-store";
 import type { HarnessKind } from "./harness/kinds";
 import type { HubAuthFrame } from "./hub-auth";
 import type { InstallsFrame } from "./install";
@@ -598,6 +599,9 @@ export interface HarnessFailed {
  * commit it retired on (core workspace/controls.ts `CutCommitGone`);
  * `page-moved`, a sign-in's page opened on another origin in the browser of
  * those who keep it (core browser.ts `SignInPageMoved`);
+ * `store-unread`, a harness's stored conversations can't be read now, so
+ * whether one is among them can't be said (agent conversation-store.ts), and
+ * `store` is the one that is not there, where that is why;
  * `unknown`, any other refusal, its message as it was said.
  */
 export type ControlRefusal =
@@ -605,6 +609,7 @@ export type ControlRefusal =
   | { kind: "missing"; message: string }
   | { kind: "commit-gone"; message: string }
   | { kind: "page-moved"; landed: string | null; message: string }
+  | { kind: "store-unread"; message: string; store: GoneStore | null }
   | {
       kind: "unknown";
       message: string;

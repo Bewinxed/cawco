@@ -250,6 +250,7 @@ import type {
   ForgeAsk as ForgeAskType,
   ForgeVerdict as ForgeVerdictType,
 } from "./git-post";
+import type { GoneStore as GoneStoreType } from "./gone-store";
 import type {
   AgentBusyReport as AgentBusyReportType,
   ChildLimit as ChildLimitType,
@@ -760,6 +761,7 @@ import type {
   GithubProjectOutput,
   GithubStatusesAddedOutput,
   GithubStatusStagesOutput,
+  GoneStoreOutput,
   GuideLineOutput,
   HarnessBlockTypeOutput,
   HarnessCapabilitiesOutput,
@@ -1454,6 +1456,7 @@ prove<
     Same<GhRepoLookupOutput, GhRepoLookupType>,
     Same<GhTokenOutput, GhTokenType>,
     Same<GitChangesOutput, GitChangesType>,
+    Same<GoneStoreOutput, GoneStoreType>,
     Same<HarnessCapabilitiesOutput, HarnessCapabilitiesType>,
     Same<SignInFaultOutput, SignInFaultType>,
     Same<HarnessReportOutput, HarnessReportType>,

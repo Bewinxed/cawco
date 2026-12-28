@@ -10136,6 +10136,53 @@
         }
       }
     },
+    "/api/fleet-watch/notices/{id}/give-up": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "postApiFleetWatchNoticesByIdGiveUp",
+        "responses": {
+          "200": {
+            "description": "postApiFleetWatchNoticesByIdGiveUp 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdGiveUp200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiFleetWatchNoticesByIdGiveUp 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdGiveUp404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiFleetWatchNoticesByIdGiveUp 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdGiveUp422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fleet/agents/push": {
       "post": {
         "operationId": "postApiFleetAgentsPush",
@@ -46719,6 +46766,27 @@
               {
                 "type": "object",
                 "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "store-unread"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "store": {
+                    "$ref": "#/components/schemas/GoneStore"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
                   "down": {
                     "$ref": "#/components/schemas/PreviewDown",
                     "description": "A preview's start the machine refused: the hop that is down (core preview/protocol.ts `PreviewStartDown`). A daemon from before it said one says it in its words alone (preview proxy.ts `startRefused`)."
@@ -52191,6 +52259,10 @@
           "projectId": {
             "type": "string"
           },
+          "store": {
+            "description": "The store of conversations that isn't there and that deletions wait for\n(hub gone-stores.ts): one notice for all of them, which stands until the\nstore is back or the person says it is gone for good. Null for any other.",
+            "$ref": "#/components/schemas/GoneStore"
+          },
           "title": {
             "description": "The line: its signals, joined with \" · \".",
             "type": "string"
@@ -53843,6 +53915,22 @@
         },
         "required": [
           "projects"
+        ]
+      },
+      "GoneStore": {
+        "description": "A harness's store of conversations on a machine that is not where it was (agent conversation-store.ts): its folder, `root`.",
+        "type": "object",
+        "properties": {
+          "harness": {
+            "$ref": "#/components/schemas/HarnessKind"
+          },
+          "root": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "harness",
+          "root"
         ]
       },
       "HarnessBlockType": {
@@ -159308,6 +159396,92 @@
         ]
       },
       "postApiFleetUpdatesCheck422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdGiveUp200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdGiveUp404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "store-not-waited"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdGiveUp422": {
         "type": "object",
         "properties": {
           "code": {

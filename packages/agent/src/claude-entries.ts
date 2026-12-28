@@ -20,12 +20,13 @@ import { Effect } from "effect";
 import {
   type Absence,
   absenceOf,
+  folderStore,
   lastSeen,
   recorded,
-  type StoreFolder,
+  type Store,
   type StoreLook,
   type StoreWalk,
-  walkOf,
+  type Unread,
 } from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
@@ -174,13 +175,14 @@ export const indexConfigDir = async (
 };
 
 /** The transcripts of config dir `configDir`, one a conversation, those in a project folder that is a link too. */
-export const claudeStore = (configDir: string): StoreFolder => ({
-  depth: 1,
-  harness: "claude",
-  idOf: (name) =>
-    name.endsWith(TRANSCRIPT) ? name.slice(0, -TRANSCRIPT.length) : undefined,
-  root: join(configDir, "projects"),
-});
+export const claudeStore = (configDir: string): Store =>
+  folderStore({
+    depth: 1,
+    harness: "claude",
+    idOf: (name) =>
+      name.endsWith(TRANSCRIPT) ? name.slice(0, -TRANSCRIPT.length) : undefined,
+    root: join(configDir, "projects"),
+  });
 
 /** What a config dir holds of the sessions asked of. */
 interface HeldRead {
@@ -205,7 +207,7 @@ export interface SessionsRead {
   /** What is kept of them ({@link keptClaudeDir}). */
   kept: HeldRead;
   /** Why a place each was last seen in can't be read, by session id. */
-  seen: Map<string, string>;
+  seen: Map<string, Unread>;
 }
 
 const heldOf = async (
@@ -236,7 +238,7 @@ export const readForSessions = async (ask: {
   const dirs = new Map<string, StoredRead>();
   for (const dir of new Set(ask.dirs)) {
     const store = claudeStore(dir);
-    const walk = await walkOf(store);
+    const walk = await store.walk();
     dirs.set(dir, {
       ...(await heldOf(dir, walk, asked)),
       look: await recorded(store, walk),
@@ -245,7 +247,7 @@ export const readForSessions = async (ask: {
   const kept = keptClaudeDir();
   return {
     dirs,
-    kept: await heldOf(kept, await walkOf(claudeStore(kept)), asked),
+    kept: await heldOf(kept, await claudeStore(kept).walk(), asked),
     seen: await lastSeen(
       "claude",
       [...dirs.values()].map(({ look }) => look),
@@ -274,28 +276,33 @@ export const absentIn = (
 /** Each session's files, by session id: whatever moves, keeps, starts on or deletes them goes one after another. */
 const files = makeKeyedLock<string>();
 
-/** How many turns with any session's files have ended, and which was each session's last. */
+/** How many turns with any session's files have ended, and the last of each session's that may have moved any. */
 let turns = 0;
 const lastTurns = new Map<string, number>();
 
-/** `work` on the files of `sessionIds`, once nothing else works on any of them. */
+/** `work` on the files of `sessionIds`, once nothing else works on any of them. It says with `still` whose it left as they were; every other's may have moved ({@link turnsFromNow}). */
 export const withSessions = <T>(
   sessionIds: Iterable<string>,
-  work: () => Promise<T>
+  work: (still: (sessionId: string) => void) => Promise<T>
 ): Promise<T> => {
   // Taken in one order, so two that name the same sessions never each hold
   // one the other waits for.
   const ids = [...new Set(sessionIds)].sort();
+  const moved = new Set(ids);
   const turned = Effect.sync(() => {
     turns += 1;
-    for (const id of ids) {
+    for (const id of moved) {
       lastTurns.set(id, turns);
     }
   });
   return runPromise(
     ids.reduceRight<Effect.Effect<T, unknown>>(
       (inner, id) => files.withLock(id, inner),
-      fromPromise(work).pipe(Effect.ensuring(turned))
+      fromPromise(() =>
+        work((id) => {
+          moved.delete(id);
+        })
+      ).pipe(Effect.ensuring(turned))
     )
   );
 };
@@ -308,7 +315,7 @@ export const withSession = <T>(
 
 /** What became of a session's files since a moment: what was read of them then may be true no more. */
 export interface TurnsSince {
-  /** Whether work on them was under way then, or has ended since: asked in a turn of one's own. */
+  /** Whether work that may have moved them has ended since: asked in a turn of one's own, no other is under way, and one that was under way then has ended. */
   readonly ended: (sessionId: string) => boolean;
   /** {@link TurnsSince.ended}, or work on them is under way now. */
   readonly touched: (sessionId: string) => boolean;
@@ -317,9 +324,8 @@ export interface TurnsSince {
 /** {@link TurnsSince} this moment. */
 export const turnsFromNow = (): TurnsSince => {
   const from = turns;
-  const under = new Set(files.busy());
   const ended = (sessionId: string): boolean =>
-    under.has(sessionId) || (lastTurns.get(sessionId) ?? 0) > from;
+    (lastTurns.get(sessionId) ?? 0) > from;
   return {
     ended,
     touched: (sessionId) => ended(sessionId) || files.isBusy(sessionId),

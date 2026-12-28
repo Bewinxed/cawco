@@ -8,8 +8,8 @@ import {
   type SessionEndIntent,
   type StopPayload,
 } from "@cawco/core/protocol";
-import { saysStoreUnread } from "@cawco/core/session/controls";
 import type { DbShape } from "./db";
+import { DeletionWaits } from "./gone-stores";
 
 interface Snapshot {
   attached: string[];
@@ -38,10 +38,10 @@ export const createSessionLifecycle = (ports: {
   deleteTranscript: (row: OwnedRow) => Promise<void>;
   /**
    * A transcript's deletion that has failed {@link DELETE_TOLD_AFTER} times
-   * in a row, or that waits on a disk the machine can't read now (core
-   * `saysStoreUnread`), from its first try, as nothing else says its file is
-   * still there: said to the person (server.ts, a notice in Needs you), once
-   * while it stands.
+   * in a row, or that waits on files the machine can't read now
+   * ({@link DeletionWaits}), from its first try, as nothing else says they
+   * are still there: said to the person (gone-stores.ts, a notice in Needs
+   * you), once while it stands.
    */
   deleteFailing: (row: InstanceRow, error: Error, attempts: number) => void;
   /** That deletion landed: what was said of it goes. */
@@ -104,7 +104,7 @@ export const createSessionLifecycle = (ports: {
         // try), so a hub restart or a machine away for a day only delays
         // it; past a few tries it is said, as no deletion is quietly owed.
         const attempts = ports.db.ownedInstance(row.id)?.endAttempts ?? 0;
-        if (attempts >= DELETE_TOLD_AFTER || saysStoreUnread(error)) {
+        if (attempts >= DELETE_TOLD_AFTER || error instanceof DeletionWaits) {
           ports.deleteFailing(row, error, attempts);
         }
         ports.changed(row.machineId);
@@ -512,6 +512,11 @@ export const createSessionLifecycle = (ports: {
       }
     },
     oweEndSession,
+    /** Every transcript's deletion owed on `machineId` tried again now, whatever wait its last try set: what it waited for has moved. */
+    deleteAgain: (machineId: string): void => {
+      ports.db.deleteAgain(machineId);
+      reconcile(machineId);
+    },
     reconcile,
     confirm,
     deliveryFailed: (id: string) => delivering.delete(id),

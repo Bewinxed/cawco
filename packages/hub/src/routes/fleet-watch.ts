@@ -6,11 +6,14 @@ import {
   type FleetWatchNotice,
   type FleetWatchSettings,
 } from "@cawco/core/fleet-watch";
-import { Elysia, t } from "elysia";
+import { harnessRefusedWords } from "@cawco/core/words/harness";
+import { Elysia, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
 import { jevAccess } from "../jev";
 
-export const fleetWatchRoutes = (ctx: Pick<HubContext, "db" | "watch">) => {
+export const fleetWatchRoutes = (
+  ctx: Pick<HubContext, "db" | "goneStores" | "watch">
+) => {
   const { db } = ctx;
 
   return (
@@ -41,5 +44,15 @@ export const fleetWatchRoutes = (ctx: Pick<HubContext, "db" | "watch">) => {
       .get("/api/fleet-watch/notices", (): { notices: FleetWatchNotice[] } => ({
         notices: db.watchNotices(),
       }))
+      // The store a notice says deletions wait for is gone for good
+      // (gone-stores.ts): the person's word alone (person-acts.ts).
+      .post("/api/fleet-watch/notices/:id/give-up", async ({ params }) =>
+        (await ctx.goneStores.giveUp(params.id))
+          ? { ok: true as const }
+          : problem(404, {
+              code: "store-not-waited",
+              detail: harnessRefusedWords.storeNotWaited,
+            })
+      )
   );
 };

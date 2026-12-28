@@ -714,12 +714,16 @@ import type { TailnetServing } from "./tailnet-https";
  * 150: a take-over is refused, and a machine's refusal says so, when a
  *    sign-in's page opens elsewhere in the browser of those who keep it
  *    (core browser.ts `SignInPageMoved`).
+ * 151: a machine's refusal says so, typed, when a harness's stored
+ *    conversations can't be read (core frames.ts `ControlRefusal`
+ *    `store-unread`), and a notice in Needs you names the store that
+ *    deletions wait for (core fleet-watch.ts `FleetWatchNotice.store`).
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 150;
+export const WIRE_PROTOCOL = 151;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

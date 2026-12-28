@@ -106,6 +106,7 @@ import {
   FleetSyncOutcomeSchema,
   FleetSyncReportSchema,
   FolderMoveStageSchema,
+  GoneStoreSchema,
   HookHandlerSchema,
   InstanceStatusSchema,
   KeptMachineCapabilitiesSchema,
@@ -5197,6 +5198,8 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
   workspaceId: text("workspace_id"),
   /** The folders a notice says where to find (core `FleetWatchNotice.folders`). One that doesn't read is read as that (hub-settings.ts `foldersKept`). */
   folders: storedJson(z.array(SetAsideSchema))("folders"),
+  /** The store of conversations that deletions wait for (core `FleetWatchNotice.store`). */
+  store: storedJson(GoneStoreSchema)("store"),
 });
 
 /**

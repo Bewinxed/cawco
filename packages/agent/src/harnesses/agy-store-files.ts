@@ -37,8 +37,9 @@ import { Option, Schema, Semaphore } from "effect";
 import {
   type Absence,
   absentFrom,
+  folderStore,
   lookAt,
-  type StoreFolder,
+  type Store,
 } from "../conversation-store";
 import { agyCarryFile } from "./agy-carry";
 import { allAgyNotes, removeAgyNote } from "./agy-notes";
@@ -331,15 +332,16 @@ export const conversationDatabase = (store: AgyStore, id: string): string =>
 const DATABASE = ".db";
 
 /** Store `store` as one of conversations: its databases, one each. */
-const conversationsOf = (store: AgyStore): StoreFolder => ({
-  depth: 0,
-  harness: "agy",
-  idOf: (name) =>
-    name.endsWith(DATABASE) ? name.slice(0, -DATABASE.length) : undefined,
-  root: join(store.dir, "conversations"),
-  // agy's own home is the person's, which CawCo never writes.
-  ...(store.accountId === undefined ? { unmarked: true } : {}),
-});
+const conversationsOf = (store: AgyStore): Store =>
+  folderStore({
+    depth: 0,
+    harness: "agy",
+    idOf: (name) =>
+      name.endsWith(DATABASE) ? name.slice(0, -DATABASE.length) : undefined,
+    root: join(store.dir, "conversations"),
+    // agy's own home is the person's, which CawCo never writes.
+    ...(store.accountId === undefined ? { unmarked: true } : {}),
+  });
 
 /** Whether conversation `id`, which no store holds, is gone (conversation-store.ts): `store` is the one it ran in. */
 export const agyAbsent = (store: AgyStore, id: string): Promise<Absence> =>

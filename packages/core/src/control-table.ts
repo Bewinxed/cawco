@@ -98,7 +98,7 @@ import type { ForgeReadAsk, ForgeReadVerdict } from "./forge-read";
 import type { ForgeAsk, ForgeVerdict } from "./git-post";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
-import type { EffortLevel, ModelInfo } from "./harness/kinds";
+import type { EffortLevel, HarnessKind, ModelInfo } from "./harness/kinds";
 import type { PermissionMode } from "./harness/modes";
 import type {
   GeneratedImage,
@@ -421,6 +421,7 @@ interface ControlTable {
   ghToken: Entry<[host: string, login: string], GhToken>;
   gitChanges: Entry<[dir: string, since: string], GitChanges>;
   gitPost: Entry<[ask: ForgeAsk], ForgeVerdict>;
+  giveUpStore: Unread<[harness: HarnessKind, root: string]>;
   hostOutputs: Entry<[asked: HostScratchAsk], OutputsListed>;
   hostScratchRemove: Unread<[asked: HostScratchAsk]>;
   inputsAdmit: Entry<

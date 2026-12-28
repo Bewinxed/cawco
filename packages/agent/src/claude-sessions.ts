@@ -11,7 +11,8 @@
  * carries every session the hub names into its row's dir. A carry leaves
  * nothing behind: each entry is moved, and of an entry the destination
  * already has, the copy that goes on from the other stands. Where neither
- * does, the newer has the name and the older is beside it, set aside the way
+ * does, two transcripts are made one (harnesses/claude-join.ts); of any other
+ * file the newer has the name and the older is beside it, set aside the way
  * Claude Code sets a transcript aside (`.superseded-<ms>`).
  */
 
@@ -32,7 +33,7 @@ import {
   transcriptIn,
   withSessions,
 } from "./claude-entries";
-import { bringBack } from "./claude-kept";
+import { bringBack, isTranscriptLog, joinInto } from "./claude-kept";
 import { refuseAway } from "./conversation-store";
 import { versionsOf } from "./file-versions";
 import { endMove, relocate, sameEntry, samePlace } from "./relocate";
@@ -45,7 +46,8 @@ const TOKEN = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/u;
  * Moves `from` to `to`. What `to` holds already, whole, as a move cut short
  * leaves it, only goes from `from`. A folder both have is merged entry by
  * entry; of a file both have, the one that goes on from the other stands
- * (file-versions.ts), else the newer under its name and the older beside it as
+ * (file-versions.ts), two transcripts that each have their own are made one,
+ * and else the newer is under its name and the older beside it as
  * `<name>.superseded-<ms>`, so nothing either held is lost. Where a link makes
  * the two one place, it is there already.
  */
@@ -80,6 +82,21 @@ const moveEntry = async (from: string, to: string): Promise<void> => {
       return;
     }
     if (versions !== "apart") {
+      await removeTree(from);
+      return;
+    }
+    if (isTranscriptLog(from)) {
+      const [older, newer] =
+        here.mtimeMs > there.mtimeMs
+          ? [
+              { info: there, path: to },
+              { info: here, path: from },
+            ]
+          : [
+              { info: here, path: from },
+              { info: there, path: to },
+            ];
+      await joinInto({ ended: true, newer, older }, to);
       await removeTree(from);
       return;
     }
@@ -190,12 +207,13 @@ export const carrySessions = (
 ): Promise<Map<string, Carried>> =>
   withSessions(
     requests.map((request) => request.sessionId),
-    () => carryNow(requests)
+    (still) => carryNow(requests, still)
   );
 
 /** {@link carrySessions}' work, once nothing else moves or keeps these sessions' files. */
 const carryNow = async (
-  requests: readonly CarryRequest[]
+  requests: readonly CarryRequest[],
+  still: (sessionId: string) => void
 ): Promise<Map<string, Carried>> => {
   const results = new Map<string, Carried>();
   const refusals = await Promise.all(requests.map(carryRefusal));
@@ -203,6 +221,7 @@ const carryNow = async (
     const error = refusals[at];
     if (error) {
       results.set(request.sessionId, { entries: 0, from: [], error });
+      still(request.sessionId);
     }
     return !error;
   });
@@ -230,6 +249,9 @@ const carryNow = async (
       if (request.cwd) {
         await bringBack(into, request.sessionId);
         await fileUnder(into, request.sessionId, request.cwd);
+      } else if (carried.entries === 0) {
+        // As at a register, which names every session: nothing of it moved.
+        still(request.sessionId);
       }
       results.set(request.sessionId, carried);
     } catch (error) {

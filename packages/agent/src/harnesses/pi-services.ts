@@ -83,11 +83,12 @@ import {
 import {
   absentAnywhere,
   absentFrom,
+  folderStore,
   isFolder,
   lookAt,
   notHeld,
   provenAbsent,
-  type StoreFolder,
+  type Store,
 } from "../conversation-store";
 import {
   heldSkills,
@@ -1087,15 +1088,16 @@ export async function piSessionPath(
 }
 
 /** pi's store of conversations: a folder of session files for each folder one ran in, each named `<time>_<id>.jsonl`. */
-export const piStore = (): StoreFolder => ({
-  depth: 1,
-  harness: "pi",
-  idOf: (name) =>
-    name.endsWith(PI_SESSION)
-      ? name.slice(name.lastIndexOf("_") + 1, -PI_SESSION.length)
-      : undefined,
-  root: join(piAgentDir(), "sessions"),
-});
+export const piStore = (): Store =>
+  folderStore({
+    depth: 1,
+    harness: "pi",
+    idOf: (name) =>
+      name.endsWith(PI_SESSION)
+        ? name.slice(name.lastIndexOf("_") + 1, -PI_SESSION.length)
+        : undefined,
+    root: join(piAgentDir(), "sessions"),
+  });
 
 /** What pi's session files end in. */
 const PI_SESSION = ".jsonl";

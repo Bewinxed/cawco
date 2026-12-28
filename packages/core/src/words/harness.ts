@@ -201,6 +201,19 @@ export const harnessRefusedWords = {
   /** Its body: where, why in the machine's words, and that it is done by itself. */
   deleteWaits: (machine: string, said: string) =>
     `On ${machine}, ${said}${SENTENCE_END.test(said) ? "" : "."} The conversation is deleted as soon as they can be.`,
+  /** Needs you's one notice for every deletion that waits on a store of conversations that isn't there: its title. */
+  storeGoneTitle: "Deletion is waiting for a folder",
+  /** Its body: where, which folder in the machine's words, and what is done once it is back. */
+  storeGone: (machine: string, said: string) =>
+    `On ${machine}, ${said}${SENTENCE_END.test(said) ? "" : "."} Conversations you deleted may still be in it, and go once it is back.`,
+  /** Its one action, for a folder that is gone for good. */
+  giveUpStore: "Stop waiting for it",
+  givingUpStore: "Stopping…",
+  /** {@link harnessRefusedWords.giveUpStore} to a screen reader, which reads it away from the notice. */
+  giveUpStoreLabel: (root: string, machine: string) =>
+    `Stop waiting for ${root} on ${machine}`,
+  /** The action pressed on a notice that is gone. */
+  storeNotWaited: "No deletion waits for that folder any more.",
   unread: (name: string, machine: string) =>
     `This conversation is kept by ${name} on ${machine}, and CawCo reads it only through a copy of ${name} it runs, so it shows here once CawCo runs ${name} there.`,
   /**

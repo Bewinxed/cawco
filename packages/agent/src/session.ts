@@ -239,7 +239,7 @@ import {
   type MachineControls,
   workspaceLaneOf,
 } from "./control-lanes";
-import { StoreUnread } from "./conversation-store";
+import { deleteOwed, noteDeleted, StoreUnread } from "./conversation-store";
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
@@ -674,6 +674,16 @@ const refusalOf = (error: unknown, message: string): ControlRefusal => {
   }
   if (error instanceof SignInPageMoved) {
     return { kind: "page-moved", landed: error.landed, message };
+  }
+  if (error instanceof StoreUnread) {
+    return {
+      kind: "store-unread",
+      message,
+      store:
+        error.store === undefined
+          ? null
+          : { harness: error.harness, root: error.store },
+    };
   }
   return {
     kind: "unknown",
@@ -1122,10 +1132,27 @@ export class SessionSupervisor {
   readonly #carriers: ReadonlyMap<HarnessKind, SessionCarry>;
 
   /** The stored sessions a register names, read from `from` ({@link resumableSessions}). */
-  resumableSessions(
+  async resumableSessions(
     from: "disk" | "server"
   ): ReturnType<typeof resumableSessions> {
-    return resumableSessions(this.#harnesses, from);
+    if (from === "disk") {
+      await this.#deleteOwed();
+    }
+    return await resumableSessions(this.#harnesses, from);
+  }
+
+  /** What the person deleted of a store they had given up, deleted from it where it is back (conversation-store.ts), before anything lists it. */
+  async #deleteOwed(): Promise<void> {
+    for (const adapter of this.#harnesses.all()) {
+      await deleteOwed(adapter.kind, async ({ accountId, dir, id }) => {
+        await adapter.deleteSession(id, dir, accountId);
+        await this.#transcriptDeleted(id);
+      }).catch((error: unknown) =>
+        warn(
+          `what was deleted of ${adapter.kind}'s stores while they were away was not looked for: ${errorText(error)}`
+        )
+      );
+    }
   }
 
   /**
@@ -6336,6 +6363,7 @@ export class SessionSupervisor {
     const denials = control.method === FLEET_DELTA ? held : undefined;
     try {
       if (control.method === CONTROL_LIST_SESSIONS) {
+        await this.#deleteOwed();
         const { sessions, unanswered, failed } = await listSessions(
           this.#harnesses,
           control.args[0]
@@ -6467,6 +6495,7 @@ export class SessionSupervisor {
           throw error;
         }
       }
+      await noteDeleted(adapter.kind, { accountId, dir: dirOf(dir), id: key });
       this.#deleted.add(key);
       await this.#transcriptDeleted(key);
     },

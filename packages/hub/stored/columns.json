@@ -8126,6 +8126,28 @@
       ]
     }
   },
+  "fleet_watch_notices.store": {
+    "type": "object",
+    "properties": {
+      "harness": {
+        "type": "string",
+        "enum": [
+          "claude",
+          "opencode",
+          "pi",
+          "codex",
+          "agy"
+        ]
+      },
+      "root": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "harness",
+      "root"
+    ]
+  },
   "folder_moves.stage": {
     "anyOf": [
       {

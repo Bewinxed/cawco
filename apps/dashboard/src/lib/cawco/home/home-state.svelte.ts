@@ -419,6 +419,8 @@ interface ActionItem {
 /**
  * Fleet watch telling you about a session (core `FleetWatchNotice`): a
  * triage said so, its project's Caw is off, or its deletion keeps failing.
+ * One about a folder that deletions wait for is answered on its row, once for
+ * all of them: the person stops the wait (NeedsCard.svelte).
  * Its first line names the session, its second says why (the notice's
  * body). It opens the session while the board holds its row; a notice that
  * outlived its row (a deleted conversation) is titled by the notice, and has

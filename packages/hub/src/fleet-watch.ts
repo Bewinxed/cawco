@@ -460,6 +460,11 @@ interface Watch {
 /** The session a notice is about, as the notice keeps it: one that is deleted has no row. */
 type ToldOf = Pick<ReportingSession, "id" | "machineId" | "projectId">;
 
+/** What a notice tells of beside its session (core `FleetWatchNotice`); none of them where it is about the session itself. */
+type NoticeAbout = Partial<
+  Pick<FleetWatchNotice, "folders" | "store" | "workspaceId">
+>;
+
 export interface FleetWatchDeps {
   /** The sessions above a session: its parent, up to the top (reach.ts `above`). */
   above: (row: InstanceRow) => ReadonlySet<string>;
@@ -669,11 +674,11 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     row: ToldOf,
     title: string,
     body: string,
-    workspaceId: string | null = null,
-    folders: SetAside[] | null = null
+    { folders = null, store = null, workspaceId = null }: NoticeAbout = {}
   ) => {
     const notice: FleetWatchNotice = {
       folders,
+      store,
       id: crypto.randomUUID(),
       instanceId: row.id,
       machineId: row.machineId,
@@ -736,9 +741,14 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
       row,
       title,
       [...(before ? [before.body] : []), body].join("\n\n"),
-      workspaceId,
-      // Beside one that doesn't read, this one gone says nothing of that one.
-      before?.folders?.length === 0 ? [] : [...(before?.folders ?? []), folder]
+      {
+        // Beside one that doesn't read, this one gone says nothing of that one.
+        folders:
+          before?.folders?.length === 0
+            ? []
+            : [...(before?.folders ?? []), folder],
+        workspaceId,
+      }
     );
   };
 
@@ -792,11 +802,16 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    * Whether a stored notice is over: one that says where files are never by
    * itself ({@link settleRead}, {@link settleGone}); one about a workspace
    * (`workspaceId`) once that workspace is archived or gone, whatever its
-   * session is; any other once its session runs no more ({@link over}).
+   * session is; one about a store that deletions wait for (`store`) once its
+   * session's own deletion is done, its row gone; any other once its session
+   * runs no more ({@link over}).
    */
   const noticeOver = (notice: FleetWatchNotice): boolean => {
     if (notice.folders !== null) {
       return false;
+    }
+    if (notice.store !== null) {
+      return db.getInstancesByIds([notice.instanceId]).length === 0;
     }
     if (notice.workspaceId === null) {
       return over(notice.instanceId);
@@ -2515,14 +2530,16 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
      * are, when you write to the session or its item ends. One about a
      * workspace (`workspaceId`, workspaces.ts `settleFailed`) outlives its
      * session's end and a hub start ({@link noticeOver}), and goes with
-     * {@link untell} as the workspace settles. Beside one of files set aside
-     * it stands with that, and as long ({@link foundBefore}).
+     * {@link untell} as the workspace settles. One about a store that
+     * deletions wait for (`store`, gone-stores.ts) stands while its session's
+     * row does. Beside one of files set aside it stands with that, and as
+     * long ({@link foundBefore}).
      */
     tellYou(
       row: ToldOf,
       title: string,
       body: string,
-      workspaceId: string | null = null
+      about: Omit<NoticeAbout, "folders"> = {}
     ): void {
       const before = foundBefore(row.id);
       if (before) {
@@ -2530,11 +2547,10 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
           row,
           before.title,
           `${before.body}${joinedOf({ body, title })}`,
-          workspaceId,
-          before.folders
+          { ...about, folders: before.folders }
         );
       } else {
-        raiseNotice(row, title, body, workspaceId);
+        raiseNotice(row, title, body, about);
       }
     },
 

@@ -165,6 +165,10 @@ export async function decideAction(
   }
 }
 
+/** The folder that notice `noticeId` says deletions wait for is gone for good: the hub waits for it no more, and the notice leaves on its frame. A refusal is thrown in the hub's own sentence. */
+export const giveUpStore = (noticeId: string): Promise<unknown> =>
+  hubDone(hub.api["fleet-watch"].notices({ id: noticeId })["give-up"].post());
+
 /**
  * Needs you's artifacts as this page lists them: the hub's, less the ones
  * put away with Not now (the hub's `parked`, and here at once its

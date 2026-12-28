@@ -27,10 +27,11 @@ import {
   type Absence,
   absentAnywhere,
   absentFrom,
+  folderStore,
   lookAt,
   notHeld,
   provenAbsent,
-  type StoreFolder,
+  type Store,
   StoreUnread,
 } from "../conversation-store";
 import { toolPath } from "../tools";
@@ -589,7 +590,7 @@ const refusedOf = async (
   const absence: Absence = says(error, ...NOT_THERE, NOT_LOCATED)
     ? await absentFrom(codexStore(), threadId)
     : { proven: true };
-  return absence.proven ? error : new StoreUnread("codex", absence.why);
+  return absence.proven ? error : new StoreUnread("codex", absence);
 };
 
 /** A thread's file: `rollout-<time>-<its id>.jsonl`. */
@@ -597,12 +598,13 @@ const ROLLOUT =
   /^rollout-.+-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl/u;
 
 /** Codex's store of threads: a rollout file each, by year, month and day. */
-export const codexStore = (): StoreFolder => ({
-  depth: 3,
-  harness: "codex",
-  idOf: (name) => ROLLOUT.exec(name)?.[1],
-  root: join(codexStoreDir(), "sessions"),
-});
+export const codexStore = (): Store =>
+  folderStore({
+    depth: 3,
+    harness: "codex",
+    idOf: (name) => ROLLOUT.exec(name)?.[1],
+    root: join(codexStoreDir(), "sessions"),
+  });
 
 /** A tag kept on a stored thread, as a thread attachment of CawCo's (C-i). */
 export const tagCodexThread = (

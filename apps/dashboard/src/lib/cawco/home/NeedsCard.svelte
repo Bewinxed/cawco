@@ -39,6 +39,7 @@
   import { configurePage } from "@cawco/core/words/configure";
   import { connectWords } from "@cawco/core/words/connect";
   import { contactWords } from "@cawco/core/words/contact";
+  import { harnessRefusedWords } from "@cawco/core/words/harness";
   import { causeLine } from "@cawco/core/words/install";
   import { keptBothWords } from "@cawco/core/words/kept-both";
   import { lfsWords } from "@cawco/core/words/lfs";
@@ -85,7 +86,7 @@
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
   import { waitSpan } from "../span";
-  import { decideAction } from "../stores/needs.svelte";
+  import { decideAction, giveUpStore } from "../stores/needs.svelte";
   import {
     answerDesignOffer,
     answerOutsider,
@@ -320,6 +321,22 @@
       refusal = failureWords(error);
     } finally {
       deciding = false;
+    }
+  }
+  /** The store a notice's deletions wait for, given up as gone for good: on its way. */
+  let givingUp = $state(false);
+  async function stopWaiting(noticeId: string) {
+    if (held || givingUp) {
+      return;
+    }
+    givingUp = true;
+    refusal = null;
+    try {
+      await giveUpStore(noticeId);
+    } catch (error) {
+      refusal = failureWords(error);
+    } finally {
+      givingUp = false;
     }
   }
   /** A watch notice's and a budget's last line: the kind, then where it is, each a fact of its own. */
@@ -732,6 +749,29 @@
             rel="noopener"
             size="sm"
             target="_blank"
+            variant="neutral"
+          />
+        </div>
+      {:else if item.kind === "watch" && item.notice.store}
+        {const { id, machineId } = $derived(item.notice)}
+        <div
+          data-slot="peers"
+          class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
+        >
+          {#if refusal}
+            <ErrorText message={refusal} title="The hub refused that answer" />
+          {/if}
+          <Button
+            aria-label={harnessRefusedWords.giveUpStoreLabel(
+              item.notice.store.root,
+              machineName(machineId)
+            )}
+            disabled={held}
+            label={harnessRefusedWords.giveUpStore}
+            onclick={() => stopWaiting(id)}
+            pending={givingUp}
+            pendingLabel={harnessRefusedWords.givingUpStore}
+            size="sm"
             variant="neutral"
           />
         </div>

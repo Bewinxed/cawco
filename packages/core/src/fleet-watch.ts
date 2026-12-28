@@ -8,6 +8,7 @@
  */
 
 import { cawcoToolOf } from "./cawco-tools";
+import type { GoneStore } from "./gone-store";
 import { NO_REPLY_TOOL } from "./no-reply";
 import type { SessionPulse } from "./protocol";
 
@@ -204,6 +205,12 @@ export interface FleetWatchNotice {
   instanceId: string;
   machineId: string;
   projectId: string | null;
+  /**
+   * The store of conversations that isn't there and that deletions wait for
+   * (hub gone-stores.ts): one notice for all of them, which stands until the
+   * store is back or the person says it is gone for good. Null for any other.
+   */
+  store: GoneStore | null;
   /** The line: its signals, joined with " · ". */
   title: string;
   /**

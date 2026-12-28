@@ -84,6 +84,7 @@ import {
 import { z } from "zod";
 import { removeAccountDir } from "./accounts";
 import type { AgentPorts, OpencodeOwnCredential } from "./agent-ports";
+import { forgetStoresIn } from "./conversation-store";
 import { runFork, runPromise, runSync } from "./daemon-runtime";
 import { hearHub } from "./hub-heard";
 import {
@@ -216,7 +217,9 @@ const removeAccount = async (accountId: string): Promise<void> => {
     existsSync(join(codex, "auth.json")) ? [codex] : []
   );
   credentialChanged(accountId);
-  await rm(opencodeAccountHome(accountId), { recursive: true, force: true });
+  const home = opencodeAccountHome(accountId);
+  await rm(home, { recursive: true, force: true });
+  await forgetStoresIn(home);
 };
 
 /** One write at a time per account, in this process: the only writer. */

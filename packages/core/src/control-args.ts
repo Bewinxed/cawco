@@ -534,6 +534,7 @@ const SCHEMAS = {
   modelCatalog: tuple([]),
   folderCommands: tuple([text, maybe(text), maybe(text)]),
   gitChanges: tuple([text, text]),
+  giveUpStore: tuple([picklist(HARNESSES), absolute]),
   folderChanged: tuple([text]),
   folderFiles: tuple([text]),
   folderWork: tuple([texts, texts]),

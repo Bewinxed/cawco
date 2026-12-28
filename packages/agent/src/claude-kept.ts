@@ -43,7 +43,8 @@
  * | D and K, one version  | -              | -              | -           | -                          | both go               |
  * | D goes on from K      | K made of D    | K made of D    | K made of D | K made of D                | both go               |
  * | K goes on from D      | D made of K    | - (2)          | D made of K | D made of K                | both go               |
- * | each has its own      | the newer is both, the older is set aside in the kept folder | D is both, K is set aside | as at rest | as at rest, and what is set aside is put back too | all go |
+ * | a transcript, each has its own | both made one (4), D and K | K made both in one, D as it is (2) | as at rest | as at rest | both go |
+ * | another file, each has its own | the newer is both, the older is set aside in the kept folder | D is both, K is set aside | as at rest | as at rest, and what is set aside is put back too | all go |
  * | then                  |                |                |             | K let go, once D holds all of it | done, or owed (3) |
  *
  * 1. But what the session itself took out: a file missing from a list that
@@ -51,10 +52,17 @@
  * 2. A process writes D now. K has all of it, and stays.
  * 3. Done once every place that held files of it was read, and holds none:
  *    the dirs of the other accounts it was on too, by what is on record of
- *    each (conversation-store.ts).
+ *    each (conversation-store.ts). One that isn't there counts no more once
+ *    the person says it is gone for good; should it come back, the
+ *    conversation is deleted from it then.
+ *
+ * 4. The lines of both, none twice (harnesses/claude-join.ts): each line names
+ *    the one before it, so of two that went apart neither alone need be the
+ *    whole conversation, and Claude Code gives the model only what it can
+ *    follow back.
  *
  * "Set aside" is a file of its own beside the kept one, named as Claude Code
- * names such a transcript (`.superseded-<ms>`), for every kind of file.
+ * names a transcript it sets aside (`.superseded-<ms>`).
  *
  * TWO THINGS TAKE A KEPT FILE AWAY, and no other: {@link dropKept}, which
  * the person's delete alone calls ({@link deleteConversation}), and {@link
@@ -264,6 +272,10 @@ const settle = async (
       }
       return;
     case "apart":
+      if (isTranscriptLog(kept.path)) {
+        await joinBoth(dir, kept, runs);
+        return;
+      }
       if (runs || dir.info.mtimeMs >= kept.info.mtimeMs) {
         await setAside(kept, kept.path);
         await nameOver(dir.path, kept.path);
@@ -271,6 +283,55 @@ const settle = async (
         await setAside(dir, kept.path);
         await replaceInDir(kept, dir);
       }
+  }
+};
+
+/** Whether the file at `path` is a transcript, a session's or a subagent's: lines added at its end, each naming the one before it. */
+export const isTranscriptLog = (path: string): boolean =>
+  path.endsWith(".jsonl");
+
+/** What `older` and `newer` are joined of, and whether nothing writes the newer now (harnesses/claude-join.ts). */
+interface Joining {
+  readonly ended: boolean;
+  readonly newer: FileAt;
+  readonly older: FileAt;
+}
+
+/** The join of two versions of a transcript put at `to`, whole, dated as the newer; where the newer adds nothing to one that is at `to` already, it stays. */
+export const joinInto = async (
+  { ended, newer, older }: Joining,
+  to: string
+): Promise<void> => {
+  const joined = join(dirname(to), `.${basename(to)}.cawco-joining`);
+  try {
+    const added = await storeWork("claude.join", {
+      ended,
+      newer: newer.path,
+      older: older.path,
+      to: joined,
+    });
+    if (added === 0 && older.path === to) {
+      return;
+    }
+    await utimes(joined, newer.info.atime, newer.info.mtime);
+    await rename(joined, to);
+  } finally {
+    await rm(joined, { force: true });
+  }
+};
+
+/** A transcript's two versions, each with its own, made one where it is kept, and in its dir too unless a process writes it there. */
+const joinBoth = async (
+  dir: FileAt,
+  kept: FileAt,
+  runs: boolean
+): Promise<void> => {
+  const [older, newer] =
+    runs || dir.info.mtimeMs >= kept.info.mtimeMs ? [kept, dir] : [dir, kept];
+  await joinInto({ ended: !runs, newer, older }, kept.path);
+  const info = await at(kept.path);
+  if (info && !runs) {
+    await replaceInDir({ info, path: kept.path }, dir);
   }
 };
 
@@ -683,13 +744,12 @@ export const deleteConversation = (
     if (!found) {
       provenAbsent("claude", absentIn(read, sessionId, own));
     }
-    const why =
+    const [side] = [...read.dirs.values()].flatMap(({ sides }) => sides ?? []);
+    const unread =
       read.seen.get(sessionId) ??
-      [...read.dirs.values()]
-        .map(({ sides }) => sides)
-        .find((one) => one !== undefined);
-    if (why !== undefined) {
-      throw new StoreUnread("claude", why);
+      (side === undefined ? undefined : { why: side });
+    if (unread) {
+      throw new StoreUnread("claude", unread);
     }
   });
 
@@ -853,8 +913,9 @@ const passes = makeLock();
  * has of them ({@link CONTROL_KEEP_CONVERSATIONS}), each by itself: one that
  * fails says why and the rest go on. The dirs are read once, on the stores
  * thread, as a listing's walk of them is (catalog-index.ts), and each
- * session's files are held only while they are its turn; one whose files
- * something else had in hand since that read is read again in its turn.
+ * session's files are held only while they are its turn. Where something
+ * else moved a session's files since that read, all is read again in its
+ * turn, once for every session moved by then.
  */
 export const keepConversations = (
   request: KeepConversationsRequest
@@ -864,12 +925,30 @@ const keepNow = async (
   request: KeepConversationsRequest
 ): Promise<ConversationsKept> => {
   const named = [...request.keep, ...request.over, ...request.left];
-  const since = turnsFromNow();
-  const read = await readNow(
-    named.map((one) => one.sessionId),
-    named.map(sessionConfigDir)
-  );
+  const readAll = async () => {
+    const since = turnsFromNow();
+    const read = await readNow(
+      named.map((one) => one.sessionId),
+      named.map(sessionConfigDir)
+    );
+    return { read, since };
+  };
+  let reading = readAll();
+  const { read, since } = await reading;
   const looked = lookedFor(request, read, since);
+  /** What the machine holds, read since `sessionId`'s files last moved: asked in its turn, so nothing moves them as it is read. A read made again stands for every session moved before it. */
+  const readFor = async (sessionId: string): Promise<SessionsRead> => {
+    for (;;) {
+      const last = reading;
+      const now = await last;
+      if (!now.since.ended(sessionId)) {
+        return now.read;
+      }
+      if (reading === last) {
+        reading = readAll();
+      }
+    }
+  };
   const failed: ConversationsKept["failed"] = [];
   /** `work` on the files of `one`, by what they are now; false, and said, when it fails. */
   const inTurn = <T extends StoredConversation>(
@@ -877,12 +956,7 @@ const keepNow = async (
     work: (one: T, now: SessionsRead) => Promise<boolean>
   ): Promise<boolean> =>
     withSession(one.sessionId, async () =>
-      work(
-        one,
-        since.ended(one.sessionId)
-          ? await readNow([one.sessionId], [sessionConfigDir(one)])
-          : read
-      )
+      work(one, await readFor(one.sessionId))
     ).catch((error: unknown) => {
       failed.push({
         error: error instanceof Error ? error.message : String(error),

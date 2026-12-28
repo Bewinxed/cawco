@@ -512,6 +512,14 @@ export interface ConversationsKept {
 export const CONTROL_KEEP_CONVERSATIONS = "keepConversations";
 
 /**
+ * Machine control (args: the harness, the store's folder): the store of
+ * conversations that was at that folder is gone for good, as the person says
+ * (agent conversation-store.ts `giveUp`). Nothing waits on it any more, and
+ * no file is touched.
+ */
+export const CONTROL_GIVE_UP_STORE = "giveUpStore";
+
+/**
  * The models a harness can run on this machine, each with the context window
  * the harness itself reports for it (`ModelInfo[]`). Machine-scoped: answered
  * without a running session, for the hub to check a model's window before it
@@ -688,10 +696,6 @@ export const unknownControlWords = (method: string): string =>
 /** Whether `error` is a machine's answer that it has no function for control `method` ({@link unknownControlWords}). */
 export const knowsNotControl = (error: unknown, method: string): boolean =>
   error instanceof Error && error.message.includes(unknownControlWords(method));
-
-/** Whether `error` is a machine's answer that its store of conversations can't be read now ({@link controlWords} `storeUnread`): what was asked of one waits until it can. */
-export const saysStoreUnread = (error: unknown): boolean =>
-  error instanceof Error && error.message.includes(controlWords.storeUnreadIs);
 
 /**
  * Whether `error` is a machine's answer that the arguments `method` came with

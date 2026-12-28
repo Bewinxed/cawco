@@ -15,6 +15,7 @@
  * | has none, and one is on record there      | in its place, as while its disk is away | may be in the store |
  * | has none, one on record there, but conversations in it older than the last look at that one | a store of its own, marked | is gone |
  * | has none, none on record, a conversation in it | a store found now, marked | is gone                 |
+ * | has none, and the person said that the one on record there is gone for good | what is there now | is gone          |
  * | has none, none on record, nothing in it   | never used here   | was never here, or its disk was away before CawCo first looked: a start or a delete, asked of one that ran, waits; a lookup answers that it is not held |
  *
  * And of a conversation on record in a store or a folder of one that can't
@@ -25,6 +26,16 @@
  * it, as nothing tells it from the folder of a disk that is away: one a
  * person made anew, having deleted the folder itself, reads so too. One
  * emptied from inside keeps its mark, and is the store.
+ *
+ * Only the person can say that such a store is gone for good ({@link
+ * giveUp}). Nothing waits on it from then on, no file is touched, and its
+ * record stays, so that it is known by its mark should it come back: what
+ * was deleted of it meanwhile ({@link noteDeleted}) is deleted from it then
+ * ({@link deleteOwed}), and everything else in it is there again.
+ *
+ * OpenCode keeps its conversations in a database, not a file each: the
+ * folder of each database is a store, marked the same, and what it holds is
+ * read out of the database (harnesses/opencode.ts `opencodeStore`).
  */
 import type { Dirent } from "node:fs";
 import {
@@ -36,9 +47,10 @@ import {
   utimes,
   writeFile,
 } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
+import { makeLock } from "@cawco/core/keyed-lock";
 import { conversationStoresDir } from "@cawco/core/paths/harnesses";
 import { conversationGone, KindedError } from "@cawco/core/relaunch";
 import { writeStateFile } from "@cawco/core/state-file";
@@ -47,42 +59,56 @@ import { harnessWords } from "@cawco/core/words/harness";
 import { Option, Schema } from "effect";
 import { sameEntry } from "./relocate";
 
-/** Whether a conversation that was not found is gone; `why` it can't be said, and `never` where nothing was ever seen stored. */
+/** Why a place can't say what it holds; `store`, the root of the store that is not there, where that is why. */
+export interface Unread {
+  readonly store?: string;
+  readonly why: string;
+}
+
+/** Whether a conversation that was not found is gone; why it can't be said, and `never` where nothing was ever seen stored. */
 export type Absence =
   | { readonly proven: true }
-  | { readonly never?: true; readonly proven: false; readonly why: string };
+  | (Unread & { readonly never?: true; readonly proven: false });
 
 /** `store` holds no conversation at all, as said of it. */
-export const holdsNone = (store: string): string =>
+const holdsNone = (store: string): string =>
   `nothing is stored in ${store}, as when its disk is away`;
 
 /** The folder at `store` is not the store that was there. */
 const inItsPlace = (store: string): string =>
   `${store} isn't the folder it was, as when its disk is away`;
 
-/** A conversation whose store can't be read now, so it can be neither found nor said to be gone (core `saysStoreUnread`). */
+/** A conversation whose store can't be read now, so it can be neither found nor said to be gone (core frames.ts `ControlRefusal` `store-unread`). */
 export class StoreUnread extends Error {
+  readonly harness: HarnessKind;
   /** Nothing was ever seen stored there ({@link Absence}). */
   readonly never: boolean;
+  /** The root of the store that is not there ({@link Unread}). */
+  readonly store: string | undefined;
 
-  constructor(harness: HarnessKind, why: string, never = false) {
+  constructor(
+    harness: HarnessKind,
+    { never, store, why }: Unread & { readonly never?: true }
+  ) {
     super(controlWords.storeUnread(harnessName(harness), why));
     this.name = "StoreUnread";
-    this.never = never;
+    this.harness = harness;
+    this.never = never === true;
+    this.store = store;
   }
 }
 
 /** A delete or a move found none of the conversation: done when it is gone, else thrown ({@link StoreUnread}), as it may be back with its disk. */
 export const provenAbsent = (harness: HarnessKind, absence: Absence): void => {
   if (!absence.proven) {
-    throw new StoreUnread(harness, absence.why, absence.never);
+    throw new StoreUnread(harness, absence);
   }
 };
 
 /** A lookup found none of the conversation: null when it is gone or its harness was never used here, else thrown ({@link StoreUnread}). */
 export const notHeld = (harness: HarnessKind, absence: Absence): null => {
   if (!(absence.proven || absence.never)) {
-    throw new StoreUnread(harness, absence.why);
+    throw new StoreUnread(harness, absence);
   }
   return null;
 };
@@ -128,32 +154,90 @@ const decodeRecord = Schema.decodeUnknownOption(
 const recordFile = (harness: HarnessKind, id: string): string =>
   join(conversationStoresDir(), harness, `${id}.json`);
 
-/** Every store of `harness` on record here. */
-const recordsOf = async (harness: HarnessKind): Promise<StoreRecord[]> => {
+/** A conversation deleted, as its delete was asked (harness.ts `deleteSession`). */
+const DeletedSchema = Schema.Struct({
+  accountId: Schema.optional(Schema.NullOr(Schema.String)),
+  dir: Schema.optional(Schema.String),
+  id: Schema.String,
+});
+export type DeletedConversation = typeof DeletedSchema.Type;
+
+/** The person's word that a store is gone for good: what was deleted of it since. It holds while the store is not there. */
+const GivenUpSchema = Schema.Struct({ deleted: Schema.Array(DeletedSchema) });
+
+const decodeGivenUp = Schema.decodeUnknownOption(
+  Schema.fromJsonString(GivenUpSchema)
+);
+
+/** Beside the records, written by the agent's own thread alone, where the stores thread writes a record. */
+const givenUpFile = (harness: HarnessKind, id: string): string =>
+  join(conversationStoresDir(), harness, "given-up", `${id}.json`);
+
+/** What was deleted of the store `id` since the person gave it up; undefined for one they did not. */
+const givenUp = async (
+  harness: HarnessKind,
+  id: string
+): Promise<readonly DeletedConversation[] | undefined> =>
+  Option.getOrUndefined(
+    decodeGivenUp(
+      await readFile(givenUpFile(harness, id), "utf8").catch(unlessGone(""))
+    )
+  )?.deleted;
+
+/** One change of what the person gave up at a time: many deletions end at once, and each adds to the same file. */
+const givenUpTurns = makeLock();
+
+const writeGivenUp = (
+  harness: HarnessKind,
+  id: string,
+  deleted: readonly DeletedConversation[]
+): Promise<void> =>
+  writeStateFile(givenUpFile(harness, id), JSON.stringify({ deleted }));
+
+/** Every store of `harness` on record here, by its record's file. */
+const recordsOf = async (
+  harness: string
+): Promise<Map<string, StoreRecord>> => {
   const dir = join(conversationStoresDir(), harness);
-  const records: StoreRecord[] = [];
+  const records = new Map<string, StoreRecord>();
   for (const name of await readdir(dir).catch(unlessGone<string[]>([]))) {
-    const text = await readFile(join(dir, name), "utf8").catch(unlessGone(""));
-    records.push(...Option.toArray(decodeRecord(text)));
+    if (!name.endsWith(".json")) {
+      continue;
+    }
+    const file = join(dir, name);
+    const text = await readFile(file, "utf8").catch(unlessGone(""));
+    const record = decodeRecord(text);
+    if (Option.isSome(record)) {
+      records.set(file, record.value);
+    }
   }
   return records;
 };
+
+/** Whether the store of `record` is where it was last found. */
+const isHere = async ({ at, id }: StoreRecord): Promise<boolean> =>
+  (await Promise.all(at.map(markAt))).includes(id);
 
 /** The id of the store at `root` by its mark; none where it has none, or can't be read. */
 const markAt = async (root: string): Promise<string | undefined> =>
   (await readFile(join(root, MARK), "utf8").catch(() => "")).trim() ||
   undefined;
 
-/** A harness's folder of conversations. */
-export interface StoreFolder {
-  /** How many folders down `root` its conversations are. */
-  readonly depth: number;
+/** A harness's store of conversations. */
+export interface Store {
   readonly harness: HarnessKind;
-  /** The conversation the file `name` is, if it is one's. */
-  readonly idOf: (name: string) => string | undefined;
   readonly root: string;
   /** The person's own, which CawCo writes nothing into: it is taken for the store while it holds a conversation. */
   readonly unmarked?: true;
+  readonly walk: () => Promise<StoreWalk>;
+}
+
+/** A store that is a folder with a file for each conversation. */
+interface StoreFolder extends Omit<Store, "walk"> {
+  /** How many folders down `root` its conversations are. */
+  readonly depth: number;
+  /** The conversation the file `name` is, if it is one's. */
+  readonly idOf: (name: string) => string | undefined;
 }
 
 /** One walk through a store. Its folders are paths in its root, the root "". */
@@ -173,6 +257,9 @@ export interface StoreLook {
   readonly id?: string;
   /** Why it holds nothing, where nothing was ever seen in it. */
   readonly never?: string;
+  /** Why its root, which is there, did not read: whether it is the store that was is not known. */
+  readonly refused?: string;
+  readonly root: string;
   /** Why a folder in it did not read whose conversations are not on record: any may be there. */
   readonly unknown?: string;
 }
@@ -279,7 +366,7 @@ const lastHere = async (
  * disk that was away as CawCo first looked is back so.
  */
 const isItsOwn = async (
-  { harness, root }: Pick<StoreFolder, "harness" | "root">,
+  { harness, root }: Pick<Store, "harness" | "root">,
   known: readonly StoreRecord[],
   walk: StoreWalk
 ): Promise<boolean> => {
@@ -300,14 +387,14 @@ const isItsOwn = async (
 
 /** `walk` through the marked store at `root` put on its record. */
 const putOnRecord = async (
-  { harness, root }: Pick<StoreFolder, "harness" | "root">,
+  { harness, root }: Pick<Store, "harness" | "root">,
   was: StoreRecord,
   walk: StoreWalk
 ): Promise<StoreLook> => {
   const { faults } = walk;
   const record = await foundAt(was, root);
   if (!record) {
-    return { faults };
+    return { faults, root };
   }
   const now = readNow(record, walk);
   const file = recordFile(harness, now.id);
@@ -324,19 +411,47 @@ const putOnRecord = async (
   return {
     faults,
     id: now.id,
+    root,
     ...(unknown === undefined ? {} : { unknown }),
   };
 };
 
-/** What `walk` through the store at `root` comes to, by the marks and the records (module doc), which are kept as it found them. */
+/** Whether anything is at `path`, whatever keeps it from being read; a link that leads nowhere is nothing. */
+const isThere = (path: string): Promise<boolean> =>
+  stat(path).then(
+    () => true,
+    (error: unknown) => !isGone(error)
+  );
+
+/** The stores on record at `root`: `known`, those a folder there is held against, and whether the person gave one up there (`given`). */
+const knownAt = async (
+  harness: HarnessKind,
+  root: string,
+  records: readonly StoreRecord[]
+): Promise<{ given: boolean; known: StoreRecord[] }> => {
+  const known: StoreRecord[] = [];
+  let given = false;
+  for (const one of records.filter(({ at }) => at.includes(root))) {
+    if (await givenUp(harness, one.id)) {
+      given = true;
+    } else {
+      known.push(one);
+    }
+  }
+  return { given, known };
+};
+
+/** What `read`, a walk through the store at `root`, comes to, by the marks and the records (module doc), which are kept as it found them. */
 export const recorded = async (
-  store: Pick<StoreFolder, "harness" | "root" | "unmarked">,
-  walk: StoreWalk
+  store: Pick<Store, "harness" | "root" | "unmarked">,
+  read: StoreWalk
 ): Promise<StoreLook> => {
   const { harness, root, unmarked } = store;
+  const records = [...(await recordsOf(harness)).values()];
+  const { given, known } = await knownAt(harness, root, records);
+  const stands = await isThere(root);
+  const walk = given && !stands ? { faults: new Map(), held: new Map() } : read;
   const { faults } = walk;
-  const records = await recordsOf(harness);
-  const known = records.filter((one) => one.at.includes(root));
   const holds = [...walk.held.values()].some((ids) => ids.length > 0);
   const fault = faults.get("");
   let id = fault === undefined ? await markAt(root) : undefined;
@@ -345,7 +460,12 @@ export const recorded = async (
     known.length > 0 &&
     (fault !== undefined || !(await isItsOwn(store, known, walk)))
   ) {
-    return { away: fault ?? inItsPlace(root), faults };
+    return {
+      away: fault ?? inItsPlace(root),
+      faults,
+      ...(stands && fault !== undefined ? { refused: fault } : {}),
+      root,
+    };
   }
   if (id === undefined && holds && !unmarked) {
     id = await mark(root);
@@ -361,50 +481,87 @@ export const recorded = async (
   const [first] = faults.values();
   return {
     faults,
+    ...(stands && fault !== undefined ? { refused: fault } : {}),
+    root,
     ...(first === undefined ? {} : { unknown: first }),
-    ...(holds || first !== undefined ? {} : { never: holdsNone(root) }),
+    ...(holds || given || first !== undefined
+      ? {}
+      : { never: holdsNone(root) }),
   };
+};
+
+/** Why each folder of the store of `record` can't be read now, asked by its path; `looks`: the stores just looked through. None of one that is there and was not among them, nor of one the person gave up. */
+const unreadOf = async (
+  harness: HarnessKind,
+  record: StoreRecord,
+  looks: readonly StoreLook[]
+): Promise<(folder: string) => Unread | undefined> => {
+  const looked = looks.filter(({ id }) => id === record.id);
+  if (looked.length > 0) {
+    return (folder) => {
+      const [why] = looked.flatMap(
+        ({ faults }) => faultOver(faults, folder) ?? []
+      );
+      return why === undefined ? undefined : { why };
+    };
+  }
+  if ((await isHere(record)) || (await givenUp(harness, record.id))) {
+    return () => undefined;
+  }
+  const [refused] = looks.flatMap((look) =>
+    look.refused !== undefined && record.at.includes(look.root)
+      ? [look.refused]
+      : []
+  );
+  if (refused !== undefined) {
+    return () => ({ why: refused });
+  }
+  const [store = record.id] = record.at;
+  return () => ({ store, why: inItsPlace(store) });
 };
 
 /**
  * Why each of the conversations `ids` may still have files in a place that
- * can't be read now: it is on record in a store that is not there, or in a
- * folder of one that did not read. `looks`: the stores just looked through.
+ * can't be read now: it is on record in a store that is not there, and that
+ * the person did not give up, or in a folder of one that did not read.
+ * `looks`: the stores just looked through.
  */
 export const lastSeen = async (
   harness: HarnessKind,
   looks: readonly StoreLook[],
   ids: Iterable<string>
-): Promise<Map<string, string>> => {
+): Promise<Map<string, Unread>> => {
   const asked = new Set(ids);
-  const seen = new Map<string, string>();
-  for (const { at, held, id } of await recordsOf(harness)) {
-    const looked = looks.filter((look) => look.id === id);
-    let away: string | undefined;
-    if (looked.length === 0) {
-      const marks = await Promise.all(at.map(markAt));
-      if (marks.includes(id)) {
-        continue;
-      }
-      away = inItsPlace(at[0] ?? id);
-    }
-    for (const [folder, there] of Object.entries(held)) {
-      const why =
-        away ??
-        looked
-          .map((look) => faultOver(look.faults, folder))
-          .find((fault) => fault !== undefined);
-      if (why === undefined) {
-        continue;
-      }
-      for (const one of there) {
-        if (asked.has(one)) {
-          seen.set(one, why);
+  const seen = new Map<string, Unread>();
+  for (const record of (await recordsOf(harness)).values()) {
+    const unreadAt = await unreadOf(harness, record, looks);
+    for (const [folder, there] of Object.entries(record.held)) {
+      const unread = unreadAt(folder);
+      if (unread) {
+        for (const id of asked.intersection(new Set(there))) {
+          seen.set(id, unread);
         }
       }
     }
   }
   return seen;
+};
+
+/** Why `look`'s store can't say what it holds, all of it or a folder in it. */
+const unreadIn = ({
+  away,
+  faults,
+  refused,
+  root,
+}: StoreLook): Unread | undefined => {
+  const whole = away ?? faults.get("");
+  if (whole !== undefined) {
+    return refused === undefined
+      ? { store: root, why: whole }
+      : { why: refused };
+  }
+  const [why] = faults.values();
+  return why === undefined ? undefined : { why };
 };
 
 /**
@@ -413,23 +570,24 @@ export const lastSeen = async (
  * `seen` why a place it was last seen in can't be read ({@link lastSeen}).
  */
 export const absenceOf = (
-  seen: string | undefined,
+  seen: Unread | undefined,
   own: readonly StoreLook[],
   others: readonly StoreLook[] = []
 ): Absence => {
-  const why =
-    seen ??
-    own
-      .map(({ away, faults }) => away ?? [...faults.values()][0])
-      .find((one) => one !== undefined) ??
-    others.map(({ unknown }) => unknown).find((one) => one !== undefined);
-  if (why !== undefined) {
-    return { proven: false, why };
+  const [unread] = [
+    ...(seen ? [seen] : []),
+    ...own.flatMap((look) => unreadIn(look) ?? []),
+    ...others.flatMap(({ unknown }) =>
+      unknown === undefined ? [] : [{ why: unknown }]
+    ),
+  ];
+  if (unread) {
+    return { ...unread, proven: false };
   }
-  const never = own.map((look) => look.never).find((one) => one !== undefined);
-  return never === undefined
-    ? { proven: true }
-    : { never: true, proven: false, why: never };
+  const [never] = own.flatMap(({ never: why, root }) =>
+    why === undefined ? [] : [{ store: root, why }]
+  );
+  return never ? { ...never, never: true, proven: false } : { proven: true };
 };
 
 /** The entries of the folder at `path`, or why it did not read. A link to a file is no folder of conversations, and nothing there at all holds none; a link that leads nowhere may lead to a disk away. */
@@ -444,12 +602,12 @@ const entriesAt = async (path: string): Promise<Dirent[] | string> => {
   }
 };
 
-/** `store` walked through. */
-export const walkOf = async ({
+/** A folder of conversations walked through. */
+const walkOf = async ({
   root,
   depth,
   idOf,
-}: StoreFolder): Promise<StoreWalk> => {
+}: Pick<StoreFolder, "depth" | "idOf" | "root">): Promise<StoreWalk> => {
   const walk: StoreWalk = { faults: new Map(), held: new Map() };
   const look = async (folder: string, left: number): Promise<void> => {
     const entries = await entriesAt(join(root, folder));
@@ -474,13 +632,19 @@ export const walkOf = async ({
   return walk;
 };
 
+/** The store a folder with a file for each conversation is. */
+export const folderStore = ({ depth, idOf, ...store }: StoreFolder): Store => ({
+  ...store,
+  walk: () => walkOf({ depth, idOf, root: store.root }),
+});
+
 /** `store` looked through, and what is in it put on record: done wherever its conversations are listed, so the record is there when its disk is not. */
-export const lookAt = async (store: StoreFolder): Promise<StoreLook> =>
-  await recorded(store, await walkOf(store));
+export const lookAt = async (store: Store): Promise<StoreLook> =>
+  await recorded(store, await store.walk());
 
 /** Whether conversation `id`, found nowhere, is gone from its harness: `store` is the one it ran in. */
 export const absentFrom = async (
-  store: StoreFolder,
+  store: Store,
   id: string
 ): Promise<Absence> => {
   const look = await lookAt(store);
@@ -496,10 +660,96 @@ export const absentAnywhere = async (
   absenceOf((await lastSeen(harness, [], [id])).get(id), []);
 
 /** Thrown where what is at `store`'s root is not the store that was ({@link StoreUnread}): what is put there is covered once its disk is back. */
-export const refuseAway = async (store: StoreFolder): Promise<void> => {
-  const { away } = await lookAt(store);
+export const refuseAway = async (store: Store): Promise<void> => {
+  const { away, root } = await lookAt(store);
   if (away !== undefined) {
-    throw new StoreUnread(store.harness, away);
+    throw new StoreUnread(store.harness, { store: root, why: away });
+  }
+};
+
+/**
+ * The store of `harness` that was at `root` is gone for good, as the person
+ * says: nothing waits on it any more, and what is at `root` now is the store
+ * (module doc). No file of any store is touched. One that is back by now is
+ * there, and is no store gone.
+ */
+export const giveUp = (harness: HarnessKind, root: string): Promise<void> =>
+  givenUpTurns.run(() => giveUpNow(harness, root));
+
+const giveUpNow = async (harness: HarnessKind, root: string): Promise<void> => {
+  const records = [...(await recordsOf(harness)).values()];
+  let known = false;
+  for (const record of records.filter(({ at }) => at.includes(root))) {
+    known = true;
+    if (!((await isHere(record)) || (await givenUp(harness, record.id)))) {
+      await writeGivenUp(harness, record.id, []);
+    }
+  }
+  if (!known) {
+    // One never seen: its disk was away before CawCo first looked.
+    const id = crypto.randomUUID();
+    await writeStateFile(
+      recordFile(harness, id),
+      JSON.stringify({ at: [root], held: {}, id } satisfies StoreRecord)
+    );
+    await writeGivenUp(harness, id, []);
+  }
+};
+
+/** Conversation `one` of `harness` was deleted: owed too to each store the person gave up that it was last seen in, should that come back. */
+export const noteDeleted = (
+  harness: HarnessKind,
+  one: DeletedConversation
+): Promise<void> => givenUpTurns.run(() => noteDeletedNow(harness, one));
+
+const noteDeletedNow = async (
+  harness: HarnessKind,
+  one: DeletedConversation
+): Promise<void> => {
+  for (const record of (await recordsOf(harness)).values()) {
+    const deleted = await givenUp(harness, record.id);
+    if (
+      deleted &&
+      !deleted.some(({ id }) => id === one.id) &&
+      Object.values(record.held).some((ids) => ids.includes(one.id)) &&
+      !(await isHere(record))
+    ) {
+      await writeGivenUp(harness, record.id, [...deleted, one]);
+    }
+  }
+};
+
+/** What was deleted of `harness`'s stores while the person had given them up, deleted by `run` from each that is back; one that fails is said, and tried at the next look. */
+export const deleteOwed = (
+  harness: HarnessKind,
+  run: (one: DeletedConversation) => Promise<void>
+): Promise<void> => givenUpTurns.run(() => deleteOwedNow(harness, run));
+
+const deleteOwedNow = async (
+  harness: HarnessKind,
+  run: (one: DeletedConversation) => Promise<void>
+): Promise<void> => {
+  for (const record of (await recordsOf(harness)).values()) {
+    const deleted = await givenUp(harness, record.id);
+    if (!(deleted && (await isHere(record)))) {
+      continue;
+    }
+    const left: DeletedConversation[] = [];
+    for (const one of deleted) {
+      try {
+        await run(one);
+      } catch (error) {
+        left.push(one);
+        console.warn(
+          `[conversation-store] ${harness} conversation ${one.id}, deleted while its store was away, stays in it for now: ${wordsOf(error)}`
+        );
+      }
+    }
+    if (left.length > 0) {
+      await writeGivenUp(harness, record.id, left);
+    } else {
+      await rm(givenUpFile(harness, record.id), { force: true });
+    }
   }
 };
 
@@ -507,16 +757,12 @@ export const refuseAway = async (store: StoreFolder): Promise<void> => {
 export const forgetStoresIn = async (path: string): Promise<void> => {
   const root = conversationStoresDir();
   for (const harness of await readdir(root).catch(unlessGone<string[]>([]))) {
-    for (const name of await readdir(join(root, harness))) {
-      const file = join(root, harness, name);
-      const record = decodeRecord(
-        await readFile(file, "utf8").catch(unlessGone(""))
-      );
-      if (
-        Option.isSome(record) &&
-        record.value.at.every((at) => at.startsWith(`${path}/`))
-      ) {
+    for (const [file, { at }] of await recordsOf(harness)) {
+      if (at.every((one) => one.startsWith(`${path}/`))) {
         await rm(file, { force: true });
+        await rm(join(root, harness, "given-up", basename(file)), {
+          force: true,
+        });
       }
     }
   }

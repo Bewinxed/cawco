@@ -28,6 +28,8 @@
  *   (project-settings.ts `add_place`; the owner's pick "Caw adds it",
  *   ask_9daa1b1f, 2026-12-20). These requests stay refused to every agent's
  *   browser, Caw's among them: its tool is its one way;
+ * - a folder of conversations that deletions wait for given up as gone for
+ *   good (gone-stores.ts);
  * - passkeys, and a browser's take-over, hand-back, forgotten sign-ins and
  *   the ones they shared, taken back;
  * - install codes, and the person's preview pass (an agent's is its own,
@@ -67,6 +69,8 @@ const FORGET = "Only the person forgets a browser's sign-ins.";
 const TAKE_BACK =
   "Who keeps a browser sign-in is the person's to say, and theirs alone to take back.";
 const INSTALL = "An install and its one-time code are the person's alone.";
+const GIVE_UP_STORE =
+  "Giving up a folder that deletions wait for is the person's alone.";
 const PREVIEW_PASS =
   "The person's preview pass is theirs alone: an agent opens a preview at the address artifact_browse answers.";
 
@@ -119,6 +123,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
     method: "POST",
     path: /^\/api\/projects\/[^/]+\/decisions\/[^/]+\/send$/u,
     words: PICK_WORDS,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/fleet-watch\/notices\/[^/]+\/give-up$/u,
+    words: GIVE_UP_STORE,
   },
   { method: "PUT", path: /^\/api\/control$/u, words: CONTROL },
   { method: "PUT", path: /^\/api\/auth\/pairing$/u, words: PAIRING },

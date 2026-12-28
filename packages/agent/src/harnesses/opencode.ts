@@ -32,7 +32,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { hostname } from "node:os";
-import { basename, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { isGone } from "@cawco/core/absent";
 import { providersOpenedBy } from "@cawco/core/accounts";
 import { type BackoffPolicy, backoffWait } from "@cawco/core/backoff";
@@ -96,6 +96,7 @@ import {
 import { fleetMemoryFile } from "@cawco/core/paths/fleet";
 import {
   opencodeAccountHome,
+  opencodeDatabases,
   opencodeDataDir,
   opencodeRecordFile,
   opencodeViewHome,
@@ -172,9 +173,14 @@ import { toolVersion } from "../capabilities";
 import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
 import {
   type Absence,
+  absentAnywhere,
+  absentFrom,
   conversationMissing,
-  holdsNone,
+  forgetStoresIn,
+  lookAt,
+  notHeld,
   provenAbsent,
+  type Store,
 } from "../conversation-store";
 import {
   every,
@@ -1525,7 +1531,27 @@ const isMissing = async (
 ): Promise<boolean> =>
   notFound(error) && (await sessionsOnMachine({ id: sessionKey })).length === 0;
 
-/** Whether session `sessionKey`, which no database here holds, is gone (conversation-store.ts), by the database its server keeps: one with none in it can't say, as a server started while its disk was away made it anew. */
+/** The store a server's database is (conversation-store.ts), its folder `root`: the sessions are the database's, so what it holds is read out of that. */
+const opencodeStore = (root: string): Store => ({
+  harness: "opencode",
+  root,
+  walk: async () => {
+    try {
+      const ids = await storeWork(
+        "opencode.heldIds",
+        join(root, OPENCODE_DATABASE)
+      );
+      return { faults: new Map(), held: new Map([["", ids]]) };
+    } catch (error) {
+      return { faults: new Map([["", errorText(error)]]), held: new Map() };
+    }
+  },
+});
+
+/** What OpenCode calls its database, in its data dir. */
+const OPENCODE_DATABASE = "opencode.db";
+
+/** Whether session `sessionKey`, which no database here holds, is gone: `opencodeStore` of the server it ran on. */
 const opencodeAbsent = async (sessionKey: string): Promise<Absence> => {
   const { account, view } = homeParts((await readHomes())[sessionKey] ?? "");
   let home = opencodeDataDir();
@@ -1534,10 +1560,7 @@ const opencodeAbsent = async (sessionKey: string): Promise<Absence> => {
   } else if (account !== undefined) {
     home = join(opencodeAccountHome(account), "opencode");
   }
-  const database = join(home, "opencode.db");
-  return (await storeWork("opencode.holdsAny", database))
-    ? { proven: true }
-    : { never: true, proven: false, why: holdsNone(database) };
+  return await absentFrom(opencodeStore(home), sessionKey);
 };
 
 /**
@@ -7709,10 +7732,9 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       this.#views.delete(home);
       if (![...this.#views.values()].some((one) => one.view === view)) {
-        await rm(join(opencodeViewsDir(), view), {
-          recursive: true,
-          force: true,
-        });
+        const gone = join(opencodeViewsDir(), view);
+        await rm(gone, { recursive: true, force: true });
+        await forgetStoresIn(gone);
       }
       console.info(
         `[opencode] workspace ${shortId(view)}: archived, and no session is in its view's server's database: that server's record and data home are gone`
@@ -8358,6 +8380,11 @@ class OpencodeHarness implements Harness<"opencode"> {
    */
   async listSessions(dir?: string): Promise<NeutralSessionInfo[]> {
     const tags = await readTags();
+    if (!dir) {
+      for (const database of opencodeDatabases()) {
+        await lookAt(opencodeStore(dirname(database)));
+      }
+    }
     return (await sessionsOnMachine(dir ? { directory: dir } : {})).map(
       (session) => sessionToInfo(session, tags[session.id])
     );
@@ -8401,7 +8428,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     const [session] = await sessionsOnMachine({ id: sessionKey });
     return session
       ? sessionToInfo(session, (await readTags())[sessionKey])
-      : null;
+      : notHeld("opencode", await opencodeAbsent(sessionKey));
   }
 
   /**
@@ -8586,6 +8613,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       }
       provenAbsent("opencode", await opencodeAbsent(sessionKey));
     }
+    provenAbsent("opencode", await absentAnywhere("opencode", sessionKey));
     forgetBackground(sessionKey);
     await forgetCopies(sessionKey);
   }

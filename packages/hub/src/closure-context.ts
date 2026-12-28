@@ -158,6 +158,7 @@ import type { FleetMcpChanges, RidingChanges } from "./fleet-mcp-changes";
 import type { FleetSync } from "./fleet-sync";
 import type { FleetWatch } from "./fleet-watch";
 import type { createFolderMoves } from "./folder-moves";
+import type { GoneStores } from "./gone-stores";
 import type { HarnessConfigBody } from "./harness-config-body";
 import type { Caller, HubAuth } from "./hub-auth";
 import type { hubRestarts } from "./hub-restart";
@@ -618,6 +619,8 @@ export interface ClosureContext {
     since: string,
     signal: AbortSignal
   ) => Promise<SourceChanges>;
+  /** The deletions that wait on a store of conversations that isn't there (gone-stores.ts). */
+  goneStores: GoneStores;
   /** What CawCo tells a session as it launches (delegation-mcp.ts `guidanceFor`). */
   guidanceFor: (row: InstanceRow) => SessionInstruction;
   handMoveRefusal: (row: StoredRow, account: Account) => string | undefined;
