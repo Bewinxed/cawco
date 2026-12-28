@@ -50,6 +50,8 @@ export const accountReadWords = {
     `${window || "its limit"} ${Math.round(usedPct)}% used of ${Math.round(allowedPct)}% allowed${resetsAt ? `, resets ${resetsAt}` : ", reset not known"}${runsOutAt ? `, runs out ${runsOutAt} at this pace` : ""}`,
   /** The windows read none: why, never shown as empty. */
   unread: (why: string) => `limits not read: ${why}`,
+  /** After its windows, when their reading is out of date: when it was made. */
+  asOf: (at: string) => `as of ${at}`,
   /** Why its windows were not read, when nothing names a refusal. */
   neverRead: "no report from its provider has named its windows yet",
   /** Signed out on the machine the router read it for. */

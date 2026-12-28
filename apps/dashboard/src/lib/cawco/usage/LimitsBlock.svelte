@@ -21,6 +21,7 @@
   import { claudeGap, extraUsageLine } from "../usage";
   import { startForecast, usage } from "./forecast.svelte";
   import LimitsView, { type LimitsTile } from "./LimitsView.svelte";
+  import { limits } from "./limits.svelte";
   import {
     delegateTip,
     leadSentence,
@@ -148,6 +149,7 @@
       antigravity={antigravityTiles}
       {spend}
       stale={Boolean(claude?.stale)}
+      unread={limits.notes.filter((note) => note.failed)}
     />
   </SkeletonOf>
 </section>

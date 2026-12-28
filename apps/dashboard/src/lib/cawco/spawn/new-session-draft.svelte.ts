@@ -592,10 +592,14 @@ export class NewSessionDraft {
     );
     const { harness, model } = this;
     const cwd = this.cwd.trim();
+    // The last check stands while the next is read: one of another harness
+    // placed the start on that harness's account, never one to read this on.
+    const placed = this.checked?.ask.start.harness === harness;
     const account = traitsOf(harness).accountDir ? this.#placed : null;
     return machineId &&
       cwd &&
       here &&
+      placed &&
       !(away || here.makesFolder || this.move.to)
       ? { machineId, harness, cwd, account, model }
       : null;

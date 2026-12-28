@@ -144,7 +144,7 @@ export function speakingReading<
 ): { machineId: string; reading: T } | null {
   const entries = Object.entries(readings);
   const found =
-    entries.find(([, r]) => r.error === null) ??
+    entries.find(([, r]) => r.error === null && !r.stale) ??
     entries.find(([, r]) => r.stale && r.windows.length > 0);
   return found ? { machineId: found[0], reading: found[1] } : null;
 }
@@ -370,6 +370,14 @@ export function claudeGap(
       reason: "No Claude account is signed in on any machine.",
       short: "Sign in to see limits",
       signIn: true,
+    };
+  }
+  // Why, each account's own, stands beside it (usage/limits.svelte.ts `notes`).
+  if (all.some((reading) => reading.errorKind === "unread")) {
+    return {
+      reason: "No Claude account's limits could be read.",
+      short: "Limits not read",
+      signIn: false,
     };
   }
   return {

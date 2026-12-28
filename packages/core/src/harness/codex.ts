@@ -234,6 +234,7 @@ export const CODEX = {
   quietNotes: "stored",
   promptCacheMaxMs: OPENAI_CACHE_MS,
   reportsCacheUse: false,
+  reportsLimitMoves: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   callNaming: {

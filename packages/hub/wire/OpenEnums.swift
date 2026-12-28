@@ -2211,6 +2211,7 @@ public enum OpenEnums {
     public enum ClaudeLimitsErrorKind: OpenEnum {
         case noReading
         case notSignedIn
+        case unread
         /// A value this app does not know: a newer hub's.
         case unrecognized(String)
 
@@ -2218,6 +2219,7 @@ public enum OpenEnums {
             switch rawValue {
             case "no-reading": self = .noReading
             case "not-signed-in": self = .notSignedIn
+            case "unread": self = .unread
             default: self = .unrecognized(rawValue)
             }
         }
@@ -2226,6 +2228,7 @@ public enum OpenEnums {
             switch self {
             case .noReading: "no-reading"
             case .notSignedIn: "not-signed-in"
+            case .unread: "unread"
             case let .unrecognized(rawValue): rawValue
             }
         }
@@ -2234,7 +2237,7 @@ public enum OpenEnums {
             if case .unrecognized = self { true } else { false }
         }
 
-        public static let allCases: [Self] = [.noReading, .notSignedIn]
+        public static let allCases: [Self] = [.noReading, .notSignedIn, .unread]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

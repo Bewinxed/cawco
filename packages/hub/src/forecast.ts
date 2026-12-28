@@ -15,7 +15,6 @@ import { DAY_MS, HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import type { LimitWindow } from "@cawco/core/usage/types";
 import {
   bearing,
-  freshWindows,
   openedAt,
   resetMinute,
   runOutAt,
@@ -171,16 +170,12 @@ const windowForecast = (
   running: boolean,
   now: number
 ): WindowForecast => {
-  const reset = resetMs(window);
   const base = {
     kind: window.kind,
     group: window.group,
     scopeLabel: window.scopeLabel,
     resetsAt: window.resetsAt,
   };
-  if (reset !== null && reset <= now) {
-    return { ...base, utilization: 0, pace: null };
-  }
   // Nothing runs there: it is heading nowhere, a pace of zero, never unknown.
   const pace = running ? paceOf(window, summary, accountId, now) : 0;
   const runsOutAt = runOutAt(window, now);
@@ -271,11 +266,12 @@ export const accountForecasts = (
   accounts.map((account) => {
     const reading = readings.find((one) => one.accountId === account.id);
     // A lapsed window the account's set names is its fresh one (core
-    // `freshWindows`), so every reader of the forecast walks it.
-    const windows = freshWindows(
+    // `bearing`), so every reader of the forecast walks it.
+    const windows = bearing(
       reading?.windows ?? [],
-      reading?.windowKinds ?? null,
-      now
+      undefined,
+      now,
+      reading?.windowKinds ?? null
     ).map((window) =>
       windowForecast(window, summary, account.id, running.has(account.id), now)
     );

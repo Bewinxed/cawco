@@ -185,6 +185,7 @@ export const PI = {
   quietNotes: "stored-once-written",
   promptCacheMaxMs: "by-provider",
   reportsCacheUse: false,
+  reportsLimitMoves: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   // Its prefix lost each `-`, so it is given back the name of the server it

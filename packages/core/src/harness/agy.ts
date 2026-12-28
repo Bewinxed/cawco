@@ -406,6 +406,7 @@ export const AGY = {
   // (ai.google.dev/gemini-api/docs/caching).
   promptCacheMaxMs: null,
   reportsCacheUse: false,
+  reportsLimitMoves: false,
   boundaryBeforeCompactionFailure: false,
   subagentEndsWithCall: false,
   // `mcp_<server>_<tool>` (its `mcp_%s_%s`, §P-d).

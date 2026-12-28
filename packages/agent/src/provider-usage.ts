@@ -129,7 +129,9 @@ const readWindows = Effect.fn("readWindows")(function* (
       error: "the account holds no OpenCode Go key here",
     } satisfies Read;
   }
-  return go.error && !go.stale
+  // A failed read serves the last good windows again: `last` holds those,
+  // with the time they were read.
+  return go.error
     ? ({ ok: false, error: go.error } satisfies Read)
     : ({
         ok: true,

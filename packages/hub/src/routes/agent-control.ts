@@ -2,9 +2,11 @@
  * What a machine is asked to do: whether it is busy, updating it, and reading its folder's configuration and commands.
  */
 
+import { accountNameAmong, accountRunsIn } from "@cawco/core/accounts";
 import type { Bounded } from "@cawco/core/bounded";
 import { INSPECT_CONFIG } from "@cawco/core/fleet";
 import { maskInspection } from "@cawco/core/fleet-secrets";
+import { harnessName } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { AGENT_BUSY, UPDATE_CAWCO } from "@cawco/core/protocol";
 import { CONTROL_FOLDER_COMMANDS } from "@cawco/core/session/controls";
@@ -164,6 +166,16 @@ export const agentControlRoutes = (
           }),
         },
         async ({ params, query, request }) => {
+          const named = query.account
+            ? db.accounts.get(query.account)
+            : undefined;
+          // Its harness would make a home of its own in another's account.
+          if (named && !accountRunsIn(query.harness, named.provider)) {
+            return problem(400, {
+              code: "account-other-harness",
+              detail: `${accountNameAmong(named, db.accounts.list())} is no ${harnessName(query.harness)} account, so no commands were read on it.`,
+            });
+          }
           const account = traitsOf(query.harness).accountDir
             ? (query.account ?? machineAccount(db, params.machineId))
             : undefined;

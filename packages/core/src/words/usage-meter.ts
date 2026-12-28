@@ -48,6 +48,9 @@ export const usageMeterWords = {
     ago === null
       ? "Estimate: no reading yet"
       : `Estimate: last reading ${ago} ago`,
+  /** Under the accounts drawn, of an account or a plan whose limits could not be read: why, in the reader's own words. */
+  unread: (name: string, why: string) =>
+    `${name}'s limits could not be read: ${why}`,
   /** The account new sessions start on, in its tip and the opened list. */
   startsHere: "New sessions start here",
   /** In a bar's tip: sessions run on its account now. */

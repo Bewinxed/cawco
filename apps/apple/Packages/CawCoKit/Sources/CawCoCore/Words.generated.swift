@@ -153,6 +153,9 @@ public enum Words {
             "so the session stayed on \(account)."
         }
 
+        /// Why an account's limits aren't known when no read of them failed: its last reading is too old to count (core `READING_COUNTS_MS`). It follows "could not be read: ".
+        public static let limitsTooOld = "no machine it is signed in on has read them in the last hour"
+
         /// The account a session runs on, where its name isn't known yet.
         public static let itsAccount = "its account"
 

@@ -197,6 +197,7 @@ export const CLAUDE = {
   quietNotes: "stored-once-written",
   promptCacheMaxMs: HOUR_MS,
   reportsCacheUse: true,
+  reportsLimitMoves: true,
   boundaryBeforeCompactionFailure: false,
   // Its subagent says it ended itself, in a `task_notification`: a
   // background one's call answers at once and the subagent runs on.

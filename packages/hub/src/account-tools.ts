@@ -32,6 +32,7 @@ import {
 } from "@cawco/core/words/account-tools";
 import { problem } from "elysia";
 import { z } from "zod";
+import { accountLimits } from "./accounts";
 import type { DbShape } from "./db";
 import {
   type AccountVerdict,
@@ -85,6 +86,8 @@ type WindowRead = FactWindow;
 
 /** One account as `account_read` gives it. */
 export interface AccountRead {
+  /** When its windows were read, epoch ms, once that is out of date (core `READING_CURRENT_MS`); null while it is current. */
+  asOf: number | null;
   id: string;
   name: string;
   organization: string | null;
@@ -272,9 +275,14 @@ const accountsWords =
         ? [account.unread]
         : [
             ...windows.map(([line]) => line ?? ""),
+            ...(account.asOf === null
+              ? []
+              : [words.asOf(atWords(account.asOf, now))]),
             ...standingWords(account, now),
-            ...(account.takesNone ? [words.takesNone(account.takesNone)] : []),
           ];
+      if (account.takesNone) {
+        parts.push(words.takesNone(account.takesNone));
+      }
       return [
         words.account(
           account.name,
@@ -576,7 +584,9 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     sessions: number,
     now: number
   ): AccountRead => {
+    const limits = accountLimits(db, account.id, now);
     const base = {
+      asOf: limits.stale ? limits.fetchedAt : null,
       id: account.id,
       name: accountNameAmong(account, accounts),
       organization: account.identity?.organization || null,
@@ -596,15 +606,19 @@ export const createAccountTools = (deps: AccountToolsDeps) => {
     const takesNone = takesNoneOf(account, accounts, fact, now);
     const { windows } = fact.account;
     if (windows.length === 0) {
+      // Signed out is why nothing read them; any other reason stands beside it.
+      const signedOut = out?.kind === "signin";
+      const why =
+        limits.errorKind === "unread" && limits.error
+          ? limits.error
+          : accountReadWords.neverRead;
       return {
         ...base,
         windows,
         runsShort: null,
-        takesNone: null,
+        takesNone: signedOut || out?.kind === "unread" ? null : takesNone,
         unread: accountReadWords.unread(
-          takesNone && out?.kind !== "unread"
-            ? takesNone
-            : accountReadWords.neverRead
+          signedOut && takesNone ? takesNone : why
         ),
       };
     }

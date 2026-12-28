@@ -782,14 +782,20 @@ class NotStarted extends Schema.TaggedError<NotStarted>()("NotStarted", {
 
 /**
  * Fails with the sentence why an account dir's Claude Code is not started
- * (`done`: "probed", "checked"): its login is in the locked login keychain
- * ({@link lockedAway}), or the keychain's look gave no answer in time. A
- * look that failed otherwise fails with its own error.
+ * (`done`: "probed", "checked"): no Claude account has a dir here by that id
+ * (Claude Code would make one, whosever account it is), its login is in the
+ * locked login keychain ({@link lockedAway}), or the keychain's look gave no
+ * answer in time. A look that failed otherwise fails with its own error.
  */
 export const startable = Effect.fn("startable")(function* (
   account: string,
   done: string
 ) {
+  if (!accountIds().includes(account)) {
+    return yield* new NotStarted({
+      message: `${account} was not ${done}: no Claude account has that id on this machine.`,
+    });
+  }
   const away = yield* boundedWhileLive((alive) =>
     lockedAway(keychainService(account), alive)
   ).pipe(

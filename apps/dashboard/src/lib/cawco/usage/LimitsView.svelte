@@ -1,4 +1,5 @@
 <script lang="ts" module>
+  import type { LimitsNote } from "./limits.svelte";
   import type { Part, RingAccount, TileFigure } from "./rings";
 
   /** One account's tile: its ring, its figure, and its sentence. */
@@ -38,7 +39,8 @@
   /**
    * What the Limits card shows once the forecast is read: the lead, one tile
    * per Claude account, then opencode's plan and the fleet's spend, then
-   * each Antigravity account's model groups. Takes
+   * each Antigravity account's model groups, and under each provider the
+   * accounts whose limits could not be read. Takes
    * its figures and sentences worked out (LimitsBlock.svelte), so the piece
    * can be drawn alone (the skeleton's fixture) and live.
    */
@@ -52,6 +54,7 @@
     openCode,
     antigravity,
     spend,
+    unread,
   }: {
     lead: LimitsLead | null;
     /** Claude's reading is out of date. */
@@ -66,8 +69,12 @@
     /** Each Antigravity account's model groups, a tile each. */
     antigravity: LimitsTile[];
     spend: { all: number; today: number; week: number } | null;
+    /** The accounts and plans whose limits could not be read, each said under its provider. */
+    unread: LimitsNote[];
   } = $props();
 
+  const unreadOn = (provider: LimitsNote["provider"]) =>
+    unread.filter((note) => note.provider === provider);
   const titleOf = (row: InstanceRow) =>
     row.title ?? row.derivedTitle ?? "untitled session";
   const projectOf = (row: InstanceRow) =>
@@ -77,6 +84,12 @@
     return count ? `${Math.round(count / 1000)}k` : "";
   };
 </script>
+
+{#snippet notRead(provider: LimitsNote["provider"])}
+  {#each unreadOn(provider) as note (note.id)}
+    <p class="type-body max-w-ch-60 text-tx-2 wrap-anywhere">{note.text}</p>
+  {/each}
+{/snippet}
 
 {#snippet running(ring: RingAccount)}
   <div class="flex flex-col gap-inside">
@@ -256,7 +269,9 @@
     </div>
   {/if}
 
-  {#if openCode || (spend && spend.all > 0)}
+  {@render notRead("claude")}
+
+  {#if openCode || (spend && spend.all > 0) || unreadOn("opencode").length > 0}
     <div class="mark-line type-label flex items-center gap-items text-tx">
       <span
         data-slot="glyph"
@@ -274,6 +289,7 @@
         {@render tile(openCode.ring, 0, openCode.figure, openCode.say)}
       </div>
     {/if}
+    {@render notRead("opencode")}
     {#if spend && spend.all > 0}
       <p class="type-body flex gap-items text-tx">
         <span data-slot="limits-block-label" class="type-label text-tx"
@@ -289,7 +305,7 @@
     {/if}
   {/if}
 
-  {#if antigravity.length > 0}
+  {#if antigravity.length > 0 || unreadOn("antigravity").length > 0}
     <div class="mark-line type-label flex items-center gap-items text-tx">
       <span
         data-slot="glyph"
@@ -299,13 +315,16 @@
       >
       <span data-slot="name">Antigravity</span>
     </div>
-    <div
-      data-slot="grid"
-      class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
-    >
-      {#each antigravity as one, i (one.ring.id)}
-        {@render tile(one.ring, i, one.figure, one.say)}
-      {/each}
-    </div>
+    {#if antigravity.length > 0}
+      <div
+        data-slot="grid"
+        class="grid grid-cols-usage-tiles gap-x-groups gap-y-groups"
+      >
+        {#each antigravity as one, i (one.ring.id)}
+          {@render tile(one.ring, i, one.figure, one.say)}
+        {/each}
+      </div>
+    {/if}
+    {@render notRead("antigravity")}
   {/if}
 </div>

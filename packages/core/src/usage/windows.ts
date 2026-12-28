@@ -1,7 +1,11 @@
 import { scopeBears } from "../accounts";
 import { DAY_MS, HOUR_MS } from "../time";
 import { accountsWords } from "../words/accounts";
-import type { LimitWindow } from "./types";
+import {
+  type LimitWindow,
+  READING_COUNTS_MS,
+  READING_CURRENT_MS,
+} from "./types";
 
 /**
  * An account's limit windows as every reader reads them: which bear on a
@@ -132,6 +136,29 @@ export const windowOpen = (
   return reset !== null && reset > now;
 };
 
+/**
+ * What a reading made at `readAt` still says at `now`, of the windows it
+ * held. While it is current ({@link READING_CURRENT_MS}), all of them: one
+ * whose reset passed since is a fresh one ({@link freshWindows}). Past that,
+ * those still open, as of its time: what an account did in a window that
+ * opened since is not known. Once it no longer counts
+ * ({@link READING_COUNTS_MS}), none.
+ */
+export const standingWindows = <W extends Pick<LimitWindow, "resetsAt">>(
+  windows: readonly W[],
+  readAt: number,
+  now: number
+): W[] => {
+  const age = now - readAt;
+  if (age >= READING_COUNTS_MS) {
+    return [];
+  }
+  return windows.filter((window) => {
+    const reset = windowResetAt(window);
+    return age < READING_CURRENT_MS || reset === null || reset > now;
+  });
+};
+
 /** A window's use at `now`: one whose reset has passed with no newer reading has nothing spent in it yet. */
 export const windowUsed = (window: Used, now: number): number => {
   const reset = windowResetAt(window);
@@ -154,7 +181,7 @@ type Freshable = Pick<
  * lapsed window outside the set, or any with no set named (`null`), stays as
  * held, and {@link bearing} reads it as over.
  */
-export const freshWindows = <W extends Freshable>(
+const freshWindows = <W extends Freshable>(
   windows: readonly W[],
   kinds: readonly string[] | null,
   now: number

@@ -2523,6 +2523,16 @@
               }
             }
           },
+          "400": {
+            "description": "getApiAgentsByMachineIdCommands 400",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAgentsByMachineIdCommands400"
+                }
+              }
+            }
+          },
           "422": {
             "description": "getApiAgentsByMachineIdCommands 422",
             "content": {
@@ -45746,7 +45756,7 @@
         ]
       },
       "ClaudeLimits": {
-        "description": "A Claude account's limits, as Anthropic's usage endpoint answered them and\nits sessions' Claude Code reported them between reads (`rate_limit_event`,\n`accountInfo()`). A window whose `resetsAt` has passed\nwith no newer report reads 0%.",
+        "description": "A Claude account's limits, as Anthropic's usage endpoint answered them and\nits sessions' Claude Code reported them between reads (`rate_limit_event`,\n`accountInfo()`), or an Antigravity account's, as agy read them. A window\nwhose `resetsAt` has passed reads 0% while the reading is current, and is\nleft out after that (usage/windows.ts `standingWindows`).",
         "type": "object",
         "properties": {
           "error": {
@@ -45755,7 +45765,7 @@
           },
           "errorKind": {
             "$ref": "#/components/schemas/ClaudeLimitsErrorKind",
-            "description": "Why there are no windows, typed: `not-signed-in`, the account is signed\nin on no machine; `no-reading`, nothing on the account has reported any\nyet. Null when there are windows."
+            "description": "Why there are no windows, typed: `not-signed-in`, the account is signed\nin on no machine; `no-reading`, nothing on the account has reported any\nyet; `unread`, its reads fail, or its last reading is too old to count\n({@link READING_COUNTS_MS}). Null when there are windows."
           },
           "extraUsage": {
             "description": "Extra usage as the last `rate_limit_event` said; null: it never said.",
@@ -45766,7 +45776,7 @@
             "type": "number"
           },
           "stale": {
-            "description": "Nothing on the account has confirmed the windows for\n{@link CLAUDE_READING_CURRENT_MS}: they are as of `fetchedAt`.",
+            "description": "Nothing on the account has confirmed the windows for\n{@link READING_CURRENT_MS}: they are as of `fetchedAt`.",
             "type": "boolean"
           },
           "subscription": {
@@ -45789,7 +45799,8 @@
         "type": "string",
         "enum": [
           "no-reading",
-          "not-signed-in"
+          "not-signed-in",
+          "unread"
         ]
       },
       "CliInstall": {
@@ -95272,6 +95283,42 @@
         "items": {
           "$ref": "#/components/schemas/SlashCommand"
         }
+      },
+      "getApiAgentsByMachineIdCommands400": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "account-other-harness"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              400
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
       },
       "getApiAgentsByMachineIdCommands422": {
         "anyOf": [

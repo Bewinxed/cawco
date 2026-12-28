@@ -20,8 +20,8 @@ export const limitPickWords = {
     `At its limit until ${until}${age ? `, checked ${age} ago` : ""}`,
   /** What is used of the window that runs out first: "38% used". */
   used: (percent: number): string => `${percent}% used`,
-  /** No reading of the account's windows has come yet. */
-  unread: "Not read yet",
+  /** The account's limits aren't known: never read, or not lately. */
+  unread: "Limits not read",
   /**
    * When a limit resets, as its line names it: the clock within a day,
    * "15:40"; past it, the weekday and the clock, "Thu 09:00".

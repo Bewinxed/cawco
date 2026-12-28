@@ -573,8 +573,8 @@ export const spawnWords = {
     name: "Account",
     chip: (account: string) => `Account: ${account}`,
     auto: "Auto",
-    /** An account with no usage read yet, as placement's reason says it (hub placement.ts). */
-    noReading: "no reading yet",
+    /** An account whose limits are not known, never read or not lately, as placement's reason says it (hub placement.ts). */
+    noReading: "limits not read",
     atLimit: "at its limit, back in ",
   },
 

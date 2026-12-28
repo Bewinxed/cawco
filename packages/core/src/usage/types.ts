@@ -9,7 +9,7 @@ import {
   type HarnessKind,
   type PluginOf,
 } from "../harness/kinds";
-import { HOUR_MS } from "../time";
+import { HOUR_MS, MINUTE_MS } from "../time";
 
 /** The harnesses whose usage CawCo scans (agent usage/scanner.ts): those whose descriptor's `usage` says `scanned`. */
 export type UsageHarness = {
@@ -117,19 +117,28 @@ export interface OpenCodeGoLimits {
 
 /**
  * How long an account's reading stands as current after the last word on it:
- * a live read of Anthropic's usage endpoint (every 5 minutes on a machine
- * the account is signed in on), a `rate_limit_event`, or a turn on the
- * account that ended without one (Claude Code emits the event whenever a
- * window's rounded percent or reset moves, so a turn with none confirms the
- * reading). Past this it is stale: no read has answered for an hour.
+ * two of the reads each machine it is signed in on makes every 5 minutes,
+ * whatever its provider (agent provider-usage.ts). A `rate_limit_event`, or
+ * a turn that ended without one on a harness that emits them (descriptor
+ * `reportsLimitMoves`), is a word on it too. Past this it is stale, as of
+ * its time.
  */
-export const CLAUDE_READING_CURRENT_MS = HOUR_MS;
+export const READING_CURRENT_MS = 10 * MINUTE_MS;
+
+/**
+ * How long an account's reading counts at all: twelve of those reads in a
+ * row that brought nothing. Past this its limits are not known
+ * (usage/windows.ts `standingWindows`): no screen shows a figure from it,
+ * and the router places nothing by it.
+ */
+export const READING_COUNTS_MS = HOUR_MS;
 
 /**
  * A Claude account's limits, as Anthropic's usage endpoint answered them and
  * its sessions' Claude Code reported them between reads (`rate_limit_event`,
- * `accountInfo()`). A window whose `resetsAt` has passed
- * with no newer report reads 0%.
+ * `accountInfo()`), or an Antigravity account's, as agy read them. A window
+ * whose `resetsAt` has passed reads 0% while the reading is current, and is
+ * left out after that (usage/windows.ts `standingWindows`).
  */
 export interface ClaudeLimits {
   /**
@@ -141,7 +150,8 @@ export interface ClaudeLimits {
   /**
    * Why there are no windows, typed: `not-signed-in`, the account is signed
    * in on no machine; `no-reading`, nothing on the account has reported any
-   * yet. Null when there are windows.
+   * yet; `unread`, its reads fail, or its last reading is too old to count
+   * ({@link READING_COUNTS_MS}). Null when there are windows.
    */
   errorKind: ClaudeLimitsGap | null;
   /** Extra usage as the last `rate_limit_event` said; null: it never said. */
@@ -153,7 +163,7 @@ export interface ClaudeLimits {
   fetchedAt: number;
   /**
    * Nothing on the account has confirmed the windows for
-   * {@link CLAUDE_READING_CURRENT_MS}: they are as of `fetchedAt`.
+   * {@link READING_CURRENT_MS}: they are as of `fetchedAt`.
    */
   stale: boolean;
   subscription: string | null; // subscriptionType
@@ -161,7 +171,7 @@ export interface ClaudeLimits {
 }
 
 /** Why a {@link ClaudeLimits} has no windows. */
-type ClaudeLimitsGap = "not-signed-in" | "no-reading";
+type ClaudeLimitsGap = "not-signed-in" | "no-reading" | "unread";
 
 /** Extra usage: requests past the plan's limits, paid as they go. */
 export interface ClaudeExtraUsage {

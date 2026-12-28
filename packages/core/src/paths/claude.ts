@@ -12,7 +12,7 @@ import {
   PROJECT_SKILLS,
   TREE_STORE_DIR,
 } from "../claude-dirs";
-import { piAgentDir } from "./harnesses";
+import { agyAccountRecord, piAgentDir } from "./harnesses";
 import { cawcoDataDir } from "./roots";
 
 /**
@@ -359,12 +359,24 @@ export const accountStoreIds = (): string[] => {
 const accountsHaving = (entry: string): string[] =>
   accountStoreIds().filter((id) => existsSync(join(accountsRoot(), id, entry)));
 
-/** The ids of the Claude accounts that have a config dir on this machine. */
-export const accountIds = (): string[] => accountsHaving("claude");
-
 /** The ids of the provider accounts that have a credential store on this machine. */
 export const credentialAccountIds = (): string[] =>
   accountsHaving("credential.json");
+
+/**
+ * The ids of the Claude accounts that have a config dir on this machine. An
+ * account of another provider says so by its own record (`credential.json`,
+ * an Antigravity one's {@link agyAccountRecord}), and is never one of these
+ * whatever else its dir holds: Claude Code started once with a Google
+ * account's dir as its config dir made a `claude` dir there, and that
+ * account's limits were asked of Anthropic from then on.
+ */
+export const accountIds = (): string[] => {
+  const others = new Set(credentialAccountIds());
+  return accountsHaving("claude").filter(
+    (id) => !(others.has(id) || existsSync(agyAccountRecord(id)))
+  );
+};
 
 /**
  * Every Claude Code config dir on this machine, for a lookup by session id

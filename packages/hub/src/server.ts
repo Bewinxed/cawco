@@ -14291,7 +14291,7 @@ export const createServer = (
     );
     const { accountId } = session;
     if (
-      traitsOf(session.harness).providerLimit === "account" &&
+      traitsOf(session.harness).reportsLimitMoves &&
       accountId &&
       reached &&
       confirmReading(db, accountId, session.machineId, at) &&

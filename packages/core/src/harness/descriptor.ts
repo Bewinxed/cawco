@@ -425,6 +425,12 @@ interface HarnessDescriptorFacts<K extends string> {
    * turns.
    */
   readonly reportsCacheUse: boolean;
+  /**
+   * Whether a session of it reports every move of its account's windows as
+   * it happens (Claude Code's `rate_limit_event`), so a turn that reported
+   * none says the last reading still stands.
+   */
+  readonly reportsLimitMoves: boolean;
   /** Whether a machine with it missing fails the fleet's check: the one every machine runs, and that accounts sign in on. */
   readonly requiredOnEveryMachine: boolean;
   /**

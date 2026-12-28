@@ -197,6 +197,7 @@ export const OPENCODE = {
   quietNotes: "stored",
   promptCacheMaxMs: "by-provider",
   reportsCacheUse: false,
+  reportsLimitMoves: false,
   boundaryBeforeCompactionFailure: true,
   // Its `subagent` ends with its call's result.
   subagentEndsWithCall: true,

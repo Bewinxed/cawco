@@ -30,9 +30,9 @@ import type { InstanceRow } from "@cawco/core/protocol";
 import { HOUR_MS, MINUTE_MS } from "@cawco/core/time";
 import { offerTimes } from "@cawco/core/usage/offers";
 import {
-  CLAUDE_READING_CURRENT_MS,
   type LimitNotice,
   type LimitWindow,
+  READING_CURRENT_MS,
 } from "@cawco/core/usage/types";
 import { bearing, headroom, windowNoun } from "@cawco/core/usage/windows";
 import { usageStripWords } from "@cawco/core/words/usage-strip";
@@ -113,7 +113,7 @@ export interface RingAccount {
   sessions: InstanceRow[];
   /**
    * Its reading is out of date, whatever its state: nothing on it has
-   * confirmed it for {@link CLAUDE_READING_CURRENT_MS}, so it is as of
+   * confirmed it for {@link READING_CURRENT_MS}, so it is as of
    * {@link seenAt}. An account at its limit says so too.
    */
   stale: boolean;
@@ -345,7 +345,7 @@ function accountRing(
     weekAll !== undefined &&
     weekAll.utilization >= account.reservePct;
   const seenAt = forecast?.lastSeenAt ?? null;
-  const stale = seenAt !== null && now - seenAt >= CLAUDE_READING_CURRENT_MS;
+  const stale = seenAt !== null && now - seenAt >= READING_CURRENT_MS;
   const state = stateOf(limitOn, stale, reserved);
   return {
     id: account.id,

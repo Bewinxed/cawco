@@ -294,6 +294,8 @@ export interface Ranked {
   createdAt: number;
   id: string;
   order: number;
+  /** Its limits are known ({@link Usage.read}): {@link binding} is a figure read, not the 0 of none. */
+  read: boolean;
   /** The soonest reset among its bearing windows (core `earliestReset`); null when none is open. */
   reset: number | null;
   /** When it runs short with this session on it ({@link Usage.runsOut}); null when it lasts, or nothing measures it. */
@@ -328,7 +330,7 @@ const byReset = (a: Ranked, b: Ranked): number => {
  * weighs the accounts that fit in. Pinned puts the pin first, then fill-first
  * over the rest; fill-first goes by order; spread by how long it lasts with
  * the session on it (lasting first, then the latest run-out), then
- * the least used binding window, then order; soonest-reset by the earliest
+ * one whose limits are known before one whose aren't, then the least used binding window, then order; soonest-reset by the earliest
  * reset among its bearing windows, then the least used binding window. Every
  * account is read on its own windows, whichever it has.
  */
@@ -342,7 +344,12 @@ const strategyOrder =
           byFillFirst(a, b)
         );
       case "spread":
-        return byLasting(a, b) || a.binding - b.binding || a.order - b.order;
+        return (
+          byLasting(a, b) ||
+          Number(b.read) - Number(a.read) ||
+          a.binding - b.binding ||
+          a.order - b.order
+        );
       case "soonest-reset":
         return byReset(a, b) || a.binding - b.binding;
       case "fill-first":
@@ -490,12 +497,15 @@ class Usage {
     this.binding(account.id) < 100 || this.onExtraUsage(account);
 
   /**
-   * Whether its limits have been read at all: a session leaving its account
+   * Whether its limits are known: read, by a reading that still counts (db
+   * `readings`). A session leaving its account
    * at the limit goes only where a reading shows room, never to an account
    * whose windows nobody has read, which may be spent.
    */
   read = (account: Account): boolean =>
-    this.#input.readings.some((one) => one.accountId === account.id);
+    this.#input.readings.some(
+      (one) => one.accountId === account.id && one.windows.length > 0
+    );
 
   /** Its bearing window that resets soonest, and when (core `earliestReset`); undefined when none is open. */
   resetting(id: string): { at: number; window: LimitWindow } | undefined {
@@ -525,6 +535,7 @@ class Usage {
       order: account.order,
       createdAt: account.createdAt,
       binding: this.binding(account.id),
+      read: this.read(account),
       reset: this.resetting(account.id)?.at ?? null,
       runsOut: this.runsOut(account.id),
     };

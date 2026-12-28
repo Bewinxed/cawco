@@ -178,6 +178,7 @@
     openCode={null}
     spend={{ all: 412.6, today: 6.3, week: 58.1 }}
     stale={false}
+    unread={[]}
   /></Piece
 >
 <Piece name="usage-project-spend"

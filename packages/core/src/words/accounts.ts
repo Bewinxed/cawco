@@ -38,6 +38,8 @@ export interface SwatchWords {
 export const accountsWords = {
   /** A session moved to another account, refused by the hub: what came of it, said after the hub's sentence (`hubRefusal`), naming the account it stays on. */
   notMovedThen: (account: string) => `so the session stayed on ${account}.`,
+  /** Why an account's limits aren't known when no read of them failed: its last reading is too old to count (core `READING_COUNTS_MS`). It follows "could not be read: ". */
+  limitsTooOld: "no machine it is signed in on has read them in the last hour",
   /** The account a session runs on, where its name isn't known yet. */
   itsAccount: "its account",
   /** A session's transcript line once it moved off an account a person removed (core `AccountMove` `removed`). */

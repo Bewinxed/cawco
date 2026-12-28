@@ -29,13 +29,19 @@ import {
   observedReading,
 } from "@cawco/core/usage/observed";
 import {
-  CLAUDE_READING_CURRENT_MS,
   type ClaudeExtraUsage,
   type ClaudeLimits,
   type LimitNotice,
+  type OpenCodeGoLimits,
+  READING_CURRENT_MS,
   type UsageLimitsResponse,
 } from "@cawco/core/usage/types";
-import { freshWindows, sameReset, windowKey } from "@cawco/core/usage/windows";
+import {
+  bearing,
+  sameReset,
+  standingWindows,
+  windowKey,
+} from "@cawco/core/usage/windows";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { z } from "zod";
 import type { DbShape } from "./db";
@@ -775,57 +781,51 @@ const extraUsageOf = (
 };
 
 /**
- * An account's reading as `ClaudeLimits`. A window whose reset has passed
- * with no newer report reads 0%: it has rolled over, and nothing has been
- * spent in the new one that anyone has heard of. One the account's window
- * set names reads as that fresh window, its next reset a span from now. The reading is current for
- * `currentFor` after its time (the last report on the account, or a later
- * turn there that changed nothing); past that it is stale, as of its time.
- * `signedIn`: the account is signed in on some machine, so a reading can
- * still come; one signed in nowhere with none says so.
+ * An account's reading, as it stands at `now` (db `readings`), as
+ * `ClaudeLimits`. A window whose reset passed while the reading is current
+ * is that kind's fresh one, its next reset a span from now (core
+ * `bearing`). The reading is stale, as of its time, once it is
+ * {@link READING_CURRENT_MS} old. With no window standing it says why:
+ * `signedIn`, the account is signed in on some machine, so a reading can
+ * still come; `fault`, why its reads fail ({@link whyUnread}).
  */
 const limitsOf = (
   reading: AccountReading | undefined,
-  currentFor: number,
   signedIn: boolean,
-  now = Date.now()
+  fault: string | undefined,
+  now: number
 ): ClaudeLimits => {
   const base = {
     extraUsage: extraUsageOf(reading?.overage ?? null),
     fetchedAt: reading?.lastSeenAt ?? now,
     subscription: reading?.subscription ?? null,
   };
-  if (!reading || reading.windows.length === 0) {
-    return signedIn
-      ? {
-          ...base,
-          stale: false,
-          windows: [],
-          error: "no reading yet",
-          errorKind: "no-reading",
-        }
-      : {
-          ...base,
-          stale: false,
-          windows: [],
-          error: "not signed in",
-          errorKind: "not-signed-in",
-        };
+  const windows = bearing(
+    reading?.windows ?? [],
+    undefined,
+    now,
+    reading?.windowKinds ?? null
+  );
+  if (reading && windows.length > 0) {
+    return {
+      ...base,
+      stale: now - reading.lastSeenAt >= READING_CURRENT_MS,
+      error: null,
+      errorKind: null,
+      windows,
+    };
   }
-  return {
-    ...base,
-    stale: now - reading.lastSeenAt >= currentFor,
-    error: null,
-    errorKind: null,
-    // A lapsed window the account's set names is its fresh one (core
-    // `freshWindows`); one outside a named set reads 0% at its past reset.
-    windows: freshWindows(reading.windows, reading.windowKinds, now).map(
-      (window) =>
-        window.resetsAt && Date.parse(window.resetsAt) <= now
-          ? { ...window, percent: 0, severity: "normal", isActive: false }
-          : window
-    ),
-  };
+  const none = { ...base, stale: false, windows: [] };
+  if (!signedIn) {
+    return { ...none, error: "not signed in", errorKind: "not-signed-in" };
+  }
+  if (fault !== undefined) {
+    return { ...none, error: fault, errorKind: "unread" };
+  }
+  // Its provider named its windows once, and none of them stands now.
+  return reading?.windowKinds?.length
+    ? { ...none, error: accountsWords.limitsTooOld, errorKind: "unread" }
+    : { ...none, error: "no reading yet", errorKind: "no-reading" };
 };
 
 /**
@@ -867,9 +867,6 @@ interface SessionOnAccount {
   machineId: string;
 }
 
-/** Two of a machine's 5-minute reads: a provider reading younger than this is current. */
-const PROVIDER_CURRENT_MS = 10 * 60_000;
-
 /**
  * The accounts as one read sees them: each account's reading, and where
  * each is signed in. Read once per pass over the sessions, never once per
@@ -877,29 +874,33 @@ const PROVIDER_CURRENT_MS = 10 * 60_000;
  * each of them is what held the hub's one thread for minutes once its first
  * account existed (nightly 2069, 2026-10-08).
  */
-const accountsView = (db: DbShape) => {
+const accountsView = (db: Pick<DbShape, "accounts">, now: number) => {
   const readings = new Map(
-    db.accounts.readings().map((reading) => [reading.accountId, reading])
+    db.accounts.readings(now).map((reading) => [reading.accountId, reading])
   );
-  const signedIn = new Set(
-    db.accounts
-      .signins()
-      .filter((one) => one.state === "signed-in")
-      .map((one) => one.accountId)
+  const signedIn = Map.groupBy(
+    db.accounts.signins().filter((one) => one.state === "signed-in"),
+    (one) => one.accountId
   );
-  const claude = claudeAccounts(db);
   return {
-    limits: (accountId: string, now: number): ClaudeLimits =>
-      limitsOf(
+    limits: (accountId: string): ClaudeLimits => {
+      const signins = signedIn.get(accountId) ?? [];
+      return limitsOf(
         readings.get(accountId),
-        // Claude's windows move only on its sessions' reports; any other
-        // provider's are read by its machines every 5 minutes.
-        claude.has(accountId) ? CLAUDE_READING_CURRENT_MS : PROVIDER_CURRENT_MS,
-        signedIn.has(accountId),
+        signins.length > 0,
+        whyUnread(signins),
         now
-      ),
+      );
+    },
   };
 };
+
+/** `accountId`'s limits as they stand at `now`: what the hub's words of one account read (account-tools.ts). */
+export const accountLimits = (
+  db: Pick<DbShape, "accounts">,
+  accountId: string,
+  now: number
+): ClaudeLimits => accountsView(db, now).limits(accountId);
 
 /**
  * The limits each session runs under (its account's), read off one read of
@@ -909,8 +910,28 @@ export const sessionLimitsReader = (
   db: DbShape,
   now = Date.now()
 ): ((row: SessionOnAccount) => ClaudeLimits | undefined) => {
-  const view = accountsView(db);
-  return (row) => (row.accountId ? view.limits(row.accountId, now) : undefined);
+  const view = accountsView(db, now);
+  return (row) => (row.accountId ? view.limits(row.accountId) : undefined);
+};
+
+/** A machine's OpenCode Go plan as its last reading still says it at `now`, by the rule of every account's ({@link limitsOf}). */
+const goPlanAt = (plan: OpenCodeGoLimits, now: number): OpenCodeGoLimits => {
+  const windows = bearing(
+    standingWindows(plan.windows, plan.fetchedAt, now),
+    undefined,
+    now,
+    plan.windows.map(windowKey)
+  );
+  return {
+    ...plan,
+    windows,
+    stale: plan.stale || now - plan.fetchedAt >= READING_CURRENT_MS,
+    error:
+      plan.error ??
+      (windows.length === 0 && plan.windows.length > 0
+        ? accountsWords.limitsTooOld
+        : null),
+  };
 };
 
 /**
@@ -922,7 +943,7 @@ export const usageLimits = (
   db: DbShape,
   now = Date.now()
 ): UsageLimitsResponse => {
-  const view = accountsView(db);
+  const view = accountsView(db, now);
   const goByMachine = new Map(
     db.listUsageLimits().map((row) => [row.machineId, row.openCodeGo])
   );
@@ -932,7 +953,7 @@ export const usageLimits = (
       .filter((account) => account.provider === provider)
       .map((account) => ({
         accountId: account.id,
-        limits: view.limits(account.id, now),
+        limits: view.limits(account.id),
       }));
   return {
     claude: limitsOfProvider(CLAUDE_PROVIDER),
@@ -940,14 +961,21 @@ export const usageLimits = (
     openCodeGo: db.machineFacts().flatMap((agent) => {
       const plan = goByMachine.get(agent.machineId);
       return plan
-        ? [{ machineId: agent.machineId, hostname: agent.hostname, plan }]
+        ? [
+            {
+              machineId: agent.machineId,
+              hostname: agent.hostname,
+              plan: goPlanAt(plan, now),
+            },
+          ]
         : [];
     }),
   };
 };
 
 /**
- * A Claude turn on `accountId` ended at `at` on `machineId` with no report
+ * A turn on `accountId`, on a harness that reports every move of its
+ * account's windows (descriptor `reportsLimitMoves`), ended at `at` on `machineId` with no report
  * of its limits: Claude Code emits a `rate_limit_event` whenever a window's
  * rounded percent or reset moves, so the account's windows still stood
  * then. Taken only from a machine the account is signed in on, as its
@@ -974,6 +1002,14 @@ export const confirmReading = (
 /** Why each account's read last failed on a machine, by "<account> <machine>", until a read there succeeds. */
 const readsFailing = new Map<string, string>();
 
+/** An account's reads on one machine, as {@link readsFailing} keys them. */
+const readsOn = (one: { accountId: string; machineId: string }): string =>
+  `${one.accountId} ${one.machineId}`;
+
+/** Why the reads of the account signed in by `signins` fail, on the first of its machines that says; undefined while none fails. */
+const whyUnread = (signins: readonly AccountSignin[]): string | undefined =>
+  signins.map((one) => readsFailing.get(readsOn(one))).find(Boolean);
+
 /**
  * What each account's provider says of its limits, as its last reading
  * said: every reading carries it whole (agent usage/anthropic.ts), so
@@ -988,8 +1024,9 @@ export const noticesOn = (accountId: string): readonly LimitNotice[] =>
 /**
  * An account's windows as one of its machines just read them from the
  * provider's own usage endpoint. Kept only while the account is signed in
- * there; a failed read keeps the last reading as it was, with its time, and
- * says why in the log.
+ * there; a failed read keeps the last reading as it was, with its time, says
+ * why in the log, and is why its limits aren't known once that reading no
+ * longer counts ({@link limitsOf}).
  *
  * The read is the provider's whole answer at `readAt`, so it is the
  * account's from then on: its windows replace the ones held (percents that
@@ -1024,13 +1061,17 @@ export const noteProviderReading = (
   if (!signedIn) {
     return false;
   }
-  const failing = `${reading.accountId} ${machineId}`;
+  const failing = readsOn({ accountId: reading.accountId, machineId });
   if (reading.error) {
     // Said once while the same read fails the same way, not at every read.
     if (readsFailing.get(failing) !== reading.error) {
       readsFailing.set(failing, reading.error);
+      const account = db.accounts.get(reading.accountId);
+      const named = account
+        ? `${accountNameAmong(account, db.accounts.list())} (${account.id})`
+        : reading.accountId;
       console.warn(
-        `[accounts] ${reading.accountId}'s windows could not be read on ${machineId}: ${reading.error}; the last reading stays, from ${reading.readAt > 0 ? new Date(reading.readAt).toISOString() : "no read yet"}. Said again only when its read fails otherwise, or reads again and then fails.`
+        `[accounts] ${named}'s windows could not be read on ${machineId}: ${reading.error}; the last reading stays, from ${reading.readAt > 0 ? new Date(reading.readAt).toISOString() : "no read yet"}. Said again only when its read fails otherwise, or reads again and then fails.`
       );
     }
     return false;

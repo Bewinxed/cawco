@@ -31,9 +31,10 @@ import {
 import type { ModelInfo } from "@cawco/core/harness/kinds";
 import type { BuildInfo } from "@cawco/core/protocol";
 import { DAY_MS } from "@cawco/core/time";
-import type { LimitWindow } from "@cawco/core/usage/types";
+import { type LimitWindow, READING_COUNTS_MS } from "@cawco/core/usage/types";
 import {
   sameReset,
+  standingWindows,
   windowKey as windowSetKey,
 } from "@cawco/core/usage/windows";
 import { and, asc, eq, gt, gte, lte, max, ne, sql } from "drizzle-orm";
@@ -235,8 +236,8 @@ export interface AccountsDb {
   /**
    * Lays one report over the account's reading: windows replace the ones of
    * the same kind and scope, the rest are kept, except a kept one whose reset
-   * has passed by `at`, which is over, and one outside the window set the
-   * report names (`windowKinds`, core `AccountReading.windowKinds`), which
+   * has passed by `at`, which is over, one of a reading too old by `at` to
+   * count, and one outside the window set the report names (`windowKinds`, core `AccountReading.windowKinds`), which
    * the account no longer has: both are dropped. A report naming no set
    * keeps the one held. Appends every window that moved to the history
    * series. The reading's time is `at` only when the report carries
@@ -264,7 +265,12 @@ export interface AccountsDb {
       refusalReach?: RefusalReach | null;
     }
   ) => boolean;
-  readonly readings: () => AccountReading[];
+  /**
+   * Each account's reading as it stands at `now` (core `standingWindows`):
+   * one too old to count has no windows, so every reader takes its limits as
+   * not known.
+   */
+  readonly readings: (now?: number) => AccountReading[];
   /** When the hub last checked whether the account is still refused account-wide (`accounts.refusal_checked_at`), epoch ms; null when never. */
   readonly refusalCheckedAt: (id: string) => number | null;
   /**
@@ -514,15 +520,18 @@ const readingValues = (
 
 /**
  * The held windows a report at `at` did not name that are gone: one whose
- * reset has passed by then, and one outside the window set the report
- * names (`kinds`; null: it names none).
+ * reset has passed by then, one of a reading too old by then to count
+ * (`readAt` its time; the report's would make it current again), and one
+ * outside the window set the report names (`kinds`; null: it names none).
  */
 const overWindows = (
   held: ReadonlyMap<string, LimitWindow>,
   reported: readonly LimitWindow[],
   kinds: readonly string[] | null,
+  readAt: number,
   at: number
 ): LimitWindow[] => {
+  const tooOld = at - readAt >= READING_COUNTS_MS;
   const named = new Set(reported.map(windowKey));
   const set = kinds ? new Set(kinds) : null;
   return [...held].flatMap(([key, w]) => {
@@ -531,7 +540,7 @@ const overWindows = (
     }
     const reset = w.resetsAt ? Date.parse(w.resetsAt) : Number.NaN;
     const over = Number.isFinite(reset) && reset <= at;
-    return over || (set && !set.has(windowSetKey(w))) ? [w] : [];
+    return over || tooOld || (set && !set.has(windowSetKey(w))) ? [w] : [];
   });
 };
 
@@ -1095,7 +1104,7 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
         .onConflictDoUpdate({ target: accountRouting.provider, set: values })
         .run();
     },
-    readings: () => {
+    readings: (now = Date.now()) => {
       const sets = new Map<string, string[]>();
       for (const { accountId, windowKey: key } of db
         .select()
@@ -1121,7 +1130,11 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
         .all()
         .map((row) => ({
           accountId: row.accountId,
-          windows: windows.get(row.accountId) ?? [],
+          windows: standingWindows(
+            windows.get(row.accountId) ?? [],
+            row.lastSeenAt.getTime(),
+            now
+          ),
           subscription: row.subscription,
           overage: overageOf(row),
           windowKinds: row.windowSetNamed
@@ -1143,6 +1156,11 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
         .where(eq(accountReadings.accountId, accountId))
         .get();
       if (!(held && reading) || reading.lastSeenAt.getTime() >= at) {
+        return;
+      }
+      // One too old to count is not made current by a turn that says only
+      // that nothing moved since.
+      if (at - reading.lastSeenAt.getTime() >= READING_COUNTS_MS) {
         return;
       }
       db.update(accountReadings)
@@ -1198,7 +1216,13 @@ export const accountsDb = (db: BunSQLiteDatabase): AccountsDb => {
         const replaced = [
           ...(report.windows === undefined && kinds === null
             ? []
-            : overWindows(before, reported, kinds, at)),
+            : overWindows(
+                before,
+                reported,
+                kinds,
+                previous?.lastSeenAt.getTime() ?? at,
+                at
+              )),
           ...reported,
         ];
         for (const w of replaced) {

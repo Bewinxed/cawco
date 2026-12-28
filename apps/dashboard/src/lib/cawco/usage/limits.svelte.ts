@@ -5,9 +5,18 @@
  * nothing to draw: still on its way, the one thing to do about it, or why a
  * provider is missing.
  */
+import {
+  type AccountProvider,
+  accountNames,
+  CLAUDE_PROVIDER,
+} from "@cawco/core/accounts";
+import { AGY_PROVIDER } from "@cawco/core/harness/agy-account";
+import type { ClaudeLimits } from "@cawco/core/usage/types";
+import { usageMeterWords } from "@cawco/core/words/usage-meter";
 import { LogoClaude as ClaudeIcon, LogoAntigravity } from "@cawco/icons/marks";
 import type { Component } from "svelte";
 import OpenCodeLogo from "../OpenCodeLogo.svelte";
+import { accountsStore } from "../stores/accounts.svelte";
 import { usageStore } from "../stores/usage.svelte";
 import { claudeGap } from "../usage";
 import { usage } from "./forecast.svelte";
@@ -126,42 +135,88 @@ function noteOf(
     failed: true,
     text: KEY_REFUSED.test(error)
       ? `${name} turned the key away. Sign in again on a machine.`
-      : `${name}'s limits could not be read: ${error}`,
+      : usageMeterWords.unread(name, error),
   };
 }
-const notes = $derived(
-  [
-    {
-      id: "Claude",
-      mark: ClaudeIcon,
-      note: noteOf(
-        "Claude",
-        Boolean(claude),
-        Object.values(usageStore.claudeLimits)
-      ),
-    },
-    {
-      id: "opencode",
-      mark: OpenCodeLogo,
-      note: noteOf(
-        "opencode Go",
-        Boolean(openCode),
-        Object.values(usageStore.openCodeGoLimits)
-      ),
-    },
-    {
-      id: "antigravity",
+
+/** A line under the limits drawn: a provider with nothing to draw, or an account whose limits could not be read. */
+export interface LimitsNote {
+  /** Signed in and not read, rather than a provider nobody here uses. */
+  failed: boolean;
+  /** Its account, or the provider itself. */
+  id: string;
+  mark: Component<{ class?: string }>;
+  provider: "claude" | "opencode" | "antigravity";
+  text: string;
+}
+
+/** Each of `readings`' accounts whose limits could not be read, by name, and why: the ones beside it may stand drawn. */
+const unreadAccounts = (
+  provider: AccountProvider,
+  readings: Readonly<Record<string, ClaudeLimits>>
+): Pick<LimitsNote, "failed" | "id" | "text">[] => {
+  const accounts = (accountsStore.accounts?.accounts ?? []).filter(
+    (one) => one.provider === provider
+  );
+  const called = accountNames(accounts);
+  return accounts.flatMap(({ id }) => {
+    const reading = readings[id];
+    return reading?.errorKind === "unread" && reading.error
+      ? [
+          {
+            id,
+            failed: true,
+            text: usageMeterWords.unread(called.get(id) ?? id, reading.error),
+          },
+        ]
+      : [];
+  });
+};
+
+const notes = $derived.by((): LimitsNote[] => {
+  const claudeUnread = unreadAccounts(CLAUDE_PROVIDER, usageStore.claudeLimits);
+  const agyUnread = unreadAccounts(AGY_PROVIDER, usageStore.agyLimits);
+  // The gap says it of Claude where it stands.
+  const claudeNote = noteOf(
+    "Claude",
+    Boolean(claude) || gap !== null || claudeUnread.length > 0,
+    Object.values(usageStore.claudeLimits)
+  );
+  const openCodeNote = noteOf(
+    "opencode Go",
+    Boolean(openCode),
+    Object.values(usageStore.openCodeGoLimits)
+  );
+  const agyNote = noteOf(
+    "Antigravity",
+    antigravity.length > 0 || agyUnread.length > 0,
+    Object.values(usageStore.agyLimits)
+  );
+  return [
+    ...[
+      ...(claudeNote ? [{ id: "claude", ...claudeNote }] : []),
+      ...claudeUnread,
+    ].map((one) => ({ ...one, provider: "claude" as const, mark: ClaudeIcon })),
+    ...(openCodeNote
+      ? [
+          {
+            id: "opencode",
+            provider: "opencode" as const,
+            mark: OpenCodeLogo,
+            ...openCodeNote,
+          },
+        ]
+      : []),
+    ...[
+      ...(agyNote ? [{ id: "antigravity", ...agyNote }] : []),
+      ...agyUnread,
+    ].map((one) => ({
+      ...one,
+      provider: "antigravity" as const,
       mark: LogoAntigravity,
-      note: noteOf(
-        "Antigravity",
-        antigravity.length > 0,
-        Object.values(usageStore.agyLimits)
-      ),
-    },
-  ].flatMap(({ id, mark, note }) =>
-    note && !(gap && id === "Claude") ? [{ id, mark, ...note }] : []
-  )
-);
+    })),
+  ];
+});
 
 export const limits = {
   /** The line that stands where there is nothing to draw. */
@@ -176,7 +231,7 @@ export const limits = {
   get names() {
     return names;
   },
-  /** The providers with nothing to draw, each with why. */
+  /** The providers with nothing to draw and the accounts whose limits could not be read, each with why. */
   get notes() {
     return notes;
   },

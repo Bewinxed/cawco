@@ -8,7 +8,7 @@
    * time; one
    * whose reading is out of date says how old it is; then the
    * sign-in Claude needs where it has no limits to show, and each
-   * provider whose reading failed. Each other plan is an account here, as
+   * account or provider whose limits could not be read, with why. Each other plan is an account here, as
    * its bar is in the row.
    */
   import { usageMeterWords } from "@cawco/core/words/usage-meter";
