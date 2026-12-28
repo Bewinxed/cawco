@@ -3793,12 +3793,25 @@ export function startTune(deps: TuneDeps) {
   const elementAt = (x: number, y: number): Element | null =>
     deepElementAt(pageHit(x, y, deps.own), x, y);
 
+  /**
+   * How far the page's clock is ahead of the one files are written by, ms, at
+   * the least: each answer of the host's was made after the page asked for
+   * it. Told by when an answer came, a page that loaded for a write 30 ms
+   * before it, over a road 40 ms long, was one that loaded before it: its
+   * next pick waited 8 s for an update no server owed it.
+   */
+  let ahead = Number.NEGATIVE_INFINITY;
   /** An element's trace by the stage host, through the hub on this page's origin; why there is none where it fails. */
   const traceOf = async (ask: TuneAsk): Promise<TuneTraced | TuneRefusal> => {
     const at = stampKey(ask.stamp);
+    const asked = Date.now();
     try {
+      const answer = await traceTuned(ask);
+      if (answer?.written) {
+        ahead = Math.max(ahead, asked - answer.written.now);
+      }
       return (
-        (await traceTuned(ask)) ??
+        answer ??
         refusalOf(
           "unreadable",
           words.unreadable(at, "this page joined no artifact")
@@ -4224,8 +4237,6 @@ export function startTune(deps: TuneDeps) {
     if ("code" in answer || !now || now.files.length === 0) {
       return null;
     }
-    /** How far the page's clock is ahead of the one the files were written by. */
-    const ahead = answer.written ? Date.now() - answer.written.now : 0;
     const due = now.files.filter(({ file }) => shown(file));
     const loaded = (doc?.defaultView ?? window).performance.timeOrigin;
     const has = () =>
@@ -4837,14 +4848,15 @@ export function startTune(deps: TuneDeps) {
     if (!(written && viteHeard)) {
       return false;
     }
-    /** When the file was written, by the page's clock, or as much later as the answer was on its way. */
-    const at = Date.now() - (written.now - written.at);
+    /** When the file was written, by the page's clock. */
+    const at = written.at + ahead;
     const behind = () => {
       const arrival = updates.arrival(written.at);
       return (
-        performance.timeOrigin < at &&
-        arrival !== "landed" &&
-        (arrival === "due" || Date.now() < at + KEPT_WAIT_MS)
+        arrival === "due" ||
+        (arrival === null &&
+          performance.timeOrigin < at &&
+          Date.now() < at + KEPT_WAIT_MS)
       );
     };
     while (live() && behind() && Date.now() < by) {
