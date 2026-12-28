@@ -42,6 +42,7 @@ import {
   SendAttachmentShape,
   SendPayloadShape,
   SendRefusalShape,
+  ThingShape,
   WatchSyncModeShape,
   WorkspaceHoldingSchema,
 } from "@cawco/core/stored-shapes";
@@ -414,6 +415,93 @@ export const CompactionMoveBodySchema: z.ZodLazy<
 > = CompactionMoveBodyShape;
 export type CompactionMoveBodyOutput = z.output<typeof CompactionMoveBodyShape>;
 
+const PersonsSendShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        by: z.literal("you"),
+        note: z.string().optional(),
+        onTask: z
+          .object({
+            comments: z.array(z.number()),
+            projectId: z.string(),
+            taskId: z.string(),
+          })
+          .optional(),
+        personSaid: z.array(z.string()).optional(),
+        words: z.string(),
+      }),
+      z.object({
+        by: z.literal("act"),
+        line: z.string(),
+        personSaid: z.array(z.string()).optional(),
+        text: z.string(),
+      }),
+    ]),
+    "PersonsSend",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type PersonsSendOutput = z.output<typeof PersonsSendShape>;
+
+const OwnSaidShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        kind: z.literal("answers"),
+        since: z.number(),
+        to: z.string(),
+      }),
+      z.object({ kind: z.literal("marks") }),
+      z.object({
+        kind: z.literal("said"),
+        said: PersonsSendShape.unwrap(),
+        to: z.string(),
+      }),
+    ]),
+    "OwnSaid",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const OwnSaidSchema: z.ZodLazy<z.ZodType<OwnSaidType>> = OwnSaidShape;
+export type OwnSaidOutput = z.output<typeof OwnSaidShape>;
+
+const TaskPieceShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      kind: z.enum(["comment", "task", "todo"]),
+      text: z.string(),
+    }),
+    "TaskPiece",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export const TaskPieceSchema: z.ZodLazy<z.ZodType<TaskPieceType>> =
+  TaskPieceShape;
+export type TaskPieceOutput = z.output<typeof TaskPieceShape>;
+
+const RiddenTriggerShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      at: z.number(),
+      delta: z.string(),
+      inbound: z.string().optional(),
+      kind: z.string(),
+      own: OwnSaidShape.unwrap().optional(),
+      personSaid: z.array(z.string()).optional(),
+      pieces: z.array(TaskPieceShape.unwrap()).optional(),
+      projectId: z.string(),
+      thing: ThingShape.unwrap().extend({ name: z.string() }),
+      what: z.string(),
+      who: z.string(),
+    }),
+    "RiddenTrigger",
+    "packages/hub/src/db/stored-types.ts"
+  )
+);
+export type RiddenTriggerOutput = z.output<typeof RiddenTriggerShape>;
+
 const ContinueRequestShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -442,6 +530,7 @@ const ContinueRequestShape = /* @__PURE__ */ builtOnUse(() =>
         projectId: z.string().optional(),
         scratch: z.record(z.string(), z.unknown()).optional(),
       }),
+      trigger: RiddenTriggerShape.unwrap().optional(),
     }),
     "ContinueRequest",
     "packages/hub/src/db/stored-types.ts"
@@ -935,57 +1024,6 @@ const OriginShape = /* @__PURE__ */ builtOnUse(() =>
 export const OriginSchema: z.ZodLazy<z.ZodType<OriginType>> = OriginShape;
 export type OriginOutput = z.output<typeof OriginShape>;
 
-const PersonsSendShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({
-        by: z.literal("you"),
-        note: z.string().optional(),
-        onTask: z
-          .object({
-            comments: z.array(z.number()),
-            projectId: z.string(),
-            taskId: z.string(),
-          })
-          .optional(),
-        personSaid: z.array(z.string()).optional(),
-        words: z.string(),
-      }),
-      z.object({
-        by: z.literal("act"),
-        line: z.string(),
-        personSaid: z.array(z.string()).optional(),
-        text: z.string(),
-      }),
-    ]),
-    "PersonsSend",
-    "packages/hub/src/db/stored-types.ts"
-  )
-);
-export type PersonsSendOutput = z.output<typeof PersonsSendShape>;
-
-const OwnSaidShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({
-        kind: z.literal("answers"),
-        since: z.number(),
-        to: z.string(),
-      }),
-      z.object({ kind: z.literal("marks") }),
-      z.object({
-        kind: z.literal("said"),
-        said: PersonsSendShape.unwrap(),
-        to: z.string(),
-      }),
-    ]),
-    "OwnSaid",
-    "packages/hub/src/db/stored-types.ts"
-  )
-);
-export const OwnSaidSchema: z.ZodLazy<z.ZodType<OwnSaidType>> = OwnSaidShape;
-export type OwnSaidOutput = z.output<typeof OwnSaidShape>;
-
 const ContinuationSourceShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -1306,21 +1344,6 @@ const TaskEdgeKindShape = /* @__PURE__ */ builtOnUse(() =>
 export const TaskEdgeKindSchema: z.ZodLazy<z.ZodType<TaskEdgeKindType>> =
   TaskEdgeKindShape;
 export type TaskEdgeKindOutput = z.output<typeof TaskEdgeKindShape>;
-
-const TaskPieceShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.object({
-      at: z.number(),
-      kind: z.enum(["comment", "task", "todo"]),
-      text: z.string(),
-    }),
-    "TaskPiece",
-    "packages/hub/src/db/stored-types.ts"
-  )
-);
-export const TaskPieceSchema: z.ZodLazy<z.ZodType<TaskPieceType>> =
-  TaskPieceShape;
-export type TaskPieceOutput = z.output<typeof TaskPieceShape>;
 
 const ToolCallKeyStateShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

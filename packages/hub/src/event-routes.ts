@@ -545,6 +545,7 @@ export const createEventRoutes = ({
         : undefined;
     const routed = await trigger(row.projectId, {
       kind: "inbound-event",
+      inbound: row.id,
       thing: {
         kind: "event",
         id: url ?? row.id,

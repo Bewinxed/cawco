@@ -6396,6 +6396,234 @@
         "required": [
           "harness"
         ]
+      },
+      "trigger": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "delta": {
+            "type": "string"
+          },
+          "inbound": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "own": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "answers"
+                  },
+                  "since": {
+                    "type": "number"
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "since",
+                  "to"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "marks"
+                  }
+                },
+                "required": [
+                  "kind"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "said"
+                  },
+                  "said": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string",
+                            "const": "you"
+                          },
+                          "note": {
+                            "type": "string"
+                          },
+                          "onTask": {
+                            "type": "object",
+                            "properties": {
+                              "comments": {
+                                "type": "array",
+                                "items": {
+                                  "type": "number"
+                                }
+                              },
+                              "projectId": {
+                                "type": "string"
+                              },
+                              "taskId": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "comments",
+                              "projectId",
+                              "taskId"
+                            ]
+                          },
+                          "personSaid": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "words": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "words"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "by": {
+                            "type": "string",
+                            "const": "act"
+                          },
+                          "line": {
+                            "type": "string"
+                          },
+                          "personSaid": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "by",
+                          "line",
+                          "text"
+                        ]
+                      }
+                    ]
+                  },
+                  "to": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "said",
+                  "to"
+                ]
+              }
+            ]
+          },
+          "personSaid": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "number"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "comment",
+                    "task",
+                    "todo"
+                  ]
+                },
+                "text": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "at",
+                "kind",
+                "text"
+              ]
+            }
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "thing": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "artifact",
+                  "card",
+                  "cause",
+                  "connection",
+                  "event",
+                  "project",
+                  "routine",
+                  "session",
+                  "task"
+                ]
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "name"
+            ]
+          },
+          "what": {
+            "type": "string"
+          },
+          "who": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "delta",
+          "kind",
+          "projectId",
+          "thing",
+          "what",
+          "who"
+        ]
       }
     },
     "required": [

@@ -48,6 +48,7 @@ import {
   CONTROL_GH_TOKEN,
   pushOnlyProvider,
 } from "@cawco/core/connections";
+import { CONTINUATION_CANCELLED } from "@cawco/core/continuation";
 import type { ControlReply } from "@cawco/core/control-replies";
 import type {
   AddressedControl,
@@ -11140,13 +11141,15 @@ export const createServer = (
       images,
       model = owner.model ?? undefined,
       note,
-    }: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
+      trigger,
+    }: Pick<ContinueRequest, "attachments" | "images" | "note" | "trigger"> & {
       model?: string;
     }
   ): ContinueRequest => ({
     ...(note ? { note } : {}),
     ...(attachments?.length ? { attachments } : {}),
     ...(images?.length ? { images } : {}),
+    ...(trigger ? { trigger } : {}),
     target: {
       harness: owner.harness,
       machineId: owner.machineId,
@@ -11261,16 +11264,31 @@ export const createServer = (
     itemOwners: (projectId, url) => db.sessionItems.owners(projectId, url),
     // An owner over its token cap goes on from a summary as the same
     // session, the trigger riding its opening (the owner's pick "When the
-    // owner of a thing has gone quiet"). One already going on from a
-    // summary takes nothing more: its continuation reads the thing as it
-    // stands then.
-    continueWith: async (owner, said) => {
+    // owner of a thing has gone quiet").
+    continueWith: async (owner, said, trigger) => {
+      const failed = db
+        .continuationSlips()
+        .find(
+          (job) =>
+            job.sourceInstanceId === owner.id &&
+            job.askedBy?.kind === "event" &&
+            (job.stage === "failed" || job.stage === "cancelled")
+        );
+      if (failed) {
+        return {
+          kind: "refused",
+          why: triggerWords.notContinued(
+            failed.error ?? CONTINUATION_CANCELLED
+          ),
+        };
+      }
       const asker = { kind: "event", id: said.name } as const;
-      const went = await goOnOnce(owner.id, asker, () =>
+      return await goOnOnce<string>(owner.id, asker, () =>
         ownerFiling(
           owner,
           {
             note: said.note,
+            trigger,
             attachments: [
               {
                 kind: "text" as const,
@@ -11282,8 +11300,14 @@ export const createServer = (
           asker
         )
       );
-      return went.kind === "refused" ? went.why : undefined;
     },
+    goingOn,
+    sayAgain: (eventId) =>
+      db.ingress.setEvent(eventId, {
+        routedTo: null,
+        handledAt: null,
+        processedAt: null,
+      }),
     hearAnswers: async (session, artifactId, since) => {
       const artifact = db.artifacts.get(artifactId);
       if (!artifact) {

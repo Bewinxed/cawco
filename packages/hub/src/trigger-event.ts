@@ -59,6 +59,8 @@ export interface TriggerEvent {
    * woken only while the stuck session's own project would start one.
    */
   gate?: string;
+  /** The stored event an inbound one says (db ingress.ts): its door says it again should it be handed back (triggers.ts `sentBack`). */
+  inbound?: string;
   /** Its kind: the skill it names (caw.ts `EVENT_SKILLS`). */
   kind: EventKind;
   /**

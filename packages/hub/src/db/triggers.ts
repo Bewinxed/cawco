@@ -60,8 +60,8 @@ export interface TriggersDb {
   readonly heldOn: (projectId: string) => HeldTriggerRow[];
   /** The projects that hold a trigger now. */
   readonly heldProjects: () => string[];
-  /** Holds one trigger on its project: nothing started for it. */
-  readonly hold: (projectId: string, held: HeldTrigger) => void;
+  /** Holds one trigger on its project, nothing started for it: its row's id. */
+  readonly hold: (projectId: string, held: HeldTrigger) => string;
   /** Lets go of held triggers by id: in the transaction that records who has them, or once their thing is gone. */
   readonly letGo: (ids: readonly string[]) => void;
   /**
@@ -201,9 +201,10 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
       .run();
   },
   hold: (projectId, held) => {
+    const id = crypto.randomUUID();
     db.insert(heldTriggers)
       .values({
-        id: crypto.randomUUID(),
+        id,
         projectId,
         kind: held.kind,
         thingKind: held.thing.kind,
@@ -221,6 +222,7 @@ export const triggersDb = (db: BunSQLiteDatabase): TriggersDb => ({
         personSaid: held.personSaid ?? null,
       })
       .run();
+    return id;
   },
   letGo: (ids) => {
     db.delete(heldTriggers)

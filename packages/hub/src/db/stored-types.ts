@@ -49,6 +49,7 @@ import type {
   GithubStatusesAdded,
   GithubStatusStages,
 } from "@cawco/core/trackers";
+import type { Thing } from "@cawco/core/triggers";
 import type { WorkspaceHolding } from "@cawco/core/workspace/controls";
 import type { HookScheme } from "@cawco/providers/connection/descriptor";
 import type { ProviderId, WatchSyncMode } from "@cawco/providers/provider";
@@ -106,6 +107,25 @@ export interface ContinueRequest {
     projectId?: string;
     scratch?: Record<string, unknown>;
   };
+  /** The trigger on its project's thing it was asked for, whose words ride the opening: handed back to the router should the job not get there (hub triggers.ts `sentBack`). */
+  trigger?: RiddenTrigger;
+}
+
+/** A trigger as the continuation it rides keeps it (hub trigger-event.ts `TriggerEvent`), with its project. */
+export interface RiddenTrigger {
+  /** When it happened, ms. */
+  at: number;
+  delta: string;
+  /** The stored event an inbound one says (schema `inbound_events`). */
+  inbound?: string;
+  kind: string;
+  own?: OwnSaid;
+  personSaid?: string[];
+  pieces?: TaskPiece[];
+  projectId: string;
+  thing: Thing & { name: string };
+  what: string;
+  who: string;
 }
 
 /**

@@ -1150,6 +1150,15 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     } else {
       staysAsItIs(row.sourceInstanceId, row.askedBy, reason);
     }
+    triggerBack(row, reason);
+  };
+
+  /** The trigger job `row` was to open on, if one, goes back to the router (triggers.ts `sentBack`): the job came to nothing, for `why`. */
+  const triggerBack = (row: ContinuationRow, why: string): void => {
+    if (row.request.trigger) {
+      // Made before any job runs: a hub resumes one as its machine returns.
+      ctx.triggers?.sentBack(row.request.trigger, why);
+    }
   };
 
   /**
@@ -1808,6 +1817,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       `[continuation] ${row.prepared.source.title}: its continuation in a new session was cancelled while ${row.stage}. Nothing starts from it.`
     );
     staysAsItIs(row.sourceInstanceId, row.askedBy, CONTINUATION_CANCELLED);
+    triggerBack(row, CONTINUATION_CANCELLED);
     return { row: cancelled };
   };
 

@@ -22,7 +22,10 @@
  *   context is over its token cap (core `STANDING_CONTEXT_SHARE`) goes on
  *   from a summary first, the trigger riding its continuation's opening
  *   (the owner's pick "When the owner of a thing has gone quiet": compressed
- *   first only when it is over half its context).
+ *   first only when it is over half its context). A continuation that fails
+ *   or is cancelled hands the trigger back, to be routed past that owner
+ *   ({@link sentBack}); a trigger for a session going on already waits for
+ *   its new conversation, as any send does.
  * - **An inbound event starts nothing** (the owner, 2026-12-07: "NOT
  *   ALLOWED TO HAVE THIS HAPPEN WITH NO SESSION TO BE RESPONSIBLE FOR"): with
  *   no session responsible for its item, it is kept on its item
@@ -94,8 +97,14 @@ import { ElysiaStatus } from "elysia";
 import { isProjectConversation } from "./caw";
 import type { DbShape } from "./db";
 import type { ProjectRow } from "./db/projects";
-import type { OwnSaid, PersonsSend, SendHold } from "./db/stored-types";
+import type {
+  OwnSaid,
+  PersonsSend,
+  RiddenTrigger,
+  SendHold,
+} from "./db/stored-types";
 import { HELD_REPORT, type HeldTriggerRow } from "./db/triggers";
+import type { GoneOn } from "./gone-on";
 import { ROUTINE_ORIGIN } from "./hub-words";
 import { boardTitle } from "./labels";
 import type { HubLifetimeShape } from "./lifetime";
@@ -207,6 +216,24 @@ interface Waits {
   why?: string;
 }
 
+/** `event` on project `projectId`'s thing, as the continuation it rides keeps it. */
+const riddenTrigger = (
+  projectId: string,
+  event: TriggerEvent
+): RiddenTrigger => ({
+  at: (event.at ?? new Date()).getTime(),
+  delta: event.delta,
+  ...(event.inbound ? { inbound: event.inbound } : {}),
+  kind: event.kind,
+  ...(event.own ? { own: event.own } : {}),
+  ...(event.personSaid ? { personSaid: event.personSaid } : {}),
+  ...(event.pieces ? { pieces: event.pieces } : {}),
+  projectId,
+  thing: event.thing,
+  what: event.what,
+  who: event.who,
+});
+
 /** The trigger a held row is of; undefined for a kind this hub has no skill for. */
 const heldEvent = (held: HeldTriggerRow): TriggerEvent | undefined =>
   isEventKind(held.kind)
@@ -243,13 +270,16 @@ export interface TriggersDeps {
   readonly continuationNow: (instanceId: string) => string;
   /**
    * An owner over its token cap goes on from a summary (continuations.ts),
-   * `said` riding its continuation's opening: why it could not, or nothing
-   * once its continuation is under way.
+   * `said` riding its continuation's opening, and `trigger` kept with its
+   * job, handed back should it not get there ({@link Triggers.sentBack}).
+   * One whose last continuation for a trigger came to nothing is refused
+   * with why for as long as that job is kept.
    */
   readonly continueWith: (
     owner: InstanceRow,
-    said: { name: string; note: string; text: string }
-  ) => Promise<string | undefined>;
+    said: { name: string; note: string; text: string },
+    trigger: RiddenTrigger
+  ) => Promise<GoneOn>;
   readonly db: Pick<
     DbShape,
     | "artifacts"
@@ -266,6 +296,8 @@ export interface TriggersDeps {
   >;
   /** The folder the project's work runs in now, or why none can (work-place.ts): where a trigger's session starts, its work being the project's. */
   readonly folder: (project: ProjectRow) => WorkPick;
+  /** Whether the session is going on from a summary (continuations.ts `goingOn`): what is sent to it waits for its new conversation. */
+  readonly goingOn: (instanceId: string) => boolean;
   /** The person's answers on the artifact `artifactId`, told to the session that asked, which reads them from `since` (server.ts `answersHeard`): whether it took them. */
   readonly hearAnswers: (
     session: InstanceRow,
@@ -306,6 +338,8 @@ export interface TriggersDeps {
   readonly refusal: (row: InstanceRow) => string | undefined;
   /** Hands on a delegate's report held for the project's Caw (ask-routing.ts `reportHeld`), which holds it again while he still can't be told. */
   readonly reportHeld: (held: HeldTriggerRow) => void;
+  /** The stored event `eventId`, which no session has after all, is its door's to say again (intake.ts). */
+  readonly sayAgain: (eventId: string) => void;
   /** Delivers the hub's word through the one send path. */
   readonly send: (
     row: InstanceRow,
@@ -468,7 +502,10 @@ export const createTriggers = (deps: TriggersDeps) => {
     if (deaf) {
       return deaf;
     }
-    const over = await deps.overCap(session);
+    // What it is told waits for the conversation its summary opens.
+    const over = deps.goingOn(session.id)
+      ? undefined
+      : await deps.overCap(session);
     return over ? { why: over, continue: true } : {};
   };
 
@@ -646,6 +683,7 @@ export const createTriggers = (deps: TriggersDeps) => {
    * The first owner of `thing` that can hear it now, and whether it hears
    * it from a continuation: one over its token cap goes on from a summary
    * first, a trigger of words alone riding its opening ({@link continued}).
+   * One going on already is told as any other, and reads it there.
    * `event` is the trigger as that owner is told it ({@link toldTo}).
    * With none, `waits`: why each that is not over can't take it now, in a
    * line; undefined when every one is over.
@@ -674,11 +712,13 @@ export const createTriggers = (deps: TriggersDeps) => {
       const rides =
         fit.continue &&
         !(event.carried || (event.own && event.own.kind !== "answers"));
-      const why = rides ? await continued(owner, told) : fit.why;
-      if (why === undefined) {
-        return { owner, event: told, continued: true };
+      const went: GoneOn = rides
+        ? await continued(project.id, owner, event, told)
+        : { kind: "refused", why: fit.why };
+      if (went.kind !== "refused") {
+        return { owner, event: told, continued: went.kind === "filed" };
       }
-      waits.push(...passOver(owner, event, why, fit.over));
+      waits.push(...passOver(owner, event, went.why, fit.over));
     }
     return { waits: waits.length > 0 ? waits.join("; ") : undefined };
   };
@@ -696,16 +736,22 @@ export const createTriggers = (deps: TriggersDeps) => {
     return over ? [] : [triggerWords.waits(shortId(owner.id), why)];
   };
 
-  /** `owner`, over its token cap, goes on from a summary with `event` riding its continuation's opening: why it could not, or nothing. */
+  /** `owner`, over its token cap, goes on from a summary with `event` riding its continuation's opening, as it is `told` it. */
   const continued = (
+    projectId: string,
     owner: InstanceRow,
-    event: TriggerEvent
-  ): Promise<string | undefined> =>
-    deps.continueWith(owner, {
-      name: event.thing.name,
-      note: triggerWords.continuedFor(event.what),
-      text: triggerWords.again(linesOf(event)),
-    });
+    event: TriggerEvent,
+    told: TriggerEvent
+  ): Promise<GoneOn> =>
+    deps.continueWith(
+      owner,
+      {
+        name: told.thing.name,
+        note: triggerWords.continuedFor(told.what),
+        text: triggerWords.again(linesOf(told)),
+      },
+      riddenTrigger(projectId, event)
+    );
 
   /** The trigger as a session reads it. */
   const linesOf = (event: TriggerEvent) => ({
@@ -1005,16 +1051,16 @@ export const createTriggers = (deps: TriggersDeps) => {
     sayTasks(taken);
   };
 
-  /** Holds `event` on its project for `cause`, `refused` by a session in the words it shows: nothing started for it. `why` is the log's. */
-  const hold = (
+  /** Holds `event` on its project for `cause`, `refused` by a session in the words it shows: nothing started for it. `why` is the log's. Its row's id. */
+  const keep = (
     project: ProjectRow,
     event: TriggerEvent,
     cause: HoldCause,
     why: string,
     refused?: string
-  ) => {
-    db.atomically(() => {
-      db.triggers.hold(project.id, {
+  ): string => {
+    const id = db.atomically(() => {
+      const kept = db.triggers.hold(project.id, {
         at: event.at ?? new Date(),
         ...(event.carried ? { carried: event.carried } : {}),
         delta: event.delta,
@@ -1029,6 +1075,7 @@ export const createTriggers = (deps: TriggersDeps) => {
         ...(event.personSaid ? { personSaid: event.personSaid } : {}),
       });
       event.taken?.();
+      return kept;
     });
     console.log(
       `[triggers] ${project.name}: ${event.kind} on ${event.thing.kind} ${event.thing.id} is held: ${why}`
@@ -1038,6 +1085,13 @@ export const createTriggers = (deps: TriggersDeps) => {
     } else if (event.pieces) {
       deps.taskWaits(project.id, event.thing.id);
     }
+    return id;
+  };
+
+  /** {@link keep}, as where the trigger went. */
+  const hold = (...held: Parameters<typeof keep>) => {
+    keep(...held);
+    const [, , cause, why] = held;
     return { to: "held" as const, cause, why };
   };
 
@@ -1326,6 +1380,80 @@ export const createTriggers = (deps: TriggersDeps) => {
         )
       )
     );
+  };
+
+  /**
+   * `trigger` rode a continuation that did not come, for `reason`: no
+   * session has it, so it is routed again, its owner passed over with why
+   * ({@link TriggersDeps.continueWith}). It is held on its project first,
+   * before this returns, so a hub that ends here has it still, and stays
+   * held when no session takes it. An inbound event is its door's to say
+   * again.
+   */
+  const sentBack = (trigger: RiddenTrigger, reason: string): void => {
+    const { at, inbound, kind, projectId, ...rest } = trigger;
+    if (inbound) {
+      deps.sayAgain(inbound);
+      return;
+    }
+    const project = db.project(projectId);
+    if (!(project && isEventKind(kind))) {
+      console.warn(
+        `[triggers] ${projectId}: ${kind} on ${rest.thing.kind} ${rest.thing.id} reached nobody: ${reason}`
+      );
+      return;
+    }
+    const event: TriggerEvent = { ...rest, at: new Date(at), kind };
+    const why = triggerWords.notContinued(reason);
+    const id = keep(project, event, "session", why, why);
+    deps.lifetime.fork(
+      "trigger sent back",
+      Effect.tryPromise(() =>
+        deps.turns.runAll(
+          projectId,
+          event.thing.kind === "task" ? [event.thing.id] : [],
+          () => heldTurns.run(projectId, () => routeHeld(projectId, id, event))
+        )
+      ).pipe(
+        Effect.catch(({ cause }) =>
+          Effect.sync(() =>
+            console.warn(
+              `[triggers] ${projectId}: ${kind} on ${rest.thing.kind} ${rest.thing.id} stays held: ${errorWords(cause)}`
+            )
+          )
+        )
+      )
+    );
+  };
+
+  /** `event`, held as row `id`, routed as it was the first time, its row let go of by whoever has it; nothing once the row went another way. In the project's held turn. */
+  const routeHeld = async (
+    projectId: string,
+    id: string,
+    event: TriggerEvent
+  ): Promise<void> => {
+    const held = db.triggers.heldOn(projectId).find((one) => one.id === id);
+    if (!held) {
+      return;
+    }
+    const letGo = () => db.triggers.letGo([id]);
+    const routed = await route(projectId, { ...event, taken: letGo });
+    switch (routed.to) {
+      case "owner":
+      case "fresh":
+        sayTaken([held], routed.instanceId);
+        return;
+      case "kept":
+        letGo();
+        sayTasks([held]);
+        return;
+      // Held anew with its own reason, or as it was.
+      case "held":
+      case "lost":
+        return;
+      default:
+        unhandled("route", routed);
+    }
   };
 
   /** Why the task `taskId` is gone, or nothing while the project has it. */
@@ -1803,6 +1931,7 @@ export const createTriggers = (deps: TriggersDeps) => {
     routeQuietly,
     heldWhyMoved,
     rerunHeld,
+    sentBack,
     statusMoved,
     sweep,
   };

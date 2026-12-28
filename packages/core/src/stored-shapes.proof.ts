@@ -1063,6 +1063,7 @@ import type {
   TailnetServingOutput,
   TaskOutputOutput,
   TextAttachmentOutput,
+  ThingOutput,
   TokenKindOutput,
   ToolCopyOutput,
   ToolWantsOutput,
@@ -1133,6 +1134,7 @@ import type {
   TrackerSyncState as TrackerSyncStateType,
 } from "./trackers";
 import type { TranscriptWindow as TranscriptWindowType } from "./transcript-types";
+import type { Thing as ThingType } from "./triggers";
 import type {
   LimitNotice as LimitNoticeType,
   LimitWindow as LimitWindowType,
@@ -1350,6 +1352,7 @@ prove<
     Same<SendPayloadOutput, SendPayloadType>,
     Same<EffortLevelOutput, EffortLevelType>,
     Same<PermissionModeOutput, PermissionModeType>,
+    Same<ThingOutput, ThingType>,
     Same<ControlPayloadOutput, ControlPayloadType>,
     Same<CustodyPresenceOutput, CustodyPresenceType>,
     Same<DelegateAskStatusOutput, DelegateAskStatusType>,

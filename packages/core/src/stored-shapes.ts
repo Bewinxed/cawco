@@ -82,6 +82,7 @@ import { STANDING_GRANT as StandingGrantPublished } from "./standing-grants";
 import { declared } from "./stored-types";
 import { COMMAND_ACK_STAGES } from "./stream";
 import type { TrackerSyncState as TrackerSyncStateType } from "./trackers";
+import { THING_KINDS } from "./triggers";
 import { WORK_ITEM_STATES } from "./work-items";
 import type { WorkspaceKind as WorkspaceKindType } from "./workspace/controls";
 
@@ -2277,6 +2278,19 @@ export const PermissionModeShape = /* @__PURE__ */ builtOnUse(() =>
   )
 );
 export type PermissionModeOutput = z.output<typeof PermissionModeShape>;
+
+const ThingKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(z.enum(THING_KINDS), "ThingKind", "packages/core/src/triggers.ts")
+);
+
+export const ThingShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({ id: z.string(), kind: ThingKindShape.unwrap() }),
+    "Thing",
+    "packages/core/src/triggers.ts"
+  )
+);
+export type ThingOutput = z.output<typeof ThingShape>;
 
 const ControlPayloadShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
