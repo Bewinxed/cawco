@@ -3,6 +3,7 @@ import type { HarnessKind } from "../harness/kinds";
 import { harnessName } from "../harness/kinds";
 import { firstCopy } from "../tool-updates";
 import type { ToolStatus } from "../tools";
+import { goesOnWords } from "./goes-on";
 
 /**
  * What a harness's process says on its session's row when it does not start
@@ -47,7 +48,7 @@ export const harnessWords = {
     `Claude Code stopped on its own (exit ${code}) and said “${said}”. A message to it starts it again.`,
   /** A start whose conversation could not be looked for: the folder harness `name` keeps them in, or its disk, did not read (`why`, the machine's words). */
   storeUnreadAtStart: (name: string, why: string) =>
-    `${name}'s conversations can't be read on this computer: ${why}. So this session didn't start. What it was sent is kept. Once they can be read again the session goes on by itself.`,
+    `${name}'s conversations can't be read on this computer: ${why}. So this session didn't start. What it was sent is kept. Once they can be read again, ${goesOnWords.byItself}.`,
   /** One that ended with `code` because it found no rewind where CawCo wrote it (agent claude-rewind.ts `rewoundEnd`): it would have read the whole conversation. */
   claudeRewindUnread: (code: number) =>
     `Claude Code couldn't go back to where you rewound this session (exit ${code}). Nothing was sent, and the removed turns stay out. To go on, fork the session.`,

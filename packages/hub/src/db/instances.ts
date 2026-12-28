@@ -194,6 +194,8 @@ export type AwaitingPlace = {
   | {
       /** The folder that has to stand: its own, or the repository its own is cut from. */
       folder: MachinePath | string;
+      /** It works in a folder CawCo cut for it, so what holds those has to be there too. */
+      own: boolean;
       waits: "folder";
     }
   | { waits: "store" }
@@ -1900,7 +1902,12 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .all()
         .map(({ folderGone, own, ...row }): AwaitingPlace =>
           folderGone
-            ? { ...row, folder: own?.root ?? row.cwd, waits: "folder" }
+            ? {
+                ...row,
+                folder: own?.root ?? row.cwd,
+                own: own !== null,
+                waits: "folder",
+              }
             : { ...row, waits: "store" }
         ),
     workplaceOf: (id) =>

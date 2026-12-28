@@ -10,6 +10,7 @@ import { andList } from "@cawco/providers/names";
 import type { EffortLevel } from "../harness/kinds";
 import type { OfferedMode } from "../harness/modes";
 import { configurePage } from "./configure";
+import { goesOnWords } from "./goes-on";
 import { unbroken } from "./unbroken";
 
 /** The mode chip's name, before the mode it names. */
@@ -62,22 +63,22 @@ export const spawnWords = {
    * on a disk that isn't there; never made again empty.
    */
   placeMissing: (path: string) =>
-    `The project's folder ${path} is missing, so the session didn't start. ${KEPT} Put the folder back, or change its path in the project's settings, and the session goes on by itself.`,
+    `The project's folder ${path} is missing, so the session didn't start. ${KEPT} Put the folder back, or change its path in the project's settings, and ${goesOnWords.byItself}.`,
   /** The same for a folder that is no project's: the one a session works in. `code`: the system's, for one it can't read rather than one that is gone. */
   folderGone: (path: string, code?: string) =>
-    `The session's folder ${path} ${code ? `can't be read (${code})` : "is missing"}, so the session didn't start. ${KEPT} ${code ? "Once it can be read again" : "Put the folder back and"} the session goes on by itself, or continue it in a new session in another folder.`,
+    `The session's folder ${path} ${code ? `can't be read (${code})` : "is missing"}, so the session didn't start. ${KEPT} ${code ? "Once it can be read again," : "Put the folder back and"} ${goesOnWords.byItself}, or continue it in a new session in another folder.`,
   /** The same for a folder that is a disk of its own, which isn't mounted: the empty folder it was mounted on is all that stands there. */
   diskAway: (path: string) =>
-    `The disk at ${path} isn't there, and the folder it was in is empty, so the session didn't start. ${KEPT} Connect the disk and the session goes on by itself. If the disk is gone for good and you want to work in that folder, put a file in it.`,
+    `The disk at ${path} isn't there, and the folder it was in is empty, so the session didn't start. ${KEPT} Connect the disk and ${goesOnWords.byItself}. If the disk is gone for good and you want to work in that folder, put a file in it.`,
   /** The same for a session that works in a workspace whose copy of the files at `path` was cleared once its work was over: nobody can put that back by hand. */
   workspaceFolderGone: (path: string) =>
     `The workspace this session worked in was closed, and its folder ${path} with it, so the session didn't start. ${KEPT} Continue it in a new session in another folder.`,
   /** The same for a workspace whose copy is where it was, on a disk that isn't there or in a folder that can't be opened (`why`, core harness.ts `storeWords`). */
   workspaceAway: (why: string) =>
-    `The workspace this session works in can't be read now: ${why}. So the session didn't start. ${KEPT} Once it can be read again the session goes on by itself.`,
-  /** `waits`, any of the above, where the hub is from before it started such a session again by itself. */
-  olderHubStarts: (waits: string) =>
-    `${waits} The hub runs an older CawCo, so the session starts again only when you send it a message.`,
+    `The workspace this session works in can't be read now: ${why}. So the session didn't start. ${KEPT} Once it can be read again, ${goesOnWords.byItself}.`,
+  /** The same for a folder of the session's own that CawCo made it (agent own-folders.ts). */
+  folderAway: (why: string) =>
+    `The folder this session works in can't be read now: ${why}. So the session didn't start. ${KEPT} Once it can be read again, ${goesOnWords.byItself}.`,
   /** A message to a session still running in such a workspace, which was closed under it: that message is not kept. */
   workspaceFolderLost: (path: string) =>
     `The workspace this session works in was closed, and its folder ${path} with it, so it can't go on there. Continue it in a new session in another folder.`,
@@ -96,7 +97,7 @@ export const spawnWords = {
     `The session's folder ${path} can't be made again, so it didn't start: its commit ${commit} is no longer in ${root} or its remote. Bring that commit back there, or continue the session in a new one.${carry ? ` What the folder held is safe in ${carry}.` : ""}`,
   /** A session's own folder that went while it was idle, and the repository it would be cut from again deleted since; `kept`: where what CawCo kept of it is ({@link heldWords.keptIn}). */
   folderRepositoryGone: (path: string, root: string, kept: readonly string[]) =>
-    `The session's folder ${path} can't be made again, because its repository ${root} is gone. ${KEPT} Put that back there, and the session goes on by itself.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,
+    `The session's folder ${path} can't be made again, because its repository ${root} is gone. ${KEPT} Put that back there, and ${goesOnWords.byItself}.${kept.length > 0 ? ` What only the folder had is safe: ${andList(kept)}.` : ""}`,
   /** A session's own folder that couldn't be put at its path, since `programs`, named when they are known, keep writing there. */
   folderPathTaken: (path: string, programs: readonly string[]) =>
     `A program keeps writing to ${path}, so the session's folder couldn't be put back there. ${programs.length > 0 ? `End ${andList(programs)}` : "End it"}, then try again.`,

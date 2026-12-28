@@ -138,6 +138,19 @@ type AnswerFrame = Pick<
  */
 export const CUT_COMMIT_GONE = "workspace-commit-gone";
 
+/** The code of a machine's refusal of a call for a folder that is not there now, as when its disk is away (core frames.ts `ControlRefusal` `away`). */
+export const PLACE_AWAY = "machine-place-away";
+
+/** The code of `refusal` as a problem of the hub's says it (server.ts `callMachine`): its kind where a step decides by it, else that the call failed. */
+export const refusalCode = (refusal: ControlRefusal | undefined): string => {
+  if (refusal?.kind === "commit-gone") {
+    return CUT_COMMIT_GONE;
+  }
+  return refusal?.kind === "unknown" && refusal.away
+    ? PLACE_AWAY
+    : "machine-call-failed";
+};
+
 /**
  * The code of a new workspace that could not be brought the commit a check
  * judges, for a cause other than a machine away or silent (workspaces.ts

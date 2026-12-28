@@ -188,6 +188,7 @@ import { TURN_BEGIN_MS } from "@cawco/core/turn-cuts";
 import { unhandled } from "@cawco/core/unhandled";
 import { fleetRulesWords } from "@cawco/core/words/fleet-rules";
 import { folderViewWords } from "@cawco/core/words/folder-view";
+import { goesOnWords } from "@cawco/core/words/goes-on";
 import { harnessWords } from "@cawco/core/words/harness";
 import {
   END_UNHEARD_WORDS,
@@ -375,6 +376,7 @@ import { SpinOffs } from "./spin-offs";
 import {
   folderGone,
   mayMake,
+  PlaceAway,
   refuseAwayCopy,
   refuseClosed,
   refuseMissing,
@@ -718,6 +720,7 @@ const refusalOf = (error: unknown, message: string): ControlRefusal => {
     kind: "unknown",
     message,
     ...(error instanceof PreviewStartDown ? { down: error.down } : {}),
+    ...(error instanceof PlaceAway ? { away: true } : {}),
   };
 };
 
@@ -5895,7 +5898,7 @@ export class SessionSupervisor {
     if (waits && !hubTakes().waits) {
       return {
         lastErrorKind: "not-written",
-        message: spawnWords.olderHubStarts(message),
+        message: goesOnWords.olderHub(message),
       };
     }
     return { message, ...(kind ? { lastErrorKind: kind } : {}) };
@@ -6994,9 +6997,10 @@ async function folderFor(
   if (workdir === payload.cwd && !(payload.reattachOnly || cawcos)) {
     await ranIn(workdir);
   }
-  if (workdir !== undefined && payload.workspace) {
-    // What holds the copies may be a disk of its own (start-folder.ts `refuseAwayCopy`).
-    await ranIn(dirname(payload.workspace.path));
+  const copy = payload.workspace ?? payload.scratchWorktree;
+  if (workdir !== undefined && copy) {
+    // What holds the copies may be a disk of its own (start-folder.ts `copyAway`).
+    await ranIn(dirname(copy.path));
   }
   return workdir;
 }

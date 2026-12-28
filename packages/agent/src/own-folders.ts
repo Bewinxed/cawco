@@ -178,7 +178,12 @@ import {
   type MountingContainer,
 } from "./session-containers";
 import { errorText, warn } from "./session-log";
-import { folderGone } from "./start-folder";
+import {
+  copyAway,
+  folderGone,
+  refuseAwayAt,
+  refuseFolderAway,
+} from "./start-folder";
 import { inSource } from "./workspace";
 import { cloneHolding } from "./workspace-records";
 import {
@@ -945,6 +950,7 @@ export class OwnFolders {
     const path = expandHome(
       `~/.worktrees/${basename(root)}-${shortId(instanceId)}`
     );
+    await refuseFolderAway(path);
     return await this.#written("made", { path, root }, async () => {
       // No record of it yet to say it on ({@link #noted}).
       const beside: string[] = [];
@@ -1374,7 +1380,8 @@ export class OwnFolders {
    * repository again when that has moved; cut again where it stood when it
    * is retired (`back`: what differs, when anything does); or, removed by
    * hand, cut anew (`anew`: what its session is told, as it was the first
-   * time). `said`: where the hub says it stood, for one that came from
+   * time). Refused while what holds it is away
+   * ({@link refuseFolderAway}): it is not gone. `said`: where the hub says it stood, for one that came from
    * another machine too; this machine's own word when the hub never heard,
    * one cleared as its launch came among them.
    * One that stands whole though its record says retired (its removal never
@@ -1386,6 +1393,7 @@ export class OwnFolders {
     said: FolderStood | undefined
   ): Promise<{ anew?: FolderCut; back?: FolderBack; placed?: Placed }> {
     const { path, root } = folder;
+    await refuseFolderAway(path);
     await this.#settledAside(path, root);
     const marked = await this.#retiredAt(path);
     const there = await stands(path);
@@ -1881,6 +1889,8 @@ export class OwnFolders {
   /** {@link retire}, once it is known what may go. */
   async #retire(asked: OwnFolderRetire): Promise<OwnFolderRetired> {
     const { path, root } = asked;
+    // It may stand on a disk that is away: nothing of it went.
+    await refuseAwayAt(copyAway(path));
     return await this.#written(
       "put away",
       asked,

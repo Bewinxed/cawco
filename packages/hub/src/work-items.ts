@@ -39,10 +39,6 @@
 import type { EndedBy } from "@cawco/core/accounts";
 import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { humanSize } from "@cawco/core/attachments";
-import {
-  AGENT_RESTARTED_MID_REQUEST,
-  AGENT_RESTARTING,
-} from "@cawco/core/binary-updates";
 import { cawcoToolOf } from "@cawco/core/cawco-tools";
 import { type ControlledRow, controllerOf } from "@cawco/core/controller";
 import type { DelegateType, SessionRole } from "@cawco/core/delegate-types";
@@ -145,6 +141,7 @@ import type { AnswerWait } from "./answer-waits";
 import type { Artifacts } from "./artifacts/service";
 import type { HandedReceiver } from "./artifacts/shapes";
 import { briefingFor } from "./briefings";
+import { createCutTries } from "./cut-tries";
 import type { DbShape } from "./db";
 import type { PublicInstanceRow } from "./db/instances";
 import {
@@ -188,12 +185,7 @@ import {
   statementOf,
 } from "./landing-run";
 import type { HubLifetimeShape } from "./lifetime";
-import {
-  awayProblem,
-  CUT_COMMIT_GONE,
-  MachineProblem,
-  thrownAgain,
-} from "./machine-answers";
+import { awayProblem, MachineProblem, thrownAgain } from "./machine-answers";
 import { machineName } from "./machine-name";
 import { madeRefusal } from "./made-refusal";
 import { signedInOn } from "./placement";
@@ -229,7 +221,9 @@ import {
 } from "./work-limits";
 import type { WorkPlaces } from "./work-place";
 import {
+  type CutStop,
   createWorkspaces,
+  cutStop,
   type GuestKept,
   type HeldWork,
   isFolderOverlay,
@@ -310,6 +304,10 @@ const queuesStart = (stopped: { response: { code: string } }): boolean =>
   stopped.response.code === "work-item-owns-overlap" ||
   stopped.response.code === "work-item-place-held" ||
   stopped.response.code === "work-item-machine-paused";
+
+/** What a cut the hub itself stopped leads to (workspaces.ts `cutStop`): a machine's pause ends by itself, and is said already. */
+const stoppedCut = ({ code }: { code: string }): CutStop =>
+  code === "work-item-machine-paused" ? "cut-off" : "waits";
 
 const GLOB_WILD = /[*?[{]/u;
 
@@ -907,12 +905,14 @@ interface WorkItemDeps extends Pick<
   /** It could not be cut again, for `reason`: what was kept for the session fails with it. */
   readonly recutFailed?: (instanceId: string, reason: string) => void;
   /**
-   * It was not cut yet because its machine's agent is restarting, or
-   * restarted as it cut ({@link recutWaitsForAgent}): what was kept for the
-   * session goes through the send path again (sends.ts `releaseOwed`),
-   * whose hold asks for the cut again ({@link WorkItems.recutFor}).
+   * It was not cut yet, for a reason that passes (workspaces.ts `cutStop`):
+   * what was kept for the session goes through the send path again (sends.ts
+   * `releaseOwed`), whose hold asks for the cut again
+   * ({@link WorkItems.recutFor}).
    */
   readonly recutKept?: (instanceId: string) => void;
+  /** It can't be cut yet, as `reason` says: the session's row says so, and what was kept for it stays. */
+  readonly recutWaits?: (instanceId: string, reason: string) => void;
   /**
    * Hands a report to the parent of the item's session: `body` the full
    * report, `headline` its one-or-two-sentence outcome when there is one,
@@ -1354,32 +1354,14 @@ const restsInWait = (tool: string): boolean => {
 };
 
 /**
- * How soon a cut again its agent refused behind its restart's fence is asked
- * again if the agent's register has not asked it first: the minute the
- * refusal itself names ("retry it in a minute").
+ * How soon a cut its machine did not take (workspaces.ts `cutStop` `cut-off`)
+ * is asked again if that machine's register has not asked it first: the minute
+ * an agent about to restart names itself ("retry it in a minute"). On
+ * 2026-10-23 a handoff to a retired delegate sent as its machine's agent
+ * restarted for an update failed, while one to a live session there was queued
+ * until the update was done.
  */
 const RESTART_RECUT_MS = 60_000;
-
-/**
- * Whether a cut again failed only for its machine's agent's restart, and
- * what it waits for: `fenced`, refused behind the fence an agent raises
- * before it restarts (an install, `cawco service restart agent`), so the
- * agent's next register asks it again; `restarted`, cut short as the agent
- * ended and answered so by the agent that came back, so it is asked again
- * now, the agent clearing its own unfinished cut first (agent workspace.ts
- * `clearOwnCut`). On 2026-10-23 a handoff to a retired delegate sent as its
- * machine's agent restarted for an update failed, "The agent is restarting.
- * This request was not started; retry it in a minute.", while one to a live
- * session there was queued until the update was done.
- */
-const recutWaitsForAgent = (
-  message: string
-): "fenced" | "restarted" | undefined => {
-  if (message === AGENT_RESTARTING) {
-    return "fenced";
-  }
-  return message === AGENT_RESTARTED_MID_REQUEST ? "restarted" : undefined;
-};
 
 /** A `from` request with what it cannot go with: a new workspace, cut where its source's repository is. */
 const fromProblem = (request: WorkItemRequest): string | undefined => {
@@ -1556,6 +1538,7 @@ export const createWorkItems = ({
   recutDone,
   recutFailed,
   recutKept,
+  recutWaits,
   report: reportTo,
   resolveHanded,
   holdSignedOut,
@@ -2085,6 +2068,10 @@ export const createWorkItems = ({
       }
       if (paused && until !== undefined) {
         return delegateWaitWords.paused(pauseClock(until), paused);
+      }
+      const why = uncutWhy.get(queued.id);
+      if (why !== undefined) {
+        return delegateWaitWords.uncut(why);
       }
       const held = asked && parent ? heldBy(asked, parent) : undefined;
       return held
@@ -3150,16 +3137,7 @@ export const createWorkItems = ({
     if (owning) {
       completeIfDrained(owning);
     }
-    lifetime.fork(
-      "queued delegates start",
-      Effect.tryPromise(() =>
-        drainQueued().catch((error: unknown) =>
-          console.warn(
-            `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
-          )
-        )
-      )
-    );
+    drainSoon();
   };
 
   // --- delegates waiting on owned files ----------------------------------------------
@@ -3192,6 +3170,20 @@ export const createWorkItems = ({
     }
   };
 
+  /** {@link drainQueued}, off the step that asks for it. */
+  const drainSoon = (): void => {
+    lifetime.fork(
+      "queued delegates start",
+      Effect.tryPromise(() =>
+        drainQueued().catch((error: unknown) =>
+          console.warn(
+            `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
+          )
+        )
+      )
+    );
+  };
+
   /**
    * A queued delegate leaves the queue without starting: its chip leaves the
    * trays, unless an item was filed under its id and failed, whose own chip
@@ -3199,6 +3191,7 @@ export const createWorkItems = ({
    */
   const unqueue = (queued: QueuedWorkItemRow): void => {
     db.dropQueuedWorkItem(queued.id);
+    cutOver(queued.id);
     holdsForPlace(queued.id, undefined);
     if (!db.workItem(queued.id)) {
       publish(queuedSummaryOf(queued, new Date()));
@@ -3209,6 +3202,26 @@ export const createWorkItems = ({
     if (owning) {
       completeIfDrained(owning);
     }
+  };
+
+  /** The parent of `queued`, whose call as kept did not read (`unread`), told so once. */
+  const tellHeldOnce = (
+    queued: QueuedWorkItemRow & { heldToldAt: Date | null },
+    parent: InstanceRow,
+    unread: Parameters<typeof workWords.queuedRequestUnread>[0]
+  ): void => {
+    if (queued.heldToldAt !== null) {
+      return;
+    }
+    db.heldToldQueued(queued.id, new Date());
+    tell(
+      parent,
+      workWords.queuedHeld(
+        queued.title,
+        shortId(queued.id),
+        workWords.queuedRequestUnread(unread)
+      )
+    );
   };
 
   /**
@@ -3229,17 +3242,7 @@ export const createWorkItems = ({
       return;
     }
     if (queued.requestUnread !== null) {
-      if (queued.heldToldAt === null) {
-        db.heldToldQueued(queued.id, new Date());
-        tell(
-          parent,
-          workWords.queuedHeld(
-            queued.title,
-            shortId(queued.id),
-            workWords.queuedRequestUnread(queued.requestUnread)
-          )
-        );
-      }
+      tellHeldOnce(queued, parent, queued.requestUnread);
       return;
     }
     const { request } = queued;
@@ -3263,14 +3266,50 @@ export const createWorkItems = ({
       holdsForPlace(queued.id, heldIn(started));
       if (!(started instanceof ElysiaStatus)) {
         db.dropQueuedWorkItem(queued.id);
+        cutOver(queued.id);
       } else if (!queuesStart(started)) {
         couldNotStart(started.response.detail);
       }
     } catch (error) {
-      couldNotStart(error instanceof Error ? error.message : String(error));
+      if (!waitsForCut(queued, parent, error)) {
+        couldNotStart(error instanceof Error ? error.message : String(error));
+      }
     } finally {
       startingQueued.delete(queued.id);
     }
+  };
+
+  /** The failures of a first cut ({@link cutFresh}), which left nothing made: what waited for it can start again from its beginning. */
+  const cutFailures = new WeakSet<Error>();
+  /** When each cut that waits is asked for again: a session's kept messages', by its id, and a queued delegate's, by its queued id. */
+  const cutTries = createCutTries(lifetime);
+  /** Why the workspace of each queued delegate whose files are free can't be made yet, by its queued id. */
+  const uncutWhy = new Map<string, string>();
+
+  /** Whether queued delegate `queued`, whose start threw `error`, stays queued as its workspace isn't made yet: its chip says why, its parent hears it once, and it is tried again. */
+  const waitsForCut = (
+    queued: QueuedWorkItemRow,
+    parent: InstanceRow,
+    error: unknown
+  ): boolean => {
+    if (!(error instanceof Error && cutFailures.has(error))) {
+      return false;
+    }
+    const why = error.message;
+    const isNew = !uncutWhy.has(queued.id);
+    uncutWhy.set(queued.id, why);
+    publish(queuedSummaryOf(queued));
+    if (isNew) {
+      tell(parent, workWords.queuedCutWaits(queued.title, why));
+    }
+    cutTries.notYet(queued.id, cutStop(error) === "away", drainSoon);
+    return true;
+  };
+
+  /** Queued delegate `queuedId` waits for no cut any more. */
+  const cutOver = (queuedId: string): void => {
+    uncutWhy.delete(queuedId);
+    cutTries.done(queuedId);
   };
 
   /**
@@ -4053,13 +4092,7 @@ export const createWorkItems = ({
           };
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      if (
-        error instanceof MachineProblem &&
-        error.problem.response.code === CUT_COMMIT_GONE
-      ) {
-        return { fresh: why };
-      }
-      return waits(why);
+      return cutStop(error) === "never" ? { fresh: why } : waits(why);
     }
   };
 
@@ -5058,13 +5091,15 @@ export const createWorkItems = ({
     if (cwd instanceof ElysiaStatus) {
       return cwd;
     }
-    const workspace = await workspaces.openWorkspace(
-      parent.id,
-      cwd,
-      machineId,
-      projectId,
-      { account: placement.launchesOn, first }
-    );
+    const workspace = await workspaces
+      .openWorkspace(parent.id, cwd, machineId, projectId, {
+        account: placement.launchesOn,
+        first,
+      })
+      .catch((error: Error) => {
+        cutFailures.add(error);
+        throw error;
+      });
     if (workspace instanceof ElysiaStatus) {
       return workspace;
     }
@@ -6641,16 +6676,7 @@ export const createWorkItems = ({
 
     /** Starts the queued delegates whose files are free or whose folder is there: at hub start, after a machine returns, and as a project's folders move. */
     resumeQueued(): void {
-      lifetime.fork(
-        "queued delegates start",
-        Effect.tryPromise(() =>
-          drainQueued().catch((error: unknown) =>
-            console.warn(
-              `[work-items] queued delegates did not start: ${error instanceof Error ? error.message : String(error)}`
-            )
-          )
-        )
-      );
+      drainSoon();
     },
 
     /**
@@ -6817,10 +6843,10 @@ export const createWorkItems = ({
      * the workspace retired is cut again at its own path (workspaces.ts `recut`),
      * then what was kept for it goes ({@link WorkItemDeps.recutDone}); its
      * settle meanwhile is deferred by the send on its way (workspaces.ts `holdsOf`).
-     * Fails it with why the cut could not be made
-     * ({@link WorkItemDeps.recutFailed}), unless only its machine's agent's
-     * restart stopped the cut ({@link recutWaitsForAgent}): then it stays
-     * kept, and the cut is asked again once the agent is back
+     * Fails it with why the cut can never be made
+     * ({@link WorkItemDeps.recutFailed}); for any other reason
+     * (workspaces.ts `cutStop`) it stays kept, its session's row says why
+     * ({@link WorkItemDeps.recutWaits}), and the cut is asked again
      * ({@link WorkItemDeps.recutKept}). Nothing for a session whose
      * workspace is neither retired nor in a turn. Never throws.
      */
@@ -6831,30 +6857,31 @@ export const createWorkItems = ({
       if (!(item && workspace && workspaces.goneOrGoing(workspace))) {
         return;
       }
-      /** The cut was not made, for `message`: asked again once its agent is back, or failed. `unheard`, its machine did not say what stands of it: asked again too. */
-      const notCut = (message: string, unheard = false): void => {
-        const wait =
-          recutWaitsForAgent(message) ?? (unheard ? "fenced" : undefined);
-        if (wait !== undefined) {
-          console.info(
-            `[workspaces] ${instanceId}: its workspace ${shortId(workspace.id)} is not cut again yet, its machine's agent answering "${message}"; what was sent to it is kept at the hub, and the cut is asked again ${wait === "fenced" ? `once the agent is back (at the latest in ${RESTART_RECUT_MS / 1000} s)` : "now"}`
-          );
-          if (wait === "fenced") {
-            lifetime.after("kept workspace recut", RESTART_RECUT_MS, () =>
-              recutKept?.(instanceId)
-            );
-          } else {
-            recutKept?.(instanceId);
-          }
-          return;
-        }
-        const reason = workWords.notCutAgain(
-          shortId(workspace.id),
-          message,
-          workspace.headCarry
-        );
+      const ws = shortId(workspace.id);
+      const ask = (): void => recutKept?.(instanceId);
+      /** Nothing makes it again, for `reason`: what was kept fails with it. */
+      const never = (reason: string): void => {
+        cutTries.done(instanceId);
         console.warn(`[workspaces] ${instanceId}: ${reason}`);
         recutFailed?.(instanceId, reason);
+      };
+      /** The cut was not made, for `message`, which leads to `stop`. */
+      const notCut = (message: string, stop: CutStop): void => {
+        if (stop === "never") {
+          never(workWords.notCutAgain(ws, message, workspace.headCarry));
+          return;
+        }
+        if (stop === "cut-off") {
+          console.info(
+            `[workspaces] ${instanceId}: its workspace ${ws} is not cut again yet: ${message}; what was sent to it is kept at the hub, and the cut is asked again once its machine is back (at the latest in ${RESTART_RECUT_MS / 1000} s)`
+          );
+          lifetime.after("kept workspace recut", RESTART_RECUT_MS, ask);
+          return;
+        }
+        const reason = workWords.cutAgainWaits(ws, message);
+        console.info(`[workspaces] ${instanceId}: ${reason}`);
+        recutWaits?.(instanceId, reason);
+        cutTries.notYet(instanceId, stop === "away", ask);
       };
       const recut = workspaces.recutInTurn(instanceId, workspace.id);
       if (recut !== undefined) {
@@ -6864,27 +6891,21 @@ export const createWorkItems = ({
             recut.then(
               (stopped) => {
                 const [now] = db.workspacesNamed(workspace.id);
-                // One that still stands was not cut again: it can't be gone on in.
-                const broken =
-                  now?.state === "archived"
-                    ? undefined
-                    : stopped?.response.detail;
-                const gone = broken ?? (now && goneFor(item, now));
+                const gone = now && goneFor(item, now);
                 if (gone !== undefined) {
-                  recutFailed?.(instanceId, gone);
+                  never(gone);
                 } else if (stopped) {
-                  notCut(stopped.response.detail);
+                  notCut(stopped.response.detail, stoppedCut(stopped.response));
                 } else {
+                  cutTries.done(instanceId);
                   recutDone?.(instanceId);
                 }
               },
-              (error: unknown) => {
-                const [now] = db.workspacesNamed(workspace.id);
+              (error: unknown) =>
                 notCut(
                   error instanceof Error ? error.message : String(error),
-                  now !== undefined && now.state !== "archived"
-                );
-              }
+                  cutStop(error)
+                )
             )
           )
         );

@@ -14,6 +14,7 @@ import { freeBytes } from "@cawco/core/free-bytes";
 import { lastOutput } from "@cawco/core/output-tail";
 import { KindedError } from "@cawco/core/relaunch";
 import { spawnWords } from "@cawco/core/words/spawn";
+import { workWords } from "@cawco/core/words/work";
 import { sizeWords } from "@cawco/core/words/workspace-holding";
 import { Schema } from "effect";
 import { bytesOf, statAt } from "./byte-names";
@@ -96,14 +97,11 @@ interface Writing {
   places: readonly string[];
 }
 
-/** `cause` as the full disk it was for ({@link roomSaid}); undefined when it was for something else, or says so already. */
-const fullDisk = async (
+/** The fullest disk of `places`, where `cause` was for want of room there, with what `need` came to when that is more than it has; undefined when it was for something else. */
+const shortOf = async (
   cause: unknown,
-  { act, need, path, places }: Writing
-): Promise<DiskFull | undefined> => {
-  if (cause instanceof DiskFull) {
-    return;
-  }
+  { need, places }: Pick<Writing, "need" | "places">
+): Promise<{ disk: string; free: number; needed?: number } | undefined> => {
   // A look that fails too takes nothing from the failure it is about.
   const [least, needed] = await Promise.all([
     fullest(places).catch(() => undefined),
@@ -113,7 +111,21 @@ const fullDisk = async (
     return;
   }
   const short = needed !== undefined && least.free < needed;
-  if (!(short || saysNoRoom(cause) || least.free < NEXT_TO_NOTHING)) {
+  return short || saysNoRoom(cause) || least.free < NEXT_TO_NOTHING
+    ? { ...least, ...(short ? { needed } : {}) }
+    : undefined;
+};
+
+/** `cause` as the full disk it was for ({@link roomSaid}); undefined when it was for something else, or says so already. */
+const fullDisk = async (
+  cause: unknown,
+  { act, need, path, places }: Writing
+): Promise<DiskFull | undefined> => {
+  if (cause instanceof DiskFull) {
+    return;
+  }
+  const short = await shortOf(cause, { need, places });
+  if (!short) {
     return;
   }
   // Its end alone: git names every file it could not write.
@@ -123,12 +135,27 @@ const fullDisk = async (
     message: spawnWords.folderNoRoom(
       path,
       act,
-      least.disk,
-      sizeWords(least.free),
-      short ? sizeWords(needed) : undefined,
+      short.disk,
+      sizeWords(short.free),
+      short.needed === undefined ? undefined : sizeWords(short.needed),
       saysNoQuota(cause)
     ),
   });
+};
+
+/** `cause`, which ended the cut of a workspace that writes to `places`, as the full disk it was for, in words said of the cut (core words/work.ts `diskFull`); undefined when it was for something else. */
+export const cutNoRoom = async (
+  cause: unknown,
+  places: readonly string[]
+): Promise<Error | undefined> => {
+  const short = await shortOf(cause, { places });
+  return (
+    short &&
+    new Error(
+      workWords.diskFull(short.disk, sizeWords(short.free), saysNoQuota(cause)),
+      { cause }
+    )
+  );
 };
 
 /**

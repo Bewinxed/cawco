@@ -596,11 +596,11 @@ import {
   awayProblem,
   type CallAnswer,
   type ControlResult,
-  CUT_COMMIT_GONE,
   failedProblem,
   MACHINE_DISCONNECTED,
   type MachineCall,
   MachineProblem,
+  refusalCode,
   silentProblem,
   unansweredIn,
 } from "./machine-answers";
@@ -9825,15 +9825,13 @@ export const createServer = (
         );
       case "answered":
         if (!answer.value.ok) {
-          // A cut again's commit gone from origin keeps its kind as its code
-          // (core `CutCommitGone`): a design served from it can't come back
-          // (workspaces.ts `revive`).
+          // A cut again's commit gone from origin, and a folder that is away,
+          // keep their kind as their code: whether the cut is asked again is
+          // decided by it (workspaces.ts `cutStop`).
           throw new MachineProblem(
             failedProblem(
               answer.value,
-              answer.value.refusal?.kind === "commit-gone"
-                ? CUT_COMMIT_GONE
-                : "machine-call-failed",
+              refusalCode(answer.value.refusal),
               `${method} failed on ${machineName(machineId)}`
             )
           );
@@ -10318,6 +10316,19 @@ export const createServer = (
       for (const send of db.owedSends({ instanceId })) {
         db.takeOwedSend(send.uuid);
         failSend(send, reason);
+      }
+      // Whoever sent them hears it by them; its row says it to the person.
+      db.failInstance(instanceId, reason);
+    },
+    // Not cut yet, for a reason that passes: filed as a start its machine had
+    // no place for is, all it was sent kept, and said once however often the
+    // cut is tried meanwhile.
+    recutWaits: (instanceId, reason) => {
+      const [row] = db.getInstancesByIds([instanceId]);
+      if (row?.status !== "error" || row.lastErrorKind !== "not-written") {
+        processFailed(instanceId, reason, "not-written");
+      } else if (row.lastError !== reason) {
+        db.failInstance(instanceId, reason, "not-written");
       }
     },
     // Not cut yet for its agent's restart: what was kept goes through the

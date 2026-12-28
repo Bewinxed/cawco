@@ -46696,6 +46696,37 @@
               {
                 "type": "object",
                 "properties": {
+                  "agentEnded": {
+                    "$ref": "#/components/schemas/ControlResultFrameAgentEnded",
+                    "description": "The agent ended while it ran the request, and it was not run again: `asked` to, by a restart or an update, or by `itself`, which the request may have caused. Absent from an earlier agent."
+                  },
+                  "away": {
+                    "description": "It needs a folder that is not there now, as when its disk is away (agent start-folder.ts `PlaceAway`): asked again once that is back, it may go. Absent from an earlier agent.",
+                    "const": true,
+                    "type": "boolean"
+                  },
+                  "down": {
+                    "$ref": "#/components/schemas/PreviewDown",
+                    "description": "A preview's start the machine refused: the hop that is down (core preview/protocol.ts `PreviewStartDown`). A daemon from before it said one says it in its words alone (preview proxy.ts `startRefused`)."
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "unknown"
+                    ]
+                  },
+                  "message": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "message"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
                   "kind": {
                     "type": "string",
                     "enum": [
@@ -46782,32 +46813,6 @@
                   },
                   "store": {
                     "$ref": "#/components/schemas/GoneStore"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "message"
-                ]
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "agentEnded": {
-                    "$ref": "#/components/schemas/ControlResultFrameAgentEnded",
-                    "description": "The agent ended while it ran the request, and it was not run again: `asked` to, by a restart or an update, or by `itself`, which the request may have caused. Absent from an earlier agent."
-                  },
-                  "down": {
-                    "$ref": "#/components/schemas/PreviewDown",
-                    "description": "A preview's start the machine refused: the hop that is down (core preview/protocol.ts `PreviewStartDown`). A daemon from before it said one says it in its words alone (preview proxy.ts `startRefused`)."
-                  },
-                  "kind": {
-                    "type": "string",
-                    "enum": [
-                      "unknown"
-                    ]
-                  },
-                  "message": {
-                    "type": "string"
                   }
                 },
                 "required": [

@@ -51,6 +51,7 @@ import { pathWords } from "@cawco/core/path-words";
 import { workspaceScratchRoot } from "@cawco/core/paths/roots";
 import {
   appleBuildsDir,
+  objectPoolsDir,
   workspaceCarriesDir,
   workspaceCreateFile,
   workspaceScratchDir,
@@ -189,6 +190,7 @@ import {
   putCommits,
   readCarried,
 } from "./clone-history";
+import { folderEntries } from "./conversation-store";
 import {
   answerFile,
   cutShortOf,
@@ -198,6 +200,7 @@ import {
   wholeToGoOn,
 } from "./cut-short";
 import { runPromise } from "./daemon-runtime";
+import { cutNoRoom } from "./disk-full";
 import { putEarlierWork } from "./earlier-work";
 import { isAccess } from "./file-attributes";
 import { firstSessionOf, firstSpill, spillAway } from "./first-session";
@@ -314,9 +317,11 @@ import {
   type Placed,
   placeSecrets,
 } from "./secret-files";
+import { ranIn } from "./seen-folders";
 import { errorText } from "./session-log";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
+import { copyAway, PlaceAway, placeAway, refuseAwayAt } from "./start-folder";
 import { isUnspoken } from "./text-names";
 import { mocksChanged } from "./ui-mocks";
 import { otherAt, ownerAt } from "./whose-folder";
@@ -1139,7 +1144,8 @@ const realFolder = async (path: string): Promise<string> => {
  * top level for (the repository's root, a linked worktree's, or the top
  * level above a folder in its work tree) is a repository's, and that top
  * level is what is cloned; a folder git finds in no repository is a folder,
- * itself at its real path. Refused for a path that is no folder, and for a
+ * itself at its real path. Refused while nothing is there, or its disk is
+ * away ({@link PlaceAway}), for a path that is no folder, and for a
  * folder in a repository git does not read as a checkout (its config says
  * bare, its `.git` unreadable) or that git could not answer for (it went quiet):
  * none of those is a plain folder, whose workspace is a view of the live
@@ -1148,9 +1154,13 @@ const realFolder = async (path: string): Promise<string> => {
 const kindAt = async (
   dir: string
 ): Promise<{ folder: string; kind: WorkspaceKind }> => {
+  await refuseAwayAt(placeAway(dir));
   const real = await realFolder(dir);
-  const info = await stat(real).catch(() => undefined);
-  if (!info?.isDirectory()) {
+  const info = await stat(real).catch(unlessGone(undefined));
+  if (!info) {
+    throw new PlaceAway(workWords.folderMissing(dir));
+  }
+  if (!info.isDirectory()) {
     throw new Error(`${dir} is not a folder, so it cannot have a workspace`);
   }
   const top = await repoTop(real);
@@ -1184,6 +1194,9 @@ const cutClone = async (
   cut: WorkspaceCut | undefined,
   { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
+  const id8 = shortId(id);
+  const path = expandHome(`~/.worktrees/${basename(repoRoot)}-${id8}`);
+  await refusePlacesAway(path, cut, [objectPoolsDir()]);
   const plain = gitLive();
   // A workspace cut from another workspace's clone: that clone's config is
   // the other workspace's to write. A place is a person's own repo,
@@ -1214,8 +1227,6 @@ const cutClone = async (
   );
   const remoteEnv = hub ? hubGitEnv(hub) : hostEnvironment();
   const authed = hub ? gitLive(remoteEnv) : plain;
-  const id8 = shortId(id);
-  const path = expandHome(`~/.worktrees/${basename(repoRoot)}-${id8}`);
   const branch = branchOf(id);
   const state = join(workspacesDir(), id);
   const started = Date.now();
@@ -1338,6 +1349,7 @@ const cutClone = async (
       ...unkept,
       ...back.left,
     ];
+    await placesSeen(path);
     console.info(
       `[workspace] ${id}: cut from ${repoRoot} (a clone) at ${path} on ${branch} in ${Date.now() - started} ms`
     );
@@ -1354,13 +1366,52 @@ const cutClone = async (
       ...(await settledOf(id)),
     };
   } catch (error) {
-    await archiveWorkspace({
-      id,
-      path,
-      unlanded: "unmade",
-    } satisfies WorkspaceArchive);
-    throw error;
+    throw await cutUndone(id, path, error, [
+      dirname(path),
+      objectPoolsDir(),
+      state,
+    ]);
   }
+};
+
+/**
+ * Refuses a cut at `path` ({@link PlaceAway}) while a folder it writes to or
+ * reads from is away: what holds the copies, the carries where `cut` names one,
+ * and each of `also`. Asked before anything is made or read, as a folder made
+ * in one's place stands in its way, and a carry that is not found reads as
+ * one that is gone.
+ */
+const refusePlacesAway = async (
+  path: string,
+  cut: WorkspaceCut | FolderRemake | undefined,
+  also: readonly string[] = []
+): Promise<void> =>
+  refuseAwayAt(
+    copyAway(path),
+    ...[...also, ...(cut?.carry ? [workspaceCarriesDir()] : [])].map(placeAway)
+  );
+
+/** What a clone at `path` was made with is there, each folder of it noted while it is a disk of its own (seen-folders.ts `ranIn`), whose empty folder is then known for what it is ({@link placeAway}). */
+const placesSeen = async (path: string): Promise<void> => {
+  for (const dir of [dirname(path), objectPoolsDir(), workspaceCarriesDir()]) {
+    await ranIn(dir);
+  }
+};
+
+/** What a cut that failed for `error` left at `path` taken away, and that error as it is said: a full disk of `places` by its name, read before what filled it goes. */
+const cutUndone = async (
+  id: string,
+  path: string,
+  error: unknown,
+  places: readonly string[]
+): Promise<unknown> => {
+  const said = (await cutNoRoom(error, places)) ?? error;
+  await archiveWorkspace({
+    id,
+    path,
+    unlanded: "unmade",
+  } satisfies WorkspaceArchive);
+  return said;
 };
 
 /** `clear` run on what stands at `path`, where workspace `id`'s clone is cut: what an earlier cut had put back of its carries' ignored files goes into them first, and is given back when what stands there stays. */
@@ -1582,6 +1633,7 @@ const makeFolderLayer = async (
     process.platform === "linux"
       ? folder
       : expandHome(`~/.worktrees/${basename(folder)}-${shortId(id)}`);
+  await refusePlacesAway(path, cut);
   const state = join(workspacesDir(), id);
   const carry = cut?.carry ? ownCarry(id, cut.carry) : undefined;
   await clearStaleLayer(id, path, Boolean(cut));
@@ -1626,12 +1678,7 @@ const makeFolderLayer = async (
       ...(back?.conflicts.length ? { conflicts: back.conflicts } : {}),
     };
   } catch (error) {
-    await archiveWorkspace({
-      id,
-      path,
-      unlanded: "unmade",
-    } satisfies WorkspaceArchive);
-    throw error;
+    throw await cutUndone(id, path, error, [dirname(path), state]);
   }
 };
 
@@ -1670,7 +1717,7 @@ const ownCarry = (id: string, folder: string): string => {
     dirname(named) !== resolve(workspaceCarriesDir()) ||
     !basename(named).startsWith(`${id}-`)
   ) {
-    throw new Error(
+    throw new CutCommitGone(
       `workspace ${id} is not cut again: ${folder} is not one of its carries in ${workspaceCarriesDir()}`
     );
   }
@@ -3435,12 +3482,13 @@ export const workspaceOutputs = async (
 
 /**
  * {@link CONTROL_WORKSPACE_CLONES}: the folders directly under
- * `~/.worktrees`, by absolute path; none when it is not there.
+ * `~/.worktrees`, by absolute path; none when it was never there. Refused
+ * while it is away ({@link PlaceAway}): none of them is gone for that.
  */
 export const worktreeFolders = async (): Promise<string[]> => {
   const root = expandHome("~/.worktrees");
-  const entries = await readdir(root, { withFileTypes: true }).catch(() => []);
-  return entries
+  await refuseAwayAt(placeAway(root));
+  return (await folderEntries(root))
     .filter((entry) => entry.isDirectory())
     .map((entry) => join(root, entry.name));
 };
@@ -3813,6 +3861,8 @@ const closeCloneNow = async (
     await removeWorkspaceDirs(request.id);
     return await answeredBefore(request);
   }
+  // Its copy may stand on a disk that is away: it is not gone.
+  await refuseAwayAt(copyAway(path));
   const workspace: WorkspaceRef = { id: request.id, path };
   const skip = request.skip ?? [];
   // Nothing writes the copy from here on: its boundary and every process of

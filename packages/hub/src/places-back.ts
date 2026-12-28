@@ -15,15 +15,13 @@
  * the session is started as that send would have started it.
  */
 import { CONTROL_HEARS_OF, type HearsOf } from "@cawco/core/session/controls";
+import { CONTROL_WORKSPACE_CLONES } from "@cawco/core/workspace/controls";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
 import type { AwaitingPlace } from "./db/instances";
-import { folderStandsOn } from "./folder-stands";
+import { folderStandsOn, LOOK_MS } from "./folder-stands";
 import type { createSends } from "./sends";
 import type { createStartHolds } from "./start-holds";
-
-/** How often the places waited for are looked at. Ours: soon enough that the person who put one back sees the session go on, for a look or two at a disk each. */
-const LOOK_MS = 15_000;
 
 export type PlacesBackDeps = Pick<
   ClosureContext,
@@ -43,15 +41,28 @@ export const watchPlacesBack = (deps: PlacesBackDeps): void => {
   const { lifetime, machineCalls, registry } = deps;
   /** The sessions being looked at now: a machine slow to answer is not asked again meanwhile. */
   const looking = new Set<string>();
+  /** Whether the folder machine `machineId` keeps the copies it cuts in reads there: it lists them, and refuses while that is away (agent workspace.ts `worktreeFolders`). */
+  const copiesRead = async (
+    machineId: string
+  ): Promise<boolean | undefined> => {
+    const answer = await machineCalls.readStoppable(
+      machineId,
+      CONTROL_WORKSPACE_CLONES,
+      [],
+      { caller: "whether the copies can be read", signal: lifetime.signal }
+    );
+    return answer.kind === "answered" ? answer.value.ok : undefined;
+  };
   /** Whether the place `one` waits for is there; undefined when its machine did not say. */
   const isBack = async (one: AwaitingPlace): Promise<boolean | undefined> => {
     if (one.waits === "folder") {
-      return await folderStandsOn(
+      const stands = await folderStandsOn(
         machineCalls.readStoppable,
         one.machineId,
         one.folder,
         lifetime.signal
       );
+      return stands && one.own ? await copiesRead(one.machineId) : stands;
     }
     const { cwd, harness, id, machineId } = one;
     // Of the very start that would be made: asked of another account or of no

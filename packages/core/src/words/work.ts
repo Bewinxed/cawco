@@ -753,6 +753,19 @@ export const workWords = {
   /** Why a message to a cleared workspace's session did not go: `why` it could not be made again, and where what it held is (hub work-items.ts `recutFor`). */
   notCutAgain: (ws: string, why: string, carry: string | null) =>
     `Its workspace ${ws} retired and could not be cut again: ${why}${carry ? `${SENTENCE_END.test(why) ? "" : "."} What was saved of it is in ${carry}. Send this again once that is put right.` : ""}`,
+  /** The same for a reason that passes, a workspace that stands where nothing can look now among them: the message is kept, and the cut asked again until it goes. */
+  cutAgainWaits: (ws: string, why: string) =>
+    `Its workspace ${ws} can't be opened yet: ${why.replace(SENTENCE_END, "")}. What it was sent is kept, and CawCo keeps trying, so the session goes on by itself once that is over.`,
+  /** A delegate whose files were waited for, and whose workspace can't be made yet, said once to the session that asked for it. */
+  queuedCutWaits: (title: string, why: string) =>
+    `Your queued delegate “${title}” can't start yet: ${why.replace(SENTENCE_END, "")}. It stays queued, and starts by itself once that is over.`,
+  /** Why a workspace wasn't made: the `disk` it goes on is full, or the person's `quota` there used up. */
+  diskFull: (disk: string, free: string, quota: boolean) =>
+    quota
+      ? `your quota on the disk at ${disk} is used up`
+      : `the disk at ${disk} is full (${free} free)`,
+  /** Why a workspace wasn't made: nothing stands where the folder it is made from was. */
+  folderMissing: (path: string) => `the folder ${path} is missing`,
   /** A folder workspace not made again: its machine's agent can't put its files back. */
   olderAgentKeeps: (machine: string, carry: string | undefined) =>
     `${machine} runs an older CawCo, which can't put back the files it had changed${carry ? `. They are safe in ${carry}` : ""}. Update CawCo there`,

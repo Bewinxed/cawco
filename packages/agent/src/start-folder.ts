@@ -25,6 +25,33 @@ const NOTHING_THERE: ReadonlySet<string | undefined> = new Set([
   "ENOTDIR",
 ]);
 
+/** A step refused for a folder it needs that is not there now, as when its disk is away, and may be back by itself: its message says which (core frames.ts `ControlRefusal` `away`). */
+export class PlaceAway extends Error {
+  constructor(why: string) {
+    super(why);
+    this.name = "PlaceAway";
+  }
+}
+
+/** Why the folder at `path` is away: it does not read, a link that leads nowhere among it, or is the empty folder its disk was mounted on. Undefined while it is there, or nothing ever was. */
+export const placeAway = async (path: string): Promise<string | undefined> =>
+  (await folderShut(path)) ??
+  ((await diskAway(path)) ? storeWords.inItsPlace(path) : undefined);
+
+/** Thrown ({@link PlaceAway}) for the first of `looks` ({@link placeAway}, {@link copyAway}) that says a folder is away. */
+export const refuseAwayAt = async (
+  ...looks: readonly Promise<string | undefined>[]
+): Promise<void> => {
+  const [why] = (await Promise.all(looks)).filter((one) => one !== undefined);
+  if (why !== undefined) {
+    throw new PlaceAway(why);
+  }
+};
+
+/** Why the workspace copy at `path` can't be looked at, or made, now: it or what holds it is away ({@link placeAway}). */
+export const copyAway = async (path: string): Promise<string | undefined> =>
+  (await folderShut(path)) ?? (await placeAway(dirname(path)));
+
 /** `words` as the refusal that keeps all the session was sent, and has it go on once its folder stands (core relaunch.ts `folder-gone`). */
 export const folderGone = (words: string): KindedError =>
   new KindedError("folder-gone", words);
@@ -42,18 +69,22 @@ export const refuseClosed = async (path: string): Promise<void> => {
 
 /**
  * Refuses a start in the workspace copy at `path`, where none stands, while it
- * may come back by itself: what holds it does not read, a link that leads
- * nowhere among it, or is the empty folder its disk was mounted on. A copy
+ * may come back by itself ({@link copyAway}). A copy
  * that is gone from a folder that is there was removed, and is not waited for
  * (boundary/ensure.ts `refuseGone`).
  */
 export const refuseAwayCopy = async (path: string): Promise<void> => {
-  const holder = dirname(path);
-  const why =
-    (await folderShut(path)) ??
-    ((await diskAway(holder)) ? storeWords.inItsPlace(holder) : undefined);
+  const why = await copyAway(path);
   if (why !== undefined) {
     throw folderGone(spawnWords.workspaceAway(why));
+  }
+};
+
+/** Refuses a start in the session's own folder at `path` while what holds it is away ({@link copyAway}): one is not made again in its place. */
+export const refuseFolderAway = async (path: string): Promise<void> => {
+  const why = await copyAway(path);
+  if (why !== undefined) {
+    throw folderGone(spawnWords.folderAway(why));
   }
 };
 

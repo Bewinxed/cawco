@@ -47,6 +47,11 @@ export const delegateWaitWords = {
     short: "needs a folder",
     words: "waiting for a folder to work in",
   } satisfies WaitWords,
+  /** Queued: its workspace can't be made yet, for `why`, and is tried again. */
+  uncut: (why: string): WaitWords => ({
+    short: "waiting for its workspace",
+    words: `its workspace can't be made yet: ${why}`,
+  }),
   /** Queued, and its kept request does not read: it never starts. */
   unread: {
     short: "can't start",

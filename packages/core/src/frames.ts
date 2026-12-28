@@ -619,6 +619,8 @@ export type ControlRefusal =
   | {
       kind: "unknown";
       message: string;
+      /** It needs a folder that is not there now, as when its disk is away (agent start-folder.ts `PlaceAway`): asked again once that is back, it may go. Absent from an earlier agent. */
+      away?: true;
       /** The agent ended while it ran the request, and it was not run again: `asked` to, by a restart or an update, or by `itself`, which the request may have caused. Absent from an earlier agent. */
       agentEnded?: "asked" | "itself";
       /** A preview's start the machine refused: the hop that is down (core preview/protocol.ts `PreviewStartDown`). A daemon from before it said one says it in its words alone (preview proxy.ts `startRefused`). */

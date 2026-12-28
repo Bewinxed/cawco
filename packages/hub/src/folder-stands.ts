@@ -8,6 +8,9 @@
 import { CONTROL_FOLDERS_STAND } from "@cawco/core/workspace/controls";
 import type { MachineRead } from "./machine-answers";
 
+/** How often the places waited for are looked at. Ours: soon enough that the person who put one back sees the session go on, for a look or two at a disk each. */
+export const LOOK_MS = 15_000;
+
 /** Whether a folder stands at `path` on `machineId`; undefined when the machine did not say (away, silent, or an agent that predates the read). */
 export const folderStandsOn = async (
   read: MachineRead,

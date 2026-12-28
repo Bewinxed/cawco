@@ -39,6 +39,7 @@ import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
 import { isWorkspaceNeedsRefusal } from "@cawco/core/words/workspace-needs";
 import {
   type CarryLeft,
+  CONTROL_FOLDERS_STAND,
   CONTROL_HOST_OUTPUTS,
   CONTROL_HOST_SCRATCH_REMOVE,
   CONTROL_OUTPUT_READ,
@@ -102,6 +103,7 @@ import {
   MACHINE_DISCONNECTED,
   MALFORMED_REPLY,
   MachineProblem,
+  PLACE_AWAY,
   SOURCE_UNREAD,
   thrownAgain,
 } from "./machine-answers";
@@ -272,6 +274,50 @@ const machineRefused = (error: unknown): boolean =>
   error.problem.status === 502 &&
   error.problem.response.code !== MALFORMED_REPLY &&
   cutOffBy(error) === undefined;
+
+/** Why a workspace is not cut again whose record says no place to cut it at ({@link createWorkspaces} `recut`). */
+class NotCutAgain extends Error {}
+
+/**
+ * What a cut that was not made leads to ({@link cutStop}):
+ *
+ * - `never`: what it needs to come back is nowhere, so nothing brings it back,
+ *   and what was kept for it fails;
+ * - `cut-off`: its machine is away, silent, paused or restarting, which every
+ *   surface says already: asked again once it is back;
+ * - `away`: a folder it needs is not there now, as when its disk is away;
+ * - `waits`: anything else, which somebody or time puts right: a full disk, a
+ *   remote that doesn't answer, something in its place, a boundary that
+ *   didn't start.
+ */
+export type CutStop = "away" | "cut-off" | "never" | "waits";
+
+/**
+ * THE ONE JUDGEMENT OF A CUT THAT WAS NOT MADE, asked by whoever asked for the
+ * cut (a message kept for it, a retry, a queued delegate, a design opened):
+ * only what is known never to come back is final.
+ */
+export const cutStop = (error: unknown): CutStop => {
+  if (error instanceof NotCutAgain) {
+    return "never";
+  }
+  if (!(error instanceof MachineProblem)) {
+    return "waits";
+  }
+  const off = cutOffBy(error);
+  // One that ended its agent by itself may again: it waits longer each time.
+  if ((off && off !== "itself") || error.problem.status === 504) {
+    return "cut-off";
+  }
+  switch (error.problem.response.code) {
+    case CUT_COMMIT_GONE:
+      return "never";
+    case PLACE_AWAY:
+      return "away";
+    default:
+      return "waits";
+  }
+};
 
 /** A landing of a workspace that stopped part way (core `WorkspaceHolding`). */
 type LandingCut = NonNullable<WorkspaceHolding["landingCut"]>;
@@ -1798,9 +1844,23 @@ export const createWorkspaces = ({
     ).flatMap(({ folder }) => (folder === carry ? [] : [folder]));
     return { others, short };
   };
-  /** Whether `workspace`'s copy is on its machine to go on in. */
-  const standsThere = async (workspace: WorkspaceRow): Promise<boolean> =>
-    (await lookAt(workspace)).stands;
+  /** Whether `workspace`'s copy is on its machine to go on in; thrown while the folder it is in is not there itself, which says nothing of it. */
+  const standsThere = async (workspace: WorkspaceRow): Promise<boolean> => {
+    if ((await lookAt(workspace)).stands) {
+      return true;
+    }
+    const { machineId, path } = workspace;
+    if (isFolderOverlay(workspace)) {
+      const [there] = await call(machineId, CONTROL_FOLDERS_STAND, [[path]]);
+      if (!there) {
+        throw new Error(workWords.folderMissing(path));
+      }
+    } else if (ownCopy(workspace)) {
+      // Refused while what holds the copies is away (agent workspace.ts `worktreeFolders`).
+      await call(machineId, CONTROL_WORKSPACE_CLONES, []);
+    }
+    return false;
+  };
   /** When each workspace was last seen to stand ({@link asItStands}). */
   const seenStanding = new Map<string, number>();
   /**
@@ -1893,6 +1953,10 @@ export const createWorkspaces = ({
       seenStanding.set(id, Date.now());
       return workspace;
     } catch (error) {
+      // Its copy may stand where its disk is: what goes on there waits for it.
+      if (cutStop(error) === "away") {
+        throw error;
+      }
       if (machineRefused(error)) {
         seenStanding.set(id, Date.now());
         return db.updateWorkspace(id, { closingAt: null });
@@ -4606,7 +4670,7 @@ export const createWorkspaces = ({
       workspaceOf(workspace).kind !== "folderOverlay"
     ) {
       return Promise.reject(
-        new Error(
+        new NotCutAgain(
           `workspace ${shortId(workspace.id)}: ${archivedWords(workspace)}`
         )
       );
@@ -4790,7 +4854,7 @@ export const createWorkspaces = ({
         return { kind: "offline" };
       }
       const head = headOf(workspace);
-      if (said.response.code === CUT_COMMIT_GONE && head) {
+      if (cutStop(error) === "never" && head) {
         return { kind: "commit", branch: head.branch };
       }
       return { kind: "refused", why: said.response.detail };
