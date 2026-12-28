@@ -17,9 +17,8 @@ import { spawnWords } from "@cawco/core/words/spawn";
 import { sizeWords } from "@cawco/core/words/workspace-holding";
 import { Schema } from "effect";
 import { bytesOf, statAt } from "./byte-names";
-import { mountTable } from "./folder-use";
+import { byPlace, mountOf, mountTable } from "./folder-use";
 import { takesNoWrite } from "./private-files";
-import { within } from "./remove-folder";
 import { errorText, warn } from "./session-log";
 
 /** A step that failed for want of room, in the words a person is told. */
@@ -75,14 +74,14 @@ const standingAbove = async (path: string): Promise<string> => {
 const fullest = async (
   places: readonly string[]
 ): Promise<{ disk: string; free: number } | undefined> => {
-  const mounts = (await mountTable()).map(({ at }) => at);
+  const mounts = byPlace(await mountTable());
   const disks = await Promise.all(
     places.map(async (place) => {
       const real = await standingAbove(place);
-      const [disk = real] = mounts
-        .filter((at) => within(real, at))
-        .sort((a, b) => b.length - a.length);
-      return { disk, free: await freeBytes(real) };
+      return {
+        disk: mountOf(mounts, real)?.at ?? real,
+        free: await freeBytes(real),
+      };
     })
   );
   return disks.sort((a, b) => a.free - b.free)[0];
