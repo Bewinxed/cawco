@@ -122,6 +122,7 @@ export const MEASURED = {
     "--page-y",
     "--screen-h",
     "--screen-w",
+    "--sink-at",
     "--view-h",
     "--view-w",
     "--view-x",

@@ -85,6 +85,7 @@
   import { appear } from "#lib/platform/arrives.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { newId } from "#lib/platform/id.js";
+  import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { banded, unbanded } from "#lib/platform/motion/carried.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { PAIR_LIFT } from "#lib/platform/motion/pinch.js";
@@ -221,6 +222,13 @@
    * phone turns.
    */
   const handheld = $derived(addressAtFoot || phoneScreen.current);
+  const onItsSide = new MediaQuery("(orientation: landscape)");
+  /**
+   * A phone on its side, where the room left between the head and a
+   * keyboard is less than a field is tall: the field the person types into
+   * needs the head's room too.
+   */
+  const sideways = $derived(phoneScreen.current && onItsSide.current);
   let details = $state(false);
   /** A start the hub refused, in its words. */
   let refusal = $state<string | null>(null);
@@ -1360,7 +1368,9 @@
   /**
    * Show keyboard, inside the person's tap: the sink focused there, where a
    * phone raises its keyboard for it. Without a scroll: the sink stands at
-   * the well's top, in view.
+   * the well's top, in view. A phone on its side scrolls to it as to any
+   * field: it stands where the person last tapped (`sinkAt`), so the head
+   * goes off the top and that place takes its room.
    */
   function toggleKeyboard() {
     if (keyboardUp) {
@@ -1368,22 +1378,43 @@
       return;
     }
     resetSink();
-    sink?.focus({ preventScroll: true });
+    sink?.focus({ preventScroll: !sideways });
   }
 
   /**
-   * While the phone's keyboard covers the sheet's foot, the phone layout's
-   * page keeps its size and moves up under the head so where the person
-   * last tapped (the field the keyboard is for) stands in view, px.
+   * The part of the page's room a person sees while the phone's keyboard is
+   * up, px from the room's top. The keyboard shrinks the room where the
+   * platform makes it one, and covers its foot where it doesn't (an iPhone:
+   * platform/keyboard.svelte.ts), its form bar included.
+   */
+  const seen = $derived.by(() => {
+    const { foot, inset, up } = softKeyboard;
+    // `inset` too: a page the platform panned stands elsewhere over the same foot.
+    track(inset);
+    if (!(keyboardUp && up && well)) {
+      return { top: 0, foot: below };
+    }
+    const { top } = well.getBoundingClientRect();
+    return { top: Math.max(0, -top), foot: Math.min(below, foot - top) };
+  });
+
+  /**
+   * While the phone's keyboard is up the page keeps its size and moves up
+   * under the head, so where the person last tapped (the field the keyboard
+   * is for) stands in the middle of what they see, px: never past its own
+   * foot.
    */
   const keyboardShift = $derived(
-    keyboardUp && form === "phone" && handheld
+    keyboardUp && handheld
       ? Math.max(
           0,
-          Math.min(screen.h - below, tappedAt - Math.max(0, below) / 2)
+          Math.min(screen.h - seen.foot, tappedAt - (seen.top + seen.foot) / 2)
         )
       : 0
   );
+
+  /** Where the sink stands, px from the well's top: where the person last tapped on a phone on its side, which scrolls to it. */
+  const sinkAt = $derived(sideways ? Math.max(0, tappedAt - keyboardShift) : 0);
 
   /** The keyboard changed the sink: the change typed into the browser. */
   function sinkInput(event: Event) {
@@ -1718,8 +1749,8 @@
     <!-- The screen: the box the page draws in. The phone layout's page at a
          desk is a plain card (the takeover pitch's frame); on a phone's
          sheet every screen runs to the sheet's edges, in no frame. While the phone's
-         keyboard is up the phone layout's page moves up under the head, so
-         the field the person tapped stands over the keyboard. -->
+         keyboard is up the page moves up under the head, so the field the
+         person tapped stands over the keyboard. -->
     <div
       bind:this={screenBox}
       class={[
@@ -1928,14 +1959,14 @@
     {/if}
     {#if driving}
       <!-- The phone's keyboard types here (keyboard-sink.ts): out of sight
-           at the well's top, focused by Show keyboard. Autocorrect stays the
+           at the well's top (`sinkAt`), focused by Show keyboard. Autocorrect stays the
            person's; capitals are theirs to type, as on a desk. -->
       <textarea
         bind:this={sink}
         aria-label={browserWords.keyboardField}
         autocapitalize="off"
         autocomplete="off"
-        class="absolute top-0 left-0 size-px p-0 border-0 opacity-0 resize-none overflow-hidden pointer-events-none text-input-floor"
+        class="absolute top-(--sink-at) left-0 size-px p-0 border-0 opacity-0 resize-none overflow-hidden pointer-events-none text-input-floor"
         data-slot="browser-keys"
         id={sinkId}
         onbeforeinput={sinkBeforeInput}
@@ -1949,6 +1980,7 @@
         onkeydown={(event) => sinkKey(event, true)}
         onkeyup={(event) => sinkKey(event, false)}
         onpaste={paste}
+        style:--sink-at="{sinkAt}px"
         tabindex="-1"
         value={SINK_PAD}
         {@attach () => () => {

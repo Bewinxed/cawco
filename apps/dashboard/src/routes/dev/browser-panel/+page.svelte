@@ -61,6 +61,7 @@
     IconRefresh,
     IconRefreshLinear,
   } from "#lib/icons.js";
+  import { keyboardRoom } from "#lib/platform/keyboard.svelte.js";
   import { page } from "$app/state";
 
   const primary = claimPrimary();
@@ -636,6 +637,7 @@
    the card fills the frame edge to edge: the panel's well holds it, with no
    page round it. -->
 <div
+  {@attach keyboardRoom}
   class="flex h-dvh p-items [&>*]:flex-1 max-phone:p-0 in-data-cawco-headed:p-0"
 >
   <SideSurface
