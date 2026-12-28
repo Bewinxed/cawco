@@ -25,6 +25,7 @@
 
 import { FORM_CONTROLS } from "@cawco/core/pin-name";
 import { drawnBy } from "@cawco/core/realm";
+import { holdsFixed, inTopLayer } from "./clips";
 import {
   type Box,
   type FrameElement,
@@ -307,20 +308,6 @@ const isStraight = ({ a, b, c, d }: Turn) =>
 const says = (value: string | undefined, none: string) =>
   !!value && value !== none;
 
-/** Whether `style` makes its element the containing block of the fixed boxes in it (css-transforms-1, filter-effects-1, css-contain-2). */
-const holdsFixed = (style: CSSStyleDeclaration) =>
-  says(style.transform, "none") ||
-  says(style.translate, "none") ||
-  says(style.scale, "none") ||
-  says(style.rotate, "none") ||
-  says(style.perspective, "none") ||
-  says(style.filter, "none") ||
-  says(style.backdropFilter, "none") ||
-  CONTAINS.test(style.contain) ||
-  CHANGES.test(style.willChange);
-const CONTAINS = /paint|layout|strict|content/u;
-const CHANGES = /transform|translate|scale|rotate|perspective|filter/u;
-
 /** Whether `style`, of an element `stacks` (it is positioned, or a flex or grid item), makes a stacking context. */
 const isStack = (style: CSSStyleDeclaration, stacks: boolean) =>
   (stacks && style.zIndex !== "auto") ||
@@ -346,9 +333,6 @@ const byPaint = (a: Part, b: Part) => {
   }
   return a.order.length - b.order.length;
 };
-
-/** Whether the browser draws `el` in its document's top layer, over everything and clipped by nothing. */
-const onTop = (el: Element) => el.matches(":popover-open, :modal, :fullscreen");
 
 const UNCLIPPED = new Set(["inline", "contents", "none"]);
 
@@ -398,7 +382,7 @@ function placed(
 ): { around: Around; inside: Within } {
   const { position } = style;
   const positioned = position !== "static";
-  const top = onTop(el);
+  const top = inTopLayer(el);
   const stacks = positioned || here.items;
   const own = isStack(style, stacks);
   const level = stacks ? Number(style.zIndex) || 0 : 0;

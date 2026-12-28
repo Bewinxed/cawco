@@ -12,7 +12,7 @@
  *   one line (a bold word and the sentence after it) are one line;
  * - only what a person can see in the frame: an element or a line counts as
  *   far as the frame, its window and every box that clips it let it show
- *   (paint.ts `showsIn`), and not at all where none of it shows or it stands
+ *   (preview overlay clips.ts), and not at all where none of it shows or it stands
  *   hidden or faded out. An edge is compared where it stands in view: one a
  *   clip cut away stands nowhere, so a line whose start is scrolled off has
  *   no start, and a line cut at its foot keeps its own. A padding or a gap
@@ -86,32 +86,27 @@ import {
   type StackedPadding,
   TEXT_MISS_MIN,
 } from "@cawco/core/layout-guides";
-import {
-  childElements,
-  drawnBy,
-  isA,
-  styleOf as styleIn,
-} from "@cawco/core/realm";
+import { childElements, isA, styleOf as styleIn } from "@cawco/core/realm";
 import { layoutWords } from "@cawco/core/words/layout-guides";
+import {
+  Clips,
+  clipsOf,
+  cut as cutTo,
+  type Edges,
+  inTopLayer,
+  paddingBox,
+  places,
+} from "@cawco/preview/overlay/clips";
 import {
   inTop,
   type Mapping,
   mappingOf,
   rectOf,
+  unmapped,
 } from "@cawco/preview/overlay/frames";
 import { seeThrough } from "./ground";
-import { inTopLayer, windowOf } from "./layers";
+import { windowOf } from "./layers";
 import { describe, writtenAt } from "./measure";
-import {
-  clipsOf,
-  cut as cutTo,
-  type Edges,
-  paddingBox,
-  places,
-  type Shows,
-  shapedTo,
-  showsIn,
-} from "./paint";
 import { ColoursWritten, paintsAsked, type TokenAsk, tokensOf } from "./paints";
 import { forceable, stateClass } from "./state-class";
 
@@ -557,7 +552,9 @@ function chainEdge(
 class LayoutReader {
   readonly #boxes = new Map<Element, Seen>();
   /** A clip in the drawing's px, by the same one in its document's: one object each, so runs one clip cuts share it. */
-  readonly #clips = new Map<Edges, Edges>();
+  readonly #clipsIn = new Map<Edges, Edges>();
+  /** What the frame and the drawing's window let show of each element, in its document's px. */
+  readonly #clips: Clips;
   readonly #drawing: HTMLElement;
   readonly #groupOf = new Map<Element, number>();
   /** The layers the drawing opened that stand outside it (a popover portalled to its document's body): read with it. */
@@ -570,14 +567,10 @@ class LayoutReader {
   readonly #places = new Map<Element, LayoutPlace>();
   readonly #readings: Reading[] = [];
   readonly #root: string;
-  /** What each element lets show of what it holds, in its document's px. */
-  readonly #shows = new Map<Element, Shows>();
   readonly #styles = new Map<Element, CSSStyleDeclaration>();
   /** How the drawing's document stands in the page. */
   readonly #to: Mapping;
   readonly #trims: TrimRooms;
-  /** What the frame and the drawing's window let show, in its document's px: what nothing in it clips shows as far. */
-  readonly #window: Shows;
   /** Each element's box as laid out ({@link wholeOf}). */
   readonly #wholes = new Map<Element, LayoutBox | null>();
   readonly #zoomed: number;
@@ -596,21 +589,14 @@ class LayoutReader {
     this.#zoomed = Number(frame.style.zoom) || 1;
     this.#origin = frame.getBoundingClientRect();
     this.#to = mappingOf(drawing);
-    const { sx, sy, x, y } = this.#to;
-    const shown = cutTo(windowOf(drawing), this.#origin);
-    const flow: Edges = {
-      left: (shown.left - x) / sx,
-      top: (shown.top - y) / sy,
-      right: (shown.right - x) / sx,
-      bottom: (shown.bottom - y) / sy,
-    };
-    this.#window = { absolute: flow, flow };
+    const window = cutTo(windowOf(drawing), unmapped(this.#to, this.#origin));
+    this.#clips = new Clips(window, this.styleOf);
     const box = this.drawn();
     this.#groupOf.set(
       drawing,
       this.#newReading(drawing, null, {
         box,
-        clip: this.#clipIn(flow),
+        clip: this.#clipIn(window),
         whole: box,
       })
     );
@@ -626,7 +612,7 @@ class LayoutReader {
 
   /** `clip`, in its document's px, in the drawing's. */
   #clipIn(clip: Edges): Edges {
-    let known = this.#clips.get(clip);
+    let known = this.#clipsIn.get(clip);
     if (!known) {
       const { sx, sy, x, y } = this.#to;
       known = this.edgesIn({
@@ -635,53 +621,17 @@ class LayoutReader {
         right: x + clip.right * sx,
         bottom: y + clip.bottom * sy,
       });
-      this.#clips.set(clip, known);
+      this.#clipsIn.set(clip, known);
     }
     return known;
   }
 
-  /** What lets `el` show: the window alone for one placed by it, else what holds it. */
-  #heldIn(el: Element): Shows {
-    return this.styleOf(el).position === "fixed" || inTopLayer(el)
-      ? this.#window
-      : this.#showsOf(drawnBy(el));
-  }
-
-  /** What `el` lets show of what it holds. The body's own clip is its window's. */
-  #showsOf(el: Element | null): Shows {
-    if (!el || el.contains(el.ownerDocument.body)) {
-      return this.#window;
-    }
-    let shows = this.#shows.get(el);
-    if (!shows) {
-      const style = this.styleOf(el);
-      const held = this.#heldIn(el);
-      shows =
-        style.display === "contents"
-          ? held
-          : showsIn(el, style, el.getBoundingClientRect(), held);
-      this.#shows.set(el, shows);
-    }
-    return shows;
-  }
-
   /** What lets `el` show, its own clip with it, in the drawing's px. */
-  readonly clipOn = (el: Element): Edges => {
-    const style = this.styleOf(el);
-    const { absolute, flow } = this.#heldIn(el);
-    return this.#clipIn(
-      shapedTo(
-        el,
-        style,
-        el.getBoundingClientRect(),
-        style.position === "absolute" ? absolute : flow
-      )
-    );
-  };
+  readonly clipOn = (el: Element): Edges => this.#clipIn(this.#clips.on(el));
 
   /** What lets the text and the children laid out in `el` show, in the drawing's px. */
   readonly clipWithin = (el: Element): Edges =>
-    this.#clipIn(this.#showsOf(el).flow);
+    this.#clipIn(this.#clips.within(el));
 
   readonly boxIn = (box: DOMRect | DOMRectReadOnly): LayoutBox => ({
     x: px((box.left - this.#origin.left) / this.#zoomed),

@@ -21,31 +21,18 @@
  */
 
 import { isA, viewOf } from "@cawco/core/realm";
-import { screenOf, TOP_LAYER } from "./screen";
+import {
+  clippedAway,
+  comesOrGoes,
+  cut,
+  type Edges,
+  inTopLayer,
+  showsAll,
+  showsIn,
+  UNCUT,
+} from "@cawco/preview/overlay/clips";
+import { screenOf } from "./screen";
 import { allClass, PSEUDO_STATES } from "./state-class";
-
-/** A box by its edges. */
-export interface Edges {
-  bottom: number;
-  left: number;
-  right: number;
-  top: number;
-}
-
-/** `a` cut to `b`. */
-export const cut = (a: Edges, b: Edges): Edges => ({
-  left: Math.max(a.left, b.left),
-  top: Math.max(a.top, b.top),
-  right: Math.min(a.right, b.right),
-  bottom: Math.min(a.bottom, b.bottom),
-});
-
-const UNCUT: Edges = {
-  left: Number.NEGATIVE_INFINITY,
-  top: Number.NEGATIVE_INFINITY,
-  right: Number.POSITIVE_INFINITY,
-  bottom: Number.POSITIVE_INFINITY,
-};
 
 /** How far something reaches past each side of a box, px, 0 where it stands inside it. */
 export interface Reach {
@@ -120,69 +107,6 @@ export const inks = (el: Element, style: CSSStyleDeclaration): boolean =>
   inked(style.backgroundColor) ||
   edged(style);
 
-const SPACES = /\s+/u;
-const COMMAS = /[\s,]+/u;
-const INSET = /^inset\((?<sides>.+?)(?:\s+round\s.*)?\)$/u;
-const CLIP = /^rect\((?<sides>.+)\)$/u;
-
-/** What `clip-path: inset()` or `clip: rect()` in `style` leaves of box `box` and of all it holds, a side past the box where it is let out; null where `style` has neither, or one whose lengths a computed value doesn't resolve. */
-function insetTo(style: CSSStyleDeclaration, box: Edges): Edges | null {
-  const { clipPath, position } = style;
-  const inset = INSET.exec(clipPath)?.groups?.sides;
-  let left: Edges | null = null;
-  if (inset) {
-    const [top = "", right = top, bottom = top, start = right] =
-      inset.split(SPACES);
-    const px = (side: string, of: number) =>
-      Number.parseFloat(side) * (side.endsWith("%") ? of / 100 : 1);
-    const wide = box.right - box.left;
-    const tall = box.bottom - box.top;
-    left = {
-      left: box.left + px(start, wide),
-      top: box.top + px(top, tall),
-      right: box.right - px(right, wide),
-      bottom: box.bottom - px(bottom, tall),
-    };
-  } else {
-    // CSS Masking, "clip": it applies to a box placed `absolute` or `fixed`.
-    const rect =
-      (position === "absolute" || position === "fixed") &&
-      CLIP.exec(style.clip)?.groups?.sides;
-    if (rect) {
-      const [top = "", right = "", bottom = "", start = ""] =
-        rect.split(COMMAS);
-      const from = (side: string, corner: number, auto: number) =>
-        side === "auto" ? auto : corner + Number.parseFloat(side);
-      left = {
-        left: from(start, box.left, box.left),
-        top: from(top, box.top, box.top),
-        right: from(right, box.left, box.right),
-        bottom: from(bottom, box.top, box.bottom),
-      };
-    }
-  }
-  return left && Object.values(left).every(Number.isFinite) ? left : null;
-}
-
-/** Whether `style` clips box `box` to nothing: `clip-path: inset(50%)` and its like, or `clip: rect(0, 0, 0, 0)`, what a word meant for a reader alone is drawn with. */
-export function clippedAway(style: CSSStyleDeclaration, box: Edges): boolean {
-  const left = insetTo(style, box);
-  return left !== null && (left.bottom <= left.top || left.right <= left.left);
-}
-
-/** Whether an animation of `el`'s that hasn't ended moves its opacity or its clip: it is on its way in or out. */
-const comesOrGoes = (el: Element): boolean =>
-  el
-    .getAnimations()
-    .some(
-      ({ effect, playState }) =>
-        playState !== "finished" &&
-        isA(effect, "KeyframeEffect") &&
-        effect
-          .getKeyframes()
-          .some((frame) => "opacity" in frame || "clipPath" in frame)
-    );
-
 /** Whether nothing of element `el` can be seen, its box `box` in the layout all the same: at opacity 0 or clipped to nothing, and not on its way in or out. */
 export const unseen = (
   el: Element,
@@ -190,113 +114,6 @@ export const unseen = (
   box: DOMRect
 ): boolean =>
   (style.opacity === "0" || clippedAway(style, box)) && !comesOrGoes(el);
-
-/** Containment that cuts what a box holds at its own edges. */
-const PAINT_CONTAINED = /paint|strict|content/u;
-
-/** A border's width, px. */
-const widthOf = (value: string): number => Number.parseFloat(value) || 0;
-
-/** The padding box of an element whose border box is `box`: what its `overflow` and its paint containment cut to. */
-export const paddingBox = (style: CSSStyleDeclaration, box: Edges): Edges => ({
-  left: box.left + widthOf(style.borderLeftWidth),
-  top: box.top + widthOf(style.borderTopWidth),
-  right: box.right - widthOf(style.borderRightWidth),
-  bottom: box.bottom - widthOf(style.borderBottomWidth),
-});
-
-/** Whether `style` cuts what it holds at its padding box: across (x) and down (y). */
-export function clipsOf(style: CSSStyleDeclaration): {
-  x: boolean;
-  y: boolean;
-} {
-  // CSS Overflow and CSS Containment: neither applies to a box laid out inline.
-  if (style.display === "inline" || style.display === "contents") {
-    return { x: false, y: false };
-  }
-  const both =
-    PAINT_CONTAINED.test(style.contain) || style.contentVisibility === "auto";
-  return {
-    x: both || style.overflowX !== "visible",
-    y: both || style.overflowY !== "visible",
-  };
-}
-
-/** What element `el`'s own clip lets show of its box `box` and of all it holds, out of `within`: a shape other than an inset, and one on its way in or out, counts as the box it is drawn in. */
-export function shapedTo(
-  el: Element,
-  style: CSSStyleDeclaration,
-  box: Edges,
-  within: Edges
-): Edges {
-  const inset = insetTo(style, box);
-  if (!inset && style.clipPath === "none") {
-    return within;
-  }
-  return cut(within, inset && !comesOrGoes(el) ? inset : box);
-}
-
-/** What element `el` with box `box` lets show of what it holds, out of `within`. */
-function clippedTo(
-  el: Element,
-  style: CSSStyleDeclaration,
-  box: Edges,
-  within: Edges
-): Edges {
-  const shaped = shapedTo(el, style, box, within);
-  const { x, y } = clipsOf(style);
-  if (!(x || y)) {
-    return shaped;
-  }
-  const inner = paddingBox(style, box);
-  return cut(shaped, {
-    left: x ? inner.left : UNCUT.left,
-    right: x ? inner.right : UNCUT.right,
-    top: y ? inner.top : UNCUT.top,
-    bottom: y ? inner.bottom : UNCUT.bottom,
-  });
-}
-
-/** Containment that places what is `absolute` in a box against it. */
-const PLACE_CONTAINED = /layout|paint|strict|content/u;
-
-/** Whether what is placed `absolute` in an element of `style` is placed against it, and so cut where it cuts. */
-export const places = (style: CSSStyleDeclaration): boolean =>
-  style.position !== "static" ||
-  style.transform !== "none" ||
-  style.translate !== "none" ||
-  style.scale !== "none" ||
-  style.rotate !== "none" ||
-  style.filter !== "none" ||
-  style.perspective !== "none" ||
-  PLACE_CONTAINED.test(style.contain);
-
-/** What lets a box show, by how it is placed in what holds it. */
-export interface Shows {
-  /** One placed `absolute`: what holds it cuts it only where it is placed against that. */
-  absolute: Edges;
-  /** Any other laid out in it. */
-  flow: Edges;
-}
-
-/** What element `el` with box `box`, itself shown as far as `held` lets it, lets show of what it holds. */
-export function showsIn(
-  el: Element,
-  style: CSSStyleDeclaration,
-  box: Edges,
-  held: Shows
-): Shows {
-  const flow = clippedTo(
-    el,
-    style,
-    box,
-    style.position === "absolute" ? held.absolute : held.flow
-  );
-  // Asked only where its clip is another than what is placed `absolute` in it has already.
-  const absolute =
-    flow !== held.absolute && places(style) ? flow : held.absolute;
-  return { absolute, flow };
-}
 
 /** How far past its line's own height a line of text's box reaches over and under it, px: the face's ascent and descent stand past a tight line, with no ink in them. */
 function leadingPast(style: CSSStyleDeclaration, range: Range): number {
@@ -595,7 +412,7 @@ class PaintRead {
       this.#each(el, style, held);
       return;
     }
-    if (position === "fixed" || el.matches(TOP_LAYER)) {
+    if (position === "fixed" || inTopLayer(el)) {
       if (isA(el, "HTMLElement")) {
         this.painted.floats.push(el);
       }
@@ -612,7 +429,9 @@ class PaintRead {
     if (style.contentVisibility === "hidden") {
       return;
     }
+    // What is fixed or in the top layer is a float, read apart: what lets it show is never asked.
     const { absolute: clip, flow } = showsIn(el, style, box, {
+      ...showsAll(UNCUT),
       absolute: held.absolute.clip,
       flow: held.flow,
     });

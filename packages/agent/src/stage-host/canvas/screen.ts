@@ -40,6 +40,7 @@
 
 import { isA, MutationWatch, styleOf, whenGone } from "@cawco/core/realm";
 import { screenHeight } from "@cawco/core/stage";
+import { inTopLayer } from "@cawco/preview/overlay/clips";
 import { holdsPositioned } from "./held-scroll";
 import { answerList, FAILS, HOLDS, ownText } from "./media-lists";
 
@@ -62,9 +63,6 @@ export const screenFor = (width: number): StoryScreen => ({
   tall: screenHeight(width),
   wide: width,
 });
-
-/** What the platform puts in a document's top layer, over every z-index of it: a shown popover and a modal dialog. */
-export const TOP_LAYER = ":popover-open, :modal";
 
 /** The properties a length in the window's size is written by, each the browser's own unit until a document is pinned: set at every document stories draw in (body.ts `DOCUMENT_CSS`). */
 export const SCREEN_UNITS =
@@ -206,7 +204,7 @@ function onWindow(el: Element): boolean {
   const { position } = styleOf(el);
   const { body } = el.ownerDocument;
   if (
-    el.matches(TOP_LAYER) ||
+    inTopLayer(el) ||
     // A layer portalled to the page's body, placed against the page's first screen.
     (position === "absolute" &&
       el.parentElement === body &&

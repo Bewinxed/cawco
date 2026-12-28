@@ -33,16 +33,18 @@ import {
   viewOf,
 } from "@cawco/core/realm";
 import {
-  inTop,
-  mapped,
-  mappingOf,
-  rectOf,
-} from "@cawco/preview/overlay/frames";
-import { arriving, atEnd } from "./page";
-import {
   clippedAway,
   cut,
   type Edges,
+  inTopLayer,
+  type Shows,
+  showsAll,
+  showsIn,
+  showsOf,
+} from "@cawco/preview/overlay/clips";
+import { mapped, mappingOf, rectOf } from "@cawco/preview/overlay/frames";
+import { arriving, atEnd } from "./page";
+import {
   inks,
   inkWidth,
   type Painted,
@@ -58,7 +60,6 @@ import {
   sameScreen,
   screenOf,
   standInScreen,
-  TOP_LAYER,
   WINDOW_GREW,
 } from "./screen";
 
@@ -124,10 +125,7 @@ function triggerBody(layer: HTMLElement): Element | null {
  */
 const floats = (el: Element): el is HTMLElement =>
   isA(el, "HTMLElement") &&
-  (styleOf(el).position === "fixed" || el.matches(TOP_LAYER));
-
-/** Whether `el` stands in its document's top layer, whose box escapes every ancestor's clip. */
-export const inTopLayer = (el: Element): boolean => el.matches(TOP_LAYER);
+  (styleOf(el).position === "fixed" || inTopLayer(el));
 
 /** Each float under `root` (itself left out), at any depth, in the tree's order: an outer one before those inside it. */
 function floatsUnder(root: Element): HTMLElement[] {
@@ -258,16 +256,10 @@ function ownWindow(body: HTMLElement): StoryScreen {
   };
 }
 
-/** The viewport drawing `body`'s layers stand in, its width's document's, in the page's viewport. */
+/** The viewport drawing `body`'s layers stand in, its width's document's, in its own px. */
 export function windowOf(body: HTMLElement): Edges {
   const { tall, wide } = ownWindow(body);
-  const box = inTop(body, new DOMRect(0, 0, wide, tall));
-  return {
-    left: box.left,
-    top: box.top,
-    right: box.right,
-    bottom: box.bottom,
-  };
+  return { left: 0, top: 0, right: wide, bottom: tall };
 }
 
 /**
@@ -320,12 +312,17 @@ const round = (a: Edges, b: Edges): Edges => ({
   bottom: Math.max(a.bottom, b.bottom),
 });
 
+/** `box`, in the viewport of the document `el` stands in, in the page's. */
+const onPage = (el: Element, { bottom, left, right, top }: Edges): Edges =>
+  mapped(mappingOf(el), new DOMRect(left, top, right - left, bottom - top));
+
 /**
- * What `layer` paints in window `view`, as one box on screen; null where it
- * paints nothing there. Each element shown counts as far as its clipping
- * ancestors in the layer and the window let it show (a long list scrolled
- * inside its popover counts as the popover's height); one a person can't
- * see (paint.ts `unseen`) counts for nothing. A box over the whole
+ * What `layer` paints in its document's window `view`, as one box in the
+ * page's viewport; null where it paints nothing there. Each element counts
+ * as far as the layer and the window let it show (preview overlay
+ * clips.ts): a long list scrolled inside its popover counts as the
+ * popover's height. One a person can't see (paint.ts `unseen`) counts for
+ * nothing. A box over the whole
  * window is a backdrop, which stands over the window in the app too: it
  * counts for nothing, what it holds does.
  */
@@ -337,43 +334,37 @@ export function paintedBox(layer: HTMLElement, view: Edges): Edges | null {
     }
     box = box ? round(box, edges) : edges;
   };
-  const page = mappingOf(layer);
-  const walk = (el: Element, clip: Edges) => {
+  const walk = (el: Element, held: Shows) => {
     const own = el.getBoundingClientRect();
-    const rect = mapped(page, own);
     // An empty one inside what is read so far (most of a layer's: its icons' strokes) adds nothing: no style of its is read.
-    if (!el.firstElementChild && box && holds(box, rect)) {
+    if (!el.firstElementChild && box && holds(box, own)) {
       return;
     }
     const style = styleOf(el);
     if (style.display === "contents") {
-      into(el, clip);
+      into(el, held);
       return;
     }
     if (style.display === "none" || unseen(el, style, own)) {
       return;
     }
-    // A fixed box escapes its ancestors' clips; never the window's.
-    const within = style.position === "fixed" ? view : clip;
-    const backdrop = holds(rect, view);
+    const backdrop = holds(own, view);
     if (!backdrop && style.visibility === "visible") {
-      take(cut(rect, within));
+      take(cut(own, showsOf(el, style, own, held)));
     }
     if (style.contentVisibility !== "hidden") {
-      const clips =
-        style.overflowX !== "visible" || style.overflowY !== "visible";
-      into(el, clips ? cut(rect, within) : within);
+      into(el, showsIn(el, style, own, held));
     }
   };
-  function into(el: Element, clip: Edges): void {
+  function into(el: Element, held: Shows): void {
     for (const child of childElements(el)) {
-      walk(child, clip);
+      walk(child, held);
     }
   }
   if (layer.checkVisibility()) {
-    walk(layer, view);
+    walk(layer, showsAll(view));
   }
-  return box;
+  return box && onPage(layer, box);
 }
 
 /** The most a box may measure both ways and show nothing: the pixel a word meant for a reader alone is laid out in. */
@@ -403,13 +394,6 @@ const standsAt = (style: CSSStyleDeclaration, left: Edges): boolean => {
     (wide > PIXEL || tall > PIXEL)
   );
 };
-
-/** Whether what `style`'s box holds is cut at its edges. */
-const cuts = (style: CSSStyleDeclaration): boolean =>
-  style.display !== "contents" &&
-  (style.overflowX !== "visible" ||
-    style.overflowY !== "visible" ||
-    style.clipPath !== "none");
 
 /** Whether element `el`, not hidden itself, puts anything on the page: ink on a box that `stands`, or words. */
 const puts = (
@@ -441,27 +425,26 @@ function metIn(
   view: Edges
 ): { pressed: boolean; shown: boolean } {
   const met = { pressed: false, shown: false };
-  const page = mappingOf(layer);
-  const walk = (el: Element, clip: Edges, seen: boolean): void => {
+  const walk = (el: Element, held: Shows, seen: boolean): void => {
     const style = styleOf(el);
     if (style.display === "none") {
       return;
     }
     const own = el.getBoundingClientRect();
-    const within = style.position === "fixed" ? view : clip;
-    const left = cut(mapped(page, own), within);
+    const left = cut(own, showsOf(el, style, own, held));
     const shows = seen && !unseen(el, style, own);
     const stands = standsAt(style, left);
     met.shown ||= shows && puts(el, style, stands);
     met.pressed ||= stands && takesPress(style, own);
     if (style.contentVisibility !== "hidden") {
+      const inside = showsIn(el, style, own, held);
       for (const child of childElements(el)) {
-        walk(child, cuts(style) ? left : within, shows);
+        walk(child, inside, shows);
       }
     }
   };
   if (layer.checkVisibility()) {
-    walk(layer, view, true);
+    walk(layer, showsAll(view), true);
   }
   return met;
 }

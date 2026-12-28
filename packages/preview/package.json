@@ -11,6 +11,7 @@
     "./own-page": "./src/own-page.ts",
     "./proxy": "./src/proxy.ts",
     "./overlay/artifact": "./src/overlay/artifact.ts",
+    "./overlay/clips": "./src/overlay/clips.ts",
     "./overlay/frames": "./src/overlay/frames.ts",
     "./overlay/host-origin": "./src/overlay/host-origin.ts",
     "./overlay/tune-cascade": "./src/overlay/tune-cascade.ts",

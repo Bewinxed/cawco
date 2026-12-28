@@ -154,6 +154,7 @@ import {
 import { graphWords as words } from "@cawco/core/words/graph";
 import { measureWords } from "@cawco/core/words/stage-measure";
 import { stageRenderWords } from "@cawco/core/words/stage-render";
+import { inTopLayer } from "@cawco/preview/overlay/clips";
 import { inTop, rectOf } from "@cawco/preview/overlay/frames";
 import { firstNames } from "@cawco/providers/names";
 import { drawingBody, markBody, type StoryBody, wearScheme } from "./body";
@@ -178,7 +179,6 @@ import {
   type Holding,
   holdLayers,
   type InkRead,
-  inTopLayer,
   type LayersHeld,
   layersOf,
   layersOnPage,

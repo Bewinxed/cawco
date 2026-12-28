@@ -13,6 +13,7 @@
  */
 
 import { drawnBy, isA, MutationWatch } from "@cawco/core/realm";
+import { Clips, cut, type Edges, UNCUT } from "./clips";
 import { allIn, hitsAt, watchTrees } from "./trees";
 
 const FRAME_TAGS = new Set(["iframe", "frame"]);
@@ -184,6 +185,14 @@ export const mapped = (to: Mapping, box: DOMRect): DOMRect =>
     box.height * to.sy
   );
 
+/** `box`, in the top viewport, in the viewport `to` maps: {@link mapped} back. */
+export const unmapped = (to: Mapping, box: Edges): Edges => ({
+  left: (box.left - to.x) / to.sx,
+  top: (box.top - to.y) / to.sy,
+  right: (box.right - to.x) / to.sx,
+  bottom: (box.bottom - to.y) / to.sy,
+});
+
 /** The mapping of `frame`'s document, `frame` standing in the document `to` maps. */
 export const into = (to: Mapping, frame: FrameElement): Mapping => {
   const box = contentBox(frame);
@@ -253,82 +262,47 @@ export const inTop = (node: Node, box: DOMRect): DOMRect =>
 export const rectOf = (el: Element): DOMRect =>
   inTop(el, el.getBoundingClientRect());
 
-/** Displays whose box an `overflow` never clips to. */
-const UNCLIPPED = new Set(["inline", "contents", "none"]);
+/** Past any page, px: where a clip that cuts on one axis alone ends on the other, for a box has no infinite side. */
+const FAR = 1e6;
 
 /**
- * The boxes in `el`'s own document's viewport that clip it: each ancestor's
- * padding box whose `overflow` is not visible (a scroll container, a
- * transcript, a pane; overflow hidden or clip), up to the first fixed one,
- * which stands in the viewport, not in them. The root's overflow is the
- * viewport's, and so is the body's while the root's is visible.
- */
-const clipsIn = (el: Element, own = false): DOMRect[] => {
-  const doc = el.ownerDocument;
-  const view = doc.defaultView ?? window;
-  const root = doc.documentElement;
-  const clips = (of: CSSStyleDeclaration) =>
-    !UNCLIPPED.has(of.display) &&
-    (of.overflowX !== "visible" || of.overflowY !== "visible");
-  const bodyIsViewport = !clips(view.getComputedStyle(root));
-  const boxes: DOMRect[] = [];
-  let style = view.getComputedStyle(el);
-  for (
-    let up = own ? el : drawnBy(el);
-    up && up !== root && (up === el || style.position !== "fixed");
-    up = drawnBy(up)
-  ) {
-    style = view.getComputedStyle(up);
-    if (!(up === doc.body && bodyIsViewport) && clips(style)) {
-      const r = up.getBoundingClientRect();
-      boxes.push(
-        new DOMRect(
-          r.left + up.clientLeft,
-          r.top + up.clientTop,
-          up.clientWidth,
-          up.clientHeight
-        )
-      );
-    }
-  }
-  return boxes;
-};
-
-/**
- * The part of the top viewport where a mark on `el` may be seen: each
- * frame's viewport and each box clipping it in its own document (an inner
- * scroll container), mapped to the top one, intersected; with `own`, `el`'s
- * own box too (a mark on what `el` itself scrolls). Null for an element of the
- * top document nothing clips, which the whole page shows.
+ * The part of the top viewport where a mark on `el` may be seen: what lets
+ * it show in its own document (clips.ts), what lets each frame it stands in
+ * show in its, and each frame's viewport, mapped to the top one,
+ * intersected; with `own`, `el`'s own box too (a mark on what `el` itself
+ * scrolls). A mark stands beside its element, so `el`'s own `clip-path`
+ * cuts none. Null for an element of the top document nothing clips, which
+ * the whole page shows.
  */
 export const clipOf = (el: Element, own = false): DOMRect | null => {
-  const boxes: DOMRect[] = [];
   let to = TOP;
+  let shown = UNCUT;
+  const take = (box: Edges) => {
+    shown = cut(shown, {
+      left: to.x + box.left * to.sx,
+      top: to.y + box.top * to.sy,
+      right: to.x + box.right * to.sx,
+      bottom: to.y + box.bottom * to.sy,
+    });
+  };
   for (const frame of framesOf(el)) {
-    boxes.push(...clipsIn(frame).map((clip) => mapped(to, clip)));
-    const box = contentBox(frame);
-    boxes.push(mapped(to, new DOMRect(box.x, box.y, box.w, box.h)));
+    take(new Clips(UNCUT).on(frame));
+    const { h, w, x, y } = contentBox(frame);
+    take({ left: x, top: y, right: x + w, bottom: y + h });
     to = into(to, frame);
   }
-  boxes.push(...clipsIn(el, own).map((clip) => mapped(to, clip)));
-  if (boxes.length === 0) {
+  const clips = new Clips(UNCUT);
+  take(own ? clips.within(el) : clips.round(el));
+  if (!Object.values(shown).some(Number.isFinite)) {
     return null;
   }
-  let left = Number.NEGATIVE_INFINITY;
-  let top = Number.NEGATIVE_INFINITY;
-  let right = Number.POSITIVE_INFINITY;
-  let bottom = Number.POSITIVE_INFINITY;
-  for (const box of boxes) {
-    left = Math.max(left, box.left);
-    top = Math.max(top, box.top);
-    right = Math.min(right, box.right);
-    bottom = Math.min(bottom, box.bottom);
-  }
+  const left = Math.max(shown.left, -FAR);
+  const top = Math.max(shown.top, -FAR);
   return new DOMRect(
     left,
     top,
-    Math.max(0, right - left),
-    Math.max(0, bottom - top)
+    Math.max(0, Math.min(shown.right, FAR) - left),
+    Math.max(0, Math.min(shown.bottom, FAR) - top)
   );
 };
 
