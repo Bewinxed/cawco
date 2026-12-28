@@ -5,7 +5,7 @@
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
 import { CLAUDE } from "@cawco/core/harness/claude";
-import { and, eq, isNotNull, isNull, not, sql } from "drizzle-orm";
+import { and, eq, isNotNull, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
   isReadonlyArrayNonEmpty,
@@ -16,10 +16,9 @@ import { type ArtifactEvents, artifactEvents, projectPage } from "./artifacts";
 import type { TakeChanges } from "./board-log";
 import { idList } from "./id-list";
 import { inArray } from "./in-array";
-import { walkOwned } from "./owned-rows";
+import { type OwnedRow, walkOwned } from "./owned-rows";
 import {
   artifacts,
-  designProposals,
   fleetDeniedTools,
   instanceAliases,
   instanceConversations,
@@ -208,25 +207,14 @@ export const dbCore = (
     // went); and what their credentials granted ends.
     walkOwned(
       "drop",
-      {
-        design_proposals: () => {
-          tx.delete(designProposals)
-            .where(
-              and(
-                inArray(designProposals.instanceId, list),
-                isNull(designProposals.approvedIn)
-              )
-            )
-            .run();
-        },
-        session_identities: () => revokeIdentities(tx, list),
-      },
-      ({ column, drop }) => {
+      { session_identities: () => revokeIdentities(tx, list) },
+      (row) => {
+        const { column, drop, keeps }: OwnedRow = row;
         const name = column.table;
         const by = sql.identifier(column.name);
         tx.run(
           drop === "delete"
-            ? sql`DELETE FROM ${name} WHERE ${by} IN (${idList(list)})`
+            ? sql`DELETE FROM ${name} WHERE ${by} IN (${idList(list)})${keeps ? sql` AND NOT (${keeps})` : sql``}`
             : sql`UPDATE ${name} SET ${by} = NULL WHERE ${by} IN (${idList(list)})`
         );
       }

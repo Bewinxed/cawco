@@ -13,7 +13,7 @@
  * conversation ({@link LEFT_IN_CONTINUATION}).
  */
 
-import { getTableName, sql } from "drizzle-orm";
+import { getTableName, isNotNull, type SQL, sql } from "drizzle-orm";
 import type { SQLiteColumn, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { map, type NonEmptyReadonlyArray } from "effect/Array";
 import { idList } from "./id-list";
@@ -160,13 +160,17 @@ interface OwnedColumn {
   readonly column: SQLiteColumn;
   /**
    * dropInstances: `delete` the rows of the sessions that go, `null` the
-   * column on what only pointed at one, or `custom`.
+   * column on what only pointed at one, or `custom`. What a rolled-back
+   * update's sessions did is taken back by it too: every table whose rows it
+   * deletes, and no `custom` one (trial-work.ts `ownTables`).
    */
   readonly drop?: "delete" | "null" | "custom";
   /** foldProject: `move` the duplicate's rows onto the kept project; `once`: a key of the table's names the project, so a row the kept project has under it stands and the duplicate's goes; or `custom`. */
   readonly foldProject?: "move" | "once" | "custom";
   /** deleteMachine: the rows go with the machine. */
   readonly goesWithMachine?: true;
+  /** dropInstances, a `delete`: the rows that stay though their session goes. */
+  readonly keeps?: SQL;
   /** rekeyMachine: `move` onto the new id; `keyed`: the machine is in the row's key, so a row the new id holds keeps its place and the old one goes; or `custom`. */
   readonly rekey?: "move" | "keyed" | "custom";
   /**
@@ -327,7 +331,8 @@ export const OWNED_ROWS = [
     column: designProposals.instanceId,
     fold: "move",
     carry: "move",
-    drop: "custom",
+    drop: "delete",
+    keeps: isNotNull(designProposals.approvedIn),
   },
   // A session of its own takes on what is still open.
   {
