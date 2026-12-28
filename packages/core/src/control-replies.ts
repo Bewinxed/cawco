@@ -159,12 +159,9 @@ import {
 import type { FolderWorkRead } from "./folder-work";
 import type { ForgeReadVerdict } from "./forge-read";
 import { CONTROL_FORGE_READ } from "./forge-read";
+import { CONTROL_JUDGE_FORGE_TOOL, type ForgeToolVerdict } from "./forge-tools";
 import type { ForgeVerdict } from "./git-post";
 import { CONTROL_GIT_POST } from "./git-post";
-import {
-  CONTROL_JUDGE_GITHUB_TOOL,
-  type GithubToolVerdict,
-} from "./github-calls";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import {
   CONTROL_FORGET_CREDENTIALS,
@@ -354,6 +351,7 @@ import {
   FolderRemovedSchema,
   FolderWorkReadSchema,
   ForgeReadVerdictSchema,
+  ForgeToolVerdictSchema,
   ForgeVerdictSchema,
   FsMediaSchema,
   GeneratedImageSchema,
@@ -362,7 +360,6 @@ import {
   GhRepoLookupSchema,
   GhTokenSchema,
   GitChangesSchema,
-  GithubToolVerdictSchema,
   HomeCredentialSchema,
   HomeLoginMovedSchema,
   HomeLoginSchema,
@@ -871,9 +868,7 @@ const CONTROLS = {
   [CONTROL_GH_REPOS]: reply<GhRepoList>(GhRepoListSchema),
   [CONTROL_GH_REPO]: reply<GhRepoLookup>(GhRepoLookupSchema),
   [CONTROL_FORGE_READ]: reply<ForgeReadVerdict>(ForgeReadVerdictSchema),
-  [CONTROL_JUDGE_GITHUB_TOOL]: reply<GithubToolVerdict>(
-    GithubToolVerdictSchema
-  ),
+  [CONTROL_JUDGE_FORGE_TOOL]: reply<ForgeToolVerdict>(ForgeToolVerdictSchema),
   [CONTROL_GIT_POST]: reply<ForgeVerdict>(ForgeVerdictSchema),
   // Skills and harness settings read off a machine (fleet.ts).
   [INSPECT_CONFIG]: reply<ConfigInspection>(ConfigInspectionSchema),

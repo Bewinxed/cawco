@@ -7,6 +7,7 @@
  * are not its own, are refused in words before anything runs.
  */
 
+import { FORGE_IDS } from "@cawco/providers/provider";
 import {
   array,
   boolean,
@@ -49,7 +50,6 @@ import type {
   ControlName,
 } from "./control-table";
 import { TRANSCRIPT_AUTHORS, TRANSCRIPT_PLACE_KINDS } from "./find";
-import { COMMITTING_TOOLS } from "./github-calls";
 import { AGY_METHODS } from "./harness/agy-account";
 import { HARNESSES, isEffortLevel } from "./harness/kinds";
 import { WIRE_PERMISSION_MODES } from "./harness/modes";
@@ -818,11 +818,13 @@ const SCHEMAS = {
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
   forgeRead: tuple([strictObject({ url: text })]),
-  judgeGithubTool: tuple([
+  judgeForgeTool: tuple([
     WorkspaceRef,
     object({
+      forge: picklist(FORGE_IDS),
       input: record(string(), unknown()),
-      tool: picklist(COMMITTING_TOOLS),
+      origin: text,
+      tool: text,
     }),
   ]),
   gitPost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),

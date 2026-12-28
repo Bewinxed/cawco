@@ -8,8 +8,8 @@
  * made is judged where it comes to count: before this host checks it out (a
  * workspace cut again, workspace.ts `createNow`; one put at another's commit,
  * `workspaceAt`; a landing's move, hub-command.ts), before the git door
- * sends it (hub-git.ts), and before the GitHub door sends a call that puts it
- * on a branch there (github-judge.ts).
+ * sends it (hub-git.ts), and before a call to a forge's API that puts it on a
+ * branch there goes (forge-judge.ts).
  *
  * What it is judged by is this host's own: origin's default branch as the
  * object pool holds it, which no session writes. A workspace's own repository

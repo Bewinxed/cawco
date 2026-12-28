@@ -38,6 +38,10 @@
  *   {@link RECLAIM_AFTER_MS} old ({@link reclaimPools}): a pool no clone
  *   borrows is only a cache for the next cut.
  *
+ * A repository no clone here is of gets a pool too, where a session's call puts
+ * commits on a branch of it: they are judged by what the pool holds
+ * (repo-commits.ts).
+ *
  * And a clone that holds objects its pool has, one cut before pools or one
  * whose own fetches stored them, lets them go in place, with nothing running
  * in it ({@link borrowFromPool}).

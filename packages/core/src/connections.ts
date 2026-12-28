@@ -5,7 +5,7 @@
  * key: a delegate type (or a project) lists the connections its sessions may
  * use, and the hub calls their tools for them (`conn__<name>__<tool>`).
  */
-import type { ForgeId } from "@cawco/providers/provider";
+import { FORGE_IDS, type ForgeId } from "@cawco/providers/provider";
 import type { RelayProvider } from "./relays";
 
 /**
@@ -166,6 +166,76 @@ export const connectionApi = (
     default:
       return;
   }
+};
+
+/** What of a connection says whose its server is. */
+type ServerNamed = Pick<
+  ConnectionView,
+  "args" | "command" | "service" | "transport" | "url"
+>;
+
+/** What a word of a command says of where its program comes from, which is nothing of what it is: a URL, or a repository on GitHub (`npx github:owner/slack-mcp`). */
+const FETCHED_FROM = /^\S*:\/\/\S*$|^github:/u;
+
+/** What a connection says of whose its server is: its service, its URL's host, its command's words. */
+const serverWords = ({ args, command, service, url }: ServerNamed): string =>
+  [
+    service,
+    urlOf(url ?? "")?.hostname,
+    ...[command, ...(args ?? [])].filter(
+      (word) => word && !FETCHED_FROM.test(word)
+    ),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** A forge that has no provider here, or git itself, as a server is named for it. */
+const OTHER_FORGES =
+  /azure.?devops|dev\.azure|visualstudio|bitbucket|codeberg|codecommit|forgejo|gerrit|gitee\b|gogs|sourcehut|\bsr\.ht\b|\bgit\b/iu;
+
+/**
+ * The forge whose server a connection is, by what it is named, however it
+ * signs in: one CawCo has a provider of; `other` for one it has none of;
+ * undefined for a connection named for none.
+ */
+export const connectionForge = (
+  connection: ServerNamed
+): ForgeId | "other" | undefined => {
+  const words = serverWords(connection);
+  return (
+    FORGE_IDS.find((forge) => words.toLowerCase().includes(forge)) ??
+    (OTHER_FORGES.test(words) ? "other" : undefined)
+  );
+};
+
+const GITLAB_MCP_PATH = /\/api\/v4\/mcp\/?$/u;
+/** The hosts of GitHub's own MCP server (`api.githubcopilot.com`) and of github.com. */
+const GITHUB_HOSTS = /(?:^|\.)github(?:copilot)?\.com$/u;
+/** How github-mcp-server is told of a GitHub Enterprise. */
+const GITHUB_HOST_FLAG = /^--?gh-host\b/u;
+
+/**
+ * The address of the GitHub or GitLab a connection's server is of. GitLab
+ * serves its MCP server itself, under its own address
+ * (`https://<host>/api/v4/mcp`); a command names a GitLab by a URL argument,
+ * else it is gitlab.com. Undefined for a server that may be of another GitHub
+ * than github.com, which nothing it holds says.
+ */
+export const forgeAddress = (
+  forge: "github" | "gitlab",
+  { args = [], transport, url }: ServerNamed
+): string | undefined => {
+  const isCommand = transport === "stdio";
+  if (forge === "gitlab") {
+    return (
+      (isCommand ? argsOrigin(args) : url?.replace(GITLAB_MCP_PATH, "")) ??
+      "https://gitlab.com"
+    );
+  }
+  const isGitHubs = isCommand
+    ? !args.some((arg) => GITHUB_HOST_FLAG.test(arg))
+    : GITHUB_HOSTS.test(urlOf(url ?? "")?.hostname ?? "");
+  return isGitHubs ? "https://github.com" : undefined;
 };
 
 /** The services an `app` connection is built for. */

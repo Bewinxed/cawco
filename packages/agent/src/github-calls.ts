@@ -1,83 +1,49 @@
 /**
- * Which commits a call to GitHub's API puts on a branch, as a push would:
- * every call GitHub documents that moves a branch or a tag, makes a commit on
- * one, merges into one or makes another branch the default one, in REST
- * (github.com/github/rest-api-description) and in GraphQL
- * (docs.github.com/public/fpt/schema.docs.graphql), and by the tools of its MCP
- * server (core github-calls.ts `COMMITTING_TOOLS`). Any other call puts none
- * there: a commit or a tree made by itself is on no branch until one of these
- * names it.
+ * Which commits a call to GitHub puts on a branch, as a push would: every call
+ * GitHub documents that moves a branch or a tag, makes a commit on one, merges
+ * into one or makes another branch the default one, in REST
+ * (github.com/github/rest-api-description), in GraphQL
+ * (docs.github.com/public/fpt/schema.docs.graphql) and by the tools of its MCP
+ * server (core forge-tools.ts); and which writes put none there: a commit or a
+ * tree made by itself is on no branch until one of these names it. A write in
+ * neither is {@link Unrecognized}.
  */
-import { posix } from "node:path";
-import type { CommittingTool } from "@cawco/core/github-calls";
+import type { CommittingTool } from "@cawco/core/forge-tools";
 import { Effect, Predicate } from "effect";
 import {
   type DocumentNode,
+  type FieldNode,
   Kind,
   type ObjectFieldNode,
   type OperationDefinitionNode,
   OperationTypeNode,
   parse,
   print,
+  type SelectionSetNode,
   type ValueNode,
   valueFromASTUntyped,
   visit,
 } from "graphql";
-import { type GitHubReads, type Pull, repoPath, Untold } from "./github-reads";
-
-type Fields = Record<string, unknown>;
-
-/** A file a call writes into the commit it makes, its content in Base64; one with none is taken away. */
-export interface Edit {
-  content?: string;
-  /** Its mode where the call sets it; else it keeps the one it has. */
-  mode?: string;
-  path: string;
-}
-
-/** Commits a call puts on a branch of `repo`, an API path. */
-export interface Put {
-  /** The commit, by its id or a branch's name; the default branch's where the call names none. */
-  at?: string;
-  /** What the call changes on top of it. */
-  edits?: readonly Edit[];
-  /** The field that holds the call to the commit that was judged, where it left it out. */
-  heldBy?: string;
-  repo: string;
-}
-
-/** What a call puts on branches; none, or why it can't be told. */
-type Puts = Effect.Effect<readonly Put[], Untold>;
-
-/** Field `name` of a call as the text it must be. */
-const textIn = (
-  fields: Fields,
-  name: string
-): Effect.Effect<string, Untold> => {
-  const value = fields[name];
-  return typeof value === "string" && value !== ""
-    ? Effect.succeed(value)
-    : Effect.fail(new Untold({ why: `it names no ${name}` }));
-};
-
-/** Field `name` of a call where it has one; an empty one is none, as GitHub reads it. */
-const maybeTextIn = (
-  fields: Fields,
-  name: string
-): Effect.Effect<string | undefined, Untold> =>
-  fields[name] === undefined || fields[name] === null || fields[name] === ""
-    ? Effect.succeed(undefined)
-    : textIn(fields, name);
-
-const LEADING_SLASHES = /^\/+/u;
-
-/** A path of a repository as its tree names it. */
-const treePath = (path: string): string =>
-  posix.normalize(path).replace(LEADING_SLASHES, "");
-
-/** The one put of `at` in `repo`. */
-const putAt = (repo: string, at: Effect.Effect<string, Untold>): Puts =>
-  at.pipe(Effect.map((rev) => [{ at: rev, repo }]));
+import {
+  type Call,
+  type Edit,
+  type Fields,
+  fieldsIn,
+  inBase64,
+  listIn,
+  maybeTextIn,
+  numberIn,
+  type Put,
+  type Puts,
+  putAt,
+  type ToolPuts,
+  textIn,
+  treePath,
+  Unrecognized,
+  Untold,
+} from "./forge-calls";
+import { QUIET_MUTATIONS } from "./github-quiet-mutations";
+import { type GitHubReads, type Pull, repoPath } from "./github-reads";
 
 /** A merge of `pull`, which field `name` holds to a head. */
 const mergeOf = (pull: Pull, fields: Fields, name: string): Puts =>
@@ -159,59 +125,166 @@ const pullPuts = (number: string, word: string): RestPuts | undefined => {
   }
 };
 
+/** What of a repository GitHub's REST API writes with no commit, by the first word of its path there. A deployment merges the default branch alone. */
+const QUIET_PARTS: ReadonlySet<string> = new Set([
+  "actions",
+  "agents",
+  "attestations",
+  "autolinks",
+  "automated-security-fixes",
+  "check-runs",
+  "check-suites",
+  "code-quality",
+  "codespaces",
+  "collaborators",
+  "comments",
+  "commits",
+  "copilot",
+  "dependabot",
+  "dependency-graph",
+  "deployments",
+  "dispatches",
+  "environments",
+  "forks",
+  "generate",
+  "hooks",
+  "immutable-releases",
+  "interaction-limits",
+  "invitations",
+  "issues",
+  "keys",
+  "labels",
+  "milestones",
+  "notifications",
+  "pages",
+  "private-vulnerability-reporting",
+  "properties",
+  "rulesets",
+  "secret-scanning",
+  "security-advisories",
+  "stacks",
+  "statuses",
+  "subscription",
+  "topics",
+  "transfer",
+  "vulnerability-alerts",
+]);
+
+/** The writes with no commit of the parts that have some with one. */
+const QUIET_CALLS =
+  /^(?:git\/(?:blobs|commits|tags|trees)|branches\/.+\/protection(?:\/.+)?|code-scanning\/(?:agentic-autofixes|ai-scan|alerts\/[^/]+(?:\/autofix)?|codeql\/.+|default-setup|sarifs)|pulls(?:\/comments\/.+|\/[^/]+(?:\/(?:artifacts|codespaces|comments|copilot-code-review|requested_reviewers|reviews)(?:\/.+)?)?)?|releases\/(?:assets\/[^/]+|generate-notes|[^/]+\/(?:assets|reactions)))$/iu;
+
+/** What else GitHub's REST API writes, by the first word of its path: none of it is a repository's branch. */
+const QUIET_ROOTS: ReadonlySet<string> = new Set([
+  "agents",
+  "app",
+  "app-manifests",
+  "applications",
+  "credentials",
+  "enterprises",
+  "gists",
+  "installation",
+  "markdown",
+  "notifications",
+  "organizations",
+  "orgs",
+  "teams",
+  "user",
+  "users",
+]);
+
+const commitsAutofix: RestPuts = () =>
+  Effect.fail(
+    new Untold({ why: "GitHub makes the commit of an autofix itself" })
+  );
+
+const UNRECOGNIZED: Puts = Effect.fail(new Unrecognized());
+
+/** A REST write as its path says it: in a repository, by its path in the API and what it `puts` there by its fields. */
+interface RestCall {
+  puts: RestPuts;
+  repo: string;
+}
+
+/** A repository's writes that are the whole of their part's path, and put commits on a branch. */
+const WHOLE_PARTS: ReadonlyMap<string, RestPuts> = new Map([
+  ["", putsAnyNamed("default_branch")],
+  ["merge-upstream", syncsFork],
+  ["merges", putsNamed("head")],
+]);
+
+/** What a write of `part` of a repository, that may put commits on a branch, puts there; undefined for one that isn't known. */
+const partPuts = (
+  part: string,
+  [second = "", ...more]: readonly string[]
+): RestPuts | undefined => {
+  const last = (more.at(-1) ?? "").toLowerCase();
+  switch (part) {
+    case "git":
+      return second.toLowerCase() === "refs" ? putsNamed("sha") : undefined;
+    case "branches": {
+      const at = [second, ...more.slice(0, -1)].join("/");
+      return last === "rename"
+        ? (_reads, repo) => Effect.succeed([{ at, repo }])
+        : undefined;
+    }
+    case "releases":
+      return more.length === 0 ? putsAnyNamed("target_commitish") : undefined;
+    case "pulls":
+      return more.length === 1 ? pullPuts(second, last) : undefined;
+    case "code-scanning":
+      return last === "commits" ? commitsAutofix : undefined;
+    default:
+      return second === "" ? WHOLE_PARTS.get(part) : undefined;
+  }
+};
+
+/** What a REST write puts on a branch, `rest` being its path under its repository's. */
+const restPuts = (
+  method: string,
+  rest: readonly string[]
+): RestPuts | "nothing" => {
+  const [first = "", ...under] = rest;
+  const part = first.toLowerCase();
+  const isGone = method === "DELETE";
+  if (part === "contents") {
+    return writesFile(under.join("/"), isGone);
+  }
+  // What is taken away but a file puts no commit anywhere.
+  return isGone || QUIET_PARTS.has(part) || QUIET_CALLS.test(rest.join("/"))
+    ? "nothing"
+    : (partPuts(part, under) ?? (() => UNRECOGNIZED));
+};
+
 /**
- * What a REST write puts on a branch, `rest` being its path under its
- * repository's; undefined for one that puts nothing there, whatever its
+ * What the REST write of `method` at `path`, its words in order, puts on a
+ * branch; `nothing` where its path says that it puts none, whatever its
  * fields. By its path more than its method: GitHub takes a `POST` for a
  * `PATCH`.
  */
 export const restCall = (
   method: string,
-  rest: readonly string[]
-): RestPuts | undefined => {
-  const [first = "", second = "", ...more] = rest;
-  const last = (more.at(-1) ?? "").toLowerCase();
-  const isGone = method === "DELETE";
-  if (first.toLowerCase() === "contents") {
-    return writesFile(rest.slice(1).join("/"), isGone);
+  path: readonly string[]
+): RestCall | "nothing" => {
+  const [first = "", ...under] = path;
+  const root = first.toLowerCase();
+  // A repository by its name, or by its id, as GitHub redirects a renamed one.
+  const parts = { repos: 2, repositories: 1 }[root];
+  if (parts === undefined || under.length < parts) {
+    return QUIET_ROOTS.has(root)
+      ? "nothing"
+      : { puts: () => UNRECOGNIZED, repo: "" };
   }
-  if (isGone) {
-    return;
-  }
-  switch (first.toLowerCase()) {
-    case "":
-      return putsAnyNamed("default_branch");
-    case "git":
-      return second.toLowerCase() === "refs" ? putsNamed("sha") : undefined;
-    case "merges":
-      return putsNamed("head");
-    case "merge-upstream":
-      return syncsFork;
-    case "branches":
-      return last === "rename"
-        ? (_reads, repo) =>
-            Effect.succeed([
-              { at: [second, ...more.slice(0, -1)].join("/"), repo },
-            ])
-        : undefined;
-    case "releases":
-      return more.length === 0 && second !== "generate-notes"
-        ? putsAnyNamed("target_commitish")
-        : undefined;
-    case "pulls":
-      return more.length === 1 ? pullPuts(second, last) : undefined;
-    default:
-      return;
-  }
+  const puts = restPuts(method, under.slice(parts));
+  return puts === "nothing"
+    ? "nothing"
+    : {
+        puts,
+        repo: [root, ...under.slice(0, parts)]
+          .map(encodeURIComponent)
+          .join("/"),
+      };
 };
-
-/** `value` as the fields of an input object; none for anything else. */
-const fieldsIn = (value: unknown): Fields =>
-  Predicate.isObject(value) ? { ...value } : {};
-
-/** `value` as a list of input objects; GraphQL takes one for a list of one. */
-const listIn = (value: unknown): Fields[] =>
-  (Array.isArray(value) ? value : [value ?? []].flat()).map(fieldsIn);
 
 /** `fileChanges` of a `createCommitOnBranch`. */
 const editsIn = Effect.fnUntraced(function* (changes: unknown) {
@@ -350,15 +423,6 @@ const variablesOf = (
   ...given,
 });
 
-/** A call to GitHub's API that puts commits on a branch. */
-export interface Call {
-  /** Sets the call's field `field`, which it left out or empty. */
-  hold: (field: string, commit: string) => void;
-  /** What a refusal names it by. */
-  name: string;
-  puts: (reads: GitHubReads) => Puts;
-}
-
 /** The calls a request makes, and its body as they then stand: what was read is what goes. */
 export interface Asked {
   body: () => string;
@@ -385,11 +449,35 @@ const operationIn = (
   return runs && { document, runs };
 };
 
-/**
- * The calls GraphQL request `body` makes, wherever in its document they
- * stand; undefined for one that can't be read.
- */
-export const graphqlAsked = (body: Fields): Asked | undefined => {
+/** The fields `selected` has at its root, through any fragment: a mutation's own calls. */
+const rootFields = (
+  document: DocumentNode,
+  { selections }: SelectionSetNode,
+  within: readonly string[] = []
+): FieldNode[] =>
+  selections.flatMap((one) => {
+    if (one.kind === Kind.FIELD) {
+      return [one];
+    }
+    if (one.kind === Kind.INLINE_FRAGMENT) {
+      return rootFields(document, one.selectionSet, within);
+    }
+    const name = one.name.value;
+    return within.includes(name)
+      ? []
+      : document.definitions.flatMap((definition) =>
+          definition.kind === Kind.FRAGMENT_DEFINITION &&
+          definition.name.value === name
+            ? rootFields(document, definition.selectionSet, [...within, name])
+            : []
+        );
+  });
+
+/** The calls GraphQL request `body` makes, asking GitHub with `reads`; undefined for one that can't be read. */
+export const graphqlAsked = (
+  reads: GitHubReads,
+  body: Fields
+): Asked | undefined => {
   const given = body.variables ?? {};
   const read = operationIn(body);
   if (!(read && Predicate.isObject(given))) {
@@ -401,32 +489,32 @@ export const graphqlAsked = (body: Fields): Asked | undefined => {
   }
   const variables = variablesOf(runs, { ...given });
   const held = new Map<ValueNode, ObjectFieldNode>();
-  const calls: Call[] = [];
-  visit(document, {
-    Field: ({ arguments: args = [], name }) => {
-      const puts = MUTATIONS.get(name.value);
-      if (!puts) {
-        return;
+  const calls = rootFields(document, runs.selectionSet).flatMap(
+    ({ arguments: args = [], name: { value: name } }): Call[] => {
+      if (name === "__typename" || QUIET_MUTATIONS.has(name)) {
+        return [];
       }
       const input = args.find((one) => one.name.value === "input")?.value;
       const fields = fieldsIn(input && valueFromASTUntyped(input, variables));
-      calls.push({
-        hold: (field, commit) => {
-          if (input?.kind === Kind.VARIABLE) {
-            variables[input.name.value] = { ...fields, [field]: commit };
-          } else if (input) {
-            held.set(input, {
-              kind: Kind.OBJECT_FIELD,
-              name: { kind: Kind.NAME, value: field },
-              value: { kind: Kind.STRING, value: commit },
-            });
-          }
+      return [
+        {
+          hold: (field, commit) => {
+            if (input?.kind === Kind.VARIABLE) {
+              variables[input.name.value] = { ...fields, [field]: commit };
+            } else if (input) {
+              held.set(input, {
+                kind: Kind.OBJECT_FIELD,
+                name: { kind: Kind.NAME, value: field },
+                value: { kind: Kind.STRING, value: commit },
+              });
+            }
+          },
+          name: `\`${name}\``,
+          puts: MUTATIONS.get(name)?.(reads, fields) ?? UNRECOGNIZED,
         },
-        name: `\`${name.value}\``,
-        puts: (reads) => puts(reads, fields),
-      });
-    },
-  });
+      ];
+    }
+  );
   return {
     body: () =>
       JSON.stringify({
@@ -455,11 +543,11 @@ export const graphqlAsked = (body: Fields): Asked | undefined => {
   };
 };
 
-/** The call a REST write on `repo` makes, `name` saying which and `puts` what it puts there by its `fields`. */
+/** The call a REST write makes, `name` saying which, with its `fields`, asking GitHub with `reads`. */
 export const restAsked = (
+  reads: GitHubReads,
   name: string,
-  repo: string,
-  puts: RestPuts,
+  { puts, repo }: RestCall,
   fields: Fields
 ): Asked => ({
   body: () => JSON.stringify(fields),
@@ -469,12 +557,10 @@ export const restAsked = (
         fields[field] = commit;
       },
       name,
-      puts: (reads) => puts(reads, repo, fields),
+      puts: puts(reads, repo, fields),
     },
   ],
 });
-
-const inBase64 = (text: string): string => Buffer.from(text).toString("base64");
 
 /** The pull request that field `name` of a tool's call numbers. */
 const numbered = (
@@ -482,12 +568,10 @@ const numbered = (
   repo: string,
   fields: Fields,
   name: string
-) => {
-  const number = Number(fields[name]);
-  return Number.isInteger(number)
-    ? reads.pullAt(repo, String(number))
-    : Effect.fail(new Untold({ why: `it names no ${name}` }));
-};
+) =>
+  numberIn(fields, name).pipe(
+    Effect.flatMap((number) => reads.pullAt(repo, String(number)))
+  );
 
 /** `push_files`: a commit of ordinary files, on a branch that begins at the default one where it isn't there yet. */
 const pushesFiles: RestPuts = Effect.fnUntraced(
@@ -505,7 +589,7 @@ const pushesFiles: RestPuts = Effect.fnUntraced(
 );
 
 /** What each tool of GitHub's MCP server that puts commits on a branch puts there, by its arguments. */
-const TOOLS: Readonly<Record<CommittingTool, RestPuts>> = {
+const TOOLS: Readonly<Record<CommittingTool<"github">, RestPuts>> = {
   create_branch: (_reads, repo, fields) =>
     maybeTextIn(fields, "from_branch").pipe(Effect.map((at) => [{ at, repo }])),
   create_or_update_file: (reads, repo, fields) =>
@@ -536,24 +620,12 @@ const TOOLS: Readonly<Record<CommittingTool, RestPuts>> = {
     ),
 };
 
-/** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
-export const toolCall = (
-  tool: CommittingTool,
-  input: Fields,
-  held: Record<string, string>
-): Call => ({
-  hold: (field, commit) => {
-    held[field] = commit;
-  },
-  name: `\`${tool}\``,
-  puts: (reads) =>
+/** What `tool` puts there, asking GitHub with `reads`. */
+export const githubTool =
+  (reads: GitHubReads, tool: CommittingTool<"github">): ToolPuts =>
+  (fields) =>
     Effect.gen(function* () {
-      const names = Object.keys(input).map((one) => one.toLowerCase());
-      if (new Set(names).size < names.length) {
-        return yield* new Untold({ why: "it names a field twice" });
-      }
-      const owner = yield* textIn(input, "owner");
-      const repo = yield* textIn(input, "repo");
-      return yield* TOOLS[tool](reads, repoPath(`${owner}/${repo}`), input);
-    }),
-});
+      const owner = yield* textIn(fields, "owner");
+      const repo = yield* textIn(fields, "repo");
+      return yield* TOOLS[tool](reads, repoPath(`${owner}/${repo}`), fields);
+    });

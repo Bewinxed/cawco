@@ -9,7 +9,7 @@ export const ownConfigWords = {
   /** A commit that goes nowhere for it. */
   refused: (paths: readonly string[]) =>
     `${changed(paths, "origin's default branch")}. Put each back as the default branch has it in a new commit (\`git update-index --cacheinfo\` to its blob there, or \`git rm --cached\` one it doesn't have), then try again`,
-  /** Why a call to GitHub that would put such a commit on a branch of `repo` does not go ({@link githubCallWords}). */
+  /** Why a call to a forge that would put such a commit on a branch of `repo` does not go ({@link forgeCallWords}). */
   refusedAt: (repo: string, paths: readonly string[]) =>
     `${changed(paths, `the default branch of ${repo}`)}. Leave each out of the call, or, where a commit already has it, put it back as that branch has it in a new commit; then try again. A change to that config is the person's to make`,
   /** The session of a workspace cut again at such a commit. */
@@ -20,17 +20,27 @@ export const ownConfigWords = {
     "this machine has no copy of origin's default branch, so it can't tell whether its commits change config that a coding agent loads outside any boundary",
 };
 
-/** What is said of a call to GitHub that did not go, by its API or by a connection's tool: `call` names it (agent github-judge.ts, hub connection-judge.ts). */
-export const githubCallWords = {
+/** The way on for a commit whose call did not go. */
+const PUSH_IT = "make the change as a commit in the clone and `git push` it";
+
+/** What is said of a call to a forge that did not go, by its API or by a connection's tool: `call` names it (agent forge-judge.ts, hub connection-judge.ts). */
+export const forgeCallWords = {
   /** The machine that judges it runs a CawCo from before it could. */
   olderMachine: (machine: string) =>
-    `the commits it makes are judged on this session's machine, and CawCo on ${machine} is too old to. Update it there, or make the change as a commit in the clone and \`git push\` it`,
-  refused: (call: string, why: string) =>
-    `cawco: ${call} was not sent to GitHub: ${why}`,
+    `the commits it makes are judged on this session's machine, and CawCo on ${machine} is too old to. Update it there, or ${PUSH_IT}`,
+  /** `to`: the forge, as a sentence names it. */
+  refused: (call: string, to: string, why: string) =>
+    `cawco: ${call} was not sent to ${to}: ${why}`,
   /** The machine that judges it did not answer, as `silence` says. */
   silentMachine: (silence: string) =>
     `the commits it makes are judged on this session's machine, and ${silence}. Try again once it answers`,
   /** What it would put on a branch can't be told. */
   unknown: (why: string) =>
-    `this machine can't tell whether its commits change config that a coding agent loads outside any boundary: ${why}. Try again, or make the change as a commit in the clone and \`git push\` it`,
+    `this machine can't tell whether its commits change config that a coding agent loads outside any boundary: ${why}. Try again, or ${PUSH_IT}`,
+  /** A tool that writes, on a forge that CawCo has no table of (core forge-tools.ts). */
+  unknownForge: `CawCo doesn't know this forge, so it can't tell what its tools put on a branch, and a workspace's session only reads with them. To change files there, ${PUSH_IT}`,
+  /** A connection that doesn't say which address its forge is at: a GitHub Enterprise's, or a Gitea's before its server was asked. */
+  unknownHost: `CawCo can't tell which address this connection's forge is at, so it can't judge the commits it makes. To change files there, ${PUSH_IT}`,
+  /** A call that writes, on a forge it knows, that is in no table. */
+  unrecognized: `CawCo doesn't know this call, so it can't tell whether it puts commits on a branch. To change files, ${PUSH_IT}`,
 };

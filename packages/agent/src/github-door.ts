@@ -16,9 +16,9 @@
  * stays on this side.
  *
  * A write it signs is judged first, as a push at the git door is
- * (github-judge.ts): one that puts commits on a branch goes on as it was
- * judged, or is refused in words that gh prints. A read is not, as a fetch
- * is not.
+ * (forge-judge.ts): one that puts commits on a branch goes on as it was
+ * judged, or is refused in words that gh prints, as is one that nothing knows.
+ * A read is not judged, as a fetch is not.
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,7 +26,7 @@ import { workspaceDoorDir } from "@cawco/core/paths/workspace";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Effect, Exit, Scope } from "effect";
 import { runPromise, runSync } from "./daemon-runtime";
-import { judgedWrite } from "./github-judge";
+import { judgedWrite } from "./forge-judge";
 import { hostGhToken } from "./host-gh";
 import { socketPlace } from "./tool-door";
 

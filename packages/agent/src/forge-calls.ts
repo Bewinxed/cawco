@@ -1,0 +1,130 @@
+/**
+ * What a call to a forge puts on a branch, as the judge takes it
+ * (forge-judge.ts), and how a call's fields are read. Each forge's calls are
+ * its own file's: github-calls.ts, gitlab-calls.ts, gitea-calls.ts.
+ */
+import { posix } from "node:path";
+import { Effect, Predicate, Schema } from "effect";
+
+/** What a call puts on a branch can't be told, `why` in words: nothing that turns on it goes. */
+export class Untold extends Schema.TaggedError<Untold>()("Untold", {
+  why: Schema.String,
+}) {}
+
+/** A call that writes, and that no forge's table has: it may put commits anywhere. */
+export class Unrecognized extends Schema.TaggedError<Unrecognized>()(
+  "Unrecognized",
+  {}
+) {}
+
+export type Fields = Record<string, unknown>;
+
+/** A file a call writes into the commit it makes, its content in Base64; one with none is taken away. */
+export interface Edit {
+  content?: string;
+  /** Its mode where the call sets it; else it keeps the one it has. */
+  mode?: string;
+  path: string;
+}
+
+/** The `content` of a file the call changes without giving it whole: what it then holds is nobody's to say, so it is like no other. */
+export const UNGIVEN = "?";
+
+/** Commits a call puts on a branch of `repo`. */
+export interface Put {
+  /** The commit, by its id, a branch's name or a whole ref; the default branch's where the call names none. */
+  at?: string;
+  /** What the call changes on top of it. */
+  edits?: readonly Edit[];
+  /** The field that holds the call to the commit that was judged, where it left it out. */
+  heldBy?: string;
+  /** As its forge's address has it, `<owner>/<name>`; of GitHub's, its path in the API. */
+  repo: string;
+}
+
+/** What a call puts on branches; none, or why it can't be told. */
+export type Puts = Effect.Effect<readonly Put[], Unrecognized | Untold>;
+
+/** A call that may put commits on a branch. */
+export interface Call {
+  /** Sets the call's field `field`, which it left out or empty. */
+  hold: (field: string, commit: string) => void;
+  /** What a refusal names it by. */
+  name: string;
+  puts: Puts;
+}
+
+/** What a connection's tool puts on branches of the forge at `origin`, by its arguments. */
+export type ToolPuts = (fields: Fields, origin: string) => Puts;
+
+/** Field `name` of a call as the text it must be. */
+export const textIn = (
+  fields: Fields,
+  name: string
+): Effect.Effect<string, Untold> => {
+  const value = fields[name];
+  return typeof value === "string" && value !== ""
+    ? Effect.succeed(value)
+    : Effect.fail(new Untold({ why: `it names no ${name}` }));
+};
+
+/** Field `name` of a call where it has one; an empty one is none, as every forge here reads it. */
+export const maybeTextIn = (
+  fields: Fields,
+  name: string
+): Effect.Effect<string | undefined, Untold> =>
+  fields[name] === undefined || fields[name] === null || fields[name] === ""
+    ? Effect.succeed(undefined)
+    : textIn(fields, name);
+
+/** Field `name` of a call as the whole number it must be. */
+export const numberIn = (
+  fields: Fields,
+  name: string
+): Effect.Effect<number, Untold> => {
+  const value = Number(fields[name] ?? Number.NaN);
+  return Number.isInteger(value)
+    ? Effect.succeed(value)
+    : Effect.fail(new Untold({ why: `it names no ${name}` }));
+};
+
+/** `value` as the fields of an object; none for anything else. */
+export const fieldsIn = (value: unknown): Fields =>
+  Predicate.isObject(value) ? { ...value } : {};
+
+/** `value` as a list of objects; GraphQL takes one for a list of one. */
+export const listIn = (value: unknown): Fields[] =>
+  (Array.isArray(value) ? value : [value ?? []].flat()).map(fieldsIn);
+
+const LEADING_SLASHES = /^\/+/u;
+
+/** A path of a repository as its tree names it. */
+export const treePath = (path: string): string =>
+  posix.normalize(path).replace(LEADING_SLASHES, "");
+
+export const inBase64 = (text: string): string =>
+  Buffer.from(text).toString("base64");
+
+/** The one put of `at` in `repo`. */
+export const putAt = (repo: string, at: Effect.Effect<string, Untold>): Puts =>
+  at.pipe(Effect.map((rev) => [{ at: rev, repo }]));
+
+/** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
+export const toolCall = (
+  tool: string,
+  input: Fields,
+  puts: Puts,
+  held: Record<string, string>
+): Call => {
+  const names = Object.keys(input).map((name) => name.toLowerCase());
+  return {
+    hold: (field, commit) => {
+      held[field] = commit;
+    },
+    name: `\`${tool}\``,
+    puts:
+      new Set(names).size < names.length
+        ? Effect.fail(new Untold({ why: "it names a field twice" }))
+        : puts,
+  };
+};

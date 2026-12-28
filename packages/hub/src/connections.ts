@@ -1884,8 +1884,8 @@ export const createConnections = (deps: ConnectionsDeps) => {
     }
     const judged = await deps.judged(
       actor,
-      row(parsed.connection),
-      tool.name,
+      view(row(parsed.connection)),
+      tool,
       args
     );
     if ("refused" in judged) {

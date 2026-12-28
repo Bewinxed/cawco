@@ -241,6 +241,7 @@ import type {
   ForgeItemSaid as ForgeItemSaidType,
   ForgeReadVerdict as ForgeReadVerdictType,
 } from "./forge-read";
+import type { ForgeToolVerdict as ForgeToolVerdictType } from "./forge-tools";
 import type {
   ParkedAsk as ParkedAskType,
   PermissionRequestFrame as PermissionRequestFrameType,
@@ -250,7 +251,6 @@ import type {
   ForgeAsk as ForgeAskType,
   ForgeVerdict as ForgeVerdictType,
 } from "./git-post";
-import type { GithubToolVerdict as GithubToolVerdictType } from "./github-calls";
 import type { GoneStore as GoneStoreType } from "./gone-store";
 import type {
   AgentBusyReport as AgentBusyReportType,
@@ -743,6 +743,7 @@ import type {
   ForgeIdOutput,
   ForgeItemSaidOutput,
   ForgeReadVerdictOutput,
+  ForgeToolVerdictOutput,
   ForgeVerdictOutput,
   FormNameOutput,
   FormOutput,
@@ -766,7 +767,6 @@ import type {
   GithubProjectOutput,
   GithubStatusesAddedOutput,
   GithubStatusStagesOutput,
-  GithubToolVerdictOutput,
   GoneStoreOutput,
   GuideLineOutput,
   HarnessBlockTypeOutput,
@@ -1447,6 +1447,7 @@ prove<
     Same<MirrorStateOutput, MirrorStateType>,
     Same<ForgeItemSaidOutput, ForgeItemSaidType>,
     Same<ForgeReadVerdictOutput, ForgeReadVerdictType>,
+    Same<ForgeToolVerdictOutput, ForgeToolVerdictType>,
     Same<MadeCommentOutput, MadeCommentType>,
     Same<LinkKindOutput, LinkKindType>,
     Same<ItemRefOutput, ItemRefType>,
@@ -1464,7 +1465,6 @@ prove<
     Same<GhRepoLookupOutput, GhRepoLookupType>,
     Same<GhTokenOutput, GhTokenType>,
     Same<GitChangesOutput, GitChangesType>,
-    Same<GithubToolVerdictOutput, GithubToolVerdictType>,
     Same<GoneStoreOutput, GoneStoreType>,
     Same<HarnessCapabilitiesOutput, HarnessCapabilitiesType>,
     Same<SignInFaultOutput, SignInFaultType>,

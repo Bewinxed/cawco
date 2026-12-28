@@ -95,8 +95,8 @@ import type {
 } from "./folder-move";
 import type { FolderWorkRead } from "./folder-work";
 import type { ForgeReadAsk, ForgeReadVerdict } from "./forge-read";
+import type { ForgeToolCall, ForgeToolVerdict } from "./forge-tools";
 import type { ForgeAsk, ForgeVerdict } from "./git-post";
-import type { GithubToolCall, GithubToolVerdict } from "./github-calls";
 import type { AgentBusyReport, SessionCredentialInstall } from "./harness";
 import type { AgyAccountRecord } from "./harness/agy-account";
 import type { EffortLevel, HarnessKind, ModelInfo } from "./harness/kinds";
@@ -473,9 +473,9 @@ interface ControlTable {
     [from: string, into: string, expected: AccountIdentity],
     AccountJoinedOn
   >;
-  judgeGithubTool: Entry<
-    [workspace: WorkspaceRef, call: GithubToolCall],
-    GithubToolVerdict
+  judgeForgeTool: Entry<
+    [workspace: WorkspaceRef, call: ForgeToolCall],
+    ForgeToolVerdict
   >;
   keepConversations: Entry<
     [request: KeepConversationsRequest],

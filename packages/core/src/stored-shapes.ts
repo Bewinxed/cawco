@@ -3853,6 +3853,22 @@ const ForgeReadVerdictShape = /* @__PURE__ */ builtOnUse(() =>
 export const ForgeReadVerdictSchema = ForgeReadVerdictShape;
 export type ForgeReadVerdictOutput = z.output<typeof ForgeReadVerdictShape>;
 
+const ForgeToolVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        held: z.record(z.string(), z.string()),
+        kind: z.literal("sent"),
+      }),
+      z.object({ kind: z.literal("refused"), why: z.string() }),
+    ]),
+    "ForgeToolVerdict",
+    "packages/core/src/forge-tools.ts"
+  )
+);
+export const ForgeToolVerdictSchema = ForgeToolVerdictShape;
+export type ForgeToolVerdictOutput = z.output<typeof ForgeToolVerdictShape>;
+
 const MadeCommentShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ at: z.number(), id: z.string(), url: z.string() }),
@@ -4109,22 +4125,6 @@ const GitChangesShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export const GitChangesSchema = GitChangesShape;
 export type GitChangesOutput = z.output<typeof GitChangesShape>;
-
-const GithubToolVerdictShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.union([
-      z.object({
-        held: z.record(z.string(), z.string()),
-        kind: z.literal("sent"),
-      }),
-      z.object({ kind: z.literal("refused"), why: z.string() }),
-    ]),
-    "GithubToolVerdict",
-    "packages/core/src/github-calls.ts"
-  )
-);
-export const GithubToolVerdictSchema = GithubToolVerdictShape;
-export type GithubToolVerdictOutput = z.output<typeof GithubToolVerdictShape>;
 
 const GoneStoreShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

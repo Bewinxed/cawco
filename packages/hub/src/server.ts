@@ -84,13 +84,13 @@ import { isFleetProject } from "@cawco/core/fleet-project";
 import { maskMcpServer } from "@cawco/core/fleet-secrets";
 import { pulseAtWork, pulseInCall } from "@cawco/core/fleet-watch";
 import { CONTROL_FORGE_READ } from "@cawco/core/forge-read";
+import { CONTROL_JUDGE_FORGE_TOOL } from "@cawco/core/forge-tools";
 import type {
   ArrivingAsk,
   FramePayload,
   StoredFrame,
 } from "@cawco/core/frames";
 import { CONTROL_GIT_POST, type ForgeAsk } from "@cawco/core/git-post";
-import { CONTROL_JUDGE_GITHUB_TOOL } from "@cawco/core/github-calls";
 import type { HandoverCommand, HandoverEvent } from "@cawco/core/handover";
 import type { HarnessReport, NamedHarnessReport } from "@cawco/core/harness";
 import {
@@ -12664,7 +12664,7 @@ export const createServer = (
       judge: (machineId, workspace, call) =>
         hubRead(
           machineId,
-          CONTROL_JUDGE_GITHUB_TOOL,
+          CONTROL_JUDGE_FORGE_TOOL,
           [workspace, call],
           "the judge of a connection's call"
         ),

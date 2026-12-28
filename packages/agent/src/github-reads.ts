@@ -2,9 +2,9 @@
  * What GitHub holds, read through its API with the host's own sign-in: which
  * commit a name is, and, for a repository this host has no pool of, what a
  * commit brings to it. A call that puts commits on a branch is judged by it
- * (github-judge.ts). Each read is a round trip, so those that need nothing of
+ * (forge-judge.ts). Each read is a round trip, so those that need nothing of
  * each other go at once; the commits of a workspace's own origin are read
- * here on disk instead (origin-commits.ts).
+ * here on disk instead (repo-commits.ts).
  */
 import { OLD_HISTORY } from "@cawco/core/rewritten-history";
 import { gitDoorWords } from "@cawco/core/words/git-door";
@@ -16,12 +16,8 @@ import {
 } from "@cawco/providers/github/client";
 import { Effect, Predicate, Schema } from "effect";
 import { EMPTY, LINK, type Standing, type Tree } from "./default-branch";
+import { Untold } from "./forge-calls";
 import { fromPromise, type Rejected } from "./rejected";
-
-/** What GitHub was asked and could not say, in words: nothing that turns on it goes. */
-export class Untold extends Schema.TaggedError<Untold>()("Untold", {
-  why: Schema.String,
-}) {}
 
 /** A pull request: its repository, the commit at its head, and the branch it goes to. */
 export interface Pull {
