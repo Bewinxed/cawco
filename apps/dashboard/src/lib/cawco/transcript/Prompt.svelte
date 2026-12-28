@@ -104,6 +104,7 @@
     keepAskDraft,
     questionDrafts,
   } from "../ask-drafts.svelte";
+  import Coded from "../Coded.svelte";
   import { machineName, sessionProjectName } from "../home/home-state.svelte";
   import Markdown from "../Markdown.svelte";
   import MessageBody from "../MessageBody.svelte";
@@ -1357,7 +1358,9 @@
       <!-- What will happen, in the title's weight: the line the grant is
            made on. What it acts on, where it is one thing (a page, a file,
            a search, another server's tool), stands as its reference after
-           the verb (AskSubject). -->
+           the verb (AskSubject). Over a command it is a sentence, with the
+           code it names in backticks; any other quotes the call's input (a
+           search's pattern), whose backticks are its own. -->
       <p
         data-slot="lede"
         class="type-label text-tx max-w-measure wrap-anywhere text-pretty"
@@ -1367,6 +1370,8 @@
             {input}
             subject={presentation.subject}
             toolName={request.toolName}
+          />{:else if command}<Coded
+            text={presentation.summary}
           />{:else}{presentation.summary}{/if}
       </p>
       <!-- How much it changes and where, under it. -->
