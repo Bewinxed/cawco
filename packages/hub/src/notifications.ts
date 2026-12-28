@@ -1173,7 +1173,12 @@ export const createNotifications = ({
       const before = machines.get(machineId);
       keepMachine(machineId, {
         state: activity.state,
-        inputAt: sameInput(now - activity.idleMs, before?.inputAt ?? null),
+        // An agent that only knows it heard nothing since it began to listen
+        // moves no last input: the one kept from before it stands.
+        inputAt:
+          activity.atLeast && before
+            ? before.inputAt
+            : sameInput(now - activity.idleMs, before?.inputAt ?? null),
         lockedAt: lockSince(before, activity.state, now),
         source: activity.source,
         at: now,

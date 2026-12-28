@@ -203,8 +203,14 @@ interface IdleSource {
   /** Lets go of what it holds open (a compositor connection), when it holds any. */
   readonly close?: () => void;
   readonly name: string;
-  /** The idle time now, ms; undefined when it could not be read. */
-  readonly read: () => Promise<number | undefined>;
+  /** The idle time now; undefined when it could not be read. */
+  readonly read: () => Promise<IdleReading | undefined>;
+}
+
+/** An idle time, ms, and whether it is only the time listened for (core `MachineActivity.atLeast`). */
+interface IdleReading {
+  readonly atLeast?: boolean;
+  readonly ms: number;
 }
 
 /** The Wayland socket the agent's session names: `$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY`. */
@@ -221,7 +227,11 @@ const waylandSocket = (): string | undefined => {
 /**
  * The compositor's input idle (ext-idle-notify-v1): one notification at
  * {@link IDLE_AFTER_MS}; idled means idle since then less the threshold,
- * resumed means in use. Undefined when the socket or the global is not there.
+ * resumed means in use. It counts from its own making, so until it has said
+ * either, or stayed silent past the threshold (input came meanwhile), the
+ * last input is not known: taken for one just now, every restart of the
+ * agent brought a person who was away back. Undefined when the socket or the
+ * global is not there.
  */
 const waylandIdle = async (): Promise<IdleSource | undefined> => {
   const path = waylandSocket();
@@ -263,12 +273,15 @@ const waylandIdle = async (): Promise<IdleSource | undefined> => {
     const notification = await (input
       ? notifier.get_input_idle_notification(IDLE_AFTER_MS, seat)
       : notifier.get_idle_notification(IDLE_AFTER_MS, seat));
+    const listeningAt = Date.now();
     let idledAt: number | undefined;
+    let inputHeard = false;
     notification.on("idled", () => {
       idledAt = Date.now();
     });
     notification.on("resumed", () => {
       idledAt = undefined;
+      inputHeard = true;
     });
     return {
       name: `ext-idle-notify-v1 v${notifier.version}${input ? " (input idle)" : ""}`,
@@ -280,9 +293,18 @@ const waylandIdle = async (): Promise<IdleSource | undefined> => {
         if (lost !== undefined) {
           return Promise.resolve(undefined);
         }
-        return Promise.resolve(
-          idledAt === undefined ? 0 : Date.now() - idledAt + IDLE_AFTER_MS
-        );
+        if (idledAt !== undefined) {
+          return Promise.resolve({
+            ms: Date.now() - idledAt + IDLE_AFTER_MS,
+            atLeast: !inputHeard,
+          });
+        }
+        const listened = Date.now() - listeningAt;
+        if (!inputHeard && listened < IDLE_AFTER_MS + LOOK_MS) {
+          return Promise.resolve({ ms: listened, atLeast: true });
+        }
+        inputHeard = true;
+        return Promise.resolve({ ms: 0 });
       },
     };
   } catch {
@@ -308,7 +330,7 @@ const mutterIdle = async (): Promise<IdleSource | undefined> => {
     name: "org.gnome.Mutter.IdleMonitor",
     read: async () => {
       const [ms] = (await busctl(args)) ?? [];
-      return typeof ms === "number" ? ms : undefined;
+      return typeof ms === "number" ? { ms } : undefined;
     },
   };
 };
@@ -331,7 +353,7 @@ const x11Idle = async (): Promise<IdleSource | undefined> => {
     name: "org.freedesktop.ScreenSaver.GetSessionIdleTime",
     read: async () => {
       const [ms] = (await busctl(args)) ?? [];
-      return typeof ms === "number" ? ms : undefined;
+      return typeof ms === "number" ? { ms } : undefined;
     },
   };
 };
@@ -410,7 +432,7 @@ const macIdle = async (): Promise<IdleSource | undefined> => {
     }
     return {
       name: "CGEventSourceSecondsSinceLastEventType",
-      read: () => Promise.resolve(Math.round(seconds() * 1000)),
+      read: () => Promise.resolve({ ms: Math.round(seconds() * 1000) }),
     };
   } catch {
     // No CoreGraphics to open: this Mac has no idle source.
@@ -530,15 +552,36 @@ export const watchActivity = async (): Promise<Activity> => {
       .join(" + ");
   console.info(presenceLogWords.reading(sourceOf(idle)));
 
+  /** A reading kept as the last, and told to every listener when the state changed. */
+  const say = (reading: IdleReading, locked: boolean): void => {
+    const { atLeast = false, ms: idleMs } = reading;
+    const state = stateOf(idleMs, locked, power.asleep());
+    if (atLeast && state === "active") {
+      // Whether anyone is there is not known yet: nothing is said of it.
+      return;
+    }
+    const changed = state !== last?.state;
+    const source = idle ? sourceOf(idle) : "";
+    last = { state, idleMs, source, ...(atLeast ? { atLeast } : {}) };
+    if (changed) {
+      console.info(
+        `[activity] ${state} (idle ${Math.round(idleMs / 1000)}s, ${source})`
+      );
+      for (const listener of listeners) {
+        listener(last);
+      }
+    }
+  };
+
   const look = async (): Promise<void> => {
     if (stopped) {
       return;
     }
-    const [idleMs, locked] = await Promise.all([
+    const [reading, locked] = await Promise.all([
       idle ? idle.read() : Promise.resolve(undefined),
       lock ? lock() : Promise.resolve(false),
     ]);
-    if (idleMs === undefined) {
+    if (reading === undefined) {
       // Stopped answering (the compositor restarted): nothing is said of
       // the desktop until a source answers again.
       if (last !== undefined) {
@@ -550,18 +593,7 @@ export const watchActivity = async (): Promise<Activity> => {
       idle = await find();
       return;
     }
-    const state = stateOf(idleMs, locked ?? false, power.asleep());
-    const changed = state !== last?.state;
-    const source = idle ? sourceOf(idle) : "";
-    last = { state, idleMs, source };
-    if (changed) {
-      console.info(
-        `[activity] ${state} (idle ${Math.round(idleMs / 1000)}s, ${source})`
-      );
-      for (const listener of listeners) {
-        listener(last);
-      }
-    }
+    say(reading, locked ?? false);
   };
 
   held.push(

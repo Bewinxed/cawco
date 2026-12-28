@@ -145,6 +145,11 @@ export interface PresenceBeat {
  * input there; `source` names what read it, for the hub's log.
  */
 export interface MachineActivity {
+  /**
+   * `idleMs` is only how long the agent has heard no input since it began to
+   * listen: the last input was before that, nobody there knows when.
+   */
+  readonly atLeast?: boolean;
   readonly idleMs: number;
   readonly source: string;
   readonly state: MachineState;

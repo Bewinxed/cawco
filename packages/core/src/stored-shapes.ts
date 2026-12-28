@@ -4795,6 +4795,7 @@ export type MachineStateOutput = z.output<typeof MachineStateShape>;
 const MachineActivityShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
+      atLeast: z.boolean().optional(),
       idleMs: z.number(),
       source: z.string(),
       state: MachineStateShape.unwrap(),
