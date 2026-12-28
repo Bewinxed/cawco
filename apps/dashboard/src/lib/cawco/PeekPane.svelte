@@ -11,6 +11,7 @@
 </script>
 
 <script lang="ts">
+  import { codedSpoken } from "@cawco/core/coded";
   import { detach } from "@cawco/core/detach";
   import { machineLabel } from "@cawco/core/machine-names";
   import { nameWords } from "@cawco/core/name-words";
@@ -480,6 +481,11 @@
     {const summary = $derived(
       question ? "asked a question" : request.presentation.summary
     )}
+    <!-- The summary as a screen reader says it: over a command, the code it
+         names without the backticks PermissionSummary sets it by. -->
+    {const spoken = $derived(
+      request.presentation.command ? codedSpoken(summary) : summary
+    )}
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
          slab"), in the needs-you pair, inset on the peek's own margins. -->
     <div
@@ -521,14 +527,14 @@
           likely={{
             "aria-label": `${
               request.browserAsk ? askWords.takeOver : "Approve"
-            } ${summary}`,
+            } ${spoken}`,
             "data-approve": true,
             icon: IconTick,
             label: request.browserAsk ? askWords.takeOver : "Approve",
             onclick: () => accept(request),
           }}
           other={{
-            "aria-label": `Deny ${summary}`,
+            "aria-label": `Deny ${spoken}`,
             "data-deny": true,
             icon: IconClose,
             label: "Deny",

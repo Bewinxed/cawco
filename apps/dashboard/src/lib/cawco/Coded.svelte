@@ -5,15 +5,11 @@
    * app's `coded` sets it. The words around it keep the type they stand in,
    * and a backtick with no other to close it is one of them.
    */
+  import { codedRuns } from "@cawco/core/coded";
+
   let { text }: { text: string } = $props();
 
-  const runs = $derived(
-    text.split("`").map((words, at, { length }) => {
-      const opened = at % 2 === 1;
-      const code = opened && at < length - 1;
-      return { code, words: opened && !code ? `\`${words}` : words };
-    })
-  );
+  const runs = $derived(codedRuns(text));
 </script>
 
 {#each runs as run, at (at)}{#if run.code}<code class="type-code"
