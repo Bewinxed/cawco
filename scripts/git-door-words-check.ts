@@ -20,9 +20,23 @@
  * - Law B: git lists, in the command scope, exactly the config the case
  *   expects, in order, and srt's own before it when given.
  *
+ * The clone's own origin across the network is rewritten in a file git
+ * includes in that clone's git dir alone (agent hub-git.ts
+ * `originRuleWords`, `originRuleText`). For origins holding each character
+ * a config file quotes (`"` and `\`, with the `'` and `!` above):
+ *
+ * - Law C: git reads that file (`git config --file <it> --list`) as exactly
+ *   the one rewrite of the origin to `cawco::`.
+ *
  * Run by `bun run check` (scripts/check.ts); it fails on any law broken.
  */
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { keepBothConfig } from "../packages/core/src/kept-both";
@@ -67,7 +81,8 @@ const scratch = mkdtempSync(join(tmpdir(), "git-door-words-"));
 // No hub as the module loads, so it reads no hub's kept git origins
 // (git-credential.ts `keptOrigins`): each case names its own.
 delete process.env.CAWCO_HUB_URL;
-const { gitDoorEnv } = await import("../packages/agent/src/hub-git");
+const { gitDoorEnv, originRuleOf, originRuleText } =
+  await import("../packages/agent/src/hub-git");
 
 /** git's environment with none of this process's own git config: only `words`, if any. */
 const gitEnv = (words?: string): Record<string, string> => ({
@@ -99,37 +114,52 @@ const cloneWith = (name: string, url: string): string => {
   return at;
 };
 
-const cases: { expected: string[]; hub: boolean; name: string; url: string }[] =
-  [
-    {
-      name: "no hub known",
-      hub: false,
-      url: OUTSIDE,
-      expected: ALWAYS,
-    },
-    {
-      name: "an origin across the network",
-      hub: true,
-      url: OUTSIDE,
-      expected: [
-        HUB_REWRITE,
-        `url.cawco::${OUTSIDE}.insteadof=${OUTSIDE}`,
-        ...ALWAYS,
-      ],
-    },
-    {
-      name: "an origin on the hub",
-      hub: true,
-      url: `${HUB_GIT}probe`,
-      expected: [HUB_REWRITE, ...LFS, ...ALWAYS],
-    },
-    {
-      name: "an origin on a local path",
-      hub: true,
-      url: join(scratch, "elsewhere.git"),
-      expected: [HUB_REWRITE, ...ALWAYS],
-    },
-  ];
+/** The include of workspace `id`'s origin rule in the clone at `clone`'s git dir, for each spelling of it (its path, its real path). */
+const originInclude = (id: string, clone: string): string[] => {
+  const gitDir = join(clone, ".git");
+  return [...new Set([gitDir, realpathSync(gitDir)])].map(
+    (spelled) => `includeif.gitdir:${spelled}.path=${originRuleOf(id)}`
+  );
+};
+
+const cases: {
+  expected: (clone: string) => string[];
+  hub: boolean;
+  name: string;
+  url: string;
+}[] = [
+  {
+    name: "no hub known",
+    hub: false,
+    url: OUTSIDE,
+    expected: () => ALWAYS,
+  },
+  {
+    name: "an origin across the network",
+    hub: true,
+    url: OUTSIDE,
+    expected: (clone) => [
+      HUB_REWRITE,
+      ...originInclude("gdw1", clone),
+      ...ALWAYS,
+    ],
+  },
+  {
+    name: "an origin on the hub",
+    hub: true,
+    url: `${HUB_GIT}probe`,
+    expected: () => [HUB_REWRITE, ...LFS, ...ALWAYS],
+  },
+  {
+    name: "an origin on a local path",
+    hub: true,
+    url: join(scratch, "elsewhere.git"),
+    expected: () => [HUB_REWRITE, ...ALWAYS],
+  },
+];
+
+/** Origins whose rewrite git must read back whole (Law C). */
+const RULE_ORIGINS = [OUTSIDE, 'https://forge.probe.test/say"what\\now.git'];
 
 const broken: string[] = [];
 try {
@@ -141,12 +171,13 @@ try {
     }
     const clone = cloneWith(`clone-${index}`, one.url);
     const words = gitDoorEnv(`gdw${index}`, clone).CAWCO_GIT_PARAMETERS;
-    for (const [given, value, expected] of [
-      ["alone", words, one.expected],
+    const expected = one.expected(clone);
+    for (const [given, value, listedExpected] of [
+      ["alone", words, expected],
       [
         "after srt's own",
         `${SRT} ${words}`,
-        ["http.proxyauthmethod=basic", ...one.expected],
+        ["http.proxyauthmethod=basic", ...expected],
       ],
     ] as const) {
       const listed = Bun.spawnSync(
@@ -166,11 +197,26 @@ try {
         .split("\n")
         .filter((line) => line.startsWith("command\t"))
         .map((line) => line.slice("command\t".length));
-      if (JSON.stringify(command) !== JSON.stringify(expected)) {
+      if (JSON.stringify(command) !== JSON.stringify(listedExpected)) {
         broken.push(
-          `Law B, ${one.name}, ${given}: git read\n    ${command.join("\n    ")}\n  where the case expects\n    ${expected.join("\n    ")}`
+          `Law B, ${one.name}, ${given}: git read\n    ${command.join("\n    ")}\n  where the case expects\n    ${listedExpected.join("\n    ")}`
         );
       }
+    }
+  }
+  for (const [index, origin] of RULE_ORIGINS.entries()) {
+    const file = join(scratch, `origin-${index}.gitconfig`);
+    writeFileSync(file, originRuleText(origin));
+    const listed = Bun.spawnSync(["git", "config", "--file", file, "--list"], {
+      cwd: scratch,
+      env: gitEnv(),
+    });
+    const said = listed.stdout.toString().trim();
+    const expected = `url.cawco::${origin}.insteadof=${origin}`;
+    if (listed.exitCode !== 0 || said !== expected) {
+      broken.push(
+        `Law C, ${origin}: git read the origin's rule as\n    ${`${said}${listed.stderr.toString()}`.trim()}\n  where it expects\n    ${expected}`
+      );
     }
   }
 } finally {
@@ -184,5 +230,5 @@ if (broken.length > 0) {
   process.exit(1);
 }
 console.log(
-  `git-door-words-check: the workspace's git config words parse in git (${cases.length} cases, each alone and after srt's own)`
+  `git-door-words-check: the workspace's git config words parse in git (${cases.length} cases, each alone and after srt's own), and git reads the origin's rule whole (${RULE_ORIGINS.length} origins)`
 );

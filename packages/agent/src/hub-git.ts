@@ -34,8 +34,8 @@
  * stores are hidden, no key agent is reached, no command gets a forge's
  * token), so every remote across the network is
  * reached the same way, whatever its host or transport: the clone's own
- * origin (`https://`, `ssh://`, scp-like) is rewritten to this helper too
- * ({@link gitDoorEnv}), and the door, which speaks git's helper protocol
+ * origin (`https://`, `ssh://`, scp-like) is rewritten to this helper too,
+ * in the clone's own git dir ({@link gitDoorEnv}), and the door, which speaks git's helper protocol
  * itself for such a remote, runs the host's own git against it with the
  * host's own credential ({@link hostGitEnv}). Every push across the
  * network comes here too ({@link DOOR_PUSH}), on any host, and
@@ -1095,10 +1095,11 @@ type DoorTarget = { kind: "hub" } | { kind: "host"; origin: boolean };
 const SPELLED_ENDS = /(?:\.git)?\/*$/u;
 
 /**
- * `url` as every spelling of its repository is compared, whole: git sends the
- * door each URL that begins as the origin does (`insteadOf`, git-config(1)), so
- * for an origin `/me/app` it is asked for `/me/app-private` too, which is
- * another repository.
+ * `url` as every spelling of its repository is compared, whole: git in the
+ * clone's own git dir sends the door each URL that begins as the origin does
+ * (`insteadOf`, git-config(1); {@link originRuleWords}), so for an origin
+ * `/me/app` it is asked for `/me/app-private` too, which is another
+ * repository.
  */
 const asOneRemote = (url: string): string => url.replace(SPELLED_ENDS, "");
 
@@ -1925,6 +1926,7 @@ export const openGitDoor = async (ref: WorkspaceRef): Promise<void> => {
     }
   );
   await writeStateFile(sshRefusalOf(ref.id), SSH_REFUSAL, { mode: 0o755 });
+  await writeOriginRule(ref);
   const path = gitDoorOf(ref.id);
   await prepareDoor(path);
   const server = createServer({ allowHalfOpen: true }, (socket) =>
@@ -1982,6 +1984,72 @@ const originOf = (id: string, clone: string): string =>
     .stdout.toString()
     .trim();
 
+/** Whether a clone's `origin` is across the network and not the hub: one the door signs in to on the host. */
+const isOutsideOrigin = (origin: string): boolean =>
+  !isHubRemote(origin) && isNetworkRemote(origin);
+
+/**
+ * Where workspace `id`'s git reads the rule that sends its clone's own
+ * origin across the network to the door ({@link originRuleText}): in the
+ * part of its state dir a command reads and cannot write.
+ */
+export const originRuleOf = (id: string): string =>
+  join(workspaceReadOnlyDir(id), "origin.gitconfig");
+
+/** `text` as a config file's quoted subsection name or value (git-config(1) "Syntax": inside double quotes, `"` and `\` are written `\"` and `\\`). */
+const configQuoted = (text: string): string =>
+  `"${text.replace(/["\\]/gu, "\\$&")}"`;
+
+/** The config file that rewrites `origin` to the `cawco::` helper (`url.<base>.insteadOf`, git-config(1)). */
+export const originRuleText = (origin: string): string =>
+  `[url ${configQuoted(`cawco::${origin}`)}]\n\tinsteadOf = ${configQuoted(origin)}\n`;
+
+/** What git's `gitdir:` pattern (wildmatch) reads as a wildcard rather than as itself. */
+const GLOB_SPECIAL = /[\\*?[]/gu;
+
+/**
+ * The words that have git read {@link originRuleOf} in the clone at `clone`
+ * and in no other repository: `includeIf "gitdir:<path>"` (git-config(1),
+ * "Conditional includes"), the git dir the door serves alone
+ * ({@link serveConnection}). The rule itself cannot be held to the origin's
+ * URL: `insteadOf` takes every URL that starts with it (remote.c `alias_url`:
+ * `starts_with`, the longest wins), so given to every git it sent the door a
+ * repository whose URL begins as the origin's (`/me/app-public` for
+ * `/me/app`) from a second clone or a submodule too, and the door refused it
+ * for its git dir. In the clone's own git dir such a URL still reaches the
+ * door, which reads it as anyone does ({@link doorTarget}).
+ *
+ * A pattern with no wildcard matches one path whole, compared with the git
+ * dir's real path and then its absolute path (config.c `include_by_gitdir`),
+ * so the pattern is each spelling of the clone's `.git`, as the agent names
+ * it and its real path, every wildcard character escaped (wildmatch reads
+ * `\` before one as the character itself). A `.git` not on disk has no real
+ * path, and the agent's spelling is the one there is.
+ */
+const originRuleWords = (id: string, clone: string): [string, string][] => {
+  const gitDir = join(clone, ".git");
+  let spellings = [gitDir];
+  try {
+    spellings = [...new Set([gitDir, realpathSync(gitDir)])];
+  } catch {
+    // Not on disk: no real path to add.
+  }
+  return spellings.map((spelled) => [
+    `includeIf.gitdir:${spelled.replace(GLOB_SPECIAL, "\\$&")}.path`,
+    originRuleOf(id),
+  ]);
+};
+
+/** Writes workspace `ref`'s {@link originRuleOf} when its clone's origin is across the network outside the hub. */
+const writeOriginRule = async (ref: WorkspaceRef): Promise<void> => {
+  const origin = originOf(ref.id, ref.path);
+  if (isOutsideOrigin(origin)) {
+    await writeStateFile(originRuleOf(ref.id), originRuleText(origin), {
+      mode: 0o644,
+    });
+  }
+};
+
 /**
  * The variables every command in workspace `id` runs with for git. In
  * `CAWCO_GIT_PARAMETERS`, always, the git config ({@link configWords}) the
@@ -1992,9 +2060,10 @@ const originOf = (id: string, clone: string): string =>
  * no maintenance left running ({@link QUIET_GIT}), and the merge driver
  * that keeps both copies of a binary file (core kept-both.ts). While the
  * agent knows a hub, also the door, git's ssh as {@link SSH_REFUSAL}, and in those words
- * the hub's `/git/` URLs and the clone's own origin across the network, on
- * any host and over any transport ({@link isNetworkRemote}), rewritten to
- * the `cawco::` helper. A workspace holds no credential of any host, so its
+ * the hub's `/git/` URLs rewritten to the `cawco::` helper, and the clone's
+ * own origin across the network, on any host and over any transport
+ * ({@link isNetworkRemote}), rewritten there in the clone's own git dir
+ * alone ({@link originRuleWords}). A workspace holds no credential of any host, so its
  * origin's fetches and pushes are signed on the host, by the door, with the
  * host's own (`doorTarget`). When the clone's origin is the hub, or only a
  * session named it, also git-lfs's filters ({@link LFS_FILTERS}), where this
@@ -2023,7 +2092,7 @@ export const gitDoorEnv = (
   }
   const origin = originOf(id, clone);
   const hubOrigin = isHubRemote(origin);
-  const outsideOrigin = !hubOrigin && isNetworkRemote(origin);
+  const outsideOrigin = isOutsideOrigin(origin);
   const foreign = isForeignSync(id);
   return {
     CAWCO_GIT_SOCKET: gitDoorOf(id),
@@ -2035,12 +2104,7 @@ export const gitDoorEnv = (
         `url.cawco::${each}/git/.insteadOf`,
         `${each}/git/`,
       ]),
-      ...(outsideOrigin
-        ? ([[`url.cawco::${origin}.insteadOf`, origin]] satisfies [
-            string,
-            string,
-          ][])
-        : []),
+      ...(outsideOrigin ? originRuleWords(id, clone) : []),
       // The filters its checkout ran with (workspace.ts `lfsCheckout`):
       // without the clean one, git inside reads every
       // large file it smudged as changed, and a landing hands the item back
