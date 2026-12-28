@@ -550,13 +550,15 @@ const recordedNow = async (
   if (holds) {
     id ??= await newId(store);
   }
+  // The person's word on what was there settles what stands there now, seen
+  // before or not: nothing the hub names is missing from it ({@link giveUp}).
   return id === undefined
     ? { ...offRecord(root, faults, holds || given), ...refused }
     : await putOnRecord(
         store,
         records.find((one) => one.id === id) ?? newRecord(store, id),
         walk,
-        named
+        given ? new Set() : named
       );
 };
 
