@@ -310,13 +310,19 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
      * Hands a session's send to the hub's one send path now, and answers
      * what became of it; a send that does not go answers the hub's problem.
      */
-    deliver: (envelope: SessionSendEnvelope, actor: InstanceRow) => {
+    deliver: async (envelope: SessionSendEnvelope, actor: InstanceRow) => {
       const requester = caller(actor);
-      return Promise.resolve(
-        requester instanceof ElysiaStatus
-          ? requester
-          : deps.sessionSend(envelope, requester)
+      if (requester instanceof ElysiaStatus) {
+        return requester;
+      }
+      const sent = deps.sessionSend(envelope, requester);
+      if (!("hold" in sent) || sent.hold !== "recut") {
+        return sent;
+      }
+      const reopens = await deps.workItems.reopening(
+        envelope.payload.instanceId
       );
+      return { ...sent, ...(reopens ? { reopens } : {}) };
     },
 
     /**
@@ -341,7 +347,7 @@ export const createDelegationSends = (deps: DelegationSendsDeps) => {
           const sent = deps.sessionSend(compose(landed), requester);
           return sent instanceof ElysiaStatus
             ? sent
-            : { ...sent, ...(landed.cut ? { cut: true as const } : {}) };
+            : { ...sent, ...(landed.cut ? { cut: landed.cut } : {}) };
         }
       );
     },

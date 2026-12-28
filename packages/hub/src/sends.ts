@@ -67,6 +67,7 @@ import { signedOutUntil } from "@cawco/core/words/account-lines";
 import { delegateWaitWords } from "@cawco/core/words/delegates";
 import { awaySendWords } from "@cawco/core/words/held-sends";
 import { type UnsentWhy, unsentWords } from "@cawco/core/words/unsent";
+import type { Reopened, Reopening } from "@cawco/core/words/work";
 import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
@@ -113,14 +114,16 @@ export interface SendDelivery {
   /** The session was mid-turn when the send reached it. */
   busy: boolean;
   /**
-   * Its workspace had retired, and was cut again in the step that wrote the
-   * send's inputs and sent it (work-items.ts `handOff`).
+   * What its workspace, which had retired, was opened again as in the step
+   * that wrote the send's inputs and sent it (work-items.ts `handOff`).
    */
-  cut?: true;
+  cut?: Reopened;
   /** Queued at the hub, and why; absent when the session has it. */
   hold?: SendWait;
   /** With `hold: "paused"`: "studio-mac is paused until 00:57". */
   pause?: string;
+  /** With `hold: "recut"`: how the workspace it waits for is found (work-items.ts `reopening`). */
+  reopens?: Reopening;
   /** With `hold: "signin"`: what it waits until, where more than its own account signing in would do (core `signedOutUntil`). */
   signInUntil?: string;
   /**

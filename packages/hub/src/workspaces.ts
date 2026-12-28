@@ -34,7 +34,12 @@ import { carryWords, type FolderCopy } from "@cawco/core/words/carry";
 import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
-import { type OutputsSaved, workWords } from "@cawco/core/words/work";
+import {
+  type OutputsSaved,
+  type Reopened,
+  type Reopening,
+  workWords,
+} from "@cawco/core/words/work";
 import { holdingWords, sizeWords } from "@cawco/core/words/workspace-holding";
 import { isWorkspaceNeedsRefusal } from "@cawco/core/words/workspace-needs";
 import {
@@ -4388,6 +4393,32 @@ export const createWorkspaces = ({
       ? { carry: workspace.carry }
       : null;
   };
+  /** What retired `workspace` is made again as ({@link recut}), or was just now. */
+  const reopenedAs = (workspace: WorkspaceRow): Reopened => {
+    if (isHostFolder(workspace)) {
+      return { kind: "host", folder: workspace.path };
+    }
+    const copy = folderCopyOf(workspace);
+    return copy
+      ? { kind: "folder", copy, hasFiles: !!cutOf(workspace)?.carry }
+      : { kind: "clone" };
+  };
+  /**
+   * How work that goes on in `workspace` finds it, as whoever sends it on is
+   * told ({@link retiredFor}): with the machine named that has to be updated
+   * before it has its files again ({@link folderCopyNow}), which is asked of
+   * one that is there to answer.
+   */
+  const reopening = async (workspace: WorkspaceRow): Promise<Reopening> => {
+    if (workspace.state !== "archived") {
+      return { kind: "stands" };
+    }
+    const as = reopenedAs(workspace);
+    if (as.kind !== "folder" || !as.hasFiles || !online(workspace.machineId)) {
+      return as;
+    }
+    return { ...as, copy: (await folderCopyNow(workspace)) ?? as.copy };
+  };
   /** Why an archived workspace is not cut again ({@link recuttable}), in words. */
   const archivedWords = (workspace: WorkspaceRow): string => {
     const missing =
@@ -5582,6 +5613,8 @@ export const createWorkspaces = ({
     claim,
     continued,
     recut,
+    reopenedAs,
+    reopening,
     recuttable,
     cwdOn,
     cutFrom,

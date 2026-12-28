@@ -5,6 +5,7 @@
 import { andList } from "@cawco/providers/names";
 import { quote } from "@cawco/providers/quote";
 import type { DelegateType } from "../delegate-types";
+import { unhandled } from "../unhandled";
 import { carryWords, type FolderCopy } from "./carry";
 
 /** What the `type` parameter says of one delegate type: its name, what it runs, and its own description. */
@@ -34,6 +35,29 @@ interface OutputsKept extends OutputsSaved {
   title: string;
   workspace: string;
 }
+
+/** What a finished item's workspace comes back as once it retired: its repository's clone, its private copy of a folder (`hasFiles`: with files it had changed), or a host-scope delegate's own folder. */
+export type Reopened =
+  | { kind: "clone" }
+  | { copy: FolderCopy; hasFiles: boolean; kind: "folder" }
+  | { folder: string; kind: "host" };
+
+/** How a message that reopens a finished item finds its workspace: retired, so it is opened again first, or as far as the hub knows still there, which it makes sure of first. */
+export type Reopening = Reopened | { kind: "stands" };
+
+/** {@link Reopened}, in brackets after words that the workspace is opened again; and what has to happen first, when its machine can't do that yet. */
+const openedAs = (how: Reopened): string => {
+  switch (how.kind) {
+    case "clone":
+      return "(its clone is cut at the same path, at the commit it was on, its own commits with it)";
+    case "folder":
+      return `(with a new ${how.copy.form === "overlay" ? "view" : "copy"} of ${how.copy.folder} as it is now${how.hasFiles ? " and the files it had changed" : ""})${carryWords.onceUpdated(how.copy)}`;
+    case "host":
+      return `(it works in ${how.folder} itself, which is as it was)`;
+    default:
+      return unhandled("workspace", how);
+  }
+};
 
 /** The `outputs/` of each of `carries`. */
 const outputsIn = (carries: readonly string[]): string =>
@@ -780,6 +804,12 @@ export const workWords = {
   /** The same for a reason that passes, a workspace that stands where nothing can look now among them: the message is kept, and the cut asked again until it goes. */
   cutAgainWaits: (ws: string, why: string) =>
     `Its workspace ${ws} can't be opened yet: ${why.replace(SENTENCE_END, "")}. What it was sent is kept, and CawCo keeps trying, so the session goes on by itself once that is over.`,
+  /** What `handoff` answers of a message kept while its session's workspace is opened again, or looked at first. */
+  keptForReopen: (how: Reopening) =>
+    `${how.kind === "stands" ? "Its work was over, so the hub first makes sure that its workspace is still there" : `Its workspace retired once its work was over, so the hub opens it again first ${openedAs(how)}`}; the message is kept at the hub and goes to the same session, on its transcript, once that is done.`,
+  /** The same, before what it says of the message, of a workspace opened again for the handoff's inputs. */
+  reopenedForInputs: (how: Reopened) =>
+    `Its workspace had retired once its work was over, so the hub opened it again first ${openedAs(how)}, and wrote the inputs there before the message went.`,
   /** A delegate whose files were waited for, and whose workspace can't be made yet, said once to the session that asked for it. */
   queuedCutWaits: (title: string, why: string) =>
     `Your queued delegate “${title}” can't start yet: ${why.replace(SENTENCE_END, "")}. It stays queued, and starts by itself once that is over.`,

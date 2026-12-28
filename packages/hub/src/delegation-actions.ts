@@ -690,7 +690,7 @@ function resolve(peers: Peer[], target: string): Peer {
 const refusedSignIn = (until: string): string =>
   `Its account's sign-in was refused, so the message is kept at the hub and goes to the session once ${until}.`;
 
-const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
+const HOLD_WORDS: Record<Exclude<SendWait, "paused" | "recut">, string> = {
   blocked:
     "Its work item is blocked: its delegate type, its machine or its account is missing, and its session isn't started again without it. The message is kept at the hub and goes to it once that is back; Needs you says what is missing.",
   finishing:
@@ -700,8 +700,6 @@ const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
   store:
     "Its harness's stored conversations can't be read on its machine now, so it can't start. The message is kept at the hub and goes to it by itself once they can be.",
   held: "An interrupt stopped it, and only its parent, its project's conversation or the person wakes it, so the message is kept at the hub and goes to it when one of them next writes to it.",
-  recut:
-    "Its workspace retired once its work was over, so the hub is opening it again first (a clone is cut at the same path, at the commit it was on, its own commits with it); the message is kept at the hub and goes to the same session, on its transcript, once that is done.",
   starting:
     "Its machine is starting the hub's own launches one at a time, a second or more apart, so the session's start waits its turn at the hub and the message goes right behind it.",
   stopping:
@@ -733,14 +731,13 @@ const HOLD_WORDS: Record<Exclude<SendWait, "paused">, string> = {
   filing: contextWords.held,
 };
 
-/** What `handoff` answers when its inputs' workspace was cut again before the message went ({@link SendDelivery.cut}). */
-const CUT_FOR_INPUTS =
-  "Its workspace had retired once its work was over, so the hub opened it again first (a clone is cut at the same path, at the commit it was on, its own commits with it), and wrote the inputs there before the message went.";
-
 /** What the hub did with a hand-off, as its sender is told. */
 const deliveryWords = (delivery: SendDelivery): string => {
   if (delivery.cut) {
-    return `${CUT_FOR_INPUTS} ${deliveryWords({ ...delivery, cut: undefined })}`;
+    return `${workWords.reopenedForInputs(delivery.cut)} ${deliveryWords({ ...delivery, cut: undefined })}`;
+  }
+  if (delivery.hold === "recut") {
+    return workWords.keptForReopen(delivery.reopens ?? { kind: "stands" });
   }
   if (delivery.hold === "paused") {
     return `${delivery.pause ?? "Its machine is paused"}, so the message is queued at the hub and goes to the session when the pause ends.`;

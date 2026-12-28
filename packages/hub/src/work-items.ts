@@ -104,7 +104,11 @@ import { pauseClock } from "@cawco/core/words/machine-pause";
 import { stepWaitWords } from "@cawco/core/words/step-waits";
 import { plainOf } from "@cawco/core/words/triggers";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
-import { workWords } from "@cawco/core/words/work";
+import {
+  type Reopened,
+  type Reopening,
+  workWords,
+} from "@cawco/core/words/work";
 import { workPlaceWords } from "@cawco/core/words/work-place";
 import type { HeldForPlace, PlaceWhy } from "@cawco/core/work-place";
 import type {
@@ -668,11 +672,11 @@ export type HubStart = Omit<
 /**
  * What a handoff's inputs did before its message went
  * ({@link WorkItems.handOff}): each input's name and where it came from, the
- * folder they landed in as the receiver names it, and whether the
- * receiver's retired workspace was cut again for them.
+ * folder they landed in as the receiver names it, and what the receiver's
+ * retired workspace was opened again as for them, when it was.
  */
 export interface HandoffInputs {
-  cut: boolean;
+  cut?: Reopened;
   folder: string;
   inputs: { from: string; name: string }[];
 }
@@ -4474,7 +4478,7 @@ export const createWorkItems = ({
         return folder;
       }
       // No folder: the inputs named no file, so the message names none.
-      return sendLanded({ folder: folder ?? "", inputs: named, cut: false });
+      return sendLanded({ folder: folder ?? "", inputs: named });
     }
     return await workspaces.goOnIn(item.workspaceId, async (workspace, cut) => {
       if (!workspace || workspace.state === "archived") {
@@ -4490,7 +4494,7 @@ export const createWorkItems = ({
       return sendLanded({
         folder: `$TMPDIR/${INPUTS_DIR}/`,
         inputs: named,
-        cut,
+        ...(cut ? { cut: workspaces.reopenedAs(workspace) } : {}),
       });
     });
   };
@@ -6849,6 +6853,14 @@ export const createWorkItems = ({
      */
     recutHold: (instanceId: string, origin: NeutralOrigin): boolean =>
       workspaces.retiredFor(instanceId, origin),
+
+    /** How a send kept for {@link recutHold} finds the workspace of session `instanceId`'s item, as its sender is told (workspaces.ts `reopening`); undefined for a session with none. */
+    async reopening(instanceId: string): Promise<Reopening | undefined> {
+      const [row] = db.getInstancesByIds([instanceId]);
+      const item = row ? itemOf(row) : undefined;
+      const [workspace] = item ? db.workspacesNamed(item.workspaceId) : [];
+      return workspace && (await workspaces.reopening(workspace));
+    },
 
     /**
      * A send kept for {@link recutHold}: after whatever runs in the
