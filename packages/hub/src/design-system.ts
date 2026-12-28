@@ -433,14 +433,18 @@ export interface DesignStore {
   /** Said to the session and the person: where design/ is written. */
   where: string;
   /** Writes every file, or none. */
-  write: (
-    files: { path: string; bytes: Uint8Array }[]
-  ) => Promise<
+  write: (files: { path: string; bytes: Uint8Array }[]) => Promise<
     | undefined
     | ReturnType<
         typeof problem<
           502,
-          { code: "design-not-written" | "design-push-refused"; detail: string }
+          {
+            code:
+              | "design-not-written"
+              | "design-push-refused"
+              | "design-branch-refused";
+            detail: string;
+          }
         >
       >
     | ReturnType<
@@ -1446,6 +1450,8 @@ const landedStore = (
   const push = head
     ? `git push --quiet --force origin "$c:refs/heads/"${shellQuote(head)}`
     : `git push --quiet origin "$c:refs/heads/$b"`;
+  // A refusal of the hub's own branch is no review's: it is said as such.
+  const refusedCode = head ? "design-branch-refused" : "design-push-refused";
   return {
     where: head
       ? `${DESIGN_DIR}/ on branch ${head} of ${at.root}'s origin`
@@ -1586,8 +1592,8 @@ const landedStore = (
       if (result.exitCode !== 0) {
         return problem(502, {
           code:
-            result.exitCode === PUSH_REFUSED_EXIT && !head
-              ? "design-push-refused"
+            result.exitCode === PUSH_REFUSED_EXIT
+              ? refusedCode
               : "design-not-written",
           detail: failedWords(
             `design/ could not be committed to ${base.branch} on origin`,
@@ -1678,6 +1684,7 @@ const NOT_IN_WHY: Readonly<Record<string, string>> = {
   "design-no-checkout": askWords.approvalNoCheckout,
   "design-push-refused": askWords.approvalPushRefused,
   "design-pull-refused": askWords.approvalPullRefused,
+  "design-branch-refused": askWords.approvalBranchRefused,
 };
 
 /** How often a change the person approved that is not on the default branch yet is tried again. */

@@ -143,7 +143,7 @@ export const askWords = {
   /**
    * The same, as the person who approved it reads it on a notification:
    * what they approved (`what`, its proposer's one line) and why it isn't in
-   * (`why`, one of the two below, whole sentences).
+   * (`why`, one of the four below, whole sentences).
    */
   approvalNotIn: (what: string, why: string) =>
     `“${what}” is approved, but isn't in the project yet. ${why}`,
@@ -152,7 +152,9 @@ export const askWords = {
   approvalNoCheckout:
     "No machine has a copy of the project now. CawCo writes it once one does.",
   approvalPullRefused:
-    "The project only takes changes through review, and no machine could open a pull request for it. CawCo keeps trying; sign in to the project's forge on one of them, or make the change yourself.",
+    "The project only takes changes through review, and no machine has a sign-in that can submit it. CawCo keeps trying. Sign in to the project's code host on a machine in CawCo, or make the change yourself.",
+  approvalBranchRefused:
+    "The project only takes changes through review, and a rule on its code host blocked CawCo from submitting it for review. CawCo keeps trying. Change that rule, or make the change yourself.",
   /**
    * A design change the person approved that went through a pull request
    * CawCo opened (`url`), where the project takes changes by one: its title
@@ -163,15 +165,14 @@ export const askWords = {
    */
   approvalPullTitle: (what: string) => `Design system: ${what}`,
   approvalPullBody: (what: string, files: readonly string[]) =>
-    `${what}.\n\nAn agent proposed this change to the design system and the person approved it in CawCo. The project takes changes by pull request, so CawCo opened this one to carry it.\n\nChanges: ${files.join(", ")}`,
+    `An AI agent proposed this change to the design system (“${what}”), and the user running CawCo approved it.\n\nReview it as usual: merge it to accept the change, edit it here, or close it to turn the change down. CawCo will not apply it another way.\n\nFiles: ${files.join(", ")}`,
   approvalPullClosed: (url: string) =>
     `the person approved it, but the pull request CawCo opened for it, ${url}, was closed without merging. The approved change was dropped`,
   approvalPullClosedTold: (id: string, url: string) =>
-    `Your design proposal ${id} is closed: the person approved your change, but the pull request CawCo opened for it, ${url}, was closed without merging, so it was dropped. If the change is still wanted, propose it again.`,
-  approvalPullClosedLine:
-    "Approved change dropped: its pull request was closed",
+    `Your design proposal ${id} is closed: the person approved your change, but the pull request CawCo opened for it, ${url}, was closed without merging, so it was dropped. Check why it was closed; if the change is still wanted, propose it again.`,
+  approvalPullClosedLine: "Approved change dropped: the review turned it down",
   approvalPullClosedNotice: (what: string) =>
-    `“${what}” was approved, then dropped: its pull request was closed without merging.`,
+    `“${what}” was approved, then dropped: the review turned it down`,
   /**
    * A design change the person approved whose pull request was merged with
    * the file saying something else: what the review merged stands. Its why
