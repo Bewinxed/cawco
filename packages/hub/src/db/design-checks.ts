@@ -17,6 +17,8 @@ export interface DesignChecksDb {
   /** Every check a verifier works on now. */
   readonly checking: () => DesignCheckRow[];
   readonly dropProposal: (id: string) => void;
+  /** An approved proposal was delivered or closed at `at`: only its branch is left to delete. */
+  readonly endProposal: (id: string, at: Date) => void;
   /** The newest check of a builder's item. */
   readonly latest: (itemId: string) => DesignCheckRow | undefined;
   /** The person was told at `at` that a proposal they approved could not be written. */
@@ -32,6 +34,11 @@ export interface DesignChecksDb {
   readonly propose: (row: DesignProposalRow) => void;
   /** The hub opened `url` to carry an approved proposal: what told the person it couldn't goes. */
   readonly pullOpened: (id: string, url: string) => void;
+  /** The hub is pushing an approved proposal's change to `pushed.branch` from that checkout. */
+  readonly pushing: (
+    id: string,
+    pushed: NonNullable<DesignProposalRow["pushed"]>
+  ) => void;
   readonly set: (
     id: string,
     change: Partial<Omit<DesignCheckRow, "id">>
@@ -108,6 +115,18 @@ export const designChecksDb = (db: BunSQLiteDatabase): DesignChecksDb => ({
   moveProposal: (id, root) => {
     db.update(designProposals)
       .set({ root })
+      .where(eq(designProposals.id, id))
+      .run();
+  },
+  endProposal: (id, at) => {
+    db.update(designProposals)
+      .set({ endedAt: at })
+      .where(eq(designProposals.id, id))
+      .run();
+  },
+  pushing: (id, pushed) => {
+    db.update(designProposals)
+      .set({ pushed })
       .where(eq(designProposals.id, id))
       .run();
   },

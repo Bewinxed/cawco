@@ -7073,6 +7073,25 @@
       ]
     }
   },
+  "design_proposals.pushed": {
+    "type": "object",
+    "properties": {
+      "branch": {
+        "type": "string"
+      },
+      "machineId": {
+        "type": "string"
+      },
+      "root": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "branch",
+      "machineId",
+      "root"
+    ]
+  },
   "event_routes.mode": {
     "type": "string",
     "enum": [

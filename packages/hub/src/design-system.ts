@@ -2394,6 +2394,8 @@ export const createDesignSystem = (deps: {
       approvedRepository: null,
       refusedAt: null,
       pullUrl: null,
+      pushed: null,
+      endedAt: null,
       createdAt: new Date(),
     };
     deps.db.designChecks.propose(row);
@@ -2783,7 +2785,7 @@ export const createDesignSystem = (deps: {
       projectId: row.projectId,
       proposal: row.id,
     });
-    deps.db.designChecks.dropProposal(row.id);
+    ended(row);
     console.log(
       `[design] ${row.projectId}: ${row.id} was approved and closed, ${closing.why}`
     );
@@ -2962,10 +2964,62 @@ export const createDesignSystem = (deps: {
 
   /** `row`'s approved change is on the default branch: it is owed no more, and what told the person it wasn't in goes. */
   const delivered = (row: DesignProposalRow): void => {
-    deps.db.designChecks.dropProposal(row.id);
+    ended(row);
     if (row.refusedAt) {
       deps.approvalIn(row.id);
     }
+  };
+
+  /** An approved `row` delivered or closed: gone, or kept until the branch the hub pushed for it is deleted ({@link removeBranch}). */
+  const ended = (row: DesignProposalRow): void => {
+    if (row.pushed) {
+      deps.db.designChecks.endProposal(row.id, new Date());
+    } else {
+      deps.db.designChecks.dropProposal(row.id);
+    }
+  };
+
+  /**
+   * The branch the hub pushed for an ended `row` ({@link DesignProposalRow}
+   * `pushed`, written only by {@link proposeOnto} for that row's own
+   * {@link pullBranch}) deleted on origin from the checkout that pushed it,
+   * and the row with it. Already gone, it is done; refused, or its machine
+   * away, it is tried again with the rest; its machine removed, no sign-in
+   * that pushed it is left and the row goes. Nobody is told of a branch.
+   */
+  const removeBranch = async (row: DesignProposalRow): Promise<void> => {
+    const { pushed } = row;
+    if (!(pushed && deps.db.machineKnown(pushed.machineId))) {
+      deps.db.designChecks.dropProposal(row.id);
+      return;
+    }
+    if (!deps.online(pushed.machineId)) {
+      return;
+    }
+    const branch = shellQuote(`refs/heads/${pushed.branch}`);
+    const result = await runIn(deps.run, {
+      machineId: pushed.machineId,
+      root: pushed.root,
+    })(
+      [
+        `${SAFE_GIT_SHELL}set -u`,
+        // git-ls-remote(1), --exit-code: status 2 when no ref matches.
+        `git ls-remote --exit-code origin ${branch} >/dev/null; s=$?`,
+        `[ "$s" != 2 ] || exit 0`,
+        `[ "$s" = 0 ] || exit 4`,
+        `git push --quiet origin --delete ${branch}`,
+      ].join("\n")
+    ).catch((): undefined => undefined);
+    if (result?.exitCode === 0) {
+      deps.db.designChecks.dropProposal(row.id);
+      console.log(
+        `[design] ${row.projectId}: ${row.id}'s branch ${pushed.branch} is gone from origin`
+      );
+      return;
+    }
+    console.warn(
+      `[design] ${row.projectId}: ${row.id}'s branch ${pushed.branch} is not deleted yet: ${result ? failedWords("origin refused", result) : "its machine did not answer"}`
+    );
   };
 
   /**
@@ -3063,6 +3117,12 @@ export const createDesignSystem = (deps: {
     store: ReturnType<typeof landedStore>,
     files: DesignFile[]
   ) => {
+    // Kept before the push, so no branch it makes goes unrecorded.
+    deps.db.designChecks.pushing(row.id, {
+      branch: pullBranch(row),
+      machineId: repo.machineId,
+      root: repo.root,
+    });
     const committed = await apply(row, store, files);
     if (committed instanceof ElysiaStatus) {
       return committed;
@@ -3146,6 +3206,9 @@ export const createDesignSystem = (deps: {
       return;
     }
     const each = Effect.fn("design.bring")(function* (row: DesignProposalRow) {
+      if (row.endedAt) {
+        return yield* Effect.promise(() => removeBranch(row));
+      }
       const refused = yield* Effect.tryPromise(() => bring(row)).pipe(
         Effect.map((came) =>
           came instanceof ElysiaStatus ? came.response : undefined
@@ -3158,6 +3221,10 @@ export const createDesignSystem = (deps: {
           })
         )
       );
+      const after = deps.db.designChecks.proposal(row.id);
+      if (after?.endedAt) {
+        return yield* Effect.promise(() => removeBranch(after));
+      }
       if (refused !== undefined) {
         console.warn(
           `[design] ${row.projectId}: ${row.id} was approved and is not on the default branch yet: ${refused.detail}`

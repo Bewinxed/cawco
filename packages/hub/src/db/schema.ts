@@ -6345,6 +6345,17 @@ export const designProposals = sqliteTable("design_proposals", {
    * opened.
    */
   pullUrl: text("pull_url"),
+  /**
+   * The branch of origin the hub made to carry the change to its pull
+   * request, and the checkout whose sign-in pushes it: written as the hub
+   * first pushes there, and the one branch it ever deletes for the row.
+   * Null: it made none.
+   */
+  pushed: storedJson(
+    z.object({ branch: z.string(), machineId: z.string(), root: z.string() })
+  )("pushed"),
+  /** When the change was delivered or closed, its row kept only until the hub's branch for it ({@link pushed}) is deleted. Null: still owed. */
+  endedAt: timestamp("ended_at"),
   createdAt: timestamp("created_at").notNull(),
 });
 

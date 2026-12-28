@@ -4362,6 +4362,13 @@
       "when": 1798458597713,
       "tag": "0630_approved_through_review",
       "breakpoints": true
+    },
+    {
+      "idx": 631,
+      "version": "6",
+      "when": 1798459023532,
+      "tag": "0631_approved_branch_removed",
+      "breakpoints": true
     }
   ]
 }
