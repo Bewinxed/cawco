@@ -33,7 +33,7 @@
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
-  import { raise, topLayer } from "../top-layer.js";
+  import { overFloats, raise, topLayer } from "../top-layer.js";
 
   let { ...restProps }: SonnerProps = $props();
 
@@ -78,11 +78,6 @@
       );
     };
     const enter = (toast: HTMLElement) => {
-      // Over every float open as it arrives, unless the burger's sheet holds
-      // it under its scrim.
-      if (layer && !navSheet.open) {
-        raise(layer);
-      }
       markFor(toast, "entering", "--duration-slow");
     };
     // The first toast arrives inside the list sonner draws for it, so an
@@ -145,6 +140,15 @@
       }
     };
   });
+
+  // Over every float, whichever opened last, unless the burger's sheet holds
+  // it under its scrim; back over them as that sheet shuts.
+  $effect(() => layer && overFloats(layer, () => !navSheet.open));
+  $effect(() => {
+    if (layer && !navSheet.open) {
+      raise(layer);
+    }
+  });
 </script>
 
 <!-- sonner paints its toasts from these three variables. They name the
@@ -154,8 +158,8 @@
      under it showed through, and its text and buttons read as painted over
      the toast even though the toast was on top and taking the taps. -->
 <!-- The toasts' layer, above the app chrome and every floating surface: in
-     the top layer (ui/top-layer) while a toast is in it, shown again over
-     every float open as a toast arrives (`raise`), and back on --layer-top
+     the top layer (ui/top-layer) while a toast is in it, over every float
+     whichever opened last (`overFloats`), and back on --layer-top
      at rest (`data-offscreen`, set by `rest` above). It is a box of no size
      at the viewport's corner: sonner's list is fixed itself, placed against
      the viewport, so the layer only lifts it. It takes no taps itself; the

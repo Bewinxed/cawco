@@ -104,6 +104,28 @@ export function standsOver(float: Element, under: Element): boolean {
   return (shownAt.get(float) ?? 0) > (shownAt.get(under) ?? 0);
 }
 
+/** What stands over every float, and whether it does now ({@link overFloats}). */
+let topmost: { node: HTMLElement; stands: () => boolean } | null = null;
+
+/**
+ * `node` (the toasts' layer) stands over every float while it is in the top
+ * layer and `stands` says so: shown again right after each float that opens,
+ * as a later show stands over an earlier one. Raised only as a toast came, a
+ * toast already up went behind whatever opened next. Returns its undoing.
+ */
+export function overFloats(
+  node: HTMLElement,
+  stands: () => boolean
+): () => void {
+  const over = { node, stands };
+  topmost = over;
+  return () => {
+    if (topmost === over) {
+      topmost = null;
+    }
+  };
+}
+
 /** A modal surface's scrim (dialog/scrim.svelte): it stands under its surface, the float rendered right after it. */
 const SCRIM = "data-kit-scrim";
 
@@ -147,6 +169,9 @@ function stand(node: HTMLElement): void {
       one.hidePopover();
     }
     show(one);
+  }
+  if (topmost && !topmost.node.contains(node) && topmost.stands()) {
+    raise(topmost.node);
   }
 }
 
