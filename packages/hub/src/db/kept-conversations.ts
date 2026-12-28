@@ -25,6 +25,7 @@ import {
   instanceConversations,
   instances,
   leftConversations,
+  purgedSessions,
   sentMessages,
   sessionPlanSteps,
   workItems,
@@ -55,6 +56,11 @@ export interface OwnConversation {
 }
 
 export interface KeptConversationsDb {
+  /** Of the conversations `sessionIds` of `machineId`, those whose session's row went with no word of its files: it was removed while a build ran that knew nothing of what machines keep, one no session has now. */
+  readonly forgotten: (
+    machineId: string,
+    sessionIds: readonly string[]
+  ) => string[];
   /** The conversations `sessionIds` are handed back on `machineId`: nothing is owed of them. */
   readonly handedBack: (
     machineId: string,
@@ -88,6 +94,24 @@ export const keptConversationsDb = (
       eq(instances.machineId, machineId),
       eq(instances.machineRemoved, false),
       or(isNull(instances.endIntent), not(deleting))
+    );
+  /** No session has the conversation `column` names, or went on from it, one being deleted included. */
+  const noneHas = (
+    column: typeof leftConversations.sessionId | typeof purgedSessions.sessionId
+  ) =>
+    and(
+      notExists(
+        db
+          .select({ id: instances.id })
+          .from(instances)
+          .where(eq(instances.sessionId, column))
+      ),
+      notExists(
+        db
+          .select({ id: instanceConversations.instanceId })
+          .from(instanceConversations)
+          .where(eq(instanceConversations.sessionId, column))
+      )
     );
   /** Of the conversations `keys`, those a session other than `instanceId`, not being deleted itself, runs or went on from. */
   const heldElsewhere = (
@@ -205,6 +229,38 @@ export const keptConversationsDb = (
         )
         .run();
     },
+    forgotten: (machineId, sessionIds) =>
+      isReadonlyArrayNonEmpty(sessionIds)
+        ? db
+            .select({ sessionId: purgedSessions.sessionId })
+            .from(purgedSessions)
+            .where(
+              and(
+                eq(purgedSessions.machineId, machineId),
+                inArray(purgedSessions.sessionId, sessionIds),
+                noneHas(purgedSessions.sessionId),
+                notExists(
+                  db
+                    .select({ id: leftConversations.sessionId })
+                    .from(leftConversations)
+                    .where(
+                      and(
+                        eq(
+                          leftConversations.machineId,
+                          purgedSessions.machineId
+                        ),
+                        eq(
+                          leftConversations.sessionId,
+                          purgedSessions.sessionId
+                        )
+                      )
+                    )
+                )
+              )
+            )
+            .all()
+            .map((row) => row.sessionId)
+        : [],
     left: (machineId) =>
       db
         .select({
@@ -215,23 +271,7 @@ export const keptConversationsDb = (
         .where(
           and(
             eq(leftConversations.machineId, machineId),
-            notExists(
-              db
-                .select({ id: instances.id })
-                .from(instances)
-                .where(eq(instances.sessionId, leftConversations.sessionId))
-            ),
-            notExists(
-              db
-                .select({ id: instanceConversations.instanceId })
-                .from(instanceConversations)
-                .where(
-                  eq(
-                    instanceConversations.sessionId,
-                    leftConversations.sessionId
-                  )
-                )
-            )
+            noneHas(leftConversations.sessionId)
           )
         )
         .all(),

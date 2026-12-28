@@ -17,10 +17,14 @@
  *
  * None of these takes the last copy of one: a deletion the person asked for
  * is asked of the machine by itself, conversation by conversation
- * (`DELETE_SESSION`, session-lifecycle.ts), and nothing here speaks of it.
+ * (`DELETE_SESSION`, session-lifecycle.ts).
  *
  * A conversation two sessions hold stays while either has to. One the hub
- * has no row of is named in none, and its machine leaves it as it is.
+ * has no row of is named in none, and its machine leaves it as it is, and
+ * says that it keeps it (`unnamed`). Where its session was removed while an
+ * older build ran, as after a rollback, the hub's own record of that says
+ * neither that the conversation was deleted nor that it was left (db
+ * `forgotten`): the machine is asked to settle it by what its files say.
  *
  * WHETHER A CONVERSATION IS THERE is the machine's to say, and the mark that
  * it is not (core relaunch.ts `conversation-gone`) says what is true now:
@@ -205,7 +209,22 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
         );
         seen(machineId, answer.found ?? []);
         await gone(machineId, answer.lost ?? []);
-        return answer;
+        const forgotten = db.keptConversations.forgotten(
+          machineId,
+          answer.unnamed ?? []
+        );
+        if (forgotten.length === 0) {
+          return answer;
+        }
+        const settled = await call(machineId, CONTROL_KEEP_CONVERSATIONS, [
+          { forgotten, keep: [], left: [], over: [] },
+        ]);
+        if (settled.unsure?.length) {
+          console.warn(
+            `[kept-conversations] ${machineName(machineId)} keeps ${settled.unsure.length} conversation(s), on no list, whose sessions were removed while an older version ran: nothing says whether they were deleted too. The first is ${settled.unsure[0]}`
+          );
+        }
+        return { ...answer, failed: [...answer.failed, ...settled.failed] };
       },
       catch: (error) => error,
     }).pipe(

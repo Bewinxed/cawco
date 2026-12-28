@@ -92,6 +92,15 @@ export const sessionConfigDir = ({
 export const keptClaudeDir = (): string =>
   join(dirname(accountsRoot()), "kept", "claude");
 
+/**
+ * What was kept in {@link keptClaudeDir} of conversations whose sessions were
+ * removed while a build ran that knew nothing of it, where nothing says
+ * whether the person deleted the conversation too (agent claude-kept.ts):
+ * laid out the same, and read by no listing, search or lookup.
+ */
+export const unsureClaudeDir = (): string =>
+  join(dirname(keptClaudeDir()), "claude-unsure");
+
 /** A project's own Claude Code dir: `<cwd>/.claude`, read whatever config dir a session runs in. */
 export const projectClaudeDir = (cwd: string, ...parts: string[]): string =>
   join(cwd, CLAUDE_DIR_NAME, ...parts);

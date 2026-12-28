@@ -528,6 +528,7 @@ const SCHEMAS = {
           sessionId: text,
         })
       ),
+      forgotten: optional(array(text)),
       whole: optional(literal(true)),
     }),
   ]),

@@ -476,10 +476,18 @@ export interface StoredConversation {
 /**
  * Which of a machine's Claude conversations have to stay, by what the hub
  * knows of each (hub kept-conversations.ts). One named in none of these is
- * left as it is. None of them asks for the last copy of one: the person's
- * delete does that, and it alone ({@link DELETE_SESSION}).
+ * left as it is. The last copy of one goes for the person's delete alone:
+ * {@link DELETE_SESSION}, or one made while an older build ran that left
+ * something behind (`forgotten`).
  */
 export interface KeepConversationsRequest {
+  /**
+   * Conversations the machine answered `unnamed`, which the hub has no
+   * session of any more: theirs went while an older build ran, whose records
+   * don't say whether the conversation was deleted with it. The machine
+   * settles each by what its files say (agent claude-kept.ts).
+   */
+  forgotten?: string[];
   /** The person started them, or their work goes on: every file of them stays, past Claude Code's own clean-up. `running`: a process of it may run, which is a use of it. */
   keep: (StoredConversation & { running?: true })[];
   /** Their session's row is gone and their files stay, as the person was told: Claude Code's to clean up again, whole, counting from now. */
@@ -502,6 +510,10 @@ export interface ConversationsKept {
   lost?: string[];
   /** How many of `left` and `over` were let go of now. */
   released: number;
+  /** Those something is kept of that a `whole` request did not name. */
+  unnamed?: string[];
+  /** Of `forgotten`, those whose files don't say whether they were deleted: what is kept of each is on no list, and stays. */
+  unsure?: string[];
 }
 
 /**

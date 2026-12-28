@@ -68,6 +68,15 @@
  * person's delete ({@link deleteConversation}), and {@link letGo}, which takes
  * none whose content does not stand in the conversation's dir.
  *
+ * ONE WHOSE ROW WENT WHILE AN OLDER BUILD RAN is kept and named in none of
+ * the hub's lists. That build knew nothing of what is kept here, and its
+ * records don't say whether the person deleted the conversation or its
+ * project alone. The files do, where they can ({@link settleForgotten}): a
+ * transcript that stands was left, and is handed back; one used too lately for
+ * any clean-up, or gone from beside files a clean-up would have taken with it,
+ * was deleted, and that delete is finished. Else nothing says which, and what is kept goes on to
+ * {@link unsureClaudeDir}: on no list, read by nothing, and lost to nobody.
+ *
  * One over is Claude Code's to clean up again, by the period the person set
  * and the times its files have. One left has no row to say when it was last
  * used, and the person was told that it stays: its files count from the
@@ -93,6 +102,7 @@ import {
   claudeConfigDirs,
   keptClaudeDir,
   sessionConfigDir,
+  unsureClaudeDir,
 } from "@cawco/core/paths/claude";
 import type {
   ConversationsKept,
@@ -141,6 +151,17 @@ const TIME_GRAIN_MS = 2000;
 
 /** How long a running session's transcript goes unwritten before its running counts as a use of it ({@link used}). Ours: far inside Claude Code's 30 days, and long enough that a restart of what ran this week redates nothing. */
 const USED_AFTER_MS = 7 * DAY_MS;
+
+/** The least period Claude Code's clean-up takes: it never took what was used since. */
+// @limit external: `cleanupPeriodDays` is "a whole number, minimum `1`" of days (code.claude.com/docs/en/settings-reference, read 2026-12-28)
+const LEAST_PERIOD_MS = DAY_MS;
+
+/** The folders of a config dir in which a clean-up takes a session's whole, by the folder's own time (module doc). */
+const SWEPT_WHOLE: ReadonlySet<string> = new Set([
+  "file-history",
+  "session-env",
+  "tasks",
+]);
 
 /** The files Claude Code itself takes away one by one as a session reads them: put back alone, an answer it read would be told again. */
 const READ_ONCE = "mcp-tasks";
@@ -578,10 +599,13 @@ export const bringBack = async (
   await used(await transcriptIn(configDir, sessionId));
 };
 
-/** The project folders `entries` were kept in, gone where they are empty now. */
-const dropEmpty = async (entries: readonly string[]): Promise<void> => {
+/** The project folders `entries` were in under `root`, where things are kept, gone where they are empty now. */
+const dropEmpty = async (
+  entries: readonly string[],
+  root = keptClaudeDir()
+): Promise<void> => {
   for (const folder of new Set(entries.filter(inProjects).map(dirname))) {
-    await rmdir(join(keptClaudeDir(), folder)).catch((error: unknown) => {
+    await rmdir(join(root, folder)).catch((error: unknown) => {
       if (!(isGone(error) || errnoCode(error) === "ENOTEMPTY")) {
         throw error;
       }
@@ -591,11 +615,13 @@ const dropEmpty = async (entries: readonly string[]): Promise<void> => {
 
 /** Everything kept of session `sessionId` deleted, whatever else holds it: the person's delete, and nothing else. */
 const dropKept = async (sessionId: string): Promise<void> => {
-  const entries = await keptOf(sessionId);
-  for (const entry of entries) {
-    await removeTree(join(keptClaudeDir(), entry));
+  for (const root of [keptClaudeDir(), unsureClaudeDir()]) {
+    const entries = (await indexConfigDir(root)).get(sessionId) ?? [];
+    for (const entry of entries) {
+      await removeTree(join(root, entry));
+    }
+    await dropEmpty(entries, root);
   }
-  await dropEmpty(entries);
 };
 
 /** The first file of what is kept at `held` whose content `to` does not hold, itself or in a version that goes on from it. */
@@ -793,26 +819,32 @@ export const deleteConversation = (
   sessionId: string,
   accountId: string | null | undefined
 ): Promise<void> =>
-  withSession(sessionId, async () => {
-    const own =
-      accountId === undefined ? undefined : sessionConfigDir({ accountId });
-    const read = await readNow([sessionId], own ? [own] : []);
-    let found = false;
-    for (const [dir, one] of read.dirs) {
-      found = (await deleteIn(dir, sessionId, one)) || found;
-    }
-    await dropKept(sessionId);
-    if (!found) {
-      provenAbsent("claude", absentIn(read, sessionId, own));
-    }
-    const [side] = [...read.dirs.values()].flatMap(({ sides }) => sides ?? []);
-    const unread =
-      read.seen.get(sessionId) ??
-      (side === undefined ? undefined : { why: side });
-    if (unread) {
-      throw new StoreUnread("claude", unread);
-    }
-  });
+  withSession(sessionId, () => deleteHeld(sessionId, accountId));
+
+/** {@link deleteConversation}, for a caller that holds the session's files. */
+const deleteHeld = async (
+  sessionId: string,
+  accountId: string | null | undefined
+): Promise<void> => {
+  const own =
+    accountId === undefined ? undefined : sessionConfigDir({ accountId });
+  const read = await readNow([sessionId], own ? [own] : []);
+  let found = false;
+  for (const [dir, one] of read.dirs) {
+    found = (await deleteIn(dir, sessionId, one)) || found;
+  }
+  await dropKept(sessionId);
+  if (!found) {
+    provenAbsent("claude", absentIn(read, sessionId, own));
+  }
+  const [side] = [...read.dirs.values()].flatMap(({ sides }) => sides ?? []);
+  const unread =
+    read.seen.get(sessionId) ??
+    (side === undefined ? undefined : { why: side });
+  if (unread) {
+    throw new StoreUnread("claude", unread);
+  }
+};
 
 /** What is at `path`, a file or a folder with all in it, used now. */
 const dateTree = async (path: string, now: Date): Promise<void> => {
@@ -985,6 +1017,112 @@ const ranIn = ({
       )
     : undefined;
 
+/** What is kept of conversations nobody could say were deleted ({@link unsureClaudeDir}) kept with the rest again, of `sessions`: the hub names them. */
+const takeUp = async (sessions: readonly string[]): Promise<void> => {
+  const unsure = await indexConfigDir(unsureClaudeDir());
+  for (const sessionId of sessions) {
+    await moveKept(
+      unsure.get(sessionId) ?? [],
+      unsureClaudeDir(),
+      keptClaudeDir()
+    );
+  }
+};
+
+/** `entries` of what is kept under `from` moved under `to`, where nothing has their names. */
+const moveKept = async (
+  entries: readonly string[],
+  from: string,
+  to: string
+): Promise<void> => {
+  for (const entry of entries) {
+    if (!(await at(join(to, entry)))) {
+      await makeFolder(dirname(join(to, entry)), { mode: 0o700 });
+      await rename(join(from, entry), join(to, entry)).catch(
+        unlessGone(undefined)
+      );
+    }
+  }
+  await dropEmpty(entries, from);
+};
+
+/** Whether the transcript kept at `kept` was deleted from its dir, not cleaned up: files of its session stand in a folder that a clean-up takes whole by the folder's own time, and which is no newer than the transcript, so a clean-up that took the one took the other. */
+const wasDeleted = async (
+  kept: Stats,
+  sessionId: string,
+  { dirs }: SessionsRead
+): Promise<boolean> => {
+  for (const [dir, { index }] of dirs) {
+    for (const entry of index.get(sessionId) ?? []) {
+      const info = SWEPT_WHOLE.has(rootOf(entry))
+        ? await at(join(dir, entry))
+        : undefined;
+      if (info?.isDirectory() && info.mtimeMs <= kept.mtimeMs) {
+        return true;
+      }
+    }
+  }
+  return false;
+};
+
+/** Whether conversation `sessionId`, which stands in no dir of `now`, is in none: every one of them read. */
+const nowhere = (sessionId: string, { dirs, seen }: SessionsRead): Absence => {
+  const [failed] = [...dirs.values()].flatMap((one) => one.failed ?? []);
+  return failed === undefined
+    ? absenceOf(
+        seen.get(sessionId),
+        [],
+        [...dirs.values()].map(({ look }) => look)
+      )
+    : { proven: false, why: failed };
+};
+
+/** What became of a conversation whose row went while an older build ran. */
+type Became = "deleted" | "left" | "unsure";
+
+/**
+ * Conversation `sessionId`, whose row went while a build ran that knew
+ * nothing of what is kept here (`entries`), settled by what its files say
+ * (module doc). Thrown while a place it may be in does not read.
+ */
+const settleForgotten = async (
+  sessionId: string,
+  entries: readonly string[],
+  now: SessionsRead
+): Promise<Became> => {
+  for (const [dir, { stored }] of now.dirs) {
+    if (stored.has(sessionId)) {
+      const slug = await slugIn(dir, sessionId);
+      await handBack(
+        dir,
+        sessionId,
+        { entries, slug },
+        "left",
+        notThere(now.dirs.get(dir))
+      );
+      return "left";
+    }
+  }
+  const entry = entries.find((one) => isTranscript(one, sessionId));
+  const kept = entry && (await at(join(keptClaudeDir(), entry)));
+  if (!kept) {
+    return "deleted";
+  }
+  provenAbsent("claude", nowhere(sessionId, now));
+  if (
+    Date.now() - kept.mtimeMs < LEAST_PERIOD_MS ||
+    (await wasDeleted(kept, sessionId, now))
+  ) {
+    await deleteHeld(sessionId, undefined);
+    return "deleted";
+  }
+  await moveKept(entries, keptClaudeDir(), unsureClaudeDir());
+  console.warn(
+    `[claude] conversation ${sessionId}: its session was removed while an older version of CawCo ran, and nothing says whether the conversation was deleted with it. What is kept of it is on no list now, in ${unsureClaudeDir()}`
+  );
+  return "unsure";
+};
+
 /** One pass over a machine's conversations at a time: what one read, another would have moved. */
 const passes = makeLock();
 
@@ -1004,8 +1142,10 @@ export const keepConversations = (
 const keepNow = async (
   request: KeepConversationsRequest
 ): Promise<ConversationsKept> => {
+  const forgotten = request.forgotten ?? [];
   const named = [...request.keep, ...request.over, ...request.left];
-  const asked = named.map((one) => one.sessionId);
+  const asked = [...named.map((one) => one.sessionId), ...forgotten];
+  await takeUp(named.map((one) => one.sessionId));
   const ran = ranIn(request);
   const readAll = async () => {
     const since = turnsFromNow();
@@ -1030,7 +1170,7 @@ const keepNow = async (
   };
   const failed: ConversationsKept["failed"] = [];
   /** `work` on the files of `one`, by what they are now; false, and said, when it fails. */
-  const inTurn = <T extends StoredConversation>(
+  const inTurn = <T extends Pick<StoredConversation, "sessionId">>(
     one: T,
     work: (one: T, now: SessionsRead) => Promise<boolean>
   ): Promise<boolean> =>
@@ -1085,10 +1225,29 @@ const keepNow = async (
     )),
     ...(await handing("left", request.left)),
   ];
+  const unsure: string[] = [];
+  await listingRead(
+    forgotten.map((sessionId) => ({ sessionId })),
+    (each) =>
+      inTurn(each, async ({ sessionId }, now) => {
+        const became = await settleForgotten(
+          sessionId,
+          heldOf(sessionId, now),
+          now
+        );
+        if (became === "unsure") {
+          unsure.push(sessionId);
+        }
+        return true;
+      }),
+    AT_ONCE
+  );
   return {
     ...looked,
     failed,
     kept: stay.filter(Boolean).length,
     released: released.filter(Boolean).length,
+    ...(ran ? { unnamed: read.beside } : {}),
+    unsure,
   };
 };

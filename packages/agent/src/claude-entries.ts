@@ -209,6 +209,8 @@ export interface StoredRead extends HeldRead {
 
 /** What the machine holds of the sessions asked of. */
 export interface SessionsRead {
+  /** Every conversation anything is kept of that was not asked of. */
+  beside: string[];
   /** Each config dir asked of. */
   dirs: Map<string, StoredRead>;
   /** What is kept of them ({@link keptClaudeDir}). */
@@ -287,6 +289,7 @@ export const readForSessions = async (
     });
   }
   return {
+    beside: [...keptIds.difference(asked)],
     dirs,
     kept: await heldOf(keptClaudeDir(), keptWalk, asked),
     seen: await lastSeen(

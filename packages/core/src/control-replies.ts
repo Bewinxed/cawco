@@ -753,6 +753,8 @@ const CONTROLS = {
       kept: z.number(),
       lost: z.array(z.string()).optional(),
       released: z.number(),
+      unnamed: z.array(z.string()).optional(),
+      unsure: z.array(z.string()).optional(),
     })
   ),
   [CONTROL_MODEL_CATALOG]: reply<ModelInfo[]>(z.array(ModelInfoSchema)),
