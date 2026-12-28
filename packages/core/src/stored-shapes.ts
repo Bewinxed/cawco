@@ -2669,6 +2669,37 @@ const ExternalActorShape = /* @__PURE__ */ builtOnUse(() =>
 export const ExternalActorSchema = ExternalActorShape;
 export type ExternalActorOutput = z.output<typeof ExternalActorShape>;
 
+const LastErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.enum([
+      "conversation-gone",
+      "not-written",
+      "restart-lost",
+      "start-refused",
+    ]),
+    "LastErrorKind",
+    "packages/core/src/relaunch.ts"
+  )
+);
+export const LastErrorKindSchema: z.ZodLazy<z.ZodType<LastErrorKindType>> =
+  LastErrorKindShape;
+export type LastErrorKindOutput = z.output<typeof LastErrorKindShape>;
+
+const FailureKindShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      LastErrorKindShape.unwrap(),
+      z.literal("folder-gone"),
+      z.literal("store-unread"),
+      z.literal("workspace-copy-broken"),
+    ]),
+    "FailureKind",
+    "packages/core/src/relaunch.ts"
+  )
+);
+export const FailureKindSchema = FailureKindShape;
+export type FailureKindOutput = z.output<typeof FailureKindShape>;
+
 const FiledRecordsShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({
@@ -4612,22 +4643,6 @@ export const KeptMachineCapabilitiesSchema = KeptMachineCapabilitiesShape;
 export type KeptMachineCapabilitiesOutput = z.output<
   typeof KeptMachineCapabilitiesShape
 >;
-
-const LastErrorKindShape = /* @__PURE__ */ builtOnUse(() =>
-  declared(
-    z.enum([
-      "conversation-gone",
-      "not-written",
-      "restart-lost",
-      "start-refused",
-    ]),
-    "LastErrorKind",
-    "packages/core/src/relaunch.ts"
-  )
-);
-export const LastErrorKindSchema: z.ZodLazy<z.ZodType<LastErrorKindType>> =
-  LastErrorKindShape;
-export type LastErrorKindOutput = z.output<typeof LastErrorKindShape>;
 
 const IngestMarkShape = /* @__PURE__ */ builtOnUse(() =>
   declared(

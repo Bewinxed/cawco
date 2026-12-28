@@ -10,11 +10,7 @@
  * agy-host-state.ts) says what each event and command holds.
  */
 
-import {
-  asLastErrorKind,
-  KindedError,
-  type LastErrorKind,
-} from "@cawco/core/relaunch";
+import { type FailureKind, KindedError } from "@cawco/core/relaunch";
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
 import { runPromise } from "../daemon-runtime";
@@ -35,7 +31,7 @@ import type { RingEnd } from "../take-back";
  */
 interface HostFailure {
   error: string;
-  lastErrorKind?: LastErrorKind;
+  lastErrorKind?: FailureKind;
 }
 
 /** A refusal's own words, never `Error: ` before them; an Effect tagged error is an Error too. */
@@ -47,7 +43,7 @@ export const hostFailure = (error: unknown): HostFailure =>
   error instanceof KindedError
     ? {
         error: error.message,
-        lastErrorKind: asLastErrorKind(error.lastErrorKind),
+        lastErrorKind: error.lastErrorKind,
       }
     : { error: hostWords(error) };
 
@@ -61,7 +57,7 @@ export const saidFailure = (said: HostFailure): Error =>
 interface HostReply {
   error?: string;
   id: string;
-  lastErrorKind?: LastErrorKind;
+  lastErrorKind?: FailureKind;
   type: "reply";
   value?: unknown;
 }

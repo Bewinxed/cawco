@@ -414,7 +414,10 @@ import type {
   UpdateReport as UpdateReportType,
   Verb as VerbType,
 } from "./protocol";
-import type { LastErrorKind as LastErrorKindType } from "./relaunch";
+import type {
+  FailureKind as FailureKindType,
+  LastErrorKind as LastErrorKindType,
+} from "./relaunch";
 import type {
   RelayProvider as RelayProviderType,
   RelayState as RelayStateType,
@@ -673,6 +676,7 @@ import type {
   ExternalActorOutput,
   ExternalStateOutput,
   ExtractedOutput,
+  FailureKindOutput,
   FaultCauseOutput,
   FileAttachmentOutput,
   FiledRecordsOutput,
@@ -1365,6 +1369,8 @@ prove<
     Same<EnvelopeOutput, EnvelopeType>,
     Same<ProviderIdOutput, ProviderIdType>,
     Same<ExternalActorOutput, ExternalActorType>,
+    Same<LastErrorKindOutput, LastErrorKindType>,
+    Same<FailureKindOutput, FailureKindType>,
     Same<FiledRecordsOutput, FiledRecordsType>,
     Same<FleetAckOutput, FleetAckType>,
     Same<FleetPlacementOutput, FleetPlacementType>,
@@ -1490,7 +1496,6 @@ prove<
     Same<MachineCapabilityOutput, MachineCapabilityType>,
     Same<NamedMachineCapabilitiesOutput, NamedMachineCapabilitiesType>,
     Same<KeptMachineCapabilitiesOutput, KeptMachineCapabilitiesType>,
-    Same<LastErrorKindOutput, LastErrorKindType>,
     Same<IngestMarkOutput, IngestMarkType>,
     Same<SessionInstructionOutput, SessionInstructionType>,
     Same<SessionRoleOutput, SessionRoleType>,

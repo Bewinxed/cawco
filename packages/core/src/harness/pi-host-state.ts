@@ -32,7 +32,7 @@ import {
 import { isNeutralMessage, type NeutralMessage } from "../session-messages";
 import { storedAs } from "../stored-as";
 import {
-  LastErrorKindSchema,
+  FailureKindSchema,
   SentMessageSchema,
   SpawnPayloadSchema,
   TextAttachmentSchema,
@@ -171,8 +171,8 @@ export type PiHostCommand = InferOutput<typeof PI_HOST_COMMAND>;
  * A failure's kind when its maker typed it (core relaunch.ts), which a
  * thrown error loses on the way out of the host's process.
  */
-const LAST_ERROR_KIND = storedAs(
-  LastErrorKindSchema,
+const FAILURE_KIND = storedAs(
+  FailureKindSchema,
   wireReadWords.meant.failureKind
 );
 
@@ -188,7 +188,7 @@ export const HOST_EVENTS = [
   object({
     type: literal("failed"),
     error: string(),
-    lastErrorKind: optional(LAST_ERROR_KIND),
+    lastErrorKind: optional(FAILURE_KIND),
   }),
   object({ type: literal("rejected"), uuid: string(), error: string() }),
   object({
@@ -196,7 +196,7 @@ export const HOST_EVENTS = [
     id: string(),
     value: optional(unknown()),
     error: optional(string()),
-    lastErrorKind: optional(LAST_ERROR_KIND),
+    lastErrorKind: optional(FAILURE_KIND),
   }),
 ] as const;
 
