@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
    * The week's mark before a week figure: a 10px disc in the empty track's
-   * grey, the week's share used drawn over it as a sector clockwise from 12
+   * grey, the week's share left drawn over it as a sector clockwise from 12
    * o'clock in the rim's own shade (the account's hue toward
-   * `account-week-toward`, as Rings draws the rim). A spent week is a solid
+   * `account-week-toward`, as Rings draws the rim). A full week is a solid
    * disc; any share above nothing shows at least an eighth (`MIN_SHOWN`), so
-   * 5% still reads as a wedge, not a speck.
+   * 5% still reads as a wedge, not a speck; at the week's limit only the
+   * track shows.
    */
   import type { RingAccount } from "./rings";
 
@@ -14,14 +15,14 @@
   /** The least wedge drawn for a share above nothing, percent. */
   const MIN_SHOWN = 12;
 
-  const used = $derived(ring.week?.used ?? 0);
-  const shown = $derived(used > 0 ? Math.max(used, MIN_SHOWN) : 0);
+  const left = $derived(ring.limitOn === "week" ? 0 : (ring.week?.left ?? 0));
+  const shown = $derived(left > 0 ? Math.max(left, MIN_SHOWN) : 0);
 </script>
 
 <svg
   aria-hidden="true"
   class="inline-block flex-none align-middle"
-  data-week-used={used}
+  data-week-left={left}
   height="10"
   viewBox="0 0 10 10"
   width="10"

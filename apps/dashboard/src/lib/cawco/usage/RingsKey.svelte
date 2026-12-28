@@ -34,20 +34,21 @@
 >
   {#each rows as row (row.id)}
     {#if row.glyph === "rim"}
-      <!-- The week's own mark: the rim in small, filled to what is used. -->
+      <!-- The week's own mark: the rim in small, filled to what is left. -->
       <WeekMark {ring} />
     {:else if row.glyph}
       <svg
         data-slot="glyph"
         aria-hidden="true"
-        class="block data-stale:opacity-40"
+        class="group/glyph block data-stale:opacity-40"
         height="10"
         viewBox="0 0 10 10"
         width="10"
+        data-limit={row.limit || undefined}
         data-stale={ring.state === "stale" || undefined}
       >
         <circle
-          class="fill-(--c)"
+          class="fill-(--c) group-data-limit/glyph:fill-ui-2"
           cx="5"
           cy="5"
           r={row.glyph === "disc" ? 4.5 : 4.25}

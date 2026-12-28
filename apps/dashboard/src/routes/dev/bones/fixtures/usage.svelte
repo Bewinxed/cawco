@@ -59,11 +59,11 @@
     todayUsd: 6.3,
   };
 
-  const window = (used: number, hours: number) => ({
+  const window = (left: number, hours: number) => ({
+    left,
+    times: null,
     resetsAt: NOW + hours * HOUR_MS,
     runsOutAt: null,
-    times: null,
-    used,
   });
   /** An account's ring in its hue, drawn in that hue's mark colour as rings.ts draws it. */
   const ring = (
@@ -90,7 +90,7 @@
       neverBackup: false,
       nick: null,
       org: null,
-      reserveFrom: null,
+      reserveLeft: null,
       seenAt: NOW,
       sessions: [],
       stale: false,

@@ -1,5 +1,5 @@
 /**
- * What a picker row says of an account's room (room-of.ts): what is used,
+ * What a picker row says of an account's room (room-of.ts): what is left,
  * or the limit it is at and, while the reading is old, its age; and what a
  * check of it found. A stored limit only warns: a pick on it asks again
  * (limit-checks.svelte.ts).
@@ -12,13 +12,13 @@ import { fmt } from "../usage/rings";
 import { limitChecks } from "./limit-checks.svelte";
 import type { Room } from "./room-of";
 
-/** A picker row's second line for `room`: what is used, or the limit and, while the reading is old, its age. */
+/** A picker row's second line for `room`: the room left, or the limit and, while the reading is old, its age. */
 function roomWords(room: Room | null, now: number): string {
   if (room === null) {
     return words.unread;
   }
-  if (room.kind === "used") {
-    return words.used(room.percent);
+  if (room.kind === "left") {
+    return words.left(room.percent);
   }
   return words.atLimit(
     words.resets(room.until, now),
@@ -59,7 +59,7 @@ export function limitRowOf(
   };
 }
 
-/** An account's room as the house ring draws it (UsageRing): the share used, in its state; at its limit, the ring reached (stale while its reading is old). */
+/** An account's room as the house ring draws it (UsageRing): the share left, in the state of what is used; at its limit, the ring reached (stale while its reading is old). */
 export function meterOf(
   room: Room | null
 ): { share: number; state: MeterState } | null {
@@ -67,9 +67,9 @@ export function meterOf(
     return null;
   }
   if (room.kind === "limit") {
-    return { share: 100, state: room.stale ? "stale" : "reached" };
+    return { share: 0, state: room.stale ? "stale" : "reached" };
   }
-  return { share: room.percent, state: fillState(room.percent) };
+  return { share: room.percent, state: fillState(100 - room.percent) };
 }
 
 /**

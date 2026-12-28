@@ -3,7 +3,7 @@
    * A bar for each account and plan in the sidebar meter's row (RunwayRow),
    * in the kit's dot-matrix language (tokens/dot-matrix.css `dm-meter-bar`):
    * a column of squares lit from its foot in its harness's ink as far as it
-   * is used, its account's tag of two letters under it, faint while no new session
+   * has left, its account's tag of two letters under it, faint while no new session
    * starts on it, flickering while sessions run on it. Pointing at a bar
    * names it, its limits and when new sessions stop
    * (`phrase`), in one tip that glides from bar to bar (ui/tooltip
@@ -41,14 +41,9 @@
   const PHASE_STEP = 0.29;
   const tags = $derived(shortNames(charges.map((one) => one.name)));
 
-  /** The rows lit: what is used, to the nearest row; one at least where any is used or sessions run, and every one only at the limit. */
-  const litOf = ({ running, used }: Charge): number => {
-    if (used >= 100) {
-      return ROWS;
-    }
-    const least = used > 0 || running ? 1 : 0;
-    return Math.min(ROWS - 1, Math.max(least, Math.round((used / 100) * ROWS)));
-  };
+  /** The rows lit: what is left, to the nearest row, and one for anything left at all. */
+  const litOf = (left: number): number =>
+    left > 0 ? Math.max(1, Math.round((left / 100) * ROWS)) : 0;
 </script>
 
 <span
@@ -77,7 +72,7 @@
         >
           <RunwayBar
             {charge}
-            lit={litOf(charge)}
+            lit={litOf(charge.left)}
             phase={(i * PHASE_STEP) % 1}
           />
           <span class="dm-meter-tag text-tx-2">{tags[i]}</span>

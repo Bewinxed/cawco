@@ -18,8 +18,8 @@ export const limitPickWords = {
    */
   atLimit: (until: string, age?: Age): string =>
     `At its limit until ${until}${age ? `, checked ${age} ago` : ""}`,
-  /** What is used of the window that runs out first: "38% used". */
-  used: (percent: number): string => `${percent}% used`,
+  /** Room left in the window that runs out first: "62% left". */
+  left: (percent: number): string => `${percent}% left`,
   /** The account's limits aren't known: never read, or not lately. */
   unread: "Limits not read",
   /**

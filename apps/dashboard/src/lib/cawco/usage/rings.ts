@@ -2,9 +2,9 @@
  * Usage as Rings (the owner's "double dial"): every surface that shows
  * limits draws each account as one concentric mark, an inner disc for its
  * 5-hour window and an outer rim for its week, each filled with what is
- * USED, in the account's colour, as Claude's own usage page draws and says
- * it; and says whether you can keep going, on which account, what happens
- * when it runs out and when an account is back.
+ * LEFT, in the account's colour; and says, in one unit ("left"), whether you
+ * can keep going, on which account, what happens when it runs out and when
+ * an account is back.
  *
  * Pure: a function of the hub's accounts (`/api/accounts`), its forecast
  * (`/api/accounts/forecast`), the sessions on each account and the clock.
@@ -50,15 +50,15 @@ export type Part =
   | { figure: string }
   | { account: string; color: string };
 
-/** One window as a ring draws it: the share used, and its clock. */
+/** One window as a ring draws it: the share left, and its clock. */
 interface RingWindow {
+  /** Percent left, 0–100. */
+  left: number;
   resetsAt: number | null;
   /** When it runs out at its pace, before its reset; null: it lasts. */
   runsOutAt: number | null;
   /** How many times the usual use it takes while an offer runs, "2x" (core `offerTimes`); null with none. */
   times: string | null;
-  /** Percent used, 0–100. */
-  used: number;
 }
 
 type RingState = "ok" | "limit" | "reserve" | "stale";
@@ -106,8 +106,8 @@ export interface RingAccount {
    * provider, where that field is an account id or a key's fingerprint.
    */
   org: string | null;
-  /** Percent used where its reserve starts, once it is reached. */
-  reserveFrom: number | null;
+  /** Percent left where its reserve sits, once the reserve is reached. */
+  reserveLeft: number | null;
   /** When its reading was last known to stand; null: never. */
   seenAt: number | null;
   sessions: InstanceRow[];
@@ -235,10 +235,10 @@ const ringWindow = (
 ): RingWindow | null =>
   w
     ? {
+        left: share(100 - w.utilization),
         resetsAt: w.resetsAt ? Date.parse(w.resetsAt) : null,
         runsOutAt: w.runsOutAt ?? null,
         times: offerTimes(notices, w.group, now),
-        used: share(w.utilization),
       }
     : null;
 
@@ -367,7 +367,10 @@ function accountRing(
     bindOut: bound?.runsOutAt ?? null,
     limitOn,
     backAt,
-    reserveFrom: state === "reserve" ? account.reservePct : null,
+    reserveLeft:
+      state === "reserve" && account.reservePct !== null
+        ? 100 - account.reservePct
+        : null,
     neverBackup: account.neverBackup,
     seenAt,
     sessions: live,
@@ -604,10 +607,10 @@ function planRing(
     }
     const meter = readMeter(w, now, false);
     return {
+      left: share(100 - w.percent),
       resetsAt: w.resetsAt ? Date.parse(w.resetsAt) : null,
       runsOutAt: meter.runsOutIn === null ? null : now + meter.runsOutIn,
       times: null,
-      used: share(w.percent),
     };
   };
   const w5 = win("session");
@@ -618,7 +621,7 @@ function planRing(
     ["week", week],
     ["month", month],
   ] as const;
-  const spent = limits.find(([, w]) => w && w.used >= 100);
+  const spent = limits.find(([, w]) => w && w.left <= 0);
   /** The window that runs out first at its pace, if one does. */
   const [first] = limits
     .flatMap(([limit, w]) =>
@@ -654,7 +657,7 @@ function planRing(
     bindOut: first?.at ?? null,
     limitOn,
     backAt: spent ? (spent[1]?.resetsAt ?? null) : null,
-    reserveFrom: null,
+    reserveLeft: null,
     neverBackup: false,
     seenAt: reading.fetchedAt,
     sessions: live,
@@ -805,7 +808,7 @@ const stopShown = (r: RingAccount, c: ClaudeRings, now: number): Stop | null =>
 
 /** When an account's week runs out before its reset, as Claude's own page says it; null when it lasts, or is at its limit. */
 export const weekOut = (r: RingAccount): number | null =>
-  r.week && r.week.used < 100 && r.limitOn !== "week" ? r.week.runsOutAt : null;
+  r.week && r.week.left > 0 && r.limitOn !== "week" ? r.week.runsOutAt : null;
 
 /**
  * Whether an account's stop is its running sessions' (`stopFor`): when they
@@ -969,17 +972,18 @@ const DELEGATE_WHY: Record<string, string> = {
 
 /**
  * What placement's spread compares (hub placement.ts `Usage.binding`, the
- * higher of an account's 5-hour and week use).
+ * higher of an account's 5-hour and week use): the share left on its lower
+ * limit.
  */
-const mostUsed = (r: RingAccount): number =>
-  r.limitOn ? 100 : Math.max(r.w5?.used ?? 0, r.week?.used ?? 0);
+const lowerLeft = (r: RingAccount): number =>
+  r.limitOn ? 0 : Math.min(r.w5?.left ?? 100, r.week?.left ?? 100);
 
 /**
  * The tooltip on the delegates' mark, by the cell of the account new
  * delegates start on: why, saying exactly what placement computes, so the
  * wall cannot contradict it. Spread takes the lowest binding use, the higher
  * of an account's 5-hour and week use (hub placement.ts `spread`): the
- * account whose fuller limit is used the least. One used less that it
+ * account whose lower limit has the most left. One with more left that it
  * passed over was held back, past its reserve (placement's `pastReserve`)
  * or not one delegates may run on.
  */
@@ -990,15 +994,17 @@ export function delegateTip(c: ClaudeRings, to: RingAccount): string {
       ? `New delegates start here: ${why}`
       : "New delegates start here.";
   }
-  const used = mostUsed(to);
-  const passed = c.accounts.filter((r) => r.id !== to.id && mostUsed(r) < used);
-  const lead = `New delegates start here: its fuller limit is ${used}% used,`;
+  const left = lowerLeft(to);
+  const passed = c.accounts.filter(
+    (r) => r.id !== to.id && lowerLeft(r) > left
+  );
+  const lead = `New delegates start here: its lower limit has ${left}% left,`;
   if (passed.length === 0) {
-    return `${lead} less than any other account’s.`;
+    return `${lead} more than any other account’s.`;
   }
   return passed.every((r) => r.state === "reserve")
-    ? `${lead} less than any account’s outside your reserve.`
-    : `${lead} less than any other account’s delegates can use.`;
+    ? `${lead} more than any account’s outside your reserve.`
+    : `${lead} more than any other account’s delegates can use.`;
 }
 
 /**
@@ -1275,39 +1281,45 @@ export interface KeyRow {
   glyph: "disc" | "rim" | null;
   id: string;
   label: string;
+  /** The window is spent: its glyph goes to the track's grey. */
+  limit: boolean;
   /** When it resets or is back, its figure set as one. */
   reset: Part[];
-  /** What is used of it ("62% used"), its figure set as one. */
+  /** What is left of it ("62% left"), its figure set as one. */
   value: Part[];
 }
 
 /** An account's key: the 5-hour (the disc), then the week (the rim), then the month. */
 export function keyRows(r: RingAccount, now: number): KeyRow[] {
   const rows: KeyRow[] = [];
-  const used = (w: RingWindow): Part[] => [fig(`${w.used}%`), " used"];
+  const left = (w: RingWindow, limited: boolean): Part[] =>
+    limited ? ["at its limit"] : [fig(`${w.left}%`), " left"];
   /** A limit's name, with how many times the usual use it takes while an offer runs, as Claude's page says "This week 2x". */
   const label = (name: string, w: RingWindow): string =>
     w.times ? `${name} ${w.times}` : name;
   if (r.w5) {
+    const lim = r.limitOn === "5h";
     const resets = r.w5.resetsAt;
     rows.push({
       id: "5h",
       glyph: "disc",
       label: label("5-hour", r.w5),
-      value: used(r.w5),
-      reset:
-        r.limitOn === "5h"
-          ? ["back in ", fig(until(r.backAt, now))]
-          : ["resets in ", fig(until(resets, now))],
+      limit: lim,
+      value: left(r.w5, lim),
+      reset: lim
+        ? ["back in ", fig(until(r.backAt, now))]
+        : ["resets in ", fig(until(resets, now))],
     });
   }
   if (r.week) {
+    const lim = r.limitOn === "week";
     const resets = r.week.resetsAt;
     rows.push({
       id: "week",
       glyph: "rim",
       label: label("Week", r.week),
-      value: used(r.week),
+      limit: lim,
+      value: left(r.week, lim),
       reset: resets === null ? [] : ["resets ", ...clockSaid(resets, now)],
     });
   }
@@ -1317,7 +1329,8 @@ export function keyRows(r: RingAccount, now: number): KeyRow[] {
       id: "month",
       glyph: null,
       label: "Month",
-      value: used(r.month),
+      limit: r.month.left <= 0,
+      value: left(r.month, r.month.left <= 0),
       reset: resets === null ? [] : ["resets in ", fig(fmt(resets - now))],
     });
   }

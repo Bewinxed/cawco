@@ -16,18 +16,19 @@
 <script lang="ts">
   /**
    * An account's double dial: the inner disc is its 5-hour window, filled as
-   * a sector clockwise from 12 o'clock for the share used, over a track disc
+   * a sector clockwise from 12 o'clock for the share left, over a track disc
    * (an account with no 5-hour window draws its week's rim alone);
    * the outer rim, outside it, is its week, drawn the same way. The disc is
    * the account's colour, the rim the same hue at another lightness
    * (--account-week-toward, --account-week-mix). At its limit the spent
-   * window is full; a reading out of date draws at --account-stale-opacity (3:1 on
+   * window's fill is gone and its track takes --ring-track-spent, which
+   * holds on the limit wash; a reading out of date draws at --account-stale-opacity (3:1 on
    * the raised surface for every hue). Past its weekly reserve the
-   * part of the rim used of the reserve is the reserved neutral, with a notch
-   * cut where the reserve starts, in the ground's paint (`--ring-ground`).
+   * part of the rim under the reserve is the reserved neutral, with a notch
+   * cut where the reserve sits, in the ground's paint (`--ring-ground`).
    *
    * Motion: a new reading eases each arc to its value (--duration-slow,
-   * in-out); a window that resets empties (--duration-slow, ease-out); with
+   * in-out); a window that resets refills (--duration-slow, ease-out); with
    * `reveal`, the arcs draw from empty as the mark first appears. Reduced
    * motion: every change lands at once.
    */
@@ -58,23 +59,21 @@
     return { w, rr, rd, notch: w + 1.2 * u };
   });
 
-  const disc = $derived(ring.w5?.used ?? 0);
-  const rim = $derived(ring.week?.used ?? 0);
-  const reserve = $derived(ring.reserveFrom);
-  /** The rim in the account's own shade: what is used up to the reserve. */
-  const own = $derived(reserve === null ? rim : Math.min(rim, reserve));
-  const off = (used: number) => (100 - used).toFixed(2);
+  const disc = $derived(ring.limitOn === "5h" ? 0 : (ring.w5?.left ?? 0));
+  const rim = $derived(ring.limitOn === "week" ? 0 : (ring.week?.left ?? 0));
+  const reserve = $derived(ring.reserveLeft);
+  const off = (left: number) => (100 - left).toFixed(2);
 
-  /** A window coming back from its limit empties, a beat slower. */
-  let empties = $state(false);
+  /** A window coming back from its limit refills, a beat slower. */
+  let refill = $state(false);
   let wasLimit = untrack(() => ring.state === "limit");
   $effect(() => {
     const limit = ring.state === "limit";
     if (wasLimit && !limit && motionOk.current) {
-      empties = true;
+      refill = true;
       const timer = setTimeout(
         () => {
-          empties = false;
+          refill = false;
         },
         dur("--duration-slow") * 2
       );
@@ -98,7 +97,7 @@
   data-disc={disc}
   data-draws={draws || undefined}
   data-limit={ring.state === "limit" || undefined}
-  data-empties={empties || undefined}
+  data-refill={refill || undefined}
   data-rim={rim}
   data-stale={ring.state === "stale" || undefined}
   height={size}
@@ -108,13 +107,14 @@
 >
   {#if ring.w5}
     <circle
-      class="fill-ui-2 origin-center -rotate-90"
+      class="fill-ui-2 origin-center -rotate-90 data-spent:fill-tx-3"
       cx="12"
       cy="12"
+      data-spent={ring.limitOn === "5h" || undefined}
       r={geometry.rd.toFixed(3)}
     />
     <circle
-      class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-empties/rings:transition-[stroke-dashoffset] group-data-empties/rings:duration-(--duration-slow) group-data-empties/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
+      class="fill-none stroke-(--c) origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
       cx="12"
       cy="12"
       data-arc="disc"
@@ -128,36 +128,36 @@
     />
   {/if}
   <circle
-    class="fill-none stroke-ui-2 origin-center -rotate-90"
+    class="fill-none stroke-ui-2 origin-center -rotate-90 data-spent:stroke-tx-3"
     cx="12"
     cy="12"
+    data-spent={ring.limitOn === "week" || undefined}
     r={geometry.rr.toFixed(3)}
     stroke-width={geometry.w.toFixed(3)}
   />
   <circle
-    class="fill-none stroke-tx-2 origin-center -rotate-90 transition-ring-arc group-data-empties/rings:transition-[stroke-dashoffset] group-data-empties/rings:duration-(--duration-slow) group-data-empties/rings:ease-out not-data-off:group-data-stale/rings:opacity-82 data-off:opacity-0 motion-reduce:transition-off"
-    cx="12"
-    cy="12"
-    data-off={reserve === null || undefined}
-    pathLength="100"
-    r={geometry.rr.toFixed(3)}
-    data-full={rim >= 100 || undefined}
-    stroke-dasharray={rim >= 100 ? "none" : "100 100"}
-    stroke-width={geometry.w.toFixed(3)}
-    style:stroke-dashoffset={off(reserve === null ? 0 : rim)}
-  />
-  <circle
-    class="fill-none arc-week origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-empties/rings:transition-[stroke-dashoffset] group-data-empties/rings:duration-(--duration-slow) group-data-empties/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
+    class="fill-none arc-week origin-center -rotate-90 transition-ring-arc motion-safe:group-data-draws/rings:animate-ring-draw group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out group-data-stale/rings:opacity-82 motion-reduce:transition-off"
     cx="12"
     cy="12"
     data-arc="rim"
     style:--n={index * 2 + 1}
-    data-full={own >= 100 || undefined}
+    data-full={rim >= 100 || undefined}
     pathLength="100"
     r={geometry.rr.toFixed(3)}
-    stroke-dasharray={own >= 100 ? "none" : "100 100"}
+    stroke-dasharray={rim >= 100 ? "none" : "100 100"}
     stroke-width={geometry.w.toFixed(3)}
-    style:stroke-dashoffset={off(own)}
+    style:stroke-dashoffset={off(rim)}
+  />
+  <circle
+    class="fill-none stroke-tx-2 origin-center -rotate-90 transition-ring-arc group-data-refill/rings:transition-[stroke-dashoffset] group-data-refill/rings:duration-(--duration-slow) group-data-refill/rings:ease-out not-data-off:group-data-stale/rings:opacity-82 data-off:opacity-0 motion-reduce:transition-off"
+    cx="12"
+    cy="12"
+    data-off={reserve === null || Math.min(rim, reserve) <= 0 || undefined}
+    pathLength="100"
+    r={geometry.rr.toFixed(3)}
+    stroke-dasharray="100 100"
+    stroke-width={geometry.w.toFixed(3)}
+    style:stroke-dashoffset={off(reserve === null ? 0 : Math.min(rim, reserve))}
   />
   <circle
     class="fill-none arc-ground origin-center -rotate-90 transition-[opacity] duration-(--duration-base) ease-out data-off:opacity-0 motion-reduce:transition-off"

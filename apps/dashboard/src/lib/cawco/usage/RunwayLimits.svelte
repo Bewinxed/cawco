@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * The sidebar meter opened, where its row shows what each account has used:
+   * The sidebar meter opened, where its row shows what each account has left:
    * when new sessions stop and come back, then each Claude account with its
-   * two limits, what is used of each and when it starts again. The one
+   * two limits, what is left of each and when it starts again. The one
    * new sessions start on says so, and one none starts on, naming the
    * limit, and one whose week runs out before its reset says the day and
    * time; one
@@ -54,7 +54,7 @@
       style:--row-cols="auto minmax(0, 1fr) auto auto"
     >
       <li aria-hidden="true" class="row-cells type-meta text-tx-2">
-        <span class="col-start-3 text-end">{usageMeterWords.usedColumn}</span>
+        <span class="col-start-3 text-end">{usageMeterWords.leftColumn}</span>
         <span class="text-end">{usageMeterWords.resetsColumn}</span>
       </li>
       {#each charges as charge (charge.id)}
@@ -84,13 +84,13 @@
                   color: charge.color,
                   dim: charge.blocked !== null,
                   from: 0,
-                  to: limit.used / 100,
+                  to: limit.left / 100,
                 },
               ]}
             />
             <span class="num text-end type-meta"
-              >{Math.round(limit.used)}%<span class="sr-only"
-                >&nbsp;{usageMeterWords.usedColumn}</span
+              >{Math.round(limit.left)}%<span class="sr-only"
+                >&nbsp;{usageMeterWords.leftColumn}</span
               ></span
             >
             <span class="num text-end type-meta text-tx-2"

@@ -3,8 +3,8 @@
  * (dashboard usage/Runway.svelte).
  */
 export const usageMeterWords = {
-  /** What is used of the one account's fuller limit: "59% used". */
-  used: (figure: string) => `${figure} used`,
+  /** What is left, as a time or in percent: "3h 20m left", "41% left". */
+  left: (figure: string) => `${figure} left`,
   /** An account at its limit, or all of them. */
   back: (time: string | null) =>
     time === null ? "At limit" : `Back in ${time}`,
@@ -23,7 +23,7 @@ export const usageMeterWords = {
   reached: (limit: string, reserve: boolean) =>
     `${limit === "week" ? "Weekly" : limit} ${reserve ? "reserve" : "limit"} reached`,
   /** Over the opened list's two columns. */
-  usedColumn: "Used",
+  leftColumn: "Left",
   resetsColumn: "Resets in",
   /** A limit of an account, in its tip. */
   fiveHours: "5 hours",
@@ -31,12 +31,12 @@ export const usageMeterWords = {
   month: "Month",
   limit: (
     name: string,
-    used: string,
+    left: string,
     runsOut: string | null,
     resets: string | null
   ) =>
     `${name}: ${[
-      `${used} used`,
+      `${left} left`,
       ...(runsOut === null ? [] : [`runs out ${runsOut}`]),
       ...(resets === null ? [] : [`resets in ${resets}`]),
     ].join(", ")}`,

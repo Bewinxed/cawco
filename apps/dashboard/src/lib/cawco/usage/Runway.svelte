@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The sidebar's usage meter: what each account and plan has used, in one
+   * The sidebar's usage meter: what each account and plan has left, in one
    * row of dot-matrix bars (RunwayRow) that opens each account (RunwayLimits): a
    * popover over it with a fine pointer, the house bottom sheet under a
    * finger, with the way to the Usage page at its foot. Everything it says
@@ -35,7 +35,7 @@
 
   onMount(startForecast);
 
-  /** What is used of each account and plan, in the person's own order, which no hand-over shuffles; none with nothing to draw. */
+  /** What is left on each account and plan, in the person's own order, which no hand-over shuffles; none with nothing to draw. */
   function chargesOf(
     claudes: RunwayAccount[],
     from: number,

@@ -420,7 +420,7 @@
   });
   /**
    * The account's room for the model the session runs: the window that
-   * binds first, its share used, and when it resets; null with no reading.
+   * binds first, its share left, and when it resets; null with no reading.
    */
   const quota = $derived(
     providerLimit
