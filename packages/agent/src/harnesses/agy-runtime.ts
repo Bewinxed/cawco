@@ -76,7 +76,6 @@ import type { ModelInfo } from "@cawco/core/harness/kinds";
 import { type SharedMode, sharedModeNamed } from "@cawco/core/harness/modes";
 import { commandIn, reminderOf, withoutReminders } from "@cawco/core/injected";
 import { AGY_APP_DATA, agyOwnCarryHome } from "@cawco/core/paths/harnesses";
-import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
@@ -121,6 +120,7 @@ import {
   Scope,
   Semaphore,
 } from "effect";
+import { conversationMissing } from "../conversation-store";
 import { runPromise, runSync } from "../daemon-runtime";
 import { openItemsAfterCompaction } from "../delegation";
 import { withFleetNamed } from "../fleet-named";
@@ -180,6 +180,7 @@ import {
 import { sendRefusal } from "./agy-pictures";
 import {
   accountStore,
+  agyStoreUnread,
   applyAgyDeletes,
   conversationDatabase,
   ownStore,
@@ -728,8 +729,8 @@ class AgySession {
           sessionId: resumed,
           ...params,
         })
-        .catch((error: unknown) => {
-          throw this.#gone(resumed, error) ? conversationGone() : error;
+        .catch(async (error: unknown) => {
+          throw (await this.#missing(resumed, error)) ?? error;
         });
       this.#adopted(resumed);
     } else {
@@ -750,23 +751,25 @@ class AgySession {
   }
 
   /**
-   * Whether agy refused to resume `sessionId` as its store holds none of it:
-   * agy says one it can't find ({@link UNFOUND}) and one it can't read
-   * ({@link UNREAD}) apart from its other refusals, and says the last of a
-   * database that is there and didn't open too.
+   * What became of conversation `sessionId` when agy refused to resume it as
+   * its store holds none of it (conversation-store.ts `conversationMissing`);
+   * undefined for any other refusal. agy says one it can't find ({@link
+   * UNFOUND}) and one it can't read ({@link UNREAD}) apart from its other
+   * refusals, and says the last of a database that is there and didn't open
+   * too.
    */
-  #gone(sessionId: string, error: unknown): boolean {
+  async #missing(
+    sessionId: string,
+    error: unknown
+  ): Promise<Error | undefined> {
     const { accountId } = this.#start.launch;
-    return (
-      error instanceof RequestError &&
+    const store =
+      accountId === undefined ? ownStore() : accountStore(accountId);
+    return error instanceof RequestError &&
       (error.code === UNFOUND || error.message.includes(UNREAD)) &&
-      !existsSync(
-        conversationDatabase(
-          accountId === undefined ? ownStore() : accountStore(accountId),
-          sessionId
-        )
-      )
-    );
+      !existsSync(conversationDatabase(store, sessionId))
+      ? conversationMissing("agy", await agyStoreUnread(store))
+      : undefined;
   }
 
   /**

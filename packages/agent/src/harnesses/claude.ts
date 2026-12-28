@@ -275,7 +275,7 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
-import { conversationMissing, transcriptIn } from "../claude-entries";
+import { configDirUnread, transcriptIn } from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
 import { deleteConversation, keepConversations } from "../claude-kept";
 import {
@@ -295,6 +295,7 @@ import {
   INITIALIZE_SAYS_VERSION_FROM,
   versionRefusal,
 } from "../claude-version";
+import { conversationMissing } from "../conversation-store";
 import { letGo, runPromise, runSync } from "../daemon-runtime";
 import { onBranchMoved } from "../default-branch";
 import {
@@ -1027,7 +1028,7 @@ const forkedInto = async (
 ): Promise<SpawnPayload> => {
   const origin = await claudeSessionFile(sessionKey, cwd);
   if (!origin) {
-    throw await conversationMissing(configDir);
+    throw conversationMissing("claude", await configDirUnread(configDir));
   }
   // The id its workspace's boundary was started for, when it runs in one
   // (first-session.ts `claudeLaunchSpill`).
@@ -1061,7 +1062,7 @@ const resumedAt = async (
 ): Promise<string | undefined> => {
   const file = await transcriptIn(configDir, sessionKey, cwd);
   if (!file) {
-    throw await conversationMissing(configDir);
+    throw conversationMissing("claude", await configDirUnread(configDir));
   }
   if (atMessage) {
     await ended();
@@ -7003,7 +7004,7 @@ class ClaudeHarness implements Harness<"claude"> {
       ? async (): Promise<Error | undefined> =>
           (await transcriptIn(configDir, resume.sessionKey, cwd))
             ? undefined
-            : await conversationMissing(configDir)
+            : conversationMissing("claude", await configDirUnread(configDir))
       : undefined;
     if (resume) {
       // A conversation goes on in the dir it runs in now, carried whole

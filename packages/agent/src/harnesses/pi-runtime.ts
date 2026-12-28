@@ -32,7 +32,6 @@ import { hookToolCall, hookToolInputBack } from "@cawco/core/hooks";
 import { commandIn, withoutReminders } from "@cawco/core/injected";
 import { isRecord } from "@cawco/core/is-record";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import { conversationGone } from "@cawco/core/relaunch";
 import type {
   FleetMcpChange,
   FleetMcpTakeAnswer,
@@ -108,6 +107,7 @@ import {
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
 import { type Boundary, boundaryCommand } from "../boundary/state";
+import { conversationMissing } from "../conversation-store";
 import { runPromise } from "../daemon-runtime";
 import {
   callDelegationTool,
@@ -151,6 +151,7 @@ import {
   piSessionPath,
   piSkillCommand,
   piSkillPaths,
+  piStoreUnread,
   QUIET_NOTE,
   type QuietNote,
   quietNoteOf,
@@ -2605,10 +2606,10 @@ const sessionManagerFor = async (
   const source = fork
     ? await piSessionPath(sessionKey, cwd)
     : await piFileUnder(sessionKey, cwd);
-  // Its session file is gone: the conversation is, as a Claude Code
-  // transcript or an OpenCode session can be (core relaunch.ts).
+  // No session file of it: the conversation is gone, or pi's folder of them
+  // can't be read now (conversation-store.ts).
   if (!source) {
-    throw conversationGone();
+    throw conversationMissing("pi", await piStoreUnread());
   }
   if (fork && !atMessage) {
     return SessionManager.forkFrom(source, cwd);

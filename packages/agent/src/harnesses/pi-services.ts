@@ -1084,7 +1084,7 @@ export async function piSessionPath(
 }
 
 /** Why pi's store can't say a conversation is not in it (conversation-store.ts): its folder of session files, one folder down each. */
-const piStoreUnread = (): Promise<Unread> =>
+export const piStoreUnread = (): Promise<Unread> =>
   folderUnread(join(piAgentDir(), "sessions"), 1, (name) =>
     name.endsWith(".jsonl")
   );

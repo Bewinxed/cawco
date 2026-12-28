@@ -4351,11 +4351,13 @@ export class OpencodeSession implements HarnessSession {
     if (this.#lifetime.signal.aborted) {
       return;
     }
-    if (lastErrorKindOf(why) !== "conversation-gone") {
+    // Only what became of the conversation has a kind (opencode.ts `missingSession`).
+    if (lastErrorKindOf(why) === undefined) {
       this.#ctx.rejected(uuid, error);
       return;
     }
-    // The send goes back with the session, which fails it with that reason.
+    // The send goes back with the session, which fails it with that reason,
+    // or keeps it for its next start.
     this.#ctx.failed(why);
     await this.dispose();
     this.#ctx.closed?.();

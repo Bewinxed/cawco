@@ -25,10 +25,11 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  *   so, unrestored, until they can;
  * - `not-written` — its start needs what its machine could not give: a file
  *   that could not be written, on a full disk or in a folder that takes no
- *   write (agent disk-full.ts `startUnwritten`); its conversation, on a disk
- *   that does not read now (agent claude-entries.ts `conversationMissing`);
- *   or its own folder, gone ({@link FailureKind} `folder-gone`). Nothing of the session is at fault,
- *   so all it was sent waits for its next start.
+ *   write (agent disk-full.ts `startUnwritten`); its conversation, in a
+ *   store that does not read now (agent conversation-store.ts
+ *   `conversationMissing`); or its own folder, gone ({@link FailureKind}
+ *   `folder-gone`). Nothing of the session is at fault, so all it was sent
+ *   waits for its next start.
  * A failure no producer typed has none. The hub stores it on the session's
  * row, and a rollback leaves out a whole row with a value the build before
  * can't read (hub db/undone-trial.ts): a kind added here would keep the

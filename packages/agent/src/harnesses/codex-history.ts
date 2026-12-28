@@ -536,7 +536,7 @@ export const noRollout = (error: unknown): boolean =>
   error instanceof Error && error.message.includes(NO_ROLLOUT);
 
 /** Why Codex's store can't say a thread is not in it (conversation-store.ts): its threads' files, by year, month and day. */
-const codexStoreUnread = (): Promise<Unread> =>
+export const codexStoreUnread = (): Promise<Unread> =>
   folderUnread(join(codexStoreDir(), "sessions"), 3, (name) =>
     name.startsWith("rollout-")
   );

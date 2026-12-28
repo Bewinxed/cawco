@@ -45,7 +45,6 @@ import { codexAccountHome } from "@cawco/core/paths/harnesses";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import type { SpawnPayload } from "@cawco/core/protocol";
 import { isUserAnswers } from "@cawco/core/question";
-import { conversationGone } from "@cawco/core/relaunch";
 import {
   CONTROL_CONTEXT_USAGE,
   CONTROL_INTERRUPT,
@@ -93,6 +92,7 @@ import { formWords } from "@cawco/core/words/form";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
+import { conversationMissing } from "../conversation-store";
 import { runPromise } from "../daemon-runtime";
 import {
   delegationMcp,
@@ -141,6 +141,7 @@ import {
   callId,
   codexCommandsOf,
   codexSkills,
+  codexStoreUnread,
   endsCompacted,
   noRollout,
   runningCalls,
@@ -645,9 +646,11 @@ type Resume = NonNullable<SpawnPayload["resume"]>;
 /** How Codex refuses a message while it compacts, a turn none joins (0.180.0, `turn/start`). */
 const NOT_JOINED = "ActiveTurnNotSteerable";
 
-/** `error`, or the conversation gone when that is what Codex says (core relaunch.ts `conversationGone`). */
-const goneThread = (error: unknown): never => {
-  throw noRollout(error) ? conversationGone() : error;
+/** `error`, or what became of the conversation when Codex says it has none (conversation-store.ts `conversationMissing`): it says the same of one whose folder leads to a disk that is away. */
+const goneThread = async (error: unknown): Promise<never> => {
+  throw noRollout(error)
+    ? conversationMissing("codex", await codexStoreUnread())
+    : error;
 };
 
 /** Why CawCo ends a session's commands itself: it was interrupted, or its work item ended. */

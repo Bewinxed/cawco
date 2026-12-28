@@ -107,7 +107,6 @@ import {
   workspaceSpillDir,
 } from "@cawco/core/paths/workspace";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import { conversationGone } from "@cawco/core/relaunch";
 import { watchTreeCpu } from "@cawco/core/run-captured";
 import {
   CONTROL_FOLDER_COMMANDS,
@@ -171,7 +170,12 @@ import { CHROME_DEVTOOLS } from "../browser/door";
 import { textOf } from "../byte-names";
 import { toolVersion } from "../capabilities";
 import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
-import { holdsNone, provenAbsent, type Unread } from "../conversation-store";
+import {
+  conversationMissing,
+  holdsNone,
+  provenAbsent,
+  type Unread,
+} from "../conversation-store";
 import {
   every,
   later,
@@ -1541,8 +1545,8 @@ const opencodeStoreUnread = async (sessionKey: string): Promise<Unread> => {
  * answered. A server that holds no such session (`notFound`), when no
  * OpenCode database on the machine holds it either ({@link sessionsOnMachine}
  * reads every one by the id, root or not), is the conversation gone from
- * OpenCode's store (core `conversationGone`): the hub files it so, and never
- * starts it on that conversation again. Any other failure, and a session a
+ * OpenCode's store, or that store not to be read now (conversation-store.ts
+ * `conversationMissing`). Any other failure, and a session a
  * database here still holds that its server did not answer for, is `what`
  * with the server's words.
  */
@@ -1552,7 +1556,7 @@ const missingSession = async (
   what: string
 ): Promise<Error> =>
   (await isMissing(sessionKey, error))
-    ? conversationGone()
+    ? conversationMissing("opencode", await opencodeStoreUnread(sessionKey))
     : new Error(`${what}: ${errorText(error)}`, { cause: error });
 
 const sessionToInfo = (

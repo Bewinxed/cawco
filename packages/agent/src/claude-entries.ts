@@ -16,9 +16,7 @@ import {
   SESSION_ENTRIES,
   type SessionEntry,
 } from "@cawco/core/paths/claude";
-import { conversationGone, KindedError } from "@cawco/core/relaunch";
-import { harnessWords } from "@cawco/core/words/harness";
-import { holdsNone } from "./conversation-store";
+import { holdsNone, type Unread } from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
 
@@ -267,21 +265,11 @@ export const transcriptIn = async (
   return null;
 };
 
-/**
- * What a session is told whose conversation is not where Claude Code reads
- * it, in `configDir`: that it is gone, once that dir and what is kept were
- * read whole and neither has it; else that they could not be read, which is
- * no word on the conversation, and keeps all it was sent for its next start.
- */
-export const conversationMissing = async (
-  configDir: string
-): Promise<KindedError> => {
+/** Why config dir `configDir`, with what is kept, can't say a conversation is not in it (conversation-store.ts). */
+export const configDirUnread = async (configDir: string): Promise<Unread> => {
   const { unread } = await readConfigDir(configDir);
   const { failed } = await readConfigDir(keptClaudeDir());
-  const why = unread ?? (failed === undefined ? undefined : wordsOf(failed));
-  return why === undefined
-    ? conversationGone()
-    : new KindedError("not-written", harnessWords.claudeStoreUnread(why));
+  return unread ?? (failed === undefined ? undefined : wordsOf(failed));
 };
 
 /**

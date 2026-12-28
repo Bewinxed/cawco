@@ -11,7 +11,9 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode, isGone } from "@cawco/core/absent";
 import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
+import { conversationGone, KindedError } from "@cawco/core/relaunch";
 import { controlWords } from "@cawco/core/words/controls";
+import { harnessWords } from "@cawco/core/words/harness";
 
 /** Why a store can't say a conversation is not in it; nothing when it can. */
 export type Unread = string | undefined;
@@ -34,6 +36,23 @@ export const provenAbsent = (harness: HarnessKind, unread: Unread): void => {
     throw new StoreUnread(harness, unread);
   }
 };
+
+/**
+ * What a session is told that starts on a conversation its harness has none
+ * of: that it is gone, when the store could have shown it; else that the
+ * store can't be read, which is no word on the conversation, and keeps all
+ * the session was sent for its next start (core relaunch.ts `not-written`).
+ */
+export const conversationMissing = (
+  harness: HarnessKind,
+  unread: Unread
+): KindedError =>
+  unread === undefined
+    ? conversationGone()
+    : new KindedError(
+        "not-written",
+        harnessWords.storeUnreadAtStart(harnessName(harness), unread)
+      );
 
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
