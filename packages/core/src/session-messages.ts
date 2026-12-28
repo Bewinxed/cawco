@@ -1210,6 +1210,29 @@ export interface TurnWakes {
 export const waitsOnItself = (wakes: TurnWakes | undefined): boolean =>
   (wakes?.background ?? 0) > 0;
 
+/**
+ * The tokens one request sent, from its message's usage: uncached input plus
+ * cache reads and writes. Undefined where none was sent: Claude Code writes
+ * a failure (offline, signed out) as a message of its own, every count 0,
+ * and a session's context is never that.
+ */
+export const requestTokens = (
+  usage:
+    | {
+        cache_creation_input_tokens?: number | null | undefined;
+        cache_read_input_tokens?: number | null | undefined;
+        input_tokens?: number | null | undefined;
+      }
+    | null
+    | undefined
+): number | undefined => {
+  const sent =
+    (usage?.input_tokens ?? 0) +
+    (usage?.cache_read_input_tokens ?? 0) +
+    (usage?.cache_creation_input_tokens ?? 0);
+  return sent > 0 ? sent : undefined;
+};
+
 /** Claude reports uncached input separately from cache reads and writes. */
 export const promptCacheUsage = (result: NeutralResultMessage) => {
   const { cache = { read: 0, write: 0 } } = result;

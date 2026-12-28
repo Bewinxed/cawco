@@ -31,9 +31,10 @@ import {
 import { everyOf } from "@cawco/core/every-of";
 import { isRecord } from "@cawco/core/is-record";
 import { isOneOf } from "@cawco/core/one-of";
-import type {
-  HarnessNote,
-  NeutralSystemMessage,
+import {
+  type HarnessNote,
+  type NeutralSystemMessage,
+  requestTokens,
 } from "@cawco/core/session-messages";
 import {
   interruptLine,
@@ -1983,24 +1984,32 @@ async function sessionEnd(
 const tokensOf = (count: unknown): number =>
   typeof count === "number" ? count : 0;
 
+/** The context the request behind stored `entry` held; undefined for one that is no answer, or that made no request. */
+const contextOf = (entry: SDKSessionMessage): number | undefined => {
+  if (entry.type !== "assistant" || entry.error || entry.compactSummary) {
+    return;
+  }
+  const usage = isRecord(entry.message) ? entry.message.usage : undefined;
+  return isRecord(usage)
+    ? requestTokens({
+        cache_creation_input_tokens: tokensOf(
+          usage.cache_creation_input_tokens
+        ),
+        cache_read_input_tokens: tokensOf(usage.cache_read_input_tokens),
+        input_tokens: tokensOf(usage.input_tokens),
+      })
+    : undefined;
+};
+
 export async function readSessionContext(path: string) {
   let count = 8;
   let previous = -1;
   for (;;) {
     const { messages, complete } = await readSessionEnd(path, count);
     for (const entry of messages.reverse()) {
-      if (entry.type !== "assistant" || entry.error || entry.compactSummary) {
-        continue;
-      }
-      const usage = isRecord(entry.message) ? entry.message.usage : undefined;
-      if (isRecord(usage) && typeof usage.input_tokens === "number") {
-        return {
-          tokens:
-            usage.input_tokens +
-            tokensOf(usage.cache_read_input_tokens) +
-            tokensOf(usage.cache_creation_input_tokens),
-          readAt: Date.now(),
-        };
+      const tokens = contextOf(entry);
+      if (tokens !== undefined) {
+        return { tokens, readAt: Date.now() };
       }
     }
     if (complete || messages.length === previous) {

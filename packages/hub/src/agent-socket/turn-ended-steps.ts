@@ -66,7 +66,8 @@ export const turnEndedStepsOf = (ctx: TurnEndedContext) => {
     } else if (cacheRow) {
       // The context of a session whose results report no
       // prompt cache, as its harness reported its last request.
-      if (neutral.contextTokens !== undefined) {
+      // One that made no request yet reports 0, which is no reading.
+      if (neutral.contextTokens) {
         ctx.db.updateKeepAlive(cacheRow.id, {
           contextTokens: neutral.contextTokens,
           contextReadAt: new Date(),

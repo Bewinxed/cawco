@@ -13,6 +13,7 @@ import {
   type NeutralAssistantMessage,
   type NeutralMessage,
   PROVIDER_RETRY,
+  requestTokens,
 } from "@cawco/core/session-messages";
 import { showsTurn } from "@cawco/core/shows-turn";
 import { unreadAskWords } from "@cawco/core/words/ask-lines";
@@ -711,14 +712,9 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         } else {
           // The context this request sent: the session's own, as
           // the turn's result (a sum over its requests) can't say.
-          const { usage } = neutral.message;
-          if (typeof usage?.input_tokens === "number") {
-            ctx.lastRequestContext.set(
-              message.instanceId,
-              usage.input_tokens +
-                (usage.cache_read_input_tokens ?? 0) +
-                (usage.cache_creation_input_tokens ?? 0)
-            );
+          const sent = requestTokens(neutral.message.usage);
+          if (sent !== undefined) {
+            ctx.lastRequestContext.set(message.instanceId, sent);
           }
         }
         ctx.turnInFlight.frame(message.instanceId, neutral.message.content);
