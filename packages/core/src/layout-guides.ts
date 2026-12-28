@@ -142,10 +142,14 @@ export type PaintKind = "text" | "fill" | "edge";
 /**
  * A colour as painted: what of the element it paints, the colour computed,
  * and the token the declaration that wins there names, a custom property the
- * page's root holds (`--color-tx-2`, with its share where it is mixed in at
- * one: `--color-accent / 50%`), a component's own property followed to it,
- * or the one that holds the colour itself; null for a colour written by
- * hand. `count` how many times the same
+ * page's root holds (`--color-tx-2`), a component's own property followed to
+ * it and a `currentcolor` to what gave the ink it is, or the one that holds
+ * the colour itself; null for a colour written by hand. One built from a
+ * token says how: its share where it is thinned (`--color-accent / 50%`),
+ * `(mixed)` where another colour is mixed in, `(relative)` where its
+ * channels are worked out from the token's. A colour a build wrote out in
+ * the token's place is told by value, so where several tokens hold it, each
+ * is named (`--color-a or --color-b`). `count` how many times the same
  * written colour stands in the drawing; `box` is its first. A shadow's
  * colours aren't read.
  */

@@ -5,7 +5,9 @@
  * declaration gives a value is asked of the browser's own cascade (the
  * overlay's tune-cascade.ts), and that declaration's custom property is
  * followed to a token: `background: var(--row-fill)` with `--row-fill:
- * var(--color-ui)` is `--color-ui`.
+ * var(--color-ui)` is `--color-ui`. A colour that is `currentcolor` is the
+ * ink of the element it paints, so its token is the one that gave that ink,
+ * wherever it was inherited from.
  */
 
 import type { PaintKind } from "@cawco/core/layout-guides";
@@ -18,13 +20,24 @@ import {
   winnersBatch,
 } from "@cawco/preview/overlay/tune-cascade";
 import { seeThrough } from "./ground";
+import { listed } from "./opaque";
 
-/** The custom properties a value names, in its order. */
-const NAMED = /var\(\s*(--[\w-]+)/gu;
-/** The share a colour is mixed in at: `color-mix(in oklab, var(--color-accent) 50%, transparent)`. */
-const SHARE = /^color-mix\([^,]+,\s*var\(--[\w-]+\)\s+([\d.]+%)/u;
-/** What hands a colour down from the element round it. */
-const HANDED = /^(?:inherit|unset|currentcolor)$/iu;
+/** The colours a value names, in its order: a custom property, or the ink of the element it paints. */
+const NAMED = /var\(\s*(?<name>--[\w-]+)|\bcurrentcolor\b/giu;
+/** A mix of two colours. */
+const MIX = /^color-mix\((.+)\)$/isu;
+/** The first colour of a mix: a colour, and its share where it says one. */
+const MIXED =
+  /^(?<colour>[\w-]+\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)|[\w#-]+)(?:\s+(?<share>[\d.]+)%)?$/u;
+/** The second colour of a mix that only thins the first: see-through, as written or as a build shortens it. */
+const THINNED = /^(?:transparent|#0000(?:0000)?)(?:\s+(?<share>[\d.]+)%)?$/iu;
+/** A colour written from another by its channels: `oklch(from var(--color-accent) l c h / 0.5)`. */
+const RELATIVE = /^[\w-]+\(\s*from\s/iu;
+/** What takes a property's value from the element round it, `unset` where the property is inherited. */
+const HANDED = /^(?:inherit|unset)$/iu;
+/** The properties painted in the ink where nothing declares one. */
+const INKED =
+  /^(?:border-(?:top|right|bottom|left)|outline|text-decoration|column-rule)-color$/u;
 /** A layer's rule: the one condition every rule in it holds whatever the page's state. */
 const LAYER = /^@layer\b/u;
 
@@ -155,18 +168,96 @@ function heldBy(
 /** A value on its way to its token: what is asked of which element now, for ask `at`. */
 interface Following extends TokenAsk {
   at: number;
+  /** How the value asked is built from the colour now followed, where it is not that colour itself ({@link builtFrom}). */
+  built: string | null;
+  /** The property of its own, on its own element, the custom property now asked is read for: whose ink `currentcolor` is. */
+  of: Asking;
   seen: ReadonlySet<string>;
-  /** The share it is mixed in at, as the value asked was declared. */
-  share: string | null;
+}
+
+/** The first colour of a `color-mix()` and what the mix makes of it: its share (`/ 50%`) where the rest is see-through, `(mixed)` where it is another colour. Null for any other value. */
+function mixOf(value: string): { built: string; first: string } | null {
+  const inside = MIX.exec(value)?.[1];
+  if (!inside) {
+    return null;
+  }
+  const [, one = "", other = ""] = listed(inside);
+  const { colour, share } = MIXED.exec(one)?.groups ?? {};
+  const thinned = THINNED.exec(other);
+  if (!(colour && thinned)) {
+    return { built: "(mixed)", first: colour ?? one };
+  }
+  const left = Number(thinned.groups?.share ?? 50);
+  return { built: `/ ${share ?? 100 - left}%`, first: colour };
+}
+
+/** How `value` is built from the first colour it names: its share of a mix, `(mixed)` with another colour, `(relative)` where its channels are worked out from it; null where it is that colour. */
+const builtFrom = (value: string): string | null =>
+  mixOf(value)?.built ?? (RELATIVE.test(value) ? "(relative)" : null);
+
+/** `token` said as the value is built from it. */
+const said = (token: string, built: string | null): string => {
+  if (built === null) {
+    return token;
+  }
+  return token.includes(" or ") ? `(${token}) ${built}` : `${token} ${built}`;
+};
+
+/** The token that holds a colour written out, `value` it or a mix of it; else the custom property that holds it; null where neither. */
+function writtenIn(one: Following, value: string): string | null {
+  if (value.includes("var(")) {
+    return null;
+  }
+  const whole = one.written?.(value);
+  if (whole) {
+    return said(whole, one.built);
+  }
+  const mix = mixOf(value);
+  const first = mix && one.written?.(mix.first);
+  if (first) {
+    return said(first, one.built ?? mix.built);
+  }
+  return one.property.startsWith("--") ? said(one.property, one.built) : null;
+}
+
+/** What `property` is where no rule gives it: the ink for an edge's colour, the element round it's for the ink itself; null for any other. */
+function undeclared(property: string): string | null {
+  if (property === "color") {
+    return "inherit";
+  }
+  return INKED.test(property) ? "currentcolor" : null;
+}
+
+/** `one` asked next of what hands `property` to its element: the element round it; null at the root. */
+function handedDown(
+  one: Following,
+  styleIn: (el: Element) => CSSStyleDeclaration
+): Following | null {
+  const up = one.el.parentElement;
+  if (!up) {
+    return null;
+  }
+  const { property } = one;
+  return property.startsWith("--")
+    ? { ...one, el: heldBy({ el: up, property }, styleIn) }
+    : { ...one, el: up, of: { el: up, property } };
+}
+
+/** `one` asked next of the ink its value is painted in: its element's own `color`, or, where it is that `color`, the one round it. */
+function inkOf(one: Following, built: string | null): Following | null {
+  const { el, property } = one.of;
+  const from = property === "color" ? el.parentElement : el;
+  const ink = from && { el: from, property: "color" };
+  return ink && { ...one, ...ink, built, of: ink, seen: new Set() };
 }
 
 /**
  * One step from `value`, declared for `one`, towards its token: the token,
- * where the first custom property it names is one, with the share the
- * colour is mixed in at (`--color-accent / 50%`); where that is none, what
- * to ask next, what holds it; a colour handed down is asked of the element
- * round it. A value written out ends the way: the token that holds it, else
- * the property that does; null where neither.
+ * where the first colour it names is one, with how the value is built from
+ * it ({@link builtFrom}: `--color-accent / 50%`); where that is none, what
+ * to ask next: what holds it, the ink where it is `currentcolor`, or the
+ * element round it where it is handed down. A value written out ends the
+ * way ({@link writtenIn}).
  */
 function stepOf(
   one: Following,
@@ -174,32 +265,37 @@ function stepOf(
   styleIn: (el: Element) => CSSStyleDeclaration
 ): Following | string | null {
   if (HANDED.test(value)) {
-    const up = one.el.parentElement;
-    return one.property === "color" && up ? { ...one, el: up } : null;
+    const inherits =
+      one.property === "color" ||
+      one.property.startsWith("--") ||
+      value.toLowerCase() === "inherit";
+    return inherits ? handedDown(one, styleIn) : null;
   }
   // The first it names that is set: one unset leaves the value to its fallback.
-  const property = [...value.matchAll(NAMED)]
-    .map(([, name]) => name)
-    .find(
-      (name) =>
-        name !== undefined &&
-        !one.seen.has(name) &&
-        styleIn(one.el).getPropertyValue(name) !== ""
+  const named = [...value.matchAll(NAMED)].find(({ groups }) => {
+    const name = groups?.name;
+    return (
+      name === undefined ||
+      (!one.seen.has(name) && styleIn(one.el).getPropertyValue(name) !== "")
     );
-  if (property === undefined) {
-    const held = one.seen.size > 0 ? one.property : null;
-    return value.includes("var(") ? null : (one.written?.(value) ?? held);
+  });
+  if (!named) {
+    return writtenIn(one, value);
   }
-  const share = one.share ?? SHARE.exec(value)?.[1] ?? null;
+  const built = one.built ?? builtFrom(value);
+  const property = named.groups?.name;
+  if (property === undefined) {
+    return inkOf(one, built);
+  }
   if (one.isToken(property)) {
-    return share ? `${property} / ${share}` : property;
+    return said(property, built);
   }
   return {
     ...one,
+    built,
     el: heldBy({ el: one.el, property }, styleIn),
     property,
     seen: new Set([...one.seen, property]),
-    share,
   };
 }
 
@@ -213,17 +309,21 @@ export function tokensOf(
   let open = asks.map((ask, at): Following => ({
     ...ask,
     at,
+    built: null,
+    of: ask,
     seen: new Set(),
-    share: null,
   }));
   while (open.length > 0) {
     const placed = open.flatMap((one) => {
-      const el = one.property === "color" ? declared.nearest(one) : one.el;
-      return el ? [{ ...one, el }] : [];
+      if (one.property !== "color") {
+        return [one];
+      }
+      const el = declared.nearest(one);
+      return el ? [{ ...one, el, of: { el, property: "color" } }] : [];
     });
     declared.read(placed);
     open = placed.flatMap((one) => {
-      const value = declared.of(one);
+      const value = declared.of(one) ?? undeclared(one.property);
       const step = value === null ? null : stepOf(one, value, styleIn);
       if (typeof step === "string") {
         found[one.at] = step;
