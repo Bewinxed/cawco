@@ -136,7 +136,7 @@ import type { SourceChanges } from "./continuation-words";
 import type { DbShape } from "./db";
 import type { LoginMove } from "./db/accounts";
 import type { LimitCompaction, MovedLine } from "./db/at-limit";
-import type { ContinuationRow, ContinuationSlip } from "./db/continuations";
+import type { ContinuationRow } from "./db/continuations";
 import type { DelegateTypesShape } from "./db/delegate-types";
 import type { PublicInstanceRow } from "./db/instances";
 import type { OwedCarry, OwedMove } from "./db/owed-moves";
@@ -628,6 +628,7 @@ export interface ClosureContext {
     since: string,
     signal: AbortSignal
   ) => Promise<SourceChanges>;
+  goingOn: (instanceId: string) => boolean;
   /** The deletions that wait on a store of conversations that isn't there (gone-stores.ts). */
   goneStores: GoneStores;
   /** What CawCo tells a session as it launches (delegation-mcp.ts `guidanceFor`). */
@@ -927,7 +928,6 @@ export interface ClosureContext {
     | { refusal: string }
   >;
   movedFrom: () => Map<string, string>;
-  moveJobOf: (instanceId: string) => ContinuationSlip | undefined;
   moveKey: ({
     machineId,
     store,
@@ -966,6 +966,11 @@ export interface ClosureContext {
   needsRows: NeedsRows;
   /** project-joining.ts `newProject`, typed from project-making.ts as `createOrJoinProject` is: `POST /api/projects` and `project_create`. */
   newProject: NewProject;
+  notCarried: (
+    instanceId: string,
+    why: string,
+    riding?: Pick<ContinuationRow, "createdAt" | "request">
+  ) => void;
   noteActivity: (instanceId: string) => void;
   noteAtLimit: (
     row: {
@@ -1012,6 +1017,7 @@ export interface ClosureContext {
   openAsks: OpenAsks;
   openInstance: (row: Parameters<DbShape["openInstance"]>[0]) => void;
   openItems: ReturnType<typeof createOpenItems>;
+  opensContinuation: (instanceId: string, uuid: string) => boolean;
   originKeyOf: (id: string) => string | undefined;
   outcomeOf: SessionCallsDeps["outcomeOf"];
   /**
@@ -1609,6 +1615,7 @@ export interface ClosureContext {
   /** Agents' usability feedback on CawCo's tools (usability-feedback.ts). */
   usabilityFeedback: UsabilityFeedback;
   usageCounter: UsageCounter;
+  waitsForContinuation: (instanceId: string, uuid: string) => boolean;
   wakeForSend: (
     agent: MachineSocket,
     machineId: string,

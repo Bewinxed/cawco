@@ -56,6 +56,7 @@ export type ContinuationSlip = Pick<
   | "sourceInstanceId"
   | "summariserInstanceId"
   | "targetInstanceId"
+  | "openingUuid"
   | "stage"
   | "error"
   | "askedBy"
@@ -189,6 +190,7 @@ export const continuationsDb = (core: DbCore): ContinuationsDb => {
           sourceInstanceId: continuations.sourceInstanceId,
           summariserInstanceId: continuations.summariserInstanceId,
           targetInstanceId: continuations.targetInstanceId,
+          openingUuid: continuations.openingUuid,
           stage: continuations.stage,
           error: continuations.error,
           askedByKind: continuations.askedByKind,

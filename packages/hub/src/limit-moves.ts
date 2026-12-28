@@ -116,6 +116,7 @@ export type LimitMovesContext = Pick<
   | "followupState"
   | "homeLoginMoveOf"
   | "forgetPendingOf"
+  | "goingOn"
   | "inFlightFor"
   | "inputRefusal"
   | "codexLeaving"
@@ -1814,7 +1815,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       cacheOf(row).kind === "cold" &&
       processWorks(row) &&
       !ctx.db.atLimit.compaction(row.id) &&
-      !continuingAsMove(row.id);
+      !ctx.goingOn(row.id);
     const from = cold ? wakesOff(row) : undefined;
     const woke = from
       ? wakeMove(
@@ -2278,8 +2279,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
 
   /**
    * Whether `instanceId` is going on from a summary as its move now: a job
-   * its move asked for ({@link continueAsMove}) that has not settled. What
-   * it is sent waits at the hub meanwhile, and goes to the new conversation.
+   * its move asked for ({@link continueAsMove}) that has not settled.
    */
   const continuingAsMove = (instanceId: string): boolean =>
     moveJobOf(instanceId) !== undefined;
@@ -2778,7 +2778,6 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
     moveAs,
     summarizerOf,
     continuingAsMove,
-    moveJobOf,
     summaryMoveFailed,
     strandedStall,
     takeCredentialTurn,

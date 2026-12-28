@@ -1468,6 +1468,7 @@ export const createServer = (
     goneWithProcess: () => goneWithProcess,
     hearTurnsLeft: () => hearTurnsLeft,
     carryYours: () => carryYours,
+    notCarried: () => notCarried,
     keptSends: () => keptSends,
     givenThere: () => givenThere,
     machineRemoved: () => machineRemoved,
@@ -1680,7 +1681,6 @@ export const createServer = (
     leadRuns: () => leadRunsPort.now(),
     limitRefused: () => limitRefused,
     machinePresence: () => machinePresence,
-    moveJobOf: () => moveJobOf,
     nameFromLiveTurn: () => nameFromLiveTurn,
     planChanges: () => planChangesPort.now(),
     machineFiles: () => machineFiles,
@@ -1880,6 +1880,9 @@ export const createServer = (
     replaceAtWake: () => replaceAtWake,
     moveAtMessage: () => moveAtMessage,
     movingAtMessage: () => movingAtMessage,
+    goingOn: () => goingOn,
+    opensContinuation: () => opensContinuation,
+    waitsForContinuation: () => waitsForContinuation,
     takeOwedMove: () => takeOwedMove,
     holdSignedOut: () => holdSignedOut,
     tellEndedByMove: () => tellEndedByMove,
@@ -2002,6 +2005,7 @@ export const createServer = (
     failSend,
     answerClosed,
     carryYours,
+    notCarried,
     keptSends,
     givenThere,
     handAgain,
@@ -2063,11 +2067,13 @@ export const createServer = (
     heldJobs,
     inFlightFor,
     machineFor,
+    opensContinuation,
     outcomeOf,
     prepareContinuation,
     settledContinuation,
     startContinuation,
     unreadAskersFail,
+    waitsForContinuation,
   } = createContinuations(ctx);
   const {
     carryTo,
@@ -2077,7 +2083,6 @@ export const createServer = (
     limitRows,
     moveAs,
     moveByHand,
-    moveJobOf,
     moveOwedAtRefusal,
     owedCarries,
     owedOn,
@@ -11164,17 +11169,28 @@ export const createServer = (
     },
     asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
   ): Promise<GoneOn> =>
-    goOnOnce(owner.id, async () => {
+    goOnOnce(owner.id, asker, async () => {
       const prepared = await prepareContinuation(owner.id, ride.note);
       if (prepared instanceof ElysiaStatus) {
         return prepared.response.detail;
       }
       const request = rideRequest(owner, ride);
       const refusal = await continuationRefusal(prepared, request, asker);
-      if (!refusal) {
-        startContinuation(prepared, request, asker);
+      if (refusal) {
+        return refusal;
       }
-      return refusal;
+      const inFlight = await inFlightFor(owner.id);
+      if ("refusal" in inFlight) {
+        return inFlight.refusal;
+      }
+      // Over its token cap with a turn under way, it ends that first.
+      const work =
+        inFlight.work ??
+        ((await sessionIdle(owner))
+          ? undefined
+          : { since: null, why: "its turn is under way" });
+      startContinuation(prepared, request, asker, work);
+      return undefined;
     });
   const taskTurns = makeTaskTurns();
   /** Whether an attempt at the task still waits for its brief (work-items.ts `handInWhenStarted`). */

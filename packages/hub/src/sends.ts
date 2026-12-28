@@ -71,6 +71,7 @@ import { Effect, Semaphore } from "effect";
 import { ElysiaStatus, problem } from "elysia";
 import type { ClosureContext } from "./closure-context";
 import type { DbShape } from "./db";
+import type { ContinuationRow } from "./db/continuations";
 import type { PublicInstanceRow } from "./db/instances";
 import { answeredAskOf, keptSend, type SentMessageRow } from "./db/sends";
 import type {
@@ -473,17 +474,20 @@ interface WorkHolds {
  * the session's process (`stopStands`), after which it goes to the next one;
  * `folder`, a folder that has to stand again, and `store`, its harness's
  * conversations, which have to read again (places-back.ts); or `offline`,
- * its machine away past its reconnecting window, however long.
- * Those four are read off the stop, the session and the machine each time and
+ * its machine away past its reconnecting window, however long; or
+ * `continuing`, its session going on from a summary.
+ * Those five are read off the stop, the session and the machine each time and
  * stored as {@link STORED_AS} says: a rollback hands a pending send to the
  * build before this one, which leaves out a whole row with a value it does not
  * know (db/undone-trial.ts), and only reads this column to say why a send
  * waited.
  */
-export type SendWait = SendHold | "folder" | "offline" | "stopping" | "store";
+export type SendWait =
+  SendHold | "continuing" | "folder" | "offline" | "stopping" | "store";
 
 /** How each {@link SendWait} no build before it knows is stored: as the hold those builds treat the same way. */
 const STORED_AS = {
+  continuing: "limit",
   folder: "behind",
   offline: "agent",
   stopping: "behind",
@@ -492,6 +496,7 @@ const STORED_AS = {
 
 /** `wait` as a send's record keeps it ({@link STORED_AS}). */
 const storedHold = (wait: SendWait): SendHold =>
+  wait === "continuing" ||
   wait === "folder" ||
   wait === "offline" ||
   wait === "stopping" ||
@@ -578,9 +583,9 @@ export type SendsContext = Pick<
   | "machinePause"
   | "machinePresence"
   | "moveAtMessage"
-  | "moveJobOf"
   | "movingAtMessage"
   | "nameFromLiveTurn"
+  | "opensContinuation"
   | "notifications"
   | "openAsks"
   | "places"
@@ -607,6 +612,7 @@ export type SendsContext = Pick<
   | "turnInFlight"
   | "wakeForSend"
   | "wakesForSend"
+  | "waitsForContinuation"
   | "watch"
   | "workItems"
 >;
@@ -833,6 +839,52 @@ export const createSends = (ctx: SendsContext) => {
     const plan = ctx.db.atLimit.compaction(row.instanceId);
     if (plan && ctx.stepUuids(plan).includes(row.uuid)) {
       soon(() => ctx.advanceCompaction(row.instanceId));
+    }
+  };
+
+  /**
+   * The person's words to Caw whose session `instanceId` was to go on from a
+   * summary first, and won't (`why`): each stands failed there, whole, to
+   * send again; those that asked for it (`riding`), which only its job held,
+   * and those sent while it was under way.
+   */
+  const notCarried = (
+    instanceId: string,
+    why: string,
+    riding?: Pick<ContinuationRow, "createdAt" | "request">
+  ): void => {
+    const reason = awaySendWords.notCarried(why);
+    if (riding?.request.note) {
+      const { attachments, images, note } = riding.request;
+      const payload: SendPayload = {
+        instanceId,
+        ...(attachments?.length ? { attachments } : {}),
+        ...(images?.length ? { images } : {}),
+        message: {
+          type: "user",
+          uuid: crypto.randomUUID(),
+          message: { role: "user", content: note },
+          parent_tool_use_id: null,
+          origin: { kind: "human" },
+        },
+      };
+      publishSend(
+        ctx.db.recordSend({
+          uuid: payload.message.uuid,
+          instanceId,
+          acceptedAt: riding.createdAt,
+          body: externalizeImages(sentFrame(payload)),
+          mode: sendMode(payload),
+          state: "failed",
+          reason,
+          anchor: anchors.get(instanceId) ?? null,
+        })
+      );
+    }
+    for (const send of ctx.db.owedSends({ instanceId })) {
+      if (personsOwn(send) && ctx.db.takeOwedSend(send.uuid)) {
+        failSend(send, reason);
+      }
     }
   };
 
@@ -2718,7 +2770,8 @@ export const createSends = (ctx: SendsContext) => {
    * its machine's agent away, within its reconnecting window
    * ({@link machinePresence}) or, for what nobody is left to send again,
    * however long (waits-away.ts), its account at its limit or its compaction
-   * after a move under way ({@link heldAtLimit}), its item finishing against
+   * after a move under way, or its going on from a summary, whoever asked for
+   * that ({@link heldAtLimit}), its item finishing against
    * one who may reopen it (work-items.ts `finishingFor`), a stop given before
    * the send that has still to end its process ({@link stopStands}), and a send owed before it
    * to the same session, which it never overtakes — but that compaction's
@@ -3365,6 +3418,14 @@ export const createSends = (ctx: SendsContext) => {
     return passed ? undefined : before.acceptedAt;
   };
 
+  /** The place of a continued session's opening among what waited for it: the first. Undefined for any other send, and with nothing waiting. */
+  const openingPlace = (instanceId: string, uuid: string): Date | undefined => {
+    const [first] = ctx.opensContinuation(instanceId, uuid)
+      ? ctx.db.owedSends({ instanceId })
+      : [];
+    return first && new Date(first.acceptedAt.getTime() - 1);
+  };
+
   /** {@link deliverSend}'s session path: the message into the session itself. */
   const deliverToSession = (
     envelope: HubEnvelope<"send">,
@@ -3534,7 +3595,11 @@ export const createSends = (ctx: SendsContext) => {
     let record: SentMessageRow = ctx.db.recordSend({
       uuid: message.uuid,
       instanceId,
-      acceptedAt: (owed && placeKept(message.replaces)) || new Date(),
+      acceptedAt:
+        (owed &&
+          (openingPlace(instanceId, message.uuid) ??
+            placeKept(message.replaces))) ||
+        new Date(),
       body: externalizeImages(sentFrame(asSent)),
       mode,
       ...(message.replaces ? { replaces: message.replaces } : {}),
@@ -3561,7 +3626,11 @@ export const createSends = (ctx: SendsContext) => {
     // Kept at its account's limit: the move it owes, or one another account
     // has room for, is tried now, and the send goes on the account it lands
     // on ({@link AtLimit.lookNow}).
-    if (agent && limited) {
+    if (
+      agent &&
+      limited &&
+      !ctx.waitsForContinuation(instanceId, message.uuid)
+    ) {
       ctx.lifetime.fork(
         "at-limit look",
         ctx.atLimit.lookNow(
@@ -3600,7 +3669,10 @@ export const createSends = (ctx: SendsContext) => {
    * there under way ({@link compactions}), whose steps go first and alone, so
    * Claude Code never joins anything into its `/compact`; or its filing turn
    * at its context threshold (`fileAtThreshold`), a plan of the same
-   * kind, so the turn files and does nothing else. The controller's
+   * kind, so the turn files and does nothing else; or, going on from a
+   * summary, its new conversation, which gets what the session is sent
+   * meanwhile behind its opening ({@link SendsContext} `waitsForContinuation`).
+   * The controller's
    * own word at the reset is not held by its hold; a compaction holds
    * everything but its own steps, which go `ahead` and, handed back by a
    * machine with no process for them, go to the session's next one
@@ -3633,14 +3705,10 @@ export const createSends = (ctx: SendsContext) => {
     if (plan) {
       return !ctx.stepUuids(plan).includes(uuid);
     }
-    // Going on from a summary as its move: what it is sent goes to the new
-    // conversation once it has opened, or back to it if the summary fails;
-    // only its filing turn, sent under the job's id, goes now.
-    const job = ctx.moveJobOf(instanceId);
-    if (job) {
-      return uuid !== job.id;
-    }
-    return ctx.db.atLimit.hold(instanceId) !== undefined;
+    return (
+      ctx.waitsForContinuation(instanceId, uuid) ||
+      ctx.db.atLimit.hold(instanceId) !== undefined
+    );
   };
 
   /**
@@ -3767,9 +3835,25 @@ export const createSends = (ctx: SendsContext) => {
     return ctx.db.updateSend(record.uuid, { hold: kept }) ?? record;
   };
 
+  /** {@link holdOf}'s word for a send {@link heldAtLimit} keeps. */
+  const limitHoldOf = ({ instanceId, uuid }: SentMessageRow): SendWait => {
+    // Behind its compaction after a move, or its filing turn at its
+    // context threshold, not its old account's limit.
+    const plan = ctx.db.atLimit.compaction(instanceId);
+    if (plan) {
+      return plan.fill ? "filing" : "compacting";
+    }
+    if (ctx.waitsForContinuation(instanceId, uuid)) {
+      return "continuing";
+    }
+    // Held with no reset to wait for: its credential was refused.
+    return ctx.db.atLimit.hold(instanceId)?.until === null ? "signin" : "limit";
+  };
+
   /**
    * Why an owed send waits, in {@link SendWait}'s terms: its session at
-   * rest, its account's limit or its compaction after a move, its machine's
+   * rest, its account's limit, its compaction after a move or its going on
+   * from a summary, its machine's
    * pause, its item's finish or hold, else its machine away, within its
    * grace or offline, else its session's start held ({@link startHold}: an update, or
    * a build older than the hub's), else sends owed before it. Undefined for
@@ -3785,16 +3869,7 @@ export const createSends = (ctx: SendsContext) => {
     }
     const { origin } = record.body;
     if (origin && heldAtLimit(record.instanceId, origin, record.uuid)) {
-      // Behind its compaction after a move, or its filing turn at its
-      // context threshold, not its old account's limit.
-      const plan = ctx.db.atLimit.compaction(record.instanceId);
-      if (plan) {
-        return plan.fill ? "filing" : "compacting";
-      }
-      // Held with no reset to wait for: its credential was refused.
-      return ctx.db.atLimit.hold(record.instanceId)?.until === null
-        ? "signin"
-        : "limit";
+      return limitHoldOf(record);
     }
     return (
       (row && workHoldOf(row.id, row.machineId, origin, "words-only").first) ??
@@ -4669,6 +4744,7 @@ export const createSends = (ctx: SendsContext) => {
   return {
     answerClosed,
     carryYours,
+    notCarried,
     machineRemoved,
     givenThere,
     handAgain,

@@ -157,7 +157,10 @@ export type ContinuationsContext = Pick<
   | "workItems"
 > &
   Pick<ReturnType<typeof createContextReads>, "summariserRun"> &
-  Pick<ReturnType<typeof createSends>, "carryYours" | "deliverSend"> &
+  Pick<
+    ReturnType<typeof createSends>,
+    "carryYours" | "deliverSend" | "notCarried"
+  > &
   Pick<ReturnType<typeof createSpawns>, "spawnFromHub">;
 
 export const createContinuations = (ctx: ContinuationsContext) => {
@@ -572,6 +575,54 @@ export const createContinuations = (ctx: ContinuationsContext) => {
       );
 
   /**
+   * Whether send `uuid` to `instanceId` waits at the hub for a continuation
+   * (sends.ts `heldAtLimit`): sent to a session going on from a summary, it
+   * goes to the new conversation once that has its opening, or back if the
+   * summary fails, all but the filing turn sent under the job's own id;
+   * sent to a new session ahead of its opening, it goes behind that.
+   */
+  const waitsForContinuation = (instanceId: string, uuid: string): boolean =>
+    preparing.has(instanceId) ||
+    ctx.db
+      .continuationSlips()
+      .some(
+        (job) =>
+          !SETTLED.has(job.stage) &&
+          (job.sourceInstanceId === instanceId
+            ? uuid !== job.id
+            : job.targetInstanceId === instanceId &&
+              uuid !== job.openingUuid &&
+              !ctx.db.sendRecord(job.openingUuid))
+      );
+
+  /** Whether send `uuid` is the opening of session `instanceId`, which a continuation started: it goes ahead of all that waited for it. */
+  const opensContinuation = (instanceId: string, uuid: string): boolean =>
+    ctx.db
+      .continuationSlips()
+      .some(
+        (job) => job.targetInstanceId === instanceId && job.openingUuid === uuid
+      );
+
+  /**
+   * `sourceId` stays as it is, its continuation not to come (`why`), and what
+   * waited for that is let go: what the person said to Caw is shown unsent,
+   * to send again, `riding` its opening or sent after it, since his
+   * conversation was not to be woken whole for it (caw-ask.ts); the rest
+   * goes to the session.
+   */
+  const staysAsItIs = (
+    sourceId: string,
+    askedBy: ContinuationAsker | null,
+    why: string,
+    riding?: Pick<ContinuationRow, "createdAt" | "request">
+  ): void => {
+    if (askedBy?.kind === "caw") {
+      ctx.notCarried(sourceId, why, riding);
+    }
+    ctx.releaseOwed({ instanceId: sourceId });
+  };
+
+  /**
    * ONE CONTINUATION OF A SESSION AT A TIME: `file` prepares and files the
    * job that takes `sourceId` on, answering why it could not. The session is
    * claimed before anything is awaited, so of two asked at the same moment
@@ -579,6 +630,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
    */
   const goOnOnce = async (
     sourceId: string,
+    askedBy: ContinuationAsker,
     file: () => Promise<string | undefined>
   ): Promise<GoneOn> => {
     if (goingOn(sourceId)) {
@@ -593,9 +645,11 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     } finally {
       preparing.delete(sourceId);
     }
-    return refused === undefined
-      ? { kind: "filed" }
-      : { kind: "refused", why: refused };
+    if (refused === undefined) {
+      return { kind: "filed" };
+    }
+    staysAsItIs(sourceId, askedBy, refused);
+    return { kind: "refused", why: refused };
   };
 
   /** A job as every dashboard follows it. */
@@ -1070,6 +1124,8 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     undoStart(row);
     if (row.askedBy?.kind === "move") {
       ctx.summaryMoveFailed(row, reason);
+    } else {
+      staysAsItIs(row.sourceInstanceId, row.askedBy, reason, row);
     }
   };
 
@@ -1378,6 +1434,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     saidAdopted(from, job.targetInstanceId, adopted);
     sendOpening(job, "peer");
     tellEndings(job.targetInstanceId);
+    ctx.releaseOwed({ instanceId: job.targetInstanceId });
     ctx.releaseOwed({ instanceId: from });
   };
 
@@ -1724,10 +1781,7 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     console.info(
       `[continuation] ${row.prepared.source.title}: its continuation in a new session was cancelled while ${row.stage}. Nothing starts from it.`
     );
-    // A move's summary cancelled: what waited for it goes to the source.
-    if (row.askedBy?.kind === "move") {
-      ctx.releaseOwed({ instanceId: row.sourceInstanceId });
-    }
+    staysAsItIs(row.sourceInstanceId, row.askedBy, CONTINUATION_CANCELLED, row);
     return { row: cancelled };
   };
 
@@ -1851,7 +1905,9 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     heldJobs,
     cancelContinuation,
     settledContinuation,
+    opensContinuation,
     outcomeOf,
+    waitsForContinuation,
     unreadAskersFail,
     cardsGoOn,
   };

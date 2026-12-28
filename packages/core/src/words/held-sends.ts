@@ -49,6 +49,9 @@ export const awaySendWords = {
   /** Why one ends that its session may have read: `why`, its conversation could not be read to tell. */
   readUnknown: (why: string): string =>
     `Whether the session read this isn't known: ${why.replace(FINAL_STOP, "")}.`,
+  /** Why the person's words to Caw end unsent: `why`, his conversation could not go on from the summary they waited for. */
+  notCarried: (why: string): string =>
+    `Caw couldn't go on from a summary (${why.replace(FINAL_STOP, "")}). Your message is kept here: send it again to put it in the conversation as it stands.`,
   /** An answer whose session has it, asked to be taken back. */
   answerGone: "Its session already has this answer, so it stays.",
 };
