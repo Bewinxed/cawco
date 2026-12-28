@@ -259,7 +259,7 @@ const shortOf = (view: TuneFieldView | null): string => {
   return view.manual ?? view.step?.name ?? view.off?.code ?? raw;
 };
 
-/** Full grip state sent to the on-canvas overlay for handles and click popovers. */
+/** Full grip state sent to the on-canvas overlay for handles and click popovers: what he picked (its marks, and the value its field starts from), but for the words, which say what is drawn as the pointer is on a step. */
 const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
   if (!view) {
     return {
@@ -281,8 +281,8 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
   }
   const zero = Number.parseFloat(view.off?.value ?? "") === 0;
   const off =
-    view.manual ??
-    (!view.step && view.off?.written && !zero ? view.off.code : null);
+    view.typed ??
+    (!view.committed && view.off?.written && !zero ? view.off.code : null);
   let said = view.value;
   if (view.removed.length > 0) {
     said = fallbackSaid(view.fallback) || tuneFaceWords.removed;
@@ -297,8 +297,8 @@ const gripStateOf = (view: TuneFieldView | null): TuneGripState => {
     short: shortOf(view),
     said,
     token: view.committed?.token ?? null,
-    manual: view.manual,
-    value: view.manual ?? view.step?.value ?? view.off?.value ?? view.value,
+    manual: view.typed,
+    value: view.typed ?? view.committed?.value ?? view.off?.value ?? view.value,
     changed: view.changed,
     was: view.was,
     off,

@@ -97,7 +97,7 @@
   const syncDrafts = () => {
     widthDraft = `${committedPx}px`;
     colorDraft =
-      colorView.manual ??
+      colorView.typed ??
       (HEX6.test(colorView.value) ? colorView.value : "#2b2926");
   };
 

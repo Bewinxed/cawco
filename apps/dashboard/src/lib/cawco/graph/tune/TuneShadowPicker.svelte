@@ -95,22 +95,19 @@
       : FALLBACK_SHADOWS
   );
 
-  const selectedOption = $derived.by(() => {
-    if (view.committed) {
-      return options.find((one) => one.token === view.committed?.token) ?? null;
-    }
-    if (view.manual) {
-      const target = manualStep(view.manual);
-      return options.find((one) => one.token === target) ?? null;
-    }
-    return null;
-  });
-
-  const noneSelected = $derived(
-    !selectedOption &&
-      (isNone(view.manual) || (view.manual === null && isNone(view.value)))
-  );
-  const shown = $derived(hovered ?? selectedOption);
+  /** The option it stands on, on step `on` or the typed value `typed`: a preset is one written as CSS. */
+  const optionOf = (on: TuneStep | null, typed: string | null) => {
+    const token = on?.token ?? (typed && manualStep(typed));
+    return options.find((one) => one.token === token) ?? null;
+  };
+  /** Whether that is no shadow at all. */
+  const isClear = (on: TuneStep | null, typed: string | null) =>
+    !optionOf(on, typed) && isNone(typed ?? view.value);
+  // The marks are of what he picked, whatever the pointer is on; the name and the sample, of what is drawn.
+  const selectedOption = $derived(optionOf(view.committed, view.typed));
+  const noneSelected = $derived(isClear(view.committed, view.typed));
+  const noneShown = $derived(isClear(view.step, view.manual));
+  const shown = $derived(hovered ?? optionOf(view.step, view.manual));
   const shownName = $derived.by(() => {
     if (hoveredNone) {
       return "none";
@@ -118,7 +115,7 @@
     if (shown) {
       return shown.name;
     }
-    if (noneSelected) {
+    if (noneShown) {
       return "none";
     }
     return view.manual ? "custom" : view.off?.code || "custom";
@@ -136,8 +133,8 @@
   const draftValid = $derived(validManualValue("box-shadow", draft));
 
   const syncDraft = () => {
-    if (view.manual) {
-      draft = view.manual;
+    if (view.typed) {
+      draft = view.typed;
       return;
     }
     if (view.committed) {
@@ -151,7 +148,7 @@
     if (hovered || hoveredNone || view.changed) {
       return "text-accent";
     }
-    return noneSelected ? "text-tx-2" : "text-tx";
+    return noneShown ? "text-tx-2" : "text-tx";
   });
 
   const optionTone = (selected: boolean, mutedWhenIdle = false) => {

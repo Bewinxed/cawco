@@ -360,7 +360,7 @@
           {const editValue = $derived(
             item.view.removed.length > 0
               ? words.removed
-              : (item.view.committed?.name ?? item.view.manual)
+              : (item.view.committed?.name ?? item.view.typed)
           )}
           <Tip label={graphWords.dials.resetTo(item.view.was)}>
             {#snippet children(tip)}

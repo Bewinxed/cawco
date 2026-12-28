@@ -42,7 +42,7 @@
   const disabled = $derived(view.stop !== null || view.steps.length === 0);
   const zero = $derived(Number.parseFloat(view.off?.value ?? "") === 0);
   const offWarn = $derived(
-    !view.step && (view.manual !== null || (view.off?.written && !zero))
+    !view.committed && (view.typed !== null || (view.off?.written && !zero))
   );
 
   const figureOf = (value: string) => {
@@ -76,10 +76,10 @@
   const draftValid = $derived(validManualValue("font-size", draft));
 
   const syncDraft = () => {
-    const raw = view.manual ?? view.committed?.value ?? view.value;
+    const raw = view.typed ?? view.committed?.value ?? view.value;
     const num = Number.parseFloat(raw);
     draft =
-      view.manual ??
+      view.typed ??
       (Number.isFinite(num) ? `${Math.round(num * 100) / 100}px` : "");
   };
 

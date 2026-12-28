@@ -55,21 +55,24 @@
 
   const disabled = $derived(view.stop !== null || view.steps.length === 0);
   const inline = $derived(view.steps.length <= INLINE_MAX);
-  const clearActive = $derived(
+  /** Whether the ink is none, where it stands on step `on`, or on the typed value `typed`. */
+  const isClear = (on: TuneStep | null, typed: string | null) =>
     allowClear &&
-      !view.committed &&
-      (isTransparent(view.manual) ||
-        (view.manual === null && isTransparent(view.value)))
-  );
+    !on &&
+    (isTransparent(typed) || (typed === null && isTransparent(view.value)));
+  // The marks are of what he picked, whatever the pointer is on; the name beside them, of what is drawn.
+  const clearPicked = $derived(isClear(view.committed, view.typed));
+  const clearShown = $derived(isClear(view.step, view.manual));
+  /** The colour he typed, which the custom swatch stands for. */
+  const customPicked = $derived(isTransparent(view.typed) ? null : view.typed);
   const zero = $derived(
     Number.parseFloat(view.off?.value ?? "") === 0 ||
       isTransparent(view.off?.value) ||
-      isTransparent(view.manual)
+      isTransparent(view.typed)
   );
   const offWarn = $derived(
-    !(view.step || clearActive) &&
-      ((view.manual !== null && !isTransparent(view.manual)) ||
-        (view.off?.written && !zero))
+    !(view.committed || clearPicked) &&
+      (customPicked !== null || (view.off?.written && !zero))
   );
 
   const shown = $derived(hovered ?? view.step);
@@ -80,7 +83,7 @@
     if (shown) {
       return shown.name;
     }
-    if (clearActive) {
+    if (clearShown) {
       return "none";
     }
     return view.manual ?? view.off?.code ?? "";
@@ -97,11 +100,7 @@
   );
 
   const syncDraft = () => {
-    if (view.manual && !isTransparent(view.manual)) {
-      draft = view.manual;
-      return;
-    }
-    draft = HEX6.test(view.value) ? view.value : "#2b2926";
+    draft = customPicked ?? (HEX6.test(view.value) ? view.value : "#2b2926");
   };
 
   const previewDraft = () => {
@@ -195,10 +194,10 @@
                 <button
                   {...tip}
                   aria-label="None"
-                  aria-pressed={clearActive}
+                  aria-pressed={clearPicked}
                   class={[
                     "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center overflow-hidden fold-flat rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
-                    swatchRing(clearActive),
+                    swatchRing(clearPicked),
                   ]}
                   {disabled}
                   onblur={clearPoint}
@@ -283,17 +282,15 @@
                       aria-label="Custom colour"
                       class={[
                         "focus-inset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-pill border border-ui-2 transition duration-(--duration-slow) ease-out",
-                        view.manual && !isTransparent(view.manual)
+                        customPicked
                           ? "bg-(--paint) ring-2 ring-accent ring-offset-1 ring-offset-ground-here"
                           : "ground-here text-tx-2 can-hover:hover:text-tx",
                       ]}
                       {disabled}
-                      style:--paint={view.manual && !isTransparent(view.manual)
-                        ? view.manual
-                        : "transparent"}
+                      style:--paint={customPicked ?? "transparent"}
                       type="button"
                     >
-                      {#if !(view.manual && !isTransparent(view.manual))}
+                      {#if !customPicked}
                         <IconPlus class="size-icon-16" />
                       {/if}
                     </button>
@@ -348,7 +345,7 @@
           </Popover.Root>
         </div>
 
-        {#if offWarn && !hovered}
+        {#if offWarn && !(hovered || hoveredClear)}
           <Tip label={said}>
             {#snippet children(tip)}
               <span
