@@ -12,6 +12,8 @@
 @import "../../../design.css";
 
 @source "./";
+@source "../../../../../chrome-extension/entrypoints/";
+@source "../../components/ui/act-row/";
 @source "../../components/ui/button/";
 @source "../../components/ui/glyph-swap/";
 @source "../../components/ui/live-dot/";
