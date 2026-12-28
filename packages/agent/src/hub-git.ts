@@ -112,6 +112,7 @@ import {
   originEndpoint,
   urlOrigin,
 } from "./git/lfs";
+import { largeFilesToFetch } from "./git/lfs-store";
 import { isNetworkRemote, SCHEME_URL } from "./git/network-remote";
 import { oldHistoryIn } from "./git/old-history";
 import { gitQuietWords } from "./git/run";
@@ -827,9 +828,19 @@ const fetchLfs = async (
   if (gone) {
     throw new Error(`git lfs fetch of ${refs.join(" ")} did not run: ${gone}`);
   }
-  if (!marksLfs(ref, refs)) {
-    return;
+  if (marksLfs(ref, refs)) {
+    await bringLfs(ref, refs, refs, side);
   }
+};
+
+/** {@link fetchLfs} of the large files that the trees of `named` point at, held to what the `.lfsconfig` of each of `refs` says. */
+const bringLfs = async (
+  ref: WorkspaceRef,
+  refs: readonly string[],
+  named: readonly string[],
+  side: LfsSide,
+  config: readonly [string, string][] = []
+): Promise<void> => {
   const { env, lfs } = await side();
   const refused = await undeclaredEndpoint(
     ref.path,
@@ -842,8 +853,8 @@ const fetchLfs = async (
   }
   const { code, err } = await runOnHost(
     ref,
-    ["lfs", "fetch", "origin", ...refs],
-    env
+    ["lfs", "fetch", "origin", ...named],
+    withGitConfig(env, config)
   );
   if (code !== 0) {
     throw new Error(
@@ -1529,10 +1540,12 @@ const configProblem = async (ref: WorkspaceRef): Promise<string | undefined> =>
     : undefined;
 
 /**
- * The large files of `commit` brought into the store of `ref`'s clone, from
- * where a fetch through its door has them ({@link fetchLfs}), and by this
- * host: inside the boundary git-lfs reaches no origin (host-lfs.ts
- * `pulledInside`). Those the store has are asked of no server. Answers whether
+ * The large files that a move of `ref`'s clone to `commit` writes brought
+ * into its store (git/lfs-store.ts `largeFilesToFetch`), and no other of the
+ * commit's: a move that writes none, or has them all, asks no server, the hub
+ * neither. They come from where a fetch through the door has them ({@link
+ * fetchLfs}), by this host: inside the boundary git-lfs reaches no origin
+ * (host-lfs.ts `pulledInside`). Answers whether
  * `git lfs checkout`, which asks none either, has any to lay: not of a commit
  * that marks no large file, nor on a machine without git-lfs, where they stay
  * pointers. So does one that an origin only a session named does not give to
@@ -1551,12 +1564,24 @@ export const fetchLargeFiles = async (
     return false;
   }
   const origin = originOf(ref.id, ref.path);
+  const wanted = await largeFilesToFetch(
+    copyPathSync(ref.id, ref.path),
+    commit
+  );
+  if (wanted === undefined) {
+    return true;
+  }
+  const bring = (side: LfsSide): Promise<void> =>
+    // Those alone, where a person's config has every fetch bring recent ones too.
+    bringLfs(ref, [commit], [wanted], side, [
+      ["lfs.fetchrecentalways", "false"],
+    ]);
   if (isHubRemote(origin)) {
-    await fetchLfs(ref, [commit], hubLfsSide(ref, origin));
+    await bring(hubLfsSide(ref, origin));
     return true;
   }
   const envs = await doorEnvsOf(ref, origin, true);
-  await fetchLfs(ref, [commit], originLfsSides(ref, origin, envs).brings).catch(
+  await bring(originLfsSides(ref, origin, envs).brings).catch(
     (error: Error) => {
       if (!envs.asStranger) {
         throw error;

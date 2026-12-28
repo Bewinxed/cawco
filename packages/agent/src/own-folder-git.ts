@@ -110,15 +110,20 @@ const textAt = async (gitDir: string, name: string): Promise<string> => {
   return read?.bytes.toString("utf8") ?? "";
 };
 
-/** git in the repository at `gitDir`, its exit thrown with its stderr. */
+/** git in the repository at `gitDir`, its exit thrown with its stderr; `index`, the index file it works in, for one that is not the checkout's. */
 export const inRepository = async (
   gitDir: string,
   args: readonly string[],
-  input?: string
+  input?: string,
+  index?: string
 ): Promise<string> => {
   const ran = await runBytes(safeGitArgv([`--git-dir=${gitDir}`, ...args]), {
     cwd: gitDir,
-    env: { ...hostEnvironment(), ...SAFE_GIT_ENV },
+    env: {
+      ...hostEnvironment(),
+      ...SAFE_GIT_ENV,
+      ...(index === undefined ? {} : { GIT_INDEX_FILE: index }),
+    },
     ...(input === undefined ? {} : { input }),
   });
   if (ran.code !== 0) {

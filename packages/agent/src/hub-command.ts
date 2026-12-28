@@ -789,8 +789,8 @@ const namesIn = (out: string): string[] =>
 const NO_SMUDGE = { GIT_LFS_SKIP_SMUDGE: "1" } as const;
 
 /**
- * `move`, of `workspace` to the commit `target`, with that commit's large
- * files: they are in the clone's store before it begins, or it does not run
+ * `move`, of `workspace` to the commit `target`, with the large files it
+ * writes: they are in the clone's store before it begins, or it does not run
  * (hub-git.ts `fetchLargeFiles`). git writes each as its pointer
  * ({@link NO_SMUDGE}), inside as on the host, so git-lfs asks no server, and
  * `git lfs checkout` lays them from the store after. One the fetch leaves out,
