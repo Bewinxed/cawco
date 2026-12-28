@@ -10,7 +10,8 @@
  * They travel one way each: handed to a tree as inputs are
  * (handed-inputs.ts `sendHeld`) and put in place by a command in it, in its
  * boundary; read back by a command as outputs are, and written into the
- * folder in one commit (project-folder.ts). What a tree changed is what
+ * folder in one commit (project-folder.ts), whose trailer names the code
+ * they went with (core `UI_MOCKS_CODE_TRAILER`). What a tree changed is what
  * differs from the record it was given with them (core ui-mocks-record.ts),
  * and is merged with what the folder holds now from the version the record
  * names, which the folder's history holds by that very name.
@@ -33,7 +34,12 @@ import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import { knowsNotControl } from "@cawco/core/session/controls";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { shortId } from "@cawco/core/short-id";
-import { inFolder, inTree, UI_MOCKS } from "@cawco/core/ui-mocks";
+import {
+  inFolder,
+  inTree,
+  UI_MOCKS,
+  UI_MOCKS_CODE_TRAILER,
+} from "@cawco/core/ui-mocks";
 import {
   isStoryPath,
   type MockChange,
@@ -707,7 +713,7 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
                   deletes: [...value.own].flatMap(([rel, content]) =>
                     content ? [] : `${from.dir}/${rel}`
                   ),
-                  message: `ui-mocks: story files of ${whose(by)}`,
+                  message: `ui-mocks: story files of ${whose(by)}${from.look.base ? `\n\n${UI_MOCKS_CODE_TRAILER}: ${from.look.base}` : ""}`,
                   writes,
                 },
                 value,

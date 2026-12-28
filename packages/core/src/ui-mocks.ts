@@ -50,3 +50,12 @@ export const inTree = (file: string, roots: readonly string[]): string => {
 /** The other of states file `file`'s two names. */
 export const otherStatesName = (file: string): string =>
   besideComponentOf(file) ?? uiMockOf(file);
+
+/**
+ * The trailer of each commit of a project's folder that changes its story
+ * files, naming the commit of the base branch the code they went with stood
+ * on as they were taken (hub ui-mocks.ts): for a landing, the commit it just
+ * pushed. What reads them for a commit of the code reads the folder's newest
+ * version whose code that commit holds (scripts/release/story-files.ts).
+ */
+export const UI_MOCKS_CODE_TRAILER = "Code-Commit";
