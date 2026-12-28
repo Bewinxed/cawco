@@ -12,7 +12,7 @@ import {
   readlinkSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, relative } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
 import {
   darwinFilesOf,
@@ -108,34 +108,43 @@ const unescaped = (path: string): string =>
     String.fromCharCode(Number.parseInt(code, 8))
   );
 
-/** The mounts process `pid` has, in the order they were made (proc_pid_mountinfo(5): the third field is the device, the fourth the root of the mount on it, the fifth where it stands). */
-const mountsOf = (pid: string): Mounted[] =>
-  readOr(() => readFileSync(`/proc/${pid}/mountinfo`, "utf8"), "")
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => {
-      const fields = line.split(" ");
-      const [, , device = "", root = "", at = ""] = fields;
-      return {
-        at: unescaped(at),
-        device,
-        root: unescaped(root),
-        type: typeOf(fields),
-      };
-    });
+/** Mounts by where each stands, so the one a path is on is found by the folders above it, however many there are. */
+type Mounts<M> = ReadonlyMap<string, M>;
 
-/** The one of `mounts`, in the order they were made, that `path` is on: a later one hides an earlier one at the same place. */
-const mountOf = <M extends { at: string }>(
-  mounts: readonly M[],
-  path: string
-): M | undefined =>
-  mounts
-    .filter(({ at }) => within(path, at))
-    .reduce<M | undefined>(
-      (deepest, one) =>
-        deepest && deepest.at.length > one.at.length ? deepest : one,
-      undefined
-    );
+/** `mounts`, in the order they were made, by where each stands: a later one hides an earlier one at the same place. */
+const byPlace = <M extends { at: string }>(mounts: readonly M[]): Mounts<M> =>
+  new Map(mounts.map((mount) => [mount.at, mount]));
+
+/** The mounts process `pid` has (proc_pid_mountinfo(5): the third field is the device, the fourth the root of the mount on it, the fifth where it stands); none for a process gone or another user's. */
+const mountsOf = (pid: string): Mounts<Mounted> =>
+  byPlace(
+    readOr(() => readFileSync(`/proc/${pid}/mountinfo`, "utf8"), "")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const fields = line.split(" ");
+        const [, , device = "", root = "", at = ""] = fields;
+        return {
+          at: unescaped(at),
+          device,
+          root: unescaped(root),
+          type: typeOf(fields),
+        };
+      })
+  );
+
+/** The one of `mounts` that `path` is on: the one at the nearest folder at or above it. */
+const mountOf = <M>(mounts: Mounts<M>, path: string): M | undefined => {
+  let at = resolve(path);
+  for (;;) {
+    const on = mounts.get(at);
+    const up = dirname(at);
+    if (on || up === at) {
+      return on;
+    }
+    at = up;
+  }
+};
 
 /** The kinds of disk that another computer or a program answers for, which may never answer: the network's (Linux's names and macOS's), those mounted when first asked for, and FUSE's. */
 const REMOTE =
@@ -143,8 +152,8 @@ const REMOTE =
 
 /** Whether a path is on a {@link REMOTE} one of `mounts`, for a look for the folder at `root`: never on the folder's own disk, which `isItsDisk` tells and which answers already, nor on the way to it. */
 const remoteIn =
-  <M extends { at: string; type: string }>(
-    mounts: readonly M[],
+  <M extends { type: string }>(
+    mounts: Mounts<M>,
     root: string,
     isItsDisk: (mount: M) => boolean
   ): ((path: Bytes) => boolean) =>
@@ -160,7 +169,7 @@ const remoteIn =
 
 /** Where `path` is on its disk, as a process with `mounts` sees it: the same for every process, wherever each has the disk mounted. */
 const onDevice = (
-  mounts: readonly Mounted[],
+  mounts: Mounts<Mounted>,
   path: string
 ): { device: string; path: string } | undefined => {
   const on = mountOf(mounts, path);
@@ -174,12 +183,14 @@ interface LinuxLook {
   /** Where it is on its disk ({@link onDevice}). */
   disk: { device: string; path: string } | undefined;
   /** This process's mounts. */
-  mounts: readonly Mounted[];
+  mounts: Mounts<Mounted>;
   ours: Eyes;
   place: Place;
   root: string;
   /** This process's mount namespace. */
   space: string;
+  /** The mounts of every other view of the disk met so far, by its mount namespace and its root in it: the programs of one sandbox have one, read once for them all. */
+  views: Map<string, Mounts<Mounted>>;
 }
 
 /** What `/proc/<pid>/ns/mnt` and the like name; empty for a process gone or another user's. */
@@ -203,7 +214,26 @@ const linuxLook = (root: string): LinuxLook => {
     place: statSync(root, { bigint: true }),
     root,
     space: linkAt("/proc/self/ns/mnt"),
+    views: new Map(),
   };
+};
+
+/** The mounts of the `view` process `pid` has, one of `views` once any process gave them. */
+const mountsInView = (
+  pid: string,
+  view: string,
+  views: LinuxLook["views"]
+): Mounts<Mounted> => {
+  const known = views.get(view);
+  if (known) {
+    return known;
+  }
+  const mounts = mountsOf(pid);
+  // None is what a process that just went answers, and says nothing of the others there.
+  if (mounts.size > 0) {
+    views.set(view, mounts);
+  }
+  return mounts;
 };
 
 /**
@@ -218,15 +248,12 @@ const linuxLook = (root: string): LinuxLook => {
  * process's, and its full paths alone.
  */
 const worksIn = (pid: string, look: LinuxLook): boolean => {
-  const { disk, ours, place, root, space } = look;
+  const { disk, ours, place, root, space, views } = look;
   const itsSpace = linkAt(`/proc/${pid}/ns/mnt`);
   const itsRoot = linkAt(`/proc/${pid}/root`);
   const isOurs = !itsSpace || (itsSpace === space && itsRoot === "/");
-  let read: readonly Mounted[] | undefined;
-  const mounts = (): readonly Mounted[] => {
-    read ??= isOurs ? look.mounts : mountsOf(pid);
-    return read;
-  };
+  const mounts = (): Mounts<Mounted> =>
+    isOurs ? look.mounts : mountsInView(pid, `${itsSpace} ${itsRoot}`, views);
   const inside = (link: string): boolean =>
     readOr(() => {
       const path = readlinkSync(link);
@@ -370,7 +397,7 @@ const darwinProgramsNow = async (root: string): Promise<Looked[]> => {
   const place = kernelPlace(root);
   const under = `${place.path}/`;
   const onDisk = statSync(root, { bigint: true });
-  const mounts = await mountTable();
+  const mounts = byPlace(await mountTable());
   const disk = mountOf(mounts, root)?.at;
   const eyes: Eyes = {
     base: "",
