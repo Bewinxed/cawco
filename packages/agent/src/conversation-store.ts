@@ -39,10 +39,14 @@
  * time, or by a conversation in it that was on its record, as a store put back
  * from a copy has.
  *
- * NOTHING STARTS ON A STORE THAT DOES NOT READ ({@link refuseShut}): asked
- * once before every start, whichever the harness (harness.ts `startsIn`), and
- * again while the session waits, until a start would hear of its
- * conversation ({@link hearsOf}).
+ * NOTHING STARTS ON A STORE THAT DOES NOT READ, AND NOTHING IS MADE IN IT
+ * ({@link refusedAt}): asked once before every start, whichever the harness
+ * (harness.ts `startsIn`), and again while the session waits, until a start
+ * would hear of its conversation ({@link hearsOf}). A session's folder for
+ * tool results is in Claude Code's store and is made before any start too, as
+ * its workspace is cut (workspace.ts `placeFirst`) and as that one's boundary
+ * starts (boundary/decisions.ts `keepSpills`): not while the store is away
+ * (first-session.ts `spillAway`), and then by the start that waited for it.
  *
  * A folder in a store's place is never marked, however much is written into
  * it, as nothing tells it from the folder of a disk that is away: one a
@@ -869,11 +873,17 @@ export const refuseAway = async (store: Store): Promise<void> => {
   }
 };
 
-/** Why what is at `store`'s root is not the store that was; undefined while it is, or none ever was. */
-export const standsIn = async (store: Store): Promise<string | undefined> =>
-  (await markAt(store.root)) === undefined
-    ? (await lookAt(store)).away
-    : undefined;
+/** Why what is at `store`'s root is not the store that was; undefined while it is, or none ever was. `ran`: a conversation is known to have been in it, so one that never held any is not that store either. */
+export const standsIn = async (
+  store: Store,
+  ran = false
+): Promise<string | undefined> => {
+  if ((await markAt(store.root)) !== undefined) {
+    return;
+  }
+  const { away, never } = await lookAt(store);
+  return away ?? (ran ? never : undefined);
+};
 
 /** Where a start keeps its conversation (harness.ts `startsIn`). */
 export interface StartPlace {
@@ -911,12 +921,38 @@ const shutAt = async (
   return await shut?.();
 };
 
-/** Thrown where a start at `place`, on conversation `id` if it resumes one, can't read its store or write to it now ({@link startWaits}). */
+/** Whether a start at `place` hears of conversation `id`: that it is there, or that it is gone. */
+const answersFor = async (
+  { hears, store }: StartPlace,
+  id: string
+): Promise<boolean> => {
+  if (hears) {
+    return await hears(id);
+  }
+  const walk = await store.walk();
+  const look = await recorded(store, walk);
+  return holdsOne(walk, id) || (await absentIn(look, store, id)).proven;
+};
+
+/** Why nothing is to be made at `place` for a start on conversation `id`, if it goes on one: its store does not read or take a file ({@link shutAt}), or what stands there is not the store, or was never one, and says nothing of that conversation. */
+const refusedAt = async (
+  place: StartPlace,
+  id: string | undefined
+): Promise<string | undefined> => {
+  const shut = await shutAt(place, id);
+  if (shut !== undefined || id === undefined) {
+    return shut;
+  }
+  const why = await standsIn(place.store, true);
+  return why === undefined || (await answersFor(place, id)) ? undefined : why;
+};
+
+/** Thrown where a start at `place`, on conversation `id` if it resumes one, can't go on there now ({@link refusedAt}, {@link startWaits}). */
 export const refuseShut = async (
   place: StartPlace,
   id: string | undefined
 ): Promise<void> => {
-  const why = await shutAt(place, id);
+  const why = await refusedAt(place, id);
   if (why !== undefined) {
     throw startWaits(place.store.harness, why);
   }
@@ -930,16 +966,7 @@ export const hearsOf = async (
   if ((await shutAt(place, id ?? undefined)) !== undefined) {
     return false;
   }
-  if (id === null) {
-    return true;
-  }
-  const { hears, store } = place;
-  if (hears) {
-    return await hears(id);
-  }
-  const walk = await store.walk();
-  const look = await recorded(store, walk);
-  return holdsOne(walk, id) || (await absentIn(look, store, id)).proven;
+  return id === null || (await answersFor(place, id));
 };
 
 /**

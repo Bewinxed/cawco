@@ -3,7 +3,7 @@
  * it holds one, and the decisions each start, handover or refusal records.
  */
 
-import { readFile, rm, symlink } from "node:fs/promises";
+import { readFile, rm, stat, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { readUpdateState } from "@cawco/core/binary-installation";
 import type { MachineCapability } from "@cawco/core/capabilities";
@@ -25,6 +25,7 @@ import { workspaceSpills } from "@cawco/core/workspace-policy";
 import { Effect, RcMap, Scope } from "effect";
 import { z } from "zod";
 import { runPromise, runSync } from "../daemon-runtime";
+import { spillAway } from "../first-session";
 import { ensureView, type Layer, layerOf, viewArgv } from "../layer";
 import { fromPromise } from "../rejected";
 import { gateOf } from "./exec";
@@ -126,11 +127,40 @@ const keepSpill = async (dir: string): Promise<void> => {
  * gone since (Claude Code removes a session's folders with its transcript),
  * and srt passes over an allow that is not there, so its session's saved
  * results would not be read. Made as {@link addSpill} makes them, so the
- * boundary's form is the same.
+ * boundary's form is the same. One in a store of conversations that is away
+ * ({@link spillAway}) is not made, and is off the list: its session waits for
+ * that store, and its start adds it again, which hands the boundary over to
+ * one that reads it.
  */
 export const keepSpills = async (id: string): Promise<void> => {
   const dirs = await reported(workspaceSpills(id));
-  await Promise.all(dirs.map(keepSpill));
+  const away = new Set<string>();
+  await Promise.all(
+    dirs.map(async (dir) => {
+      const why = await spillAway(dir, true);
+      if (why === undefined) {
+        await keepSpill(dir);
+        return;
+      }
+      const stands = await stat(dir).then(
+        () => true,
+        () => false
+      );
+      if (!stands) {
+        away.add(dir);
+        console.info(
+          `[workspace] ${id}: starts without the tool results in ${dir}: ${why}`
+        );
+      }
+    })
+  );
+  if (away.size > 0) {
+    await writeWhole(
+      workspaceSpillsFile(id),
+      `${JSON.stringify(dirs.filter((dir) => !away.has(dir)))}\n`,
+      0o644
+    );
+  }
 };
 
 /**

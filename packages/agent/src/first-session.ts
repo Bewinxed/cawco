@@ -17,7 +17,7 @@
  */
 
 import { readFile, realpath, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { descriptorOf } from "@cawco/core/harness/kinds";
 import { traitsOf } from "@cawco/core/harness/traits";
 import { projectSlug, sessionConfigDir } from "@cawco/core/paths/claude";
@@ -29,6 +29,8 @@ import type { SpawnPayload } from "@cawco/core/protocol";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { WorkspaceFirstSession } from "@cawco/core/workspace/controls";
 import { z } from "zod";
+import { claudeStore } from "./claude-entries";
+import { folderShut, standsIn } from "./conversation-store";
 
 /** Where Claude Code session `sessionId`, on `account` (none: the machine's own login) in `cwd`, saves its tool results. */
 const claudeSpillDir = async (
@@ -43,6 +45,26 @@ const claudeSpillDir = async (
     sessionId,
     "tool-results"
   );
+
+/**
+ * Why spill folder `dir` is not to be made now: it is in the store of
+ * conversations of a Claude config dir ({@link claudeSpillDir}), and that does
+ * not read, or something stands in its place, so what is made there would
+ * stand in the way of its disk. `ran`: the conversation it is of was stored
+ * before, so a store that never held one is not the one it was in. Undefined
+ * while the store is there, and for a folder of CawCo's own.
+ */
+export const spillAway = async (
+  dir: string,
+  ran: boolean
+): Promise<string | undefined> => {
+  const projects = dirname(dirname(dirname(dir)));
+  if (basename(projects) !== "projects") {
+    return;
+  }
+  const shut = await folderShut(projects);
+  return shut ?? (await standsIn(claudeStore(dirname(projects)), ran));
+};
 
 /** The record of the session id minted for workspace `id`'s first session ({@link FirstSession}). */
 const recordOf = (id: string): string =>

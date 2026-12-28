@@ -311,7 +311,6 @@ import {
   folderShut,
   type StartPlace,
   StoreUnread,
-  startWaits,
 } from "../conversation-store";
 import { letGo, runPromise, runSync } from "../daemon-runtime";
 import { onBranchMoved } from "../default-branch";
@@ -1043,7 +1042,7 @@ const broughtInto = async (
   }
   const { cause, error } = carried;
   if (cause instanceof StoreUnread) {
-    throw startWaits("claude", cause.why);
+    throw cause;
   }
   throw new Error(
     `Claude Code's conversation could not be brought into ${configDir}: ${error}`,

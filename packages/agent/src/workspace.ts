@@ -200,7 +200,7 @@ import {
 import { runPromise } from "./daemon-runtime";
 import { putEarlierWork } from "./earlier-work";
 import { isAccess } from "./file-attributes";
-import { firstSessionOf, firstSpill } from "./first-session";
+import { firstSessionOf, firstSpill, spillAway } from "./first-session";
 import { placedAsMade } from "./fleet";
 import { dropPlaceSet } from "./fleet-place-set";
 import {
@@ -597,7 +597,9 @@ const placeProjectRows = (
  * the user layer of `account`, the Claude account its first session launches
  * on, the folder of project `projectId`, and the spill folder of that session
  * `first` (first-session.ts), each as the hub named it, so the session's spawn
- * finds the boundary's form unchanged.
+ * finds the boundary's form unchanged. That folder is not made while the store
+ * of conversations it is in is away ({@link spillAway}): the session's start
+ * waits for that store, keeps what it was sent, and makes it then.
  */
 const placeFirst = async (
   id: string,
@@ -616,8 +618,16 @@ const placeFirst = async (
     await setProject(id, projectId);
   }
   const spill = await firstSpill(id, path, named, firstSessionOf(first));
-  if (spill) {
+  if (!spill) {
+    return;
+  }
+  const away = await spillAway(spill, Boolean(first?.resume));
+  if (away === undefined) {
     await addSpill(id, spill);
+  } else {
+    console.info(
+      `[workspace] ${id}: made without the folder its session saves tool results in, which its start makes: ${away}`
+    );
   }
 };
 

@@ -250,6 +250,7 @@ import {
   noteDeleted,
   refuseShut,
   StoreUnread,
+  startWaits,
 } from "./conversation-store";
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
@@ -4015,7 +4016,10 @@ export class SessionSupervisor {
         }
         return;
       }
-      const failed = (await startUnwritten(error)) ?? error;
+      const failed =
+        error instanceof StoreUnread
+          ? startWaits(error.harness, error.why)
+          : ((await startUnwritten(error)) ?? error);
       const message = failed instanceof Error ? failed.message : String(failed);
       // The journal too: the row's `error` and the control result both leave
       // this process, and a diagnosis on the machine itself was once blind to
