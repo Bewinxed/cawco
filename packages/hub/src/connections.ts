@@ -145,7 +145,7 @@ import {
   union,
 } from "valibot";
 import type { judgesConnectionCall } from "./connection-judge";
-import { readsOnly } from "./connection-writes";
+import { destroys, readsOnly } from "./connection-writes";
 import {
   type AppFacts,
   type ConnectionFacts,
@@ -1902,6 +1902,19 @@ export const createConnections = (deps: ConnectionsDeps) => {
     return result;
   };
 
+  /** Whether the connection tool a session names `name` says it may destroy something, as last listed. */
+  const sessionToolDestroys = (name: string): boolean => {
+    const connection = parseConnectionTool(name)?.connection;
+    const held = connection === undefined ? undefined : db.byName(connection);
+    return (
+      held !== undefined &&
+      (listed.get(held.id) ?? []).some(
+        (tool) =>
+          sessionToolName(held.name, tool.name) === name && destroys(tool)
+      )
+    );
+  };
+
   /** Refuses an area the hub keeps none of. */
   const areasProblem = (areas: string[] | undefined) => {
     const unknown = (areas ?? []).find((id) => !deps.areaExists(id));
@@ -3114,6 +3127,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     lfsProblem,
     sessionTools,
     sessionToolsKey,
+    sessionToolDestroys,
     callAs,
     list: () => views(db.list()),
     get: (name: string) => view(row(name)),

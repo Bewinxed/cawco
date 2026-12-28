@@ -138,6 +138,8 @@ export interface PermissionPresentation {
    * opened. Absent for any other call.
    */
   command?: string;
+  /** The tool says its call may destroy something (core `PermissionRequestFrame.destructive`): neither answer is drawn prominent. */
+  destructive?: true;
   /** The line under the summary: how much changes and where ("3 lines changed in Working style"). */
   detail?: string;
   /** The rest of the input worth reading, secrets hidden. What the summary and the diffs already say is left out. */
@@ -381,6 +383,8 @@ export interface PresentationContext {
     group: AdminGroup,
     key: string
   ) => Record<string, unknown> | undefined;
+  /** The tool the call uses says it may destroy something. */
+  destructive?: true;
   /** The fleet's current text: the CLAUDE.md for `null`, else the memory document at that path. Undefined when there is none. */
   memory: (path: string | null) => string | undefined;
   /** The asking session's project, by name; undefined when it is in none. */
@@ -2168,7 +2172,12 @@ export function presentPermission(
     (MCP_NAME.test(toolName) ? undefined : builtIn(toolName, input)) ??
     controlTaken(toolName, input) ??
     anyTool(toolName, input);
-  return { ...who, ...presented, ...waitsOf(context) };
+  return {
+    ...who,
+    ...presented,
+    ...(context.destructive ? { destructive: true } : {}),
+    ...waitsOf(context),
+  };
 }
 
 /** What waits on a permission, as its stance says it (ask-lines.ts `permissionWaitsLine`). */

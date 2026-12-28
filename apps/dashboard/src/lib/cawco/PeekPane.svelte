@@ -534,6 +534,7 @@
             label: "Deny",
             onclick: () => answer(request, "deny"),
           }}
+          tone={request.presentation.destructive ? "plain" : "prominent"}
         />
         <!-- A refused take-over, under the buttons that asked: its words
              name the way on, the Take over just above. -->

@@ -252,6 +252,8 @@ export interface HarnessContext {
     requestId: string;
     toolName: string;
     input: Record<string, unknown>;
+    /** The tool says it may destroy something, as the harness passes it on (core `PermissionRequestFrame.destructive`). */
+    destructive?: true;
     /** What an "Always allow" would save for this call; absent where the harness can't remember it (core standing-grants.ts). */
     grants?: StandingGrant[];
     /** The harness's own updates that save {@link grants}, passed through whole (core `PermissionRequestFrame.suggestions`). */

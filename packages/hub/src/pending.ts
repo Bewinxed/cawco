@@ -170,6 +170,7 @@ export const askEnvelope = (
   if (asked.kind === "permit") {
     return parkedToolAsk(asker, ask.id, asked.tool, asked.input, {
       ...where,
+      ...(asked.destructive ? { destructive: asked.destructive } : {}),
       ...(asked.grants ? { grants: asked.grants } : {}),
       ...(asked.subagent ? { subagent: asked.subagent } : {}),
       ...(asked.suggestions ? { suggestions: asked.suggestions } : {}),

@@ -1530,6 +1530,7 @@
             pending: pendingOf("deny"),
             pendingLabel: "Denying…",
           }}
+          tone={presentation.destructive ? "plain" : "prominent"}
         />
       </div>
       {@render wait()}

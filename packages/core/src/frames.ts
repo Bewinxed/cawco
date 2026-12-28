@@ -393,6 +393,13 @@ export interface PermissionRequestFrame {
   /** A connect ask's server, reason, address and access; absent on every other ask. */
   connectAsk?: ConnectAskFrame;
   /**
+   * The tool the call uses says of itself that it may destroy something (its
+   * MCP `destructiveHint: true`), told by the harness that asks or by the
+   * hub for a connection's tool. Never CawCo's own reading of a call: absent
+   * where nobody said so.
+   */
+  destructive?: true;
+  /**
    * What "Always allow" would save for this very call, as the session's
    * adapter reads its harness's own offer: the card says every one of them
    * and offers the button only with one (core standing-grants.ts).

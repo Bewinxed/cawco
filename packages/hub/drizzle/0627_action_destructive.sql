@@ -1,0 +1,1 @@
+ALTER TABLE `actions` ADD `destructive` integer DEFAULT false NOT NULL;

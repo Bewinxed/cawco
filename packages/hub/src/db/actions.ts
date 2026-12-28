@@ -18,6 +18,7 @@ type ActionPatch = Partial<
     | "tool"
     | "args"
     | "argsHash"
+    | "destructive"
     | "runAt"
     | "reason"
     | "proposedBy"

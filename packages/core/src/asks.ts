@@ -94,6 +94,8 @@ const PERMIT_ASKED = z.object({
   suggestions: z.array(z.unknown()).optional(),
   grants: z.array(STANDING_GRANT).optional(),
   subagent: z.string().optional(),
+  /** Its tool says it may destroy something (`PermissionRequestFrame.destructive`), kept as the prompt said it. */
+  destructive: z.literal(true).optional(),
 });
 const PERMIT = PERMIT_ASKED.extend({ kind: z.literal("permit") });
 export type AskedPermit = z.infer<typeof PERMIT>;

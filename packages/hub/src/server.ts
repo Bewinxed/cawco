@@ -9720,10 +9720,19 @@ export const createServer = (
         .join("\n");
     },
   });
+  // Filled below, once the connections are made: the asks held across a
+  // restart are stamped here first, their tools' word kept on each.
+  const toolDestroysPort = portOf<(tool: string) => boolean>(
+    "toolDestroys",
+    () => false
+  );
   // What each ask says on every surface, read as it parks (ask-presentation.ts).
   pending.presentWith(
-    createAskPresenter(db, delegateTypes, (owner, projectId) =>
-      trim.standing(owner, projectId)
+    createAskPresenter(
+      db,
+      delegateTypes,
+      (owner, projectId) => trim.standing(owner, projectId),
+      (tool) => toolDestroysPort.now()(tool)
     )
   );
   // A project's own types (`delegates/*.md` in its folder) shadow the fleet's.
@@ -12876,6 +12885,8 @@ export const createServer = (
       },
     },
   });
+  toolDestroysPort.fill(connections.sessionToolDestroys);
+
   // Tracker sync (sync.ts): a project's tasks one record with their
   // GitHub or Linear issues, through each service's own SDK.
   const trackers = createTrackers({

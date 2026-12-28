@@ -345,6 +345,21 @@ const mcpGrants = (
     : [];
 };
 
+/**
+ * An MCP tool's approval whose tool said it may destroy something: Codex
+ * passes the tool's own annotations on (codex 0.180.0, core
+ * mcp_tool_call.rs `TOOL_ANNOTATIONS_KEY`). Its ask about a command carries
+ * no such mark: `CommandExecutionRequestApprovalParams` has no field for the
+ * danger its policy found, and the `reason` is a rule's alone (exec_policy.rs
+ * `derive_prompt_reason`).
+ */
+const decodeDestructive = Schema.decodeUnknownOption(
+  Schema.Struct({
+    codex_approval_kind: Schema.Literal("mcp_tool_call"),
+    tool_annotations: Schema.Struct({ destructiveHint: Schema.Literal(true) }),
+  })
+);
+
 /** What every ask of Codex's own about an MCP tool call says of itself ({@link McpApproval}). */
 const decodeToolCallAsk = Schema.decodeUnknownOption(
   Schema.Struct({ codex_approval_kind: Schema.Literal("mcp_tool_call") })
@@ -2139,6 +2154,9 @@ class CodexSession implements HarnessSession {
         message: params.message,
         ...(params.mode === "url" ? { url: params.url } : {}),
       },
+      ...(Option.isSome(decodeDestructive(params._meta))
+        ? { destructive: true as const }
+        : {}),
     });
   }
 

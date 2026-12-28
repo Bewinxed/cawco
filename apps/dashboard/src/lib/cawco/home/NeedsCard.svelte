@@ -875,6 +875,7 @@
                 onclick: () => decide("deny"),
                 onkeydown,
               }}
+              tone={item.action.destructive ? "plain" : "prominent"}
             />
           {:else}
             <Button

@@ -78,7 +78,13 @@ export interface OverviewOption {
 /** What a permission is given for, as its card draws it. */
 type PermissionCall = Pick<
   PermissionPresentation,
-  "changes" | "command" | "detail" | "fields" | "setTables" | "subject"
+  | "changes"
+  | "command"
+  | "destructive"
+  | "detail"
+  | "fields"
+  | "setTables"
+  | "subject"
 >;
 
 /** What a question's options are judged on, shown once over them: what its asker gave, the pieces a card's options share, the call a permission is for, the exact call an action makes, the site a page is on, or the service signed in to. */
@@ -252,7 +258,8 @@ const saidIn = (
       ...waitsIn(card.waits),
     };
   }
-  const { changes, command, detail, fields, setTables, subject } = presentation;
+  const { changes, command, destructive, detail, fields, setTables, subject } =
+    presentation;
   return {
     // CawCo's own call is one the hub runs on yes: a change to the fleet's or a project's setup.
     kind: cawcoToolOf(request.toolName) ? "approval" : "permission",
@@ -264,6 +271,7 @@ const saidIn = (
             changes,
             fields,
             ...(command ? { command } : {}),
+            ...(destructive ? { destructive } : {}),
             ...(detail ? { detail } : {}),
             ...(setTables ? { setTables } : {}),
             ...(subject ? { subject } : {}),

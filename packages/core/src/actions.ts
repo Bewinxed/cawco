@@ -31,6 +31,8 @@ export interface ApprovedActionView {
   checkedAt: number | null;
   connection: string;
   createdAt: number;
+  /** Its tool said, as it was proposed, that it may destroy something (its MCP `destructiveHint: true`). */
+  destructive: boolean;
   endedAt: number | null;
   /** Why it failed, was refused, or is unknown. */
   error: string | null;

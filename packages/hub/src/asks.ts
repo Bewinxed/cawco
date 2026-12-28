@@ -402,12 +402,14 @@ const HARNESS_QUESTIONS = z
 const keptAsk = (
   envelope: ArrivingAsk
 ): AskedPermit | AskedQuestion | undefined => {
-  const { toolName, input, grants, subagent, suggestions } = envelope.payload;
+  const { destructive, grants, input, subagent, suggestions, toolName } =
+    envelope.payload;
   if (toolName !== ASK_USER_QUESTION) {
     return {
       kind: "permit",
       tool: toolName,
       input,
+      ...(destructive ? { destructive } : {}),
       ...(grants ? { grants } : {}),
       ...(subagent ? { subagent } : {}),
       ...(suggestions ? { suggestions } : {}),

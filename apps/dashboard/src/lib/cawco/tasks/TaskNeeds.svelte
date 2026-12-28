@@ -277,6 +277,7 @@
                   label: "Deny",
                   onclick: () => decide(action, "deny"),
                 }}
+                tone={action.destructive ? "plain" : "prominent"}
               />
             {:else}
               <Button

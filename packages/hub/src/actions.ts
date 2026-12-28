@@ -46,6 +46,7 @@ import Ajv2020 from "ajv/dist/2020";
 import { Effect } from "effect";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { z } from "zod";
+import { destroys } from "./connection-writes";
 import type { Connections } from "./connections";
 import type { DbShape } from "./db";
 import type { ActionRow } from "./db/actions";
@@ -215,6 +216,7 @@ export const createActions = ({
         thenStage: row.thenStage,
         stageResult: row.stageResult,
         checkedAt: ms(row.checkedAt),
+        destructive: row.destructive,
         createdAt: row.createdAt.getTime(),
       };
     });
@@ -448,6 +450,7 @@ export const createActions = ({
       thenStage: linked.thenStage,
       stageResult: null,
       checkedAt: null,
+      destructive: destroys(found),
       createdAt: new Date(now),
     });
     console.info(

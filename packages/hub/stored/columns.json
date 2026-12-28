@@ -3348,6 +3348,10 @@
               },
               "subagent": {
                 "type": "string"
+              },
+              "destructive": {
+                "type": "boolean",
+                "const": true
               }
             },
             "required": [
@@ -14540,6 +14544,10 @@
               "url"
             ]
           },
+          "destructive": {
+            "type": "boolean",
+            "const": true
+          },
           "grants": {
             "type": "array",
             "items": {
@@ -14744,6 +14752,10 @@
               },
               "command": {
                 "type": "string"
+              },
+              "destructive": {
+                "type": "boolean",
+                "const": true
               },
               "detail": {
                 "type": "string"

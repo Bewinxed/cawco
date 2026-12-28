@@ -23,3 +23,7 @@ import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 export const readsOnly = (tool: Pick<Tool, "annotations">): boolean =>
   tool.annotations?.readOnlyHint === true &&
   tool.annotations.destructiveHint !== true;
+
+/** Whether a connection's tool says of itself that it may destroy something: only its own `destructiveHint: true`, never a missing one. */
+export const destroys = (tool: Pick<Tool, "annotations">): boolean =>
+  tool.annotations?.destructiveHint === true;

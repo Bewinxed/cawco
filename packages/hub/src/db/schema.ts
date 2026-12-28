@@ -8322,6 +8322,10 @@ export const actions = sqliteTable(
     stageResult: text("stage_result"),
     /** When you looked at an unknown one and put it away. */
     checkedAt: timestamp("checked_at"),
+    /** Its tool said, as it was proposed, that it may destroy something (its MCP `destructiveHint: true`). */
+    destructive: integer("destructive", { mode: "boolean" })
+      .notNull()
+      .default(false),
     createdAt: timestamp("created_at").notNull(),
   },
   (table) => [

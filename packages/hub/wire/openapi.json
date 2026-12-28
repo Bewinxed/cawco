@@ -40878,6 +40878,10 @@
           "createdAt": {
             "type": "number"
           },
+          "destructive": {
+            "description": "Its tool said, as it was proposed, that it may destroy something (its MCP `destructiveHint: true`).",
+            "type": "boolean"
+          },
           "endedAt": {
             "type": "number"
           },
@@ -40955,6 +40959,7 @@
           "argsHash",
           "connection",
           "createdAt",
+          "destructive",
           "id",
           "projectId",
           "proposedBy",
@@ -63681,6 +63686,11 @@
             "description": "A design-system proposal's id (hub design-system.ts).",
             "type": "string"
           },
+          "destructive": {
+            "description": "The tool the call uses says of itself that it may destroy something (its\nMCP `destructiveHint: true`), told by the harness that asks or by the\nhub for a connection's tool. Never CawCo's own reading of a call: absent\nwhere nobody said so.",
+            "const": true,
+            "type": "boolean"
+          },
           "grants": {
             "description": "What \"Always allow\" would save for this very call, as the session's\nadapter reads its harness's own offer: the card says every one of them\nand offers the button only with one (core standing-grants.ts).",
             "type": "array",
@@ -64478,6 +64488,11 @@
             "description": "The shell command a shell call runs, whole and out of a boundary's\nrewrite: shown under the summary on every surface, one line until\nopened. Absent for any other call.",
             "type": "string"
           },
+          "destructive": {
+            "description": "The tool says its call may destroy something (core `PermissionRequestFrame.destructive`): neither answer is drawn prominent.",
+            "const": true,
+            "type": "boolean"
+          },
           "detail": {
             "description": "The line under the summary: how much changes and where (\"3 lines changed in Working style\").",
             "type": "string"
@@ -64581,6 +64596,11 @@
           "connectAsk": {
             "$ref": "#/components/schemas/ConnectAskFrame",
             "description": "A connect ask's server, reason, address and access; absent on every other ask."
+          },
+          "destructive": {
+            "description": "The tool the call uses says of itself that it may destroy something (its\nMCP `destructiveHint: true`), told by the harness that asks or by the\nhub for a connection's tool. Never CawCo's own reading of a call: absent\nwhere nobody said so.",
+            "const": true,
+            "type": "boolean"
           },
           "grants": {
             "description": "What \"Always allow\" would save for this very call, as the session's\nadapter reads its harness's own offer: the card says every one of them\nand offers the button only with one (core standing-grants.ts).",

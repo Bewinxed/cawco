@@ -129,7 +129,9 @@ export const createAskPresenter = (
   standing: (
     owner: SetOwner,
     projectId: string | null
-  ) => SetStanding | undefined
+  ) => SetStanding | undefined,
+  /** Whether a connection's tool, by the name a session calls it, says it may destroy something (connections.ts `sessionToolDestroys`). */
+  destroys: (tool: string) => boolean
 ) => {
   /**
    * The session that asked, as the board names it (a project's conversation is Caw;
@@ -275,12 +277,19 @@ export const createAskPresenter = (
     const { payload } = envelope;
     const instanceId = envelope.instanceId ?? payload.instanceId;
     const [row] = instanceId ? db.getInstancesByIds([instanceId]) : [];
+    // Kept on the ask itself, so one held across a restart says it still,
+    // before the connection has listed its tools again.
+    const connectionTool = cawcoToolOf(payload.toolName);
+    if (connectionTool !== undefined && destroys(connectionTool)) {
+      payload.destructive = true;
+    }
     payload.presentation = presentPermission(payload.toolName, payload.input, {
       ...askerOf(instanceId, payload),
       memory,
       current,
       projectName,
       startingSet: (owner) => standing(owner, row?.projectId ?? null),
+      ...(payload.destructive ? { destructive: true } : {}),
       ...(payload.sourceFacts ? { source: payload.sourceFacts } : {}),
       ...stanceOf(payload),
     });

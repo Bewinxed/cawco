@@ -4334,6 +4334,13 @@
       "when": 1798456463715,
       "tag": "0626_approved_change_refused",
       "breakpoints": true
+    },
+    {
+      "idx": 627,
+      "version": "6",
+      "when": 1798457223528,
+      "tag": "0627_action_destructive",
+      "breakpoints": true
     }
   ]
 }
