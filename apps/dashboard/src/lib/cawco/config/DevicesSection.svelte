@@ -364,11 +364,12 @@
     <Unfold
       ><div data-slot="group" class="mt-sections flex flex-col gap-items">
         <SectionHeader hue={HUE} icon={IconClock} label="Waiting for you" />
-        <ul class="flex flex-col">
+        <!-- In a narrow list the answers take a line of their own under who asks. -->
+        <ul class="@container/waiting flex flex-col">
           {#each hubAuth.requests as request (request.userCode)}
             <li
               data-slot="row"
-              class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
+              class="flex items-center gap-items py-items @max-phone/waiting:flex-wrap not-first:border-t not-first:border-ui"
             >
               <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
                 <span data-slot="name" class="type-body text-tx"
@@ -391,33 +392,35 @@
                   you.
                 </span>
               </div>
-              <ActRow
-                likely={{
-                  "aria-label": `Approve ${request.name}, code ${request.userCode}`,
-                  disabled: busy !== null,
-                  label: "Approve",
-                  onclick: () =>
-                    act(`pair:${request.userCode}`, () =>
-                      answerPairing(request.userCode, true)
-                    ),
-                  pending: busy === `pair:${request.userCode}`,
-                }}
-                other={{
-                  "aria-label": `Deny ${request.name}, code ${request.userCode}`,
-                  disabled: busy !== null,
-                  label: "Deny",
-                  onclick: () =>
-                    act(`pair:${request.userCode}`, () =>
-                      answerPairing(request.userCode, false)
-                    ),
-                }}
-              />
+              <div class="flex-none @max-phone/waiting:basis-full">
+                <ActRow
+                  likely={{
+                    "aria-label": `Approve ${request.name}, code ${request.userCode}`,
+                    disabled: busy !== null,
+                    label: "Approve",
+                    onclick: () =>
+                      act(`pair:${request.userCode}`, () =>
+                        answerPairing(request.userCode, true)
+                      ),
+                    pending: busy === `pair:${request.userCode}`,
+                  }}
+                  other={{
+                    "aria-label": `Deny ${request.name}, code ${request.userCode}`,
+                    disabled: busy !== null,
+                    label: "Deny",
+                    onclick: () =>
+                      act(`pair:${request.userCode}`, () =>
+                        answerPairing(request.userCode, false)
+                      ),
+                  }}
+                />
+              </div>
             </li>
           {/each}
           {#each hubAuth.waiting as machine (machine.machineId)}
             <li
               data-slot="row"
-              class="flex items-center gap-items py-items not-first:border-t not-first:border-ui"
+              class="flex items-center gap-items py-items @max-phone/waiting:flex-wrap not-first:border-t not-first:border-ui"
             >
               <div data-slot="who" class="flex min-w-0 flex-1 flex-col">
                 <span data-slot="name" class="type-body text-tx"
@@ -435,27 +438,29 @@
                   ]}
                 />
               </div>
-              <ActRow
-                likely={{
-                  "aria-label": `Admit ${machine.hostname ?? machine.machineId}`,
-                  disabled: busy !== null,
-                  label: "Admit",
-                  onclick: () =>
-                    act(`machine:${machine.machineId}`, () =>
-                      answerMachine(machine.machineId, true)
-                    ),
-                  pending: busy === `machine:${machine.machineId}`,
-                }}
-                other={{
-                  "aria-label": `Deny ${machine.hostname ?? machine.machineId}`,
-                  disabled: busy !== null,
-                  label: "Deny",
-                  onclick: () =>
-                    act(`machine:${machine.machineId}`, () =>
-                      answerMachine(machine.machineId, false)
-                    ),
-                }}
-              />
+              <div class="flex-none @max-phone/waiting:basis-full">
+                <ActRow
+                  likely={{
+                    "aria-label": `Admit ${machine.hostname ?? machine.machineId}`,
+                    disabled: busy !== null,
+                    label: "Admit",
+                    onclick: () =>
+                      act(`machine:${machine.machineId}`, () =>
+                        answerMachine(machine.machineId, true)
+                      ),
+                    pending: busy === `machine:${machine.machineId}`,
+                  }}
+                  other={{
+                    "aria-label": `Deny ${machine.hostname ?? machine.machineId}`,
+                    disabled: busy !== null,
+                    label: "Deny",
+                    onclick: () =>
+                      act(`machine:${machine.machineId}`, () =>
+                        answerMachine(machine.machineId, false)
+                      ),
+                  }}
+                />
+              </div>
             </li>
           {/each}
         </ul>

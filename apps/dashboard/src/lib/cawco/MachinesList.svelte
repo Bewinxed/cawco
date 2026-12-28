@@ -235,10 +235,12 @@
 </script>
 
 {#if waitingMachines().length > 0}
-  <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait on you. -->
+  <!-- Machines waiting to be admitted (hub hub-auth.ts): first, as they wait
+       on you. In a narrow list the answers take a line of their own under the
+       machine, so nothing of what is being let in is cut. -->
   <ul
     data-slot="list"
-    class="mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
+    class="@container/waiting mx-0 mt-0 mb-groups flex list-none flex-col gap-0 p-0"
   >
     {#each waitingMachines() as machine (machine.machineId)}
       {const name = $derived(
@@ -247,7 +249,7 @@
       <li
         data-slot="row"
         class={[
-          "row-fill press-tint flex min-h-control-sm items-center rounded-sm py-inside text-tx transition-control coarse:min-h-control-lg",
+          "row-fill press-tint flex min-h-control-sm items-center gap-y-items rounded-sm py-inside text-tx transition-control @max-phone/waiting:flex-wrap coarse:min-h-control-lg",
           rowPad,
         ]}
         data-waiting={machine.machineId}
@@ -259,7 +261,7 @@
           {name}
           presence="away"
         />
-        <div class="ms-auto flex-none">
+        <div class="ms-auto flex-none @max-phone/waiting:basis-full">
           <ActRow
             likely={{
               "aria-label": `Admit ${name}`,
