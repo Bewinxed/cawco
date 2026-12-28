@@ -20,6 +20,7 @@
   import {
     describeMcp,
     isRemoteMcp,
+    listedMcp,
     saveMcpServer,
     syncFleet,
   } from "#lib/cawco/fleet.js";
@@ -46,7 +47,7 @@
   const section = sectionOf("mcp");
   const HUE = section.hue;
 
-  const servers = $derived(store.fleet.value?.config.mcp ?? []);
+  const servers = $derived(listedMcp(store.fleet.value?.config.mcp ?? []));
   /** The rows whose sign-in is under way (McpSignIn's `waiting`), by name: their line says so. */
   let waiting = $state<Record<string, boolean>>({});
   const machines = $derived(orderMachines(boardStore.machines));

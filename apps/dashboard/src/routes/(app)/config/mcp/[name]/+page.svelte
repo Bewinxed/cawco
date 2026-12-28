@@ -4,19 +4,17 @@
   import McpEditor from "#lib/cawco/config/editors/McpEditor.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
   import { configStore } from "#lib/cawco/config/store.svelte.js";
+  import { listedMcp } from "#lib/cawco/fleet.js";
   import { page } from "$app/state";
 
   const store = configStore();
   const section = sectionOf("mcp");
   const name = $derived(page.params.name);
   const fleet = $derived(store.fleet.value);
-  const server = $derived(
-    fleet?.config.mcp.find((row) => row.name === name) ?? null
-  );
+  const servers = $derived(listedMcp(fleet?.config.mcp ?? []));
+  const server = $derived(servers.find((row) => row.name === name) ?? null);
   const taken = $derived(
-    (fleet?.config.mcp ?? [])
-      .filter((row) => row.name !== name)
-      .map((row) => row.name)
+    servers.filter((row) => row.name !== name).map((row) => row.name)
   );
 </script>
 

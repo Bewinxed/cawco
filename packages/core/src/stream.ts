@@ -721,12 +721,15 @@ import type { TailnetServing } from "./tailnet-https";
  * 152: words sent to go on from a summary of a project's conversation are
  *    answered with where they go instead when it takes them another way
  *    (hub caw-ask.ts `continued`), which an older page would read as sent.
+ * 153: a browser on its way says it downloads its Chromium, where an older
+ *    page knows only the steps of an image (core browser.ts
+ *    `BrowserRow.progress`), and one that failed what the person does about it.
  *
  * Two things hold across every version, because an older page finds its way
  * out through them: the snapshot is `kind: "instances"`, and it carries
  * `protocol`.
  */
-export const WIRE_PROTOCOL = 152;
+export const WIRE_PROTOCOL = 153;
 
 /**
  * The hub's wire on each web answer it gives, whatever the answer (a refusal,

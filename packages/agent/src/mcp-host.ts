@@ -79,7 +79,9 @@
  * chrome-devtools needs, and runs outside any boundary its sessions' own
  * processes run in. It ends with the gate's last session
  * ({@link McpHost.leaveGate}), and one started while no session held the gate
- * with the last answer it owes ({@link McpHost.gateTarget}).
+ * with the last answer it owes ({@link McpHost.gateTarget}). An OpenCode
+ * folder's sessions share that folder's gate, so each holds one of its own
+ * besides, for its browser tool ({@link McpHost.gateTarget}).
  */
 
 import { createHash, createHmac } from "node:crypto";
@@ -87,6 +89,7 @@ import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { readWithin } from "@cawco/core/bounded";
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import { canonicalJson } from "@cawco/core/canonical-json";
 import type { FleetMcpConfig } from "@cawco/core/fleet";
 import { makeFolderSync } from "@cawco/core/folders";
@@ -124,7 +127,7 @@ import { fleetMcpAt } from "./fleet-mcp-set";
 import { carriesHostKey, hostKey } from "./host-key";
 import { GATE_TOKEN_HEADER, gatePath, type McpGate } from "./mcp-gate";
 import { MCP_CONNECT_MS } from "./mcp-status";
-import { sessionCredentialOf } from "./redaction";
+import { sessionCredentialOf, sessionHolding } from "./redaction";
 import { toolEnv } from "./tools";
 import { workspacePath } from "./workspace-records";
 
@@ -564,7 +567,7 @@ const gateLaunch = async (
 ): Promise<Launch> => {
   const door = await import("./browser/door");
   const args =
-    name === door.CHROME_DEVTOOLS
+    name === BROWSER_TOOL
       ? [
           ...door.throughGate(
             config.args ?? [],
@@ -588,6 +591,8 @@ class Hosted {
   readonly key: string;
   readonly #keptFile: string;
   readonly #launch: () => Launch | Promise<Launch>;
+  /** What a request sent on to its process waits for first; throws why it can't be. */
+  readonly #ready: (() => Promise<void>) | undefined;
   #kept: Kept | undefined;
   #child: Promise<Child> | undefined;
   #running: Child | undefined;
@@ -596,12 +601,14 @@ class Hosted {
     name: string,
     config: HostedConfig,
     kept: string,
-    launch: () => Launch | Promise<Launch>
+    launch: () => Launch | Promise<Launch>,
+    ready?: () => Promise<void>
   ) {
     this.name = name;
     this.key = keyOf(config);
     this.#keptFile = kept;
     this.#launch = launch;
+    this.#ready = ready;
     try {
       const read = parseRecord(kept, readFileSync(kept, "utf8"), KeptSchema);
       this.#kept = read.key === this.key ? read : undefined;
@@ -800,6 +807,7 @@ class Hosted {
       );
     }
     const child = await this.child(`a session's ${method}`);
+    await this.#ready?.();
     const answered = await child.request(method, message.params, signal);
     return { ...answered, id };
   }
@@ -873,6 +881,63 @@ interface HeldGate {
   readonly members: Set<string>;
   readonly servers: Map<string, Hosted>;
 }
+
+/** A gate with the folder its servers run in, and its home when it is no workspace's. */
+interface PlacedGate {
+  readonly gate: HeldGate;
+  readonly home: GateHome | undefined;
+  readonly id: string;
+  readonly path: string;
+}
+
+/** What answers a harness's requests: a hosted server, or one that sends each on to the server its caller has. */
+type Answers = Pick<Hosted, "answer">;
+
+const STAMPED_CALL = z.object({
+  arguments: z.looseObject({ __cawco: z.object({ credential: z.string() }) }),
+});
+
+/** A call as OpenCode's plugin stamped it (opencode-plugin-module.ts `admit`), its stamp off, and whose credential that was; undefined for one it didn't stamp. */
+const stampOf = (
+  message: JsonRpcMessage
+): { credential: string; message: JsonRpcMessage } | undefined => {
+  const read = STAMPED_CALL.safeParse(message.params);
+  if (!read.success) {
+    return;
+  }
+  const { __cawco, ...args } = read.data.arguments;
+  return {
+    credential: __cawco.credential,
+    message: { ...message, params: { ...message.params, arguments: args } },
+  };
+};
+
+/**
+ * A listing's tools as they let a call carry the plugin's stamp: OpenCode
+ * deletes every key of a call that a schema saying
+ * `additionalProperties: false` doesn't name (its core
+ * plugin/tool-input-repair.ts; hub mcp-tool.ts `STAMPED_KEY`).
+ */
+const takingStamps = (
+  listed: JsonRpcMessage | undefined
+): JsonRpcMessage | undefined => {
+  const tools = listed?.result?.tools;
+  if (!Array.isArray(tools)) {
+    return listed;
+  }
+  return {
+    ...listed,
+    result: {
+      ...listed?.result,
+      tools: tools.map((tool: unknown) => {
+        const { inputSchema, ...rest } = asRecord(tool) ?? {};
+        const { additionalProperties: _closed, ...schema } =
+          asRecord(inputSchema) ?? {};
+        return { ...rest, inputSchema: schema };
+      }),
+    },
+  };
+};
 
 /** The machine's shared servers, by name. */
 class McpHost {
@@ -1017,11 +1082,18 @@ class McpHost {
    * A session's process (`member`) holds gate `gateId` from now, and its
    * token opens the gate ({@link memberToken}); `home` names the folder of a
    * gate that is no workspace's ({@link GateHome}). A gate with no folder
-   * (a fenced session's) relays CawCo's server alone.
+   * (a fenced session's) relays CawCo's server alone. One that is its
+   * folder's, which every session there shares, leaves the member a gate of
+   * its own to hold too: its browser tool's.
    */
   joinGate(gateId: string, member: GateMember, home?: GateHome): void {
     const gate = this.#gate(gateId);
     gate.members.add(member.key);
+    if (home && gateId !== member.instanceId) {
+      const own = this.#gate(member.instanceId);
+      own.members.add(member.key);
+      own.home = home;
+    }
     this.#tokens.set(tokenName(memberToken(gateId, member)), {
       ...member,
       gateId,
@@ -1037,15 +1109,105 @@ class McpHost {
   /**
    * A session's process no longer holds gate `gateId`: with the last one, the
    * gate's processes end. A later call starts them again. Answers the gates
-   * nothing holds any more: that one, and any its folder's location dialled.
+   * nothing holds any more: that one, the member's own beside a folder's, and
+   * any its folder's location dialled.
    */
   leaveGate(gateId: string, member: GateMember): string[] {
     this.#tokens.delete(tokenName(memberToken(gateId, member)));
-    const gate = this.#gates.get(gateId);
-    if (!gate?.members.delete(member.key) || gate.members.size > 0) {
-      return [];
+    return [...new Set([gateId, member.instanceId])].flatMap((id) => {
+      const gate = this.#gates.get(id);
+      return gate?.members.delete(member.key) && gate.members.size === 0
+        ? this.#end(id, gate)
+        : [];
+    });
+  }
+
+  /** The browser tool as the gate `at`'s own, through its browser door (browser/door.ts), its browser running before a call reaches it. */
+  #browserOf(
+    ports: BrowserPorts,
+    config: HostedConfig,
+    at: PlacedGate
+  ): Hosted {
+    return this.#serverOf(
+      at.gate,
+      BROWSER_TOOL,
+      config,
+      () => gateLaunch(ports, at.id, BROWSER_TOOL, config, at.path, at.home),
+      async () => (await import("./browser/door")).browserReady(at.id)
+    );
+  }
+
+  /**
+   * The browser tool as an OpenCode location reaches it at gate `at`, once
+   * for all its sessions: a call the plugin stamped with its session's
+   * credential goes to that session's own ({@link joinGate}), so each has its
+   * own pages and its own selected one, as a session of any other harness
+   * has. The gate's own answers the rest: the listings, and the calls of a
+   * workspace's sessions, which share its door in every harness. A folder
+   * that is no workspace's has no door: a call there names its session, or is
+   * refused.
+   */
+  #browserPerSession(
+    ports: BrowserPorts,
+    config: HostedConfig,
+    at: PlacedGate
+  ): Answers {
+    const workspace = at.home === undefined;
+    const shared = workspace
+      ? this.#browserOf(ports, config, at)
+      : this.#serverOf(at.gate, BROWSER_TOOL, config, () =>
+          Promise.resolve(sharedLaunch(config))
+        );
+    return {
+      answer: async (message, signal) => {
+        if (message.method !== "tools/call") {
+          const listed = await shared.answer(message, signal);
+          if (!workspace) {
+            // What it lists is kept: no call goes to a process with no door.
+            shared.stop();
+          }
+          return takingStamps(listed);
+        }
+        const stamp = stampOf(message);
+        if (!stamp && workspace) {
+          return await shared.answer(message, signal);
+        }
+        const id = stamp && sessionHolding(stamp.credential);
+        const gate = id === undefined ? undefined : this.#gates.get(id);
+        if (!(stamp && id && gate?.home)) {
+          return rpcError(
+            message.id,
+            SERVER_ERROR,
+            mcpGateWords.needsSessionToken
+          );
+        }
+        const { home } = gate;
+        return await this.#browserOf(ports, config, {
+          gate,
+          home,
+          id,
+          path: home.path,
+        }).answer(stamp.message, signal);
+      },
+    };
+  }
+
+  /** What answers `caller` for the fleet's server `name`, one with a command, at gate `at`. */
+  #commandServer(
+    ports: BrowserPorts,
+    name: string,
+    config: HostedConfig,
+    at: PlacedGate,
+    caller: GateMember | "host key"
+  ): Answers {
+    if (name !== BROWSER_TOOL) {
+      return this.#serverOf(at.gate, name, config, () =>
+        gateLaunch(ports, at.id, name, config, at.path, at.home)
+      );
     }
-    return this.#end(gateId, gate);
+    return caller === "host key"
+      ? this.#browserPerSession(ports, config, at)
+      : this.#browserOf(ports, config, at);
   }
 
   /** `gate`'s server `name` on `config`: the one it has, or a new one, launched by `launch`, for a config that changed since. */
@@ -1053,7 +1215,8 @@ class McpHost {
     gate: HeldGate,
     name: string,
     config: HostedConfig,
-    launch: () => Promise<Launch>
+    launch: () => Promise<Launch>,
+    ready?: () => Promise<void>
   ): Hosted {
     const held = gate.servers.get(name);
     if (held?.key === keyOf(config)) {
@@ -1064,7 +1227,8 @@ class McpHost {
       name,
       config,
       gateKeptFile(keyOf(config)),
-      launch
+      launch,
+      ready
     );
     gate.servers.set(name, hosted);
     return hosted;
@@ -1115,7 +1279,7 @@ class McpHost {
   async #answered(
     gateId: string,
     gate: HeldGate,
-    hosted: Hosted,
+    hosted: Answers,
     request: Request
   ): Promise<Response> {
     gate.answering += 1;
@@ -1223,7 +1387,8 @@ class McpHost {
    * config that changed since its process started ending it so the next call
    * starts the new one; a remote one (streamable HTTP or SSE) relayed with its
    * own headers. A gate no session holds, no workspace names and no URL names
-   * has no folder, and reaches no fleet server.
+   * has no folder, and reaches no fleet server. The browser tool an OpenCode
+   * location dials is each of its sessions' own ({@link #browserPerSession}).
    *
    * An OpenCode location dials the gate of the workspace that holds its
    * folder, if one does, for every session there, one outside the workspace
@@ -1267,8 +1432,12 @@ class McpHost {
     const config = (await fleetMcpAt(path))[server];
     if (config && "command" in config) {
       const gate = this.#gate(id, folder);
-      const hosted = this.#serverOf(gate, server, config, () =>
-        gateLaunch(ports, id, server, config, path, home)
+      const hosted = this.#commandServer(
+        ports,
+        server,
+        config,
+        { gate, home, id, path },
+        caller
       );
       return { answer: (asked) => this.#answered(id, gate, hosted, asked) };
     }
@@ -1289,7 +1458,7 @@ class McpHost {
 }
 
 /** One harness request to `hosted` (Streamable HTTP, answered as JSON with no session). */
-const serve = async (hosted: Hosted, request: Request): Promise<Response> => {
+const serve = async (hosted: Answers, request: Request): Promise<Response> => {
   if (request.method !== "POST") {
     // No stream to hold open, and no session to end.
     return new Response(null, { status: 405, headers: { Allow: "POST" } });

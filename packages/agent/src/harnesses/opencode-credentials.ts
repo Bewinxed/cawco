@@ -1,7 +1,8 @@
 /**
  * The session credentials of this agent's OpenCode sessions, by OpenCode
  * session id, each with its CawCo instance id: what the cawco plugin stamps
- * into each `cawco_*` call (`__cawco.credential`) and sets in each of the
+ * into each `cawco_*` call, and each browser call outside a workspace
+ * (`__cawco.credential`), and sets in each of the
  * session's shells, because OpenCode has no per-session or per-call MCP
  * header and one server runs every session. Its remote entries carry static
  * `headers` per server, and one server's transports are shared by every

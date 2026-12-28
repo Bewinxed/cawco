@@ -917,6 +917,19 @@ export class Gate {
   }
 
   /**
+   * The browser running before door `id`'s tool is asked anything
+   * ({@link wake}): nothing while the tool holds a connection, which keeps it
+   * awake, or while the shield refuses the door, which the tool reads as it
+   * connects.
+   */
+  async ready(id: string): Promise<void> {
+    const connected = [...this.#links].some((link) => link.workspace === id);
+    if (!(connected || this.#closedWhy)) {
+      await this.wake(id);
+    }
+  }
+
+  /**
    * Door `id` came back (its browser tool connects, or its session asks the
    * person about a page, shield.ts `askedPage`): the pages it had as it
    * ended ({@link forget}), or as its browser's last run ended, open again

@@ -92,3 +92,22 @@ export const browsersStore = {
     return browsersState.keptSignIns;
   },
 };
+
+/**
+ * How far the browser of a session's agents is while its machine gets what
+ * it needs before it first runs, for the call that waits on it: undefined
+ * while nothing is on its way. The one its project's agents share, else its
+ * machine's: an agent's own is made only beside one that ran.
+ */
+export const browserOnItsWay = (
+  session: { machineId: string; projectId?: string | null } | null
+): ListedBrowser["progress"] => {
+  if (!session) {
+    return;
+  }
+  const { machineId, projectId } = session;
+  const key = projectId ? `project:${projectId}` : `machine:${machineId}`;
+  return browsersState.browsers?.find(
+    (one) => one.key === key && one.machineId === machineId
+  )?.progress;
+};

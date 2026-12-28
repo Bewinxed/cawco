@@ -9,6 +9,7 @@
 
 import type { ConnectAccess } from "@cawco/core/act-asks";
 import type { Bounded } from "@cawco/core/bounded";
+import { isOwnBrowserTool } from "@cawco/core/browser-tool";
 import type { FsReply } from "@cawco/core/control-replies";
 import { PACKAGE_MANAGERS } from "@cawco/core/deps";
 import {
@@ -117,6 +118,11 @@ export function suggestMcpName(pkg: string): string {
 export const isRemoteMcp = (
   config: FleetMcpConfigView
 ): config is Extract<FleetMcpConfigView, { url: string }> => "url" in config;
+
+/** The servers the person set up, as Configure lists and counts them: the browser tool CawCo carries is switched on its Browsers page (config/AgentBrowser.svelte). */
+export const listedMcp = <Row extends { config: FleetMcpConfigView }>(
+  rows: readonly Row[]
+): Row[] => rows.filter(({ config }) => !isOwnBrowserTool(config));
 
 /** The one line a row shows: the command it runs, or the endpoint it calls. */
 export const describeMcp = (config: FleetMcpConfigView): string =>

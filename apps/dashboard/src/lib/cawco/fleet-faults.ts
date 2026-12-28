@@ -22,6 +22,7 @@
  *    produce; the producer is named in each case's comment. Anything unmatched
  *    keeps its raw text and says so, rather than being guessed at.
  */
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import {
   type FaultCause,
   FLEET_REPORT_SECTIONS,
@@ -327,7 +328,7 @@ export function hubFaults(
  * there, never re-creates it. The fleet's harness config has no section: its
  * fault is said on its machine's row, with the machine's own remedy.
  */
-export const SCOPE_ANCHOR: Record<FleetReportSection, string | null> = {
+const SCOPE_ANCHOR: Record<FleetReportSection, string | null> = {
   mcp: "/config/mcp",
   marketplaces: "/config/skills",
   plugins: "/config/skills",
@@ -338,12 +339,21 @@ export const SCOPE_ANCHOR: Record<FleetReportSection, string | null> = {
   harnessConfig: null,
 };
 
+/** The section a fault is settled in: its scope's, but for the browser tool, whose switch is on Browsers. */
+export const faultSection = ({
+  key,
+  scope,
+}: Pick<Fault, "scope" | "key">): string | null =>
+  scope === "mcp" && key === BROWSER_TOOL
+    ? "/config/browsers"
+    : SCOPE_ANCHOR[scope];
+
 /**
  * Where a fault is settled: the section, or — for a memory file or a hook —
  * its own editor, which is where its per-machine copies are compared.
  */
 export function faultHref(fault: Pick<Fault, "scope" | "key">): string | null {
-  if (fault.scope === "mcp") {
+  if (fault.scope === "mcp" && fault.key !== BROWSER_TOOL) {
     return `/config/mcp/${encodeURIComponent(fault.key)}`;
   }
   if (fault.scope === "memory") {
@@ -355,7 +365,7 @@ export function faultHref(fault: Pick<Fault, "scope" | "key">): string | null {
   if (fault.scope === "hooks") {
     return `/config/hooks/${fault.key}`;
   }
-  return SCOPE_ANCHOR[fault.scope];
+  return faultSection(fault);
 }
 
 /**

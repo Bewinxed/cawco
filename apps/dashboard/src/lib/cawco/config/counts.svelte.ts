@@ -1,5 +1,6 @@
 import { accountFaults } from "../accounts/model.svelte";
-import { hubFaults, machineFaults, SCOPE_ANCHOR } from "../fleet-faults";
+import { listedMcp } from "../fleet";
+import { faultSection, hubFaults, machineFaults } from "../fleet-faults";
 import { accountsStore } from "../stores/accounts.svelte";
 import { boardStore } from "../stores/board.svelte";
 import { attention } from "../updates/model";
@@ -27,8 +28,10 @@ export function countOf(store: ConfigStore, slug: SectionSlug): number | null {
       return store.fleet.value?.agents.length ?? null;
     case "cli-tools":
       return store.tools.value?.catalog.length ?? null;
-    case "mcp":
-      return store.fleet.value?.config.mcp.length ?? null;
+    case "mcp": {
+      const fleet = store.fleet.value;
+      return fleet ? listedMcp(fleet.config.mcp).length : null;
+    }
     case "skills": {
       const fleet = store.fleet.value;
       return fleet ? fleet.skills.length + fleet.config.plugins.length : null;
@@ -95,9 +98,8 @@ export function badgeOf(
       return updatesWaiting();
     case "fleet-faults": {
       const path = `/config/${section.slug}`;
-      return allFaults(store).filter(
-        (fault) => SCOPE_ANCHOR[fault.scope] === path
-      ).length;
+      return allFaults(store).filter((fault) => faultSection(fault) === path)
+        .length;
     }
   }
 }

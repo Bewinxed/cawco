@@ -19,7 +19,8 @@
  *   the session that calls them, the workspace judge, the fleet's
  *   PreToolUse command hooks (the agent's fleet-harness-set.ts, run as its
  *   fleet-hook-run.ts runs them for pi), and the session credential stamped
- *   into each `cawco_*` MCP call (`__cawco`). It runs for
+ *   into each `cawco_*` MCP call, and each browser call of a session in no
+ *   workspace (`__cawco`). It runs for
  *   every call, the calls a Code Mode program makes through `execute`
  *   included (settled #1: "plugin tool hooks on nested Code Mode calls —
  *   YES, both fire"). A throw refuses the call; assigning `input` replaces
@@ -81,9 +82,9 @@
  *   this location's `ctx` before CawCo's own hooks register.
  * - `ctx.mcp.transform`: the fleet's MCP servers and the project's CawCo placed; every fleet
  *   server with a command reached through the location's MCP gate on the
- *   agent (mcp-gate.ts), which runs it on the host at its first call, in a
- *   workspace's location chrome-devtools through the workspace's browser
- *   door, as Claude Code's and pi's sessions reach them; and every other
+ *   agent (mcp-gate.ts), which runs it on the host at its first call,
+ *   chrome-devtools through the workspace's browser door, else the calling
+ *   session's own, as Claude Code's and pi's sessions reach them; and every other
  *   local server started on the machine's own data dir.
  *
  * Which workspace holds a location's folder, and where each of its sessions
@@ -104,6 +105,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import { CODE_MODE_TOOL } from "@cawco/core/ask-tools";
 import { QUIET_MS } from "@cawco/core/bounded";
+import { callsBrowserTool } from "@cawco/core/browser-tool";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { type FleetMcpConfig, placeKeyOf } from "@cawco/core/fleet";
 import {
@@ -144,7 +146,7 @@ import { ASKED_BY_RULE } from "./opencode-rules";
  * a new plugin directory and a new gate form.
  */
 export interface PluginSettings {
-  /** The Chrome DevTools MCP server's name, which a location of no workspace launches none of. */
+  /** The browser tool's name among the fleet's servers: one of the person's own under it launches nowhere, as it would drive a Chrome of its own. */
   chromeDevtools: string;
   commandAsideAfterMs: number;
   /** Every place the file of this agent's OpenCode sessions' credentials, by session, may be: the newest is read. */
@@ -1345,6 +1347,8 @@ const asideShell = (base: ToolInfo, session: Context["session"]): ToolInfo => ({
 
 /** The location a plugin is set up for, and where its sessions' calls run. */
 interface Here {
+  /** The credential of the CawCo session that `sessionID` is, or works for as a subagent. */
+  credentialOf: (sessionID: string) => Promise<string | undefined>;
   directory: string;
   /** The tools the fleet's plugins added here, by id. */
   fleetTools: Set<string>;
@@ -1393,6 +1397,8 @@ const hereOf = (
     return { listed: true, server: server && { name: server.name, namespace } };
   };
   return {
+    credentialOf: (sessionID) =>
+      firstOf(sessionID, (at) => sessionHeld(at)?.credential),
     directory,
     fleetTools,
     served,
@@ -1779,8 +1785,8 @@ const settleServer = (
 // remote fleet server comes through the gate too, which adds its headers. A
 // workspace's gate is the workspace's, chrome-devtools through its
 // browser door. A location in no workspace is its folder's, which every
-// session there shares, so it takes no chrome-devtools, whose one
-// selected page would be every session's.
+// session there shares: each browser call goes to its session's own door,
+// by the credential `admit` stamps into it.
 const giveServers = (
   editor: McpEditor,
   directory: string,
@@ -1792,13 +1798,9 @@ const giveServers = (
     editor.set(name, server);
   }
   placeMcp(editor, directory);
-  const names = fleetNames(directory);
-  if (!workspace) {
-    names.delete(settings.chromeDevtools);
-  }
   const gate: McpGate = {
     directory,
-    gated: names,
+    gated: fleetNames(directory),
     id: workspace ?? folderGateId(directory),
     key: hostKey(),
   };
@@ -1948,10 +1950,14 @@ const admit = async (
   if (holding) {
     await judgeIn(holding.id, event.tool, event.input, here.directory);
   }
-  if (!event.tool.startsWith("cawco_")) {
+  const browses = !holding && callsBrowserTool(event.tool);
+  if (!(browses || event.tool.startsWith("cawco_"))) {
     return event.input;
   }
-  const credential = sessionHeld(event.sessionID)?.credential;
+  // A subagent drives the browser of the session that started it.
+  const credential = browses
+    ? await here.credentialOf(event.sessionID)
+    : sessionHeld(event.sessionID)?.credential;
   if (typeof credential !== "string" || !credential) {
     throw new Error(
       "This OpenCode session holds no CawCo session credential, so it cannot call CawCo tools."

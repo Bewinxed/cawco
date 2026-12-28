@@ -44,6 +44,7 @@ import {
   readWhileLive,
   readWithin,
 } from "@cawco/core/bounded";
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import { canonicalJson } from "@cawco/core/canonical-json";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { detach } from "@cawco/core/detach";
@@ -168,7 +169,6 @@ import type {
 } from "../agent-ports";
 import { sessionCommandsBelow } from "../boundary/processes";
 import { endSessionWork } from "../boundary/work";
-import { CHROME_DEVTOOLS } from "../browser/door";
 import { textOf } from "../byte-names";
 import { toolVersion } from "../capabilities";
 import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
@@ -792,20 +792,6 @@ const fleetDigest = (fleet: Record<string, unknown>): string =>
   createHash("sha256").update(canonicalJson(fleet)).digest("hex").slice(0, 16);
 
 /**
- * What a status read says of chrome-devtools without reading it. OpenCode
- * reaches it only in a workspace's location, through that workspace's MCP
- * gate, which runs it through the workspace's browser door; the plugin
- * removes it from every other location, whose gate is the folder's, shared
- * by its sessions. The read runs in the machine server's own location,
- * which is no workspace's, so it holds none to read.
- */
-const DOOR_ONLY: FleetItemState = {
-  state: "applied",
-  detail:
-    "OpenCode reaches it only in a workspace's location, through that workspace's MCP gate.",
-};
-
-/**
  * What a status read says of a fleet server while no OpenCode server runs
  * here: written into the launch config the next one starts on, which
  * connects it then. No server is started to read it.
@@ -814,26 +800,6 @@ const UNSERVED: FleetItemState = {
   state: "applied",
   detail:
     "In OpenCode's config here; OpenCode connects it when a session starts.",
-};
-
-/**
- * `names` split into those a status read reads and what is said of the
- * rest without starting them: one the hub holds no sign-in for
- * ({@link apartSignedOut}), and chrome-devtools ({@link DOOR_ONLY}).
- */
-const apartUnread = async (
-  names: string[]
-): Promise<{ read: string[]; said: Record<string, FleetItemState> }> => {
-  const { read, signedOut } = apartSignedOut(names, await readFleetMcpSet());
-  return {
-    read: read.filter((name) => name !== CHROME_DEVTOOLS),
-    said: {
-      ...signedOut,
-      ...(read.includes(CHROME_DEVTOOLS)
-        ? { [CHROME_DEVTOOLS]: DOOR_ONLY }
-        : {}),
-    },
-  };
 };
 
 let quietMade: Promise<void> | null = null;
@@ -1341,7 +1307,7 @@ const cawcoSessionConfigs = (
 ): Buffer[] => {
   const agent = { plan: { disable: true } };
   const shapes: Record<string, unknown>[] = [{ agent }];
-  for (const mcp of [{}, ...(root ? [{ [CHROME_DEVTOOLS]: root }] : [])]) {
+  for (const mcp of [{}, ...(root ? [{ [BROWSER_TOOL]: root }] : [])]) {
     shapes.push({ mcp }, { agent, mcp }, { mcp, agent });
   }
   return shapes.map((shape) => Buffer.from(JSON.stringify(shape, null, 2)));
@@ -1402,7 +1368,7 @@ export const removeCawcoSessionConfigs = async (): Promise<void> => {
   try {
     const fleet = recordOf(
       recordOf((await readJson(OPENCODE_CONFIG, opencodeConfigOf))?.mcp)[
-        CHROME_DEVTOOLS
+        BROWSER_TOOL
       ]
     );
     for (const ref of await workspaceRefs()) {
@@ -8801,7 +8767,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     // the next server starts on them ({@link #readFleetMcpNow}).
     const unsettled = serversMoved ? await this.#configSettled() : undefined;
     if (unsettled) {
-      const { read, said } = await apartUnread(mcp);
+      const { read, signedOut: said } = apartSignedOut(
+        mcp,
+        await readFleetMcpSet()
+      );
       const pending = {
         ...said,
         ...Object.fromEntries(read.map((name) => [name, unsettled])),
@@ -8966,7 +8935,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     use: "fresh" | "latest"
   ): Promise<FleetSyncReport["mcp"]> {
     return this.#fleetMcpTurn(async () => {
-      const { read, said } = await apartUnread(names);
+      const { read, signedOut: said } = apartSignedOut(
+        names,
+        await readFleetMcpSet()
+      );
       const taken = this.#takenReading(read);
       if (taken && (use === "latest" || taken.settled)) {
         const states = {
@@ -9105,7 +9077,8 @@ class OpencodeHarness implements Harness<"opencode"> {
       this.#mendAttempt = 0;
       return;
     }
-    if (this.#takenReading((await apartUnread(names)).read)?.settled) {
+    const { read } = apartSignedOut(names, await readFleetMcpSet());
+    if (this.#takenReading(read)?.settled) {
       console.info(
         `[opencode] fleet MCP pass: generation ${this.#serverOwner.active?.procId} runs the fleet servers read already, every one settled: nothing read`
       );
@@ -9228,7 +9201,10 @@ class OpencodeHarness implements Harness<"opencode"> {
     if (all.length === 0) {
       return {};
     }
-    const { read: names, said } = await apartUnread(all);
+    const { read: names, signedOut: said } = apartSignedOut(
+      all,
+      await readFleetMcpSet()
+    );
     if (!this.#client) {
       // No server runs here, and none is started to read them: each is said
       // as the last reading of these servers said it, else as written.

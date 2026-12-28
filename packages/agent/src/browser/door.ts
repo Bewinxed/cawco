@@ -36,25 +36,20 @@ import {
 } from "@cawco/core/paths/workspace";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { RegisterAckPayload } from "@cawco/core/stream";
+import { browserAskWords } from "@cawco/core/words/browser";
 import { setProject } from "../boundary/looks";
+import { errorText } from "../session-log";
 import { type BrowserPorts, reserveBrowser } from "./browsers";
+import { BrowserNotStarted } from "./chromium-install";
 import {
   closeWorkspaceBrowsers,
   dropWorkspaceBrowsers,
   ensureGateToken,
+  gateOf,
   gateTokenFile,
   keyOfWorkspace,
   leaveOwnBrowser,
 } from "./gate";
-
-/**
- * The fleet's Chrome DevTools MCP server, by its fleet name: every session's
- * browser tool. A workspace session's captures go to the workspace's scratch
- * as well as its clone; it writes a `filePath` only inside its roots: those
- * its client answers `roots/list` with, those named by `--filesystem-root`,
- * and its own temp dir.
- */
-export const CHROME_DEVTOOLS = "chrome-devtools";
 
 /** The name of a gate id's chrome-devtools-mcp config in its state dir. */
 const GATE_CONFIG_NAME = "browser-mcp.json";
@@ -88,6 +83,29 @@ export const browserDoor = async (
     `[browser] ${id}'s door to ${key} at ${config}, made in ${Math.round(performance.now() - began)} ms`
   );
   return { config };
+};
+
+/**
+ * Gate id `id`'s browser running, before its browser tool is asked anything:
+ * started, or its Chromium downloaded, for as long as that takes. The tool's
+ * own connection waits 180 s at most (its Puppeteer's `protocolTimeout`),
+ * less than a download on a slow line, and says only that it closed when
+ * the start fails. Throws why it doesn't run, in words for the agent and the
+ * person it tells.
+ */
+export const browserReady = async (id: string): Promise<void> => {
+  const key = await keyOfWorkspace(id, await machineId());
+  try {
+    await gateOf(key)?.ready(id);
+  } catch (error) {
+    throw new Error(
+      browserAskWords.notStarted(
+        errorText(error),
+        error instanceof BrowserNotStarted ? error.next : undefined
+      ),
+      { cause: error }
+    );
+  }
 };
 
 /**

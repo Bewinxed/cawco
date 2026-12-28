@@ -69,12 +69,12 @@ const USERNS_SETTINGS = [
 ] as const;
 
 /** Whether AppArmor refuses unprivileged user namespaces to programs without a profile of their own (Ubuntu 23.10 and later). */
-const appArmorRestricts = (): boolean =>
+export const appArmorRestricts = (): boolean =>
   systemValue("/proc/sys/kernel/apparmor_restrict_unprivileged_userns") === "1";
 
-/** The command that gives `bwrap` a profile which allows it user namespaces, loaded now and at every boot. A file of CawCo's own, so it replaces nothing the distro ships. */
-const allowByAppArmor = (bwrap: string): string =>
-  `echo 'abi <abi/4.0>, profile bwrap ${bwrap} flags=(unconfined) { userns, }' | sudo tee /etc/apparmor.d/cawco-bwrap >/dev/null && sudo apparmor_parser -r /etc/apparmor.d/cawco-bwrap`;
+/** The command that gives the program at `path` a profile, named `name`, which allows it user namespaces, loaded now and at every boot. A file of CawCo's own, so it replaces nothing the distro ships. */
+export const allowByAppArmor = (name: string, path: string): string =>
+  `echo 'abi <abi/4.0>, profile ${name} ${path} flags=(unconfined) { userns, }' | sudo tee /etc/apparmor.d/cawco-${name} >/dev/null && sudo apparmor_parser -r /etc/apparmor.d/cawco-${name}`;
 
 /** Whether this process is inside a container, by the files its runtime leaves. */
 const contained = (): boolean =>
@@ -107,7 +107,7 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
       ...workspaceViewWords.nested(bwrap),
       command: [
         ...NESTED_BOUNDARY_ROOT_COMMANDS,
-        ...(appArmorRestricts() ? [allowByAppArmor(bwrap)] : []),
+        ...(appArmorRestricts() ? [allowByAppArmor("bwrap", bwrap)] : []),
       ].join(" && "),
     };
   }
@@ -119,7 +119,7 @@ const causeOf = (bwrap: string): Omit<Refused, "said"> => {
   if (appArmorRestricts()) {
     return {
       ...workspaceViewWords.apparmor(bwrap),
-      command: allowByAppArmor(bwrap),
+      command: allowByAppArmor("bwrap", bwrap),
     };
   }
   return { ...workspaceViewWords.unknown(bwrap), command: "" };

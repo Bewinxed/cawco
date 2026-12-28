@@ -142,7 +142,6 @@ import type {
 } from "@opencode/client";
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
-import { CHROME_DEVTOOLS } from "../browser/door";
 import { later, runPromise } from "../daemon-runtime";
 import { fleetMcpAt, loadedMcpAt } from "../fleet-mcp-set";
 import { readFleetMemory } from "../fleet-memory";
@@ -5181,7 +5180,7 @@ export class OpencodeSession implements HarnessSession {
             if (has.has(name)) {
               await client.experimental.mcp.remove({ server: name, ...where });
             }
-          } else if (!has.has(name) && this.#takesServer(name)) {
+          } else if (!has.has(name) && (this.#onlyServers?.has(name) ?? true)) {
             await client.experimental.mcp.add({
               server: name,
               config: this.#gatedServer(name),
@@ -5199,14 +5198,6 @@ export class OpencodeSession implements HarnessSession {
           `[opencode] ${this.instanceId}: fleet MCP ${names.join(", ")} not taken in place: ${error instanceof Error ? error.message : String(error)}`
         )
       );
-  }
-
-  /** Whether the location may be given fleet server `name` for this session: one of its own, and no browser tools where every session of a folder would share one page (opencode-plugin-module.ts `transformMcp`). */
-  #takesServer(name: string): boolean {
-    return (
-      (this.#onlyServers?.has(name) ?? true) &&
-      (name !== CHROME_DEVTOOLS || this.#ctx.workspace !== undefined)
-    );
   }
 
   /** Fleet server `name` on the location's gate, by the host key, as CawCo's plugin settles each (opencode-plugin-module.ts `settleServer`). */

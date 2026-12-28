@@ -118,6 +118,10 @@ export const heldCredentials = (): string[] => [...loaded()];
 export const sessionCredentialOf = (instanceId: string): string | undefined =>
   bySession.get(instanceId);
 
+/** The session `credential` is of ({@link sessionCredentialOf}); undefined for one that grants nothing now. */
+export const sessionHolding = (credential: string): string | undefined =>
+  [...bySession].find(([, held]) => held === credential)?.[0];
+
 /** The hub's name for each credential the store holds, for the register to ask about. */
 export const storedHashes = (): string[] => [...loaded()].map(hashOf);
 

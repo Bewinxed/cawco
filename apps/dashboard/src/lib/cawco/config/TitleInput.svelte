@@ -16,6 +16,7 @@
     invalid = false,
     disabled = false,
     onblur,
+    ontyped,
   }: {
     value?: string;
     label: string;
@@ -23,6 +24,8 @@
     invalid?: boolean;
     disabled?: boolean;
     onblur?: () => void;
+    /** The person typed in it: what it reads now. */
+    ontyped?: (value: string) => void;
   } = $props();
 </script>
 
@@ -41,6 +44,7 @@
     autocomplete="off"
     {disabled}
     {onblur}
+    oninput={() => ontyped?.(value)}
     {placeholder}
     spellcheck="false"
     text="title"

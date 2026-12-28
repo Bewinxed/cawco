@@ -50,6 +50,7 @@ typeOverrides:
     BrowserHandedBackFrameWhy: OpenEnums.BrowserHandedBackFrameWhy
     BrowserHostKind: OpenEnums.BrowserHostKind
     BrowserRowNoPasskeys: OpenEnums.BrowserRowNoPasskeys
+    BrowserRowWhat: OpenEnums.BrowserRowWhat
     BrowserRuntimeKind: OpenEnums.BrowserRuntimeKind
     BrowserState: OpenEnums.BrowserState
     BuildCrashStays: OpenEnums.BuildCrashStays

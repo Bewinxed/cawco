@@ -43,7 +43,11 @@ import { z } from "zod";
 import { browserExecutable, chromiumSandboxed } from "../capabilities";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
-import { resolveBin, toolEnv } from "../tools";
+import {
+  downloadChromium,
+  notStarted,
+  pinnedChromium,
+} from "./chromium-install";
 import { doorProxyUrl, doorSpki, openDoor } from "./dashboard-door";
 import { browserFile, PASSKEY_EXTENSION_FILES } from "./image";
 import { closeChromium } from "./sign-ins";
@@ -60,71 +64,31 @@ import {
   withBrowser,
 } from "./state";
 
-let installingChromium: Promise<void> | undefined;
-
-/** Playwright's installer owns the exact revision and its OS-specific cache. */
-const installChromium = async (): Promise<void> => {
-  const node = resolveBin("node");
-  if (!node) {
-    throw new Error(
-      "Node is required to install this agent's Playwright Chromium."
-    );
-  }
-  const cli = join(
-    dirname(Bun.resolveSync("playwright-core/package.json", import.meta.dir)),
-    "cli.js"
-  );
-  const installer = Bun.spawn([node, cli, "install", "chromium"], {
-    env: { ...toolEnv(), PLAYWRIGHT_SKIP_BROWSER_GC: "1" },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const [code, stdout, stderr] = await Promise.all([
-    installer.exited,
-    new Response(installer.stdout).text(),
-    new Response(installer.stderr).text(),
-  ]);
-  if (code !== 0) {
-    throw new Error(
-      `Playwright Chromium install failed (exit ${code}): ${(stderr || stdout).trim()}`
-    );
-  }
-};
-
-/** The Chromium this machine runs, or why it has none. */
-type Chromium =
-  { executable: string } | { unavailable: string } | { failure: string };
-
 /**
  * The Chromium the local host runs, the one Chromium the agent starts for
- * any session: a standalone install uses the browser the person installed;
- * a source install its pinned Playwright revision, installed when missing.
+ * any session: in a standalone install the browser the person installed,
+ * where they have one; else the revision Playwright pins, downloaded when
+ * missing (chromium-install.ts), `progress` told how far it is.
  */
-const chromiumExecutable = async (): Promise<Chromium> => {
-  if (standalone) {
-    const executable = browserExecutable();
-    return executable
-      ? { executable }
-      : {
-          unavailable:
-            "Install a Chromium browser with the command in this machine's capability report.",
-        };
+const chromiumExecutable = async (
+  progress: (row: Progress) => void
+): Promise<string> => {
+  const theirs = standalone ? browserExecutable() : undefined;
+  if (theirs) {
+    return theirs;
   }
-  // Standalone runs the person's own Chromium; only a source install installs Playwright's.
-  const { chromium } = await import("playwright-core");
-  const executable = chromium.executablePath();
-  try {
-    if (!(await Bun.file(executable).exists())) {
-      installingChromium ??= installChromium().finally(() => {
-        installingChromium = undefined;
-      });
-      await installingChromium;
-    }
-    accessSync(executable, constants.X_OK);
-    return { executable };
-  } catch (error) {
-    return { failure: error instanceof Error ? error.message : String(error) };
+  const { executable, whole } = await pinnedChromium();
+  if (!whole) {
+    await downloadChromium((done) =>
+      progress({
+        state: "pulling",
+        progress: { done, total: 100, what: "chromium" },
+      })
+    );
+    progress({ state: "starting" });
   }
+  accessSync(executable, constants.X_OK);
+  return executable;
 };
 
 /** The profile's preferences that keep passwords, addresses and cards out of it (components/password_manager, components/autofill). */
@@ -433,12 +397,7 @@ export class LocalHost implements BrowserHost {
       await this.stop(record);
     }
     options.progress({ state: "starting" });
-    const chromium = await chromiumExecutable();
-    if (!("executable" in chromium)) {
-      throw new Error(
-        "unavailable" in chromium ? chromium.unavailable : chromium.failure
-      );
-    }
+    const executable = await chromiumExecutable(options.progress);
     const profile = profileDir(record);
     await makeFolder(profile, { mode: 0o700 });
     await writePreferences(profile);
@@ -450,7 +409,7 @@ export class LocalHost implements BrowserHost {
     );
     // Its own output, kept beside its profile: the one word on why it ended.
     const { pid, procStart, boot } = await launchChromium(
-      chromium.executable,
+      executable,
       chromiumArgs({ devtools, profile, proxy, spki }),
       logFile(record)
     );
@@ -484,8 +443,11 @@ export class LocalHost implements BrowserHost {
       );
     }
     if (looked.value === "ended") {
-      throw new Error(
-        `Chromium ended before its DevTools answered: ${await lastWords(logFile(record))}`
+      const log = logFile(record);
+      throw await notStarted(
+        executable,
+        await readFile(log, "utf8").catch(() => ""),
+        `Chromium ended before its DevTools answered: ${await lastWords(log)}`
       );
     }
     return { ...next, state: "live" };
@@ -526,12 +488,8 @@ export class LocalHost implements BrowserHost {
    * trace launches.
    */
   async traceBrowser(record: BrowserRecord): Promise<TraceBrowser> {
-    const chromium = await chromiumExecutable();
-    if (!("executable" in chromium)) {
-      throw new Error(
-        "unavailable" in chromium ? chromium.unavailable : chromium.failure
-      );
-    }
+    // The Chromium the record's browser runs on is on the machine already.
+    const executable = await chromiumExecutable(() => undefined);
     const traces = tracesDir(record.key);
     const left = await readdir(traces).catch((): string[] => []);
     await Promise.all(
@@ -555,7 +513,7 @@ export class LocalHost implements BrowserHost {
       await makeFolder(profile, { mode: 0o700 });
       await writePreferences(profile);
       const { pid, procStart, boot } = await launchChromium(
-        chromium.executable,
+        executable,
         chromiumArgs({ devtools: 0, profile, proxy, spki }),
         log
       );

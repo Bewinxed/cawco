@@ -44372,6 +44372,21 @@
           "name": {
             "type": "string"
           },
+          "next": {
+            "description": "Why it is `failed` is the person's to put right: what they do, and the command that does it, where one does.",
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "words": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "words"
+            ]
+          },
           "noPasskeys": {
             "$ref": "#/components/schemas/BrowserRowNoPasskeys",
             "description": "While it is live and no passkey can be used in it: why."
@@ -44385,7 +44400,7 @@
             "description": "One browser's ports; `http` and `media` are the container host's alone.\n`door`, its dashboard door's, is absent from a row a machine reported\nbefore browsers had one."
           },
           "progress": {
-            "description": "How far an image build is, while `state` is `pulling` or `building`.",
+            "description": "How far what it needs first is, while `state` is `pulling` or `building`: the image's steps, or the percent of the Chromium a machine with none downloads.",
             "type": "object",
             "properties": {
               "done": {
@@ -44395,10 +44410,7 @@
                 "type": "number"
               },
               "what": {
-                "type": "string",
-                "enum": [
-                  "image"
-                ]
+                "$ref": "#/components/schemas/BrowserRowWhat"
               }
             },
             "required": [
@@ -44457,6 +44469,13 @@
         "enum": [
           "failed",
           "old"
+        ]
+      },
+      "BrowserRowWhat": {
+        "type": "string",
+        "enum": [
+          "chromium",
+          "image"
         ]
       },
       "BrowserRuntime": {
@@ -57936,7 +57955,7 @@
         ]
       },
       "ListedBrowser": {
-        "description": "One browser of the fleet as the hub lists it (`GET /api/browsers`, and\n{@link BrowserListFrame}): the row its machine last reported, kept by the\nhub, with the machine's name and what the machine says of it now (`why`,\n`progress`, `origin`, `noPasskeys`, from its latest frame).",
+        "description": "One browser of the fleet as the hub lists it (`GET /api/browsers`, and\n{@link BrowserListFrame}): the row its machine last reported, kept by the\nhub, with the machine's name and what the machine says of it now (`why`,\n`next`, `progress`, `origin`, `noPasskeys`, from its latest frame).",
         "type": "object",
         "properties": {
           "handBackGaveUp": {
@@ -57963,6 +57982,21 @@
           "name": {
             "type": "string"
           },
+          "next": {
+            "description": "{@link BrowserRow.next}",
+            "type": "object",
+            "properties": {
+              "command": {
+                "type": "string"
+              },
+              "words": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "words"
+            ]
+          },
           "noPasskeys": {
             "$ref": "#/components/schemas/BrowserRowNoPasskeys",
             "description": "{@link BrowserRow.noPasskeys}"
@@ -57976,7 +58010,7 @@
             "description": "What this browser's machine can do for passkey relay; absent when neither is available."
           },
           "progress": {
-            "description": "How far an image build is, while `state` is `pulling` or `building`.",
+            "description": "{@link BrowserRow.progress}",
             "type": "object",
             "properties": {
               "done": {
@@ -57986,10 +58020,7 @@
                 "type": "number"
               },
               "what": {
-                "type": "string",
-                "enum": [
-                  "image"
-                ]
+                "$ref": "#/components/schemas/BrowserRowWhat"
               }
             },
             "required": [

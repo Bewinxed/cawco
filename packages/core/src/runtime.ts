@@ -112,6 +112,7 @@ export function embeddedFile(name: string): string {
  * {@link embeddedFile} and never published.
  */
 const RUNTIME_TREES = new Set([
+  "chrome-devtools-mcp",
   "dashboard",
   "drizzle",
   "photon-node",

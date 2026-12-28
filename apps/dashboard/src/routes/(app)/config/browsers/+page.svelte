@@ -1,6 +1,7 @@
 <script lang="ts">
   /**
-   * Browsers: the sign-ins the person gave one agent alone or every project
+   * Browsers: the browser agents use, on or off (AgentBrowser); the
+   * sign-ins the person gave one agent alone or every project
    * (BrowserSignIns), once the hub has said them; whether this browser can
    * use the passkeys on its computer (PasskeysHere); then the fleet's stream relay, the TURN server a browser's take-over
    * reaches a screen through on any network (hub stream-relay.ts), brought
@@ -13,26 +14,31 @@
    * Caw's Needs you draws, from the same journey, live (stores/relay.svelte.ts
    * `relayJourney`).
    */
+  import { BROWSER_TOOL } from "@cawco/core/browser-tool";
   import { detach } from "@cawco/core/detach";
   import type { PasskeyConnected } from "@cawco/core/passkey-extension";
   import type { RelayJourneyView } from "@cawco/core/stream-relay";
   import { onMount } from "svelte";
 
+  import AgentBrowser from "#lib/cawco/config/AgentBrowser.svelte";
   import BrowserSignIns from "#lib/cawco/config/BrowserSignIns.svelte";
   import PasskeysHere from "#lib/cawco/config/PasskeysHere.svelte";
   import SectionFrame from "#lib/cawco/config/SectionFrame.svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
+  import { configStore, upsert } from "#lib/cawco/config/store.svelte.js";
   import {
     addExtension,
     canAskHere,
     extensionHere,
   } from "#lib/cawco/preview/passkey-here.svelte.js";
+  import { orderMachines } from "#lib/cawco/rail.svelte.js";
   import RelayJourney from "#lib/cawco/relay/RelayJourney.svelte";
   import {
     actOnRelayCard,
     proveOnStart,
     stepsHere,
   } from "#lib/cawco/relay/relay.svelte.js";
+  import { boardStore } from "#lib/cawco/stores/board.svelte.js";
   import {
     browsersStore,
     signAgentsOut,
@@ -44,6 +50,8 @@
   import { failureWords } from "#lib/platform/hub-read.js";
 
   const section = sectionOf("browsers");
+  const store = configStore();
+  const fleet = $derived(store.fleet.value);
   /** A hub sentence that already tells the person to try again. */
   const SAYS_TRY_AGAIN = /\btry again\b/iu;
 
@@ -109,6 +117,14 @@
   {section}
 >
   <div class="flex min-w-0 flex-col gap-sections">
+    {#if fleet}
+      <AgentBrowser
+        machines={orderMachines(boardStore.machines)}
+        onsaved={(row) =>
+          upsert(fleet.config.mcp, row, ({ name }) => name === row.name)}
+        server={fleet.config.mcp.find(({ name }) => name === BROWSER_TOOL)}
+      />
+    {/if}
     {#if browsersStore.keptSignIns}
       <BrowserSignIns
         onsignout={signAgentsOut}

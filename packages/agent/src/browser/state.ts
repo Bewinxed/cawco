@@ -159,6 +159,8 @@ export interface BrowserRecord {
     spki?: string;
   };
   name: string;
+  /** {@link BrowserRow.next}, while it is `failed` for something the person can put right; cleared by any later start. */
+  next?: BrowserRow["next"];
   /** Nothing is to be found in it any more: removed with its profile as soon as its host answers (browsers.ts `removeOver`), and no agent's door leads to it meanwhile. */
   over?: true;
   /**

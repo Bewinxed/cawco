@@ -58,6 +58,7 @@
     "bonjour-service": "^1.4.4",
     "cborg": "7.0.0",
     "chokidar": "6.0.0",
+    "chrome-devtools-mcp": "1.17.0",
     "css-tree": "3.2.1",
     "dockerode": "5.0.1",
     "effect": "4.1.6",

@@ -193,7 +193,10 @@ session has an MCP gate (`HarnessContext.mcpGate`; agent `mcp-gate.ts`,
 session's own gate token, which the gate refuses from the moment the
 session's process ends. It starts no fleet server with a command itself:
 each comes through the gate, which runs it on the host, and chrome-devtools
-through the browser door (`HarnessContext.browserDoor`). A streamable HTTP
+through that gate's browser door (agent `browser/door.ts`). OpenCode runs one
+MCP client per folder for all its sessions, so outside a workspace its plugin
+marks each browser call with its session, and the gate sends it to that
+session's own door. A streamable HTTP
 fleet server comes through the gate too, which adds its headers (an API key,
 a CF-Access secret) as it relays each request, so no harness is handed
 them. Antigravity takes them all in `session/new` (agent `agy-sessiond.ts`

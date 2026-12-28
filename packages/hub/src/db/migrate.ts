@@ -39,6 +39,7 @@ import { dropGraphPlaces } from "./drop-graph-places";
 import { placeFleetFiles } from "./fleet-files-unread";
 import { logFleetRefreshUnread } from "./fleet-refresh-unread";
 import { logGatePassesUnread } from "./gate-passes-unread";
+import { giveBrowserToolOnce } from "./give-browser-tool";
 import { logItemBlocksUnread } from "./item-blocks-unread";
 import { logLandedUnread } from "./landed-unread";
 import { logLimitLinesUnread } from "./limit-lines-unread";
@@ -48,6 +49,7 @@ import { logMayStartNarrowed } from "./may-start-narrowed";
 import { mergeProjectPages } from "./merge-project-pages";
 import {
   ARTIFACT_HISTORIES_SHED,
+  BROWSER_TOOL_GIVEN,
   FILE_HASHES,
   UNOPENED_BEFORE,
 } from "./migration-names";
@@ -510,6 +512,14 @@ export const MIGRATION_STEPS: readonly Step[] = [
     at: "opened",
     run: (db) => {
       settleUnopened(db, UNOPENED_BEFORE);
+    },
+  },
+  {
+    name: BROWSER_TOOL_GIVEN,
+    after: "latest",
+    at: "opened",
+    run: (db) => {
+      giveBrowserToolOnce(db, BROWSER_TOOL_GIVEN);
     },
   },
 ];

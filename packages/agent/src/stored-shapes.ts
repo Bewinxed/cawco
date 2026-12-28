@@ -98,6 +98,7 @@ const BrowserRecordShape = /* @__PURE__ */ builtOnUse(() =>
         })
         .optional(),
       name: z.string(),
+      next: BrowserRowShape.unwrap().shape.next.optional(),
       over: z.literal(true).optional(),
       relay: BrowserRelayShape.unwrap().optional(),
       relayExpiresAt: z.number().optional(),

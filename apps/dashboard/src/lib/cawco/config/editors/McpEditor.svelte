@@ -76,6 +76,7 @@
   };
   let mode = $state<Mode>(startMode());
   let serverName = $state(untrack(() => server?.name ?? ""));
+  /** The person named it: a package typed after names it no more. Emptied, the package names it again. */
   let named = $state(untrack(() => server !== null));
   let pkg = $state("");
   let pkgArgs = $state("");
@@ -276,6 +277,9 @@
     <TitleInput
       invalid={serverName !== "" && nameProblem !== undefined}
       label={words.nameLabel}
+      ontyped={(typed) => {
+        named = typed.trim() !== "";
+      }}
       placeholder={words.namePlaceholder}
       bind:value={serverName}
     />

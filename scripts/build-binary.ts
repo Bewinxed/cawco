@@ -38,6 +38,7 @@ import {
   compilerFiles,
   linkerBinding,
 } from "../packages/agent/src/stage-host/build";
+import { BROWSER_TOOL_PACKAGE } from "../packages/core/src/browser-tool";
 import { bundled } from "../packages/core/src/bundled";
 import { fileViewerAssets } from "../packages/core/src/file-viewer";
 import { publishedFile } from "../packages/core/src/runtime";
@@ -287,6 +288,7 @@ export async function prepareAssets(options: {
     dashboard.then(writeDashboardHandler),
   ]);
   const playwright = packageDir("playwright-core", requireAgent);
+  const browserTool = packageDir(BROWSER_TOOL_PACKAGE, requireAgent);
   const shared: [string, string][] = [
     // drizzle-kit's own record of each migration's schema stays here: the hub
     // reads the journal and the SQL, and the snapshots are 179 MB.
@@ -339,6 +341,8 @@ export async function prepareAssets(options: {
     // (PUBLISHED_PACKAGES, core published-package.ts), each whole.
     ...(await filesUnder(playwright, "playwright-core")),
     ...(await filesUnder(photon, "photon-node")),
+    // The agents' browser tool, run from its published tree (agent browser/tool.ts).
+    ...(await filesUnder(browserTool, BROWSER_TOOL_PACKAGE)),
   ];
   const linux: [string, string][] = [
     ["srt/host.js", join(WORK, "srt-host.js")],

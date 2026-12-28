@@ -998,6 +998,9 @@ export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
       key: BrowserKeyShape.unwrap(),
       lastUsedAt: z.number(),
       name: z.string(),
+      next: z
+        .object({ command: z.string().optional(), words: z.string() })
+        .optional(),
       noPasskeys: BrowserPasskeyFaultShape.unwrap().optional(),
       origin: z.string().optional(),
       ports: BrowserPortsShape.unwrap().optional(),
@@ -1005,7 +1008,7 @@ export const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
         .object({
           done: z.number(),
           total: z.number(),
-          what: z.literal("image"),
+          what: z.enum(["chromium", "image"]),
         })
         .optional(),
       signIns: z.array(BrowserSignInShape.unwrap()).optional(),

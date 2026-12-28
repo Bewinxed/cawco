@@ -269,7 +269,7 @@ export const CONFIG_SECTIONS: readonly ConfigSectionDefinition[] = [
     slug: "browsers",
     group: "Hub",
     label: "Browsers",
-    purpose: "Agent sign-ins and remote access",
+    purpose: "The browser agents use, its sign-ins and remote access",
     counted: false,
     badge: "fleet-faults",
     icon: "global-bold-duotone",

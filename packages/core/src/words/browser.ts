@@ -1,5 +1,5 @@
 import { andList } from "@cawco/providers/names";
-import type { SignInHandedBack, SignInShare } from "../browser";
+import type { BrowserRow, SignInHandedBack, SignInShare } from "../browser";
 import { commonWords } from "./common";
 
 /** Who can use a sign-in besides the agent it was made for, as that agent is told it. */
@@ -69,8 +69,11 @@ export const browserWords = {
     `Couldn't hand back: ${why} The browser stays private until it is handed back; try Hand back again.`,
   /** The well while the browser starts, or its image builds. */
   starting: "Starting the browser",
-  building: (done: number, total: number) =>
-    `Building the browser, step ${done} of ${total}`,
+  /** The same while a machine that had none gets what it needs first, in the view and on the call that waits in the transcript. */
+  progress: ({ done, total, what }: NonNullable<BrowserRow["progress"]>) =>
+    what === "chromium"
+      ? `Downloading the browser, ${Math.round((100 * done) / total)}%`
+      : `Building the browser, step ${done} of ${total}`,
   connecting: "Connecting to the browser",
   /** The browser didn't start on its machine. */
   failedTitle: "The browser didn't start",
@@ -106,6 +109,25 @@ export const browserWords = {
 };
 
 /**
+ * What the person does about a browser that didn't start, where that is
+ * known (agent browser/chromium-install.ts): the panel's line, and what the
+ * agent is told to pass on. A command, where there is one, stands apart
+ * under it.
+ */
+export const browserStartWords = {
+  notDownloaded: (machine: string) =>
+    `Chromium didn't finish downloading to ${machine}. Check its internet connection, then try again.`,
+  noRoom: (machine: string) =>
+    `${machine} has no room for Chromium, which takes about 450 MB. Free some space, then try again.`,
+  librariesMissing: (machine: string) =>
+    `${machine} is missing libraries Chromium needs. Run this on it, then try again:`,
+  libraryMissing: (machine: string, library: string) =>
+    `${machine} is missing ${library}, which Chromium needs. Install Chromium with its package manager, then try again.`,
+  appArmor: (machine: string) =>
+    `AppArmor stops Chromium on ${machine}. Run this on it once, then try again:`,
+};
+
+/**
  * Why a browser is at rest, as its machine writes it on its record and the
  * browser's view shows it under Show details.
  */
@@ -113,6 +135,12 @@ export const browserFaultWords = {
   /** The machine's own hand-back failed until it gave up (agent shield.ts `giveUpHandBack`). */
   handBackGaveUp:
     "The browser stopped answering while you had control, so it couldn't be handed back to the agent. Its machine stopped it, and nothing you typed reached the agent. Try again starts it again.",
+};
+
+/** Settings › Browsers' switch for the browser agents use: what it is, and that it is not the person's own. */
+export const agentBrowserWords = {
+  name: "Browser for agents",
+  what: "One per project, separate from yours",
 };
 
 /**
@@ -317,6 +345,14 @@ export const browserAskWords = {
   /** The browser stopped in the person's hands, or its machine stopped it because it could not be handed back. */
   handedBackStopped:
     "The browser stopped while they had it, so what they did there may not be finished. Your browser tool starts it again and opens your pages again.",
+  /** A `browser_ask` of a session the fleet gives no browser tool: `where`, Configure's page that has its switch. */
+  turnedOff: (where: string) =>
+    `You have no browser here: the person turned agents' browser off. They can turn it on in ${where}; until then, tell them what only they can do, and where.`,
+  /** A call of the browser tool whose browser didn't start: why, and what the person does about it where that is known. */
+  notStarted: (why: string, next?: BrowserRow["next"]) =>
+    next
+      ? `Your browser didn't start, and only the person can put it right. Tell them: ${next.words}${next.command ? ` ${next.command}` : ""} (${why})`
+      : `Your browser didn't start: ${why}`,
   noPage: (origin: string) =>
     `You have no page open on ${origin} in your browser, so there is nothing to hand over. Open it with your browser tool (chrome-devtools), then call browser_ask again with that page in front.`,
   noBrowser: (origin: string) =>

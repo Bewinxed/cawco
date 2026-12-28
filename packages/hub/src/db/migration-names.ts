@@ -46,3 +46,5 @@ export const HELD_SENDS_SAID = "held_sends_said";
 export const OFFERED_TODOS_SETTLED = "offered_todos_settled";
 /** db/migrate.ts's `opened` step, unopened-rows.ts `settleUnopened`. */
 export const UNOPENED_BEFORE = "unopened_rows_before";
+/** db/migrate.ts's `opened` step, give-browser-tool.ts. */
+export const BROWSER_TOOL_GIVEN = "browser_tool_given";

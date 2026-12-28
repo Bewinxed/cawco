@@ -78,6 +78,9 @@ export function browserExecutable(): string | undefined {
   );
 }
 
+/** The file Playwright's installer writes into a browser's folder once all of it is there (playwright-core registry `INSTALLATION_COMPLETE`). */
+export const PLAYWRIGHT_WHOLE = "INSTALLATION_COMPLETE";
+
 function playwrightBrowser(): string | undefined {
   const root =
     platform() === "darwin"
@@ -87,12 +90,18 @@ function playwrightBrowser(): string | undefined {
     return undefined;
   }
   for (const name of readdirSync(root)
-    .filter((entry) => entry.startsWith("chromium-"))
+    .filter(
+      (entry) =>
+        entry.startsWith("chromium-") &&
+        // One cut short, by a full disk or an agent's end, holds its program and not all of it.
+        existsSync(join(root, entry, PLAYWRIGHT_WHOLE))
+    )
     .sort()
     .reverse()) {
     for (const suffix of [
       "chrome-linux64/chrome",
       "chrome-linux/chrome",
+      "chrome-linux-arm64/chrome",
       "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
       "chrome-mac-arm64/Chromium.app/Contents/MacOS/Chromium",
       // Playwright 1.5x+ ships Chrome for Testing on macOS (playwright-core registry "mac-arm64"/"mac-x64").
@@ -317,12 +326,15 @@ export async function probeCapabilities(
     },
     {
       id: "browser",
-      available: !!browser && !!node,
+      available: !!browser,
       path: browser,
       installCommand: mac
-        ? "brew install --cask google-chrome && brew install node@24"
-        : `${node ? "node --version" : nodeInstall} && npx --yes playwright install --with-deps chromium`,
-      ...(node ? {} : { reason: "Browser tools also require Node/npm" }),
+        ? "brew install --cask google-chrome"
+        : linuxInstall("chromium"),
+      // browser/chromium-install.ts
+      ...(browser
+        ? {}
+        : { reason: "Downloaded when an agent first opens its browser" }),
     },
     // CawCo's Python environment of Paper's packages, which agents edit
     // Office files with, as its last setup left it (office/tools.ts).

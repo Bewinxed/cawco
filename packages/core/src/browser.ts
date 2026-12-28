@@ -156,6 +156,8 @@ export interface BrowserRow {
   /** ms epoch of the last agent connection or viewer. */
   lastUsedAt: number;
   name: string;
+  /** Why it is `failed` is the person's to put right: what they do, and the command that does it, where one does. */
+  next?: { command?: string; words: string };
   /** While it is live and no passkey can be used in it: why. */
   noPasskeys?: BrowserPasskeyFault;
   /**
@@ -167,8 +169,8 @@ export interface BrowserRow {
    */
   origin?: string;
   ports?: BrowserPorts;
-  /** How far an image build is, while `state` is `pulling` or `building`. */
-  progress?: { done: number; total: number; what: "image" };
+  /** How far what it needs first is, while `state` is `pulling` or `building`: the image's steps, or the percent of the Chromium a machine with none downloads. */
+  progress?: { done: number; total: number; what: "chromium" | "image" };
   /** The sign-ins it holds for one agent alone or for every project; absent for none. */
   signIns?: BrowserSignIn[];
   state: BrowserState;
@@ -562,7 +564,7 @@ export interface KeptSignInsFrame {
  * One browser of the fleet as the hub lists it (`GET /api/browsers`, and
  * {@link BrowserListFrame}): the row its machine last reported, kept by the
  * hub, with the machine's name and what the machine says of it now (`why`,
- * `progress`, `origin`, `noPasskeys`, from its latest frame).
+ * `next`, `progress`, `origin`, `noPasskeys`, from its latest frame).
  */
 export interface ListedBrowser {
   /** {@link BrowserRow.handBackGaveUp} */
@@ -574,14 +576,16 @@ export interface ListedBrowser {
   machineId: string;
   machineName: string;
   name: string;
+  /** {@link BrowserRow.next} */
+  next?: BrowserRow["next"];
   /** {@link BrowserRow.noPasskeys} */
   noPasskeys?: BrowserPasskeyFault;
   /** The origin of the page the person's view shows; absent while it shows none. */
   origin?: string;
   /** What this browser's machine can do for passkey relay; absent when neither is available. */
   passkeyRelay?: PasskeyRelayCapability;
-  /** How far an image build is, while `state` is `pulling` or `building`. */
-  progress?: { done: number; total: number; what: "image" };
+  /** {@link BrowserRow.progress} */
+  progress?: BrowserRow["progress"];
   /** The project of a `project:` key; null for a machine's own browser. */
   projectId: string | null;
   state: BrowserState;

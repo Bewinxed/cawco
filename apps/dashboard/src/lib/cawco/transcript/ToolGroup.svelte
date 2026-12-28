@@ -1,5 +1,6 @@
 <script lang="ts">
   import { sidecarOf, VIDEO_FILE } from "@cawco/core/attachments";
+  import { callsBrowserTool } from "@cawco/core/browser-tool";
   import { cawcoToolOf } from "@cawco/core/cawco-tools";
   import { parseReference } from "@cawco/core/references";
   import {
@@ -10,6 +11,7 @@
     refusalOf,
     resultField,
   } from "@cawco/core/tool-presentation";
+  import { browserWords } from "@cawco/core/words/browser";
   import { transcriptWords } from "@cawco/core/words/transcript";
   import { getContext, untrack } from "svelte";
   import type { Attachment } from "svelte/attachments";
@@ -26,6 +28,7 @@
     previewPlace,
   } from "#lib/cawco/preview/source.js";
   import { referenceOf } from "#lib/cawco/references.js";
+  import { browserOnItsWay } from "#lib/cawco/stores/browsers.svelte.js";
   import {
     previewsStore,
     revealPreview,
@@ -294,6 +297,16 @@
     );
   }
 
+  /** What a call of the browser tool waits on while its machine gets the browser: how far that is. */
+  function waitsOn(m: Message): string | undefined {
+    const { toolName = "", toolStatus = "pending" } = m.metadata ?? {};
+    if (toolStatus !== "pending" || !callsBrowserTool(toolName)) {
+      return;
+    }
+    const progress = browserOnItsWay(sessionsStore.session(m.instanceId));
+    return progress && browserWords.progress(progress);
+  }
+
   /* What a body shows, and whether a call has one, are the shared rules
      (@cawco/core tool-presentation): a result capped with its "more" count,
      a refusal with its harness's tags off, each renderer's has-body rule. */
@@ -374,6 +387,7 @@
   {#each messages as m (m.id ?? m.toolCallId)}
     {const d = $derived(describe(m))}
     {const Icon = $derived(d.icon)}
+    {const waits = $derived(waitsOn(m))}
     {const failed = $derived(m.metadata?.toolStatus === "error")}
     {const fields = $derived(inputFields(m.metadata?.toolInput))}
     {const result = $derived(resultField(m.metadata?.toolResult))}
@@ -470,9 +484,14 @@
           {/if}
         </span>
       </span>
-      <!-- shadcn Badge, dressed on the DESIGN.md scale rather than the stock
-           ladder. -->
-      {#if d.chip}
+      <!-- What the call waits on stands in the chip's place: a phone's row has
+           no room for the verb and both. shadcn Badge, dressed on the
+           DESIGN.md scale rather than the stock ladder. -->
+      {#if waits}
+        <span data-slot="waits-on" class="num flex-none font-normal text-tx-2"
+          >{waits}</span
+        >
+      {:else if d.chip}
         <Badge class="flex-none" kind="meta" variant="secondary"
           ><span>{d.chip}</span></Badge
         >

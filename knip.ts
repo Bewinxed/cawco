@@ -439,6 +439,9 @@ const config = {
       ],
       // System binaries the passkey relay spawns: BlueZ's `bluetoothctl` (src/browser/passkey-capture.ts) and macOS's `system_profiler` (src/browser/passkey-detect.ts) to scan and find a BLE adapter, and systemd's `busctl` (src/browser/passkey-inject.ts) to find the virtual adapter on the system bus.
       ignoreBinaries: ["bluetoothctl", "busctl", "system_profiler"],
+      // The agents' browser tool, a program this build runs and never imports: found by
+      // Bun.resolveSync (core published-package.ts `packageFolder`), which Knip does not follow.
+      ignoreDependencies: ["chrome-devtools-mcp"],
     },
     "packages/preview": {
       // knip.dev/reference/configuration: "When a repository (or workspace) is self-contained or private, you may want to include entry files when reporting unused exports". This package is private and consumed only inside the repo, so its `exports` map is no public API.

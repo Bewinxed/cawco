@@ -38,6 +38,7 @@ import {
   PRESENCE_ID,
   pageOrigin,
 } from "@cawco/core/browser-gate";
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import { CANVAS_SCREEN_CLOSE, CANVAS_SCREEN_OPEN } from "@cawco/core/canvas";
 import type { NamedMachineCapabilities } from "@cawco/core/capabilities";
 import type { ChoiceEntry } from "@cawco/core/choices";
@@ -291,7 +292,9 @@ import { accountsWords } from "@cawco/core/words/accounts";
 import { areaWords } from "@cawco/core/words/areas";
 import { ARTIFACT_GONE } from "@cawco/core/words/artifact-session";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
+import { browserAskWords } from "@cawco/core/words/browser";
 import { claudeSettingsRowsWords } from "@cawco/core/words/claude-settings-rows";
+import { configurePage } from "@cawco/core/words/configure";
 import { connectWords } from "@cawco/core/words/connect";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { decidesWords } from "@cawco/core/words/decides";
@@ -980,8 +983,6 @@ function searchMiss<T>(answer: Bounded<CallAnswer<T>>): string {
   }
 }
 
-/** The fleet's browser tool, by its fleet name (agent browser/door.ts `CHROME_DEVTOOLS`). */
-const CHROME_DEVTOOLS = "chrome-devtools";
 /** A picture's address in the media store (media.ts), its name after it. */
 const MEDIA_ADDRESS = /^\/api\/media\//u;
 /** A path's trailing slashes, which a checkout's recorded folder never has. */
@@ -3456,9 +3457,28 @@ export const createServer = (
         : { address, port };
     },
   });
+  /** Whether sessions of `projectId` on `machineId` are given the fleet's browser tool. */
+  const givesBrowserTool = (
+    machineId: string,
+    projectId: string | null
+  ): boolean => {
+    const browser = db.getMcpServer(BROWSER_TOOL);
+    const machine = db.machineFactsOf(machineId);
+    return (
+      browser?.enabled === true &&
+      (browser.projectId === null || browser.projectId === projectId) &&
+      mcpRunsOn(browser, machine ? machinePlatform(machine) : undefined)
+    );
+  };
   const browserAsks = createBrowserAsks({
     asks: hubAsks,
-    browserFor: (actor) => browsers.browserFor(actor),
+    browserFor: (actor) => {
+      const browser = browsers.browserFor(actor);
+      if (!givesBrowserTool(browser.machineId, actor.projectId ?? null)) {
+        throw new Error(browserAskWords.turnedOff(configurePage("browsers")));
+      }
+      return browser;
+    },
     // The asking door's page on the asked origin, on the browser's machine
     // (agent shield.ts `askedPage`), its browser woken first if it sleeps,
     // so it waits as long as a start does; its problem is the agent's
@@ -9387,9 +9407,9 @@ export const createServer = (
     if (typeof config.command !== "string") {
       return "Only a server CawCo starts from a command can be shared; a server reached by URL is one instance already.";
     }
-    // Each session's chrome-devtools reaches its own browser door (the
-    // agent's browser/door.ts `CHROME_DEVTOOLS`), its page state its own.
-    if (name === CHROME_DEVTOOLS) {
+    // Each session's browser tool reaches its own browser door (the agent's
+    // browser/door.ts), its page state its own.
+    if (name === BROWSER_TOOL) {
       return "chrome-devtools reaches each session's own browser door, so it cannot be shared.";
     }
     return bound
@@ -10044,18 +10064,10 @@ export const createServer = (
     concluded: noteConcluded,
     // A delegate whose tools reach the fleet's chrome-devtools is told the
     // dashboard's address off this machine (core `withDashboardLine`).
-    browserDashboard: (machineId, projectId) => {
-      const browser = db.getMcpServer(CHROME_DEVTOOLS);
-      const machine = db.machineFactsOf(machineId);
-      if (!(
-        browser?.enabled &&
-        (browser.projectId === null || browser.projectId === projectId) &&
-        mcpRunsOn(browser, machine ? machinePlatform(machine) : undefined)
-      )) {
-        return;
-      }
-      return delegateDashboard(registry, hubOwnNames());
-    },
+    browserDashboard: (machineId, projectId) =>
+      givesBrowserTool(machineId, projectId)
+        ? delegateDashboard(registry, hubOwnNames())
+        : undefined,
     // Undecided while the machine is away or has not read its custody since
     // it came back, and while it holds the session's process alive: neither
     // proves the session gone. Its machine's word that the process is gone

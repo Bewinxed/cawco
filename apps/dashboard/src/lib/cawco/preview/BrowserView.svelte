@@ -59,6 +59,7 @@
    */
   import { FORMS, screenHeight } from "@cawco/core/stage";
   import { browserWords } from "@cawco/core/words/browser";
+  import { commonWords } from "@cawco/core/words/common";
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { MediaQuery } from "svelte/reactivity";
@@ -95,6 +96,7 @@
   } from "#lib/platform/motion/spring.js";
   import { store, stored } from "#lib/platform/storage.js";
   import { track } from "#lib/platform/track.js";
+  import MonoWell from "../connect/MonoWell.svelte";
   import FaultDetails from "../fault/FaultDetails.svelte";
   import ShowDetails from "../fault/ShowDetails.svelte";
   import { animatedCaw } from "../home/FaultCaw.svelte";
@@ -1471,6 +1473,8 @@
           kind: "fail";
           title: string;
           line: string;
+          /** What the person runs on the machine to put it right, under the line that says so. */
+          command?: string;
           details?: string;
           relay?: boolean;
           again: boolean;
@@ -1486,6 +1490,7 @@
       }
       // While this view's own start runs, it is starting, whatever an older start left.
       if (browser?.state === "failed" && !starting) {
+        const { next } = browser;
         return {
           kind: "fail",
           title: browser.handBackGaveUp
@@ -1493,7 +1498,8 @@
             : browserWords.failedTitle,
           line: browser.handBackGaveUp
             ? browserWords.stoppedLine(machine.name)
-            : browserWords.failedLine(machine.name),
+            : (next?.words ?? browserWords.failedLine(machine.name)),
+          ...(next?.command ? { command: next.command } : {}),
           ...(browser.why ? { details: browser.why } : {}),
           again: true,
         };
@@ -1503,7 +1509,7 @@
         return {
           kind: "wait",
           line: progress
-            ? browserWords.building(progress.done, progress.total)
+            ? browserWords.progress(progress)
             : browserWords.starting,
         };
       }
@@ -1925,6 +1931,17 @@
         >
           {failed.line}
         </p>
+        {#if failed.command}
+          <div class="mt-items w-full min-w-0">
+            <MonoWell
+              copy={failed.command}
+              copyLabel={commonWords.copyCommand}
+              label={failed.line}
+              lines={[failed.command]}
+              whole
+            />
+          </div>
+        {/if}
         <div class="mt-groups flex flex-col items-center gap-items">
           {#if failed.again}
             <TryAgain

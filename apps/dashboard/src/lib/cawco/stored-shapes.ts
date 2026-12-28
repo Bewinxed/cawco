@@ -164,12 +164,26 @@ export type BrowserPasskeyFaultOutput = z.output<
   typeof BrowserPasskeyFaultShape
 >;
 
-const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
-  z.object({ hasBle: z.boolean(), hasVhci: z.boolean() })
+const BrowserPortsShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    devtools: z.number(),
+    door: z.number().optional(),
+    http: z.number().optional(),
+    media: z.number().optional(),
+  })
 );
-export type PasskeyRelayCapabilityOutput = z.output<
-  typeof PasskeyRelayCapabilityShape
->;
+export type BrowserPortsOutput = z.output<typeof BrowserPortsShape>;
+
+const BrowserSignInShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    id: z.string(),
+    origin: z.string(),
+    share: SignInShareShape.unwrap(),
+    since: z.number(),
+    sites: z.array(z.string()),
+  })
+);
+export type BrowserSignInOutput = z.output<typeof BrowserSignInShape>;
 
 const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
   z.enum([
@@ -184,6 +198,49 @@ const BrowserStateShape = /* @__PURE__ */ builtOnUse(() =>
 );
 export type BrowserStateOutput = z.output<typeof BrowserStateShape>;
 
+const BrowserRowShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({
+    closed: z.literal(true).optional(),
+    handBackGaveUp: z.literal(true).optional(),
+    host: BrowserHostKindShape.unwrap(),
+    key: BrowserKeyShape.unwrap(),
+    lastUsedAt: z.number(),
+    name: z.string(),
+    next: z
+      .object({ command: z.string().optional(), words: z.string() })
+      .optional(),
+    noPasskeys: BrowserPasskeyFaultShape.unwrap().optional(),
+    origin: z.string().optional(),
+    ports: BrowserPortsShape.unwrap().optional(),
+    progress: z
+      .object({
+        done: z.number(),
+        total: z.number(),
+        what: z.enum(["chromium", "image"]),
+      })
+      .optional(),
+    signIns: z.array(BrowserSignInShape.unwrap()).optional(),
+    state: BrowserStateShape.unwrap(),
+    takeover: z
+      .object({
+        by: z.string().nullable(),
+        since: z.number(),
+        requestId: z.string().optional(),
+      })
+      .nullable(),
+    viewers: z.number(),
+    why: z.string().optional(),
+  })
+);
+export type BrowserRowOutput = z.output<typeof BrowserRowShape>;
+
+const PasskeyRelayCapabilityShape = /* @__PURE__ */ builtOnUse(() =>
+  z.object({ hasBle: z.boolean(), hasVhci: z.boolean() })
+);
+export type PasskeyRelayCapabilityOutput = z.output<
+  typeof PasskeyRelayCapabilityShape
+>;
+
 const ListedBrowserShape = /* @__PURE__ */ builtOnUse(() =>
   z.object({
     handBackGaveUp: z.literal(true).optional(),
@@ -193,12 +250,11 @@ const ListedBrowserShape = /* @__PURE__ */ builtOnUse(() =>
     machineId: z.string(),
     machineName: z.string(),
     name: z.string(),
+    next: BrowserRowShape.unwrap().shape.next.optional(),
     noPasskeys: BrowserPasskeyFaultShape.unwrap().optional(),
     origin: z.string().optional(),
     passkeyRelay: PasskeyRelayCapabilityShape.unwrap().optional(),
-    progress: z
-      .object({ done: z.number(), total: z.number(), what: z.literal("image") })
-      .optional(),
+    progress: BrowserRowShape.unwrap().shape.progress.optional(),
     projectId: z.string().nullable(),
     state: BrowserStateShape.unwrap(),
     takeover: z

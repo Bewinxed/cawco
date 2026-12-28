@@ -6,6 +6,7 @@
  * machine already carries, no reach into the network.
  */
 
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import {
   FLEET_ACK_MS,
   type FleetItemStatus,
@@ -162,7 +163,7 @@ function harnessConfigWords(key: string): string {
 }
 
 /**
- * What a fleet item is, in words: "MCP server chrome-devtools", "skill show",
+ * What a fleet item is, in words: "MCP server context7", "skill show",
  * "the memory". Every kind is named below, so a kind added to core's
  * `FleetItemKind` fails the types here until it has its words.
  */
@@ -175,7 +176,9 @@ function itemWords(id: string): string {
   switch (kind) {
     case "mcp":
     case "projectMcp":
-      return `MCP server ${name}`;
+      return name === BROWSER_TOOL
+        ? "the browser for agents"
+        : `MCP server ${name}`;
     case "skill":
     case "projectSkill":
       return `skill ${name}`;

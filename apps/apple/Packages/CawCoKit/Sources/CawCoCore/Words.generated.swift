@@ -140,7 +140,7 @@ public enum Words {
             Section(slug: "phone", group: "Hub", label: "Phone", purpose: "Pushes to the CawCo app when something needs you", counted: false, badge: "fleet-faults", icon: "smartphone-bold-duotone", hue: "mark-2"),
             Section(slug: "devices", group: "Hub", label: "Devices", purpose: "Which browsers, apps and machines may run your fleet, and what Find shows on them", counted: false, badge: "fleet-faults", icon: "lock-keyhole-minimalistic-bold-duotone", hue: "mark-1"),
             Section(slug: "previews", group: "Hub", label: "Previews", purpose: "How a session's previews are reached, each on an origin of its own", counted: false, badge: "fleet-faults", icon: "square-top-down-bold-duotone", hue: "mark-4"),
-            Section(slug: "browsers", group: "Hub", label: "Browsers", purpose: "Agent sign-ins and remote access", counted: false, badge: "fleet-faults", icon: "global-bold-duotone", hue: "mark-4"),
+            Section(slug: "browsers", group: "Hub", label: "Browsers", purpose: "The browser agents use, its sign-ins and remote access", counted: false, badge: "fleet-faults", icon: "global-bold-duotone", hue: "mark-4"),
             Section(slug: "updates", group: "Hub", label: "Updates", purpose: "The builds your machines run, and when they install them", counted: false, badge: "updates-waiting", icon: "download-bold-duotone", hue: "mark-4"),
             Section(slug: "feedback", group: "Hub", label: "Feedback to CawCo", purpose: "Whether agents report trouble with CawCo's tools", counted: false, badge: "fleet-faults", icon: "bug-bold-duotone", hue: "mark-2"),
         ]

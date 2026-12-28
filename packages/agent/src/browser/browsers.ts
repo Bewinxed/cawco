@@ -54,6 +54,7 @@ import { Deferred, Effect } from "effect";
 import type { AgentPorts } from "../agent-ports";
 import { every, runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
+import { BrowserNotStarted } from "./chromium-install";
 import {
   ContainerHost,
   keepAdapter,
@@ -217,6 +218,7 @@ const rowOf = (record: BrowserRecord): BrowserRow => {
     takeover: record.takeover,
     ...(gateOf(record.key)?.closedWhy ? { closed: true as const } : {}),
     ...(record.why ? { why: record.why } : {}),
+    ...(record.next ? { next: record.next } : {}),
     ...(record.handBackGaveUp ? { handBackGaveUp: true as const } : {}),
     ...(origin ? { origin } : {}),
     ...(noPasskeys ? { noPasskeys } : {}),
@@ -960,6 +962,7 @@ const launch = async (
     });
     const {
       why: _why,
+      next: _next,
       runtimeAway: _away,
       handBackGaveUp: _gaveUp,
       ...live
@@ -987,11 +990,12 @@ const launch = async (
       );
       return launch(ports, placed, host, relay, held, true);
     }
-    const { handBackGaveUp: _gaveUp, ...earlier } = record;
+    const { handBackGaveUp: _gaveUp, next: _next, ...earlier } = record;
     const failed: BrowserRecord = {
       ...earlier,
       state: "failed",
       why: why(error),
+      ...(error instanceof BrowserNotStarted ? { next: error.next } : {}),
       ...(running ? {} : { takeover: null }),
     };
     await writeBrowser(failed);
@@ -1456,6 +1460,7 @@ const moveIntoContainer = (
       const {
         local: _local,
         why: _why,
+        next: _next,
         runtimeAway: _away,
         handBackGaveUp: _gaveUp,
         ...kept

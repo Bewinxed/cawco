@@ -12,6 +12,7 @@ import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { BROWSER_TOOL } from "@cawco/core/browser-tool";
 import { GATE_PREFIX } from "@cawco/core/gateway-paths";
 import { COMMAND_ASIDE_AFTER_MS } from "@cawco/core/harness";
 import { opencodeConfigOf } from "@cawco/core/harness/opencode-wire";
@@ -29,7 +30,6 @@ import {
 import { embeddedFile, standalone } from "@cawco/core/runtime";
 import { writeStateFile } from "@cawco/core/state-file";
 import { JUDGE_SCRIPT } from "../boundary/hook-judge";
-import { CHROME_DEVTOOLS } from "../browser/door";
 import {
   delegationHubUrl,
   harnessMcpUrl,
@@ -92,7 +92,7 @@ export const OPENCODE_FLEET_MCP = opencodeRecordFile("fleet-mcp.json");
 
 /** What the module takes of this agent that is not a type ({@link PluginSettings}). */
 const pluginSettings = (): PluginSettings => ({
-  chromeDevtools: CHROME_DEVTOOLS,
+  chromeDevtools: BROWSER_TOOL,
   credentialsFiles: opencodeCredentialFiles(),
   fleetHarnessSet: fleetHarnessSetFile(),
   fleetMcp: fleetMcpSetFile(),
