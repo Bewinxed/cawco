@@ -437,6 +437,23 @@ const shapeOf = (column: unknown): StoredShape => {
   return shape;
 };
 
+/** What a stored column writes for `value`, checked: the value, or what its keep writes for it. */
+const written = (
+  shape: StoredShape,
+  value: unknown,
+  place: ReturnType<typeof placeOf>
+): unknown => {
+  const stored = checkStored(shape, value, place, "write");
+  return shape.keep
+    ? checkStored(
+        { schema: shape.keep.schema },
+        shape.keep.write(stored),
+        place,
+        "write"
+      )
+    : stored;
+};
+
 /**
  * One custom type for every stored JSON column; each column's schema and
  * seal ride in its config ({@link StoredShape}), read back through `this`,
@@ -454,18 +471,7 @@ const storedJsonType = customType<{
   // (sql.js: `chunk.value === null ? null : chunk.encoder.mapToDriverValue(chunk.value)`).
   toDriver(this: unknown, value) {
     const shape = shapeOf(this);
-    const place = placeOf(this);
-    const stored = checkStored(shape, value, place, "write");
-    const text = JSON.stringify(
-      shape.keep
-        ? checkStored(
-            { schema: shape.keep.schema },
-            shape.keep.write(stored),
-            place,
-            "write"
-          )
-        : stored
-    );
+    const text = JSON.stringify(written(shape, value, placeOf(this)));
     return shape.seal ? shape.seal.close(text) : text;
   },
   fromDriver(this: unknown, raw) {
@@ -509,7 +515,7 @@ const storedEnumType = customType<{
   dataType: () => "text",
   // Null is SQL NULL without a call, as for storedJsonType.
   toDriver(this: unknown, value) {
-    return String(checkStored(shapeOf(this), value, placeOf(this), "write"));
+    return String(written(shapeOf(this), value, placeOf(this)));
   },
   fromDriver(this: unknown, raw) {
     return readColumnText(this, shapeOf(this), raw, raw);
@@ -566,3 +572,18 @@ export function storedEnum<S extends z.ZodType<string>>(
 export function storedEnum(schema: z.ZodType<string>) {
   return (name: string) => storedEnumType(name, { schema, text: true });
 }
+
+/**
+ * {@link storedEnum}, written as a value the release before this one reads
+ * (db/rollback-keeps.ts): a value it doesn't know is written as one it does,
+ * and what it stood for is kept in a column beside it.
+ */
+export const storedEnumKept =
+  <S extends z.ZodType<string>>(
+    schema: S & ClosedText<S>,
+    keep: StoredKeep<S>
+  ) =>
+  (name: string): StoredJsonBuilder<z.output<S>> =>
+    storedEnumType(name, { schema, keep, text: true }) as StoredJsonBuilder<
+      z.output<S>
+    >;

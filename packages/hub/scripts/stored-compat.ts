@@ -232,12 +232,7 @@ interface Lost {
   why: string;
 }
 
-const LOST: readonly Lost[] = [
-  {
-    column: "session_pulls.via",
-    why: "a request or an issue a session took over during an update's trial is no session's after a rollback, as the build before knows only the ways one is opened; the session takes it over again once updated",
-  },
-];
+const LOST: readonly Lost[] = [];
 
 type Schema = Record<string, unknown>;
 
@@ -917,7 +912,7 @@ console.log(
     `${sets.length} of them closed sets of text: ${sets.toSorted().join(", ")}`,
     ...unrecorded,
     readBack.length > 0
-      ? `what they write is read after a rollback by ${readBack.join(" and ")}${LOST.length > 0 ? `, but for ${LOST.map((one) => one.column).join(", ")} (LOST)` : ""}`
+      ? `what they write is read after a rollback by ${readBack.join(" and ")}${LOST.length > 0 ? `, but for ${LOST.map((one) => `${one.column}, lost: ${one.why}`).join("; ")}` : ""}`
       : "no build out yet takes a rolled-back update's rows, so nothing written here is held to one",
     ...(rewritten.length > 0
       ? [`${rewritten.length} narrowed and rewritten: ${rewritten.join(", ")}`]

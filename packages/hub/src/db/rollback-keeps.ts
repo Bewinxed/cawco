@@ -16,6 +16,11 @@
 import { CARD_QUESTION, optionLine, recommendedOf } from "@cawco/core/ask-card";
 import { ASK_KEPT, type AskKept } from "@cawco/core/asks";
 import {
+  OPENED_VIA,
+  type OwnedVia,
+  TAKEN_OVER,
+} from "@cawco/core/session-items";
+import {
   AccountMoveSchema,
   AttemptResultSchema,
 } from "@cawco/core/stored-shapes";
@@ -130,4 +135,19 @@ export const ASK_KEEP: StoredKeep<typeof ASK_KEPT> = {
           },
         }
       : kept,
+};
+
+/**
+ * How a session came to own an item (`session_pulls.via`): 0.1.24
+ * (2026-12-27) reads only the ways one is opened, and a row it can't read is
+ * left out by a rollback, with the session's hold on the item. So one it
+ * took over is written as `git_post`, CawCo's own forge tool, which that
+ * build follows and tells its session of as of any it opened, and
+ * `taken_over` beside it says what it is. The first release after 0.1.24
+ * reads `taken_over` in `via`: then this keep goes, a migration writes `via`
+ * from `taken_over`, and that column goes.
+ */
+export const VIA_KEEP: StoredKeep<z.ZodType<OwnedVia>> = {
+  schema: z.enum(OPENED_VIA),
+  write: (via) => (via === TAKEN_OVER ? "git_post" : via),
 };

@@ -187,7 +187,12 @@ import {
 } from "drizzle-orm/sqlite-core";
 import { z } from "zod";
 import { hubSecrets, openOrNull } from "../secret-box";
-import { storedEnum, storedJson, storedJsonKept } from "../stored-json";
+import {
+  storedEnum,
+  storedEnumKept,
+  storedJson,
+  storedJsonKept,
+} from "../stored-json";
 import {
   machineColumn,
   projectColumn,
@@ -200,6 +205,7 @@ import {
   LINE_KEEP,
   MOVE_ASKER_KEEP,
   RESULT_KEEP,
+  VIA_KEEP,
 } from "./rollback-keeps";
 import {
   AcceptanceCheckStateSchema,
@@ -8108,7 +8114,11 @@ export const sessionPulls = sqliteTable(
       .references(() => externalItems.id, { onDelete: "cascade" }),
     /** The item's own URL, as its service says it. */
     url: text("url").notNull(),
-    via: storedEnum(z.enum(OWNED_VIA))("via").notNull(),
+    via: storedEnumKept(z.enum(OWNED_VIA), VIA_KEEP)("via").notNull(),
+    /** It took the item over: what `via` reads as while that keeps a value 0.1.24 reads (rollback-keeps.ts `VIA_KEEP`). */
+    takenOver: integer("taken_over", { mode: "boolean" })
+      .notNull()
+      .default(false),
     ownedAt: stampedNow("owned_at"),
     /** From when what happens on it is told to its session: when the session opened it or took it over; the hub's update, for a request not followed yet when the hub began to tell what came before a first follow. */
     toldFrom: timestamp("told_from")

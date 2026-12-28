@@ -145,18 +145,22 @@ const ownersWhere = (
       projectId: sessionPulls.projectId,
       toldFrom: sessionPulls.toldFrom,
       via: sessionPulls.via,
+      takenOver: sessionPulls.takenOver,
     })
     .from(sessionPulls)
     .innerJoin(externalItems, eq(externalItems.id, sessionPulls.itemId))
     .where(where)
     .orderBy(
-      desc(
-        sql`iif(${sessionPulls.via} = ${TAKEN_OVER}, ${sessionPulls.ownedAt}, 0)`
-      ),
+      desc(sql`iif(${sessionPulls.takenOver}, ${sessionPulls.ownedAt}, 0)`),
       sessionPulls.ownedAt
     )
     .all()
-    .map((row) => ({ ...row, toldFrom: row.toldFrom.getTime() }));
+    .map(({ takenOver, ...row }) => ({
+      ...row,
+      toldFrom: row.toldFrom.getTime(),
+      // `via` holds what 0.1.24 reads (rollback-keeps.ts `VIA_KEEP`).
+      via: takenOver ? TAKEN_OVER : row.via,
+    }));
 
 export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
   ofSessions: (ids) => {
@@ -269,6 +273,7 @@ export const sessionItemsDb = (db: BunSQLiteDatabase): SessionItemsDb => ({
           itemId: item.id,
           url: ref.url,
           via,
+          takenOver: via === TAKEN_OVER,
           ownedAt: at,
           toldFrom: at,
           ...mark,
