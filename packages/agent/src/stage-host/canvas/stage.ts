@@ -177,6 +177,7 @@ import {
   grownBy,
   type Holding,
   holdLayers,
+  type InkRead,
   inTopLayer,
   type LayersHeld,
   layersOf,
@@ -856,11 +857,12 @@ export function bootStage(
   let moved = new Map<string, Element>();
   /**
    * The drawing's own width where it stood narrower than the width it was
-   * laid out at (`at`), by states file and width picked (`fitKey`): it
-   * stands for every width up to `at`, and is only ever widened there; a
-   * wider width is laid out whole and read afresh.
+   * laid out at (`at`), by states file and width picked (`fitKey`), and the
+   * measurement's own width it was read from (`read`): it is only ever
+   * widened there, stands for a narrower width until that is measured, and
+   * is read afresh at any other.
    */
-  const fitOf = new Map<string, { at: number; fit: number }>();
+  const fitOf = new Map<string, { at: number; fit: number; read: number }>();
   let laidSaid = "";
   /** The state a picture stands the drawing at, and its forced interaction. */
   let posed: {
@@ -1253,7 +1255,8 @@ export function bootStage(
     // It draws wider or narrower: what its frame stands at is read again.
     measured: () => {
       subjectMoved();
-      if (layerHolds.get(drawing)?.wide() !== widthRead) {
+      const read = layerHolds.get(drawing)?.wide();
+      if (read?.at !== widthRead?.at || read?.ink !== widthRead?.ink) {
         layoutSoon();
       }
     },
@@ -1781,32 +1784,36 @@ export function bootStage(
   };
 
   /** How wide the drawing drew itself as {@link fitAt} last read it (layers.ts `LayersHeld.wide`). */
-  let widthRead: number | null | undefined;
+  let widthRead: InkRead | undefined;
 
   /**
    * The drawing's own width where it stands narrower than `width`, kept
-   * by `key` (`fitKey`); null where it fills the width. Laid out narrowed
-   * to a fit kept, the fit is only ever widened: read at its own narrowed
-   * width, a drawing as wide as half its room halved again each read.
-   * Laid out whole, a narrower read is kept for this width and those
-   * under it: a panel widened lays the drawing out whole again, so a
-   * component that answers its room never stays at a narrow width's fit.
-   * Read inside a delivery of {@link layoutRead}, on the layout that frame
-   * has just done.
+   * by `key` (`fitKey`); null where it fills the width. At one width it is
+   * only ever widened, so a part that shuts moves nothing under the
+   * pointer. At another it is read afresh once the drawing was measured
+   * there: a component that answers its room stands as one opened in that
+   * room does. Read inside a delivery of {@link layoutRead}, which a
+   * measurement at another width asks for (`stageHolding`).
    */
   function fitAt(key: string, width: number): number | null {
     // As wide as it draws, by the one rule its Preview stands at (paint.ts `inkWidth`); one that fills its width stands at all of it.
     const held = layerHolds.get(drawing);
     if (held) {
-      const read = held.wide() ?? width;
       widthRead = held.wide();
+      const { at: read, ink } = widthRead;
+      const wide = ink ?? width;
       const known = fitOf.get(key);
-      if (known !== undefined && width <= known.at) {
-        if (read > known.fit) {
-          fitOf.set(key, { at: known.at, fit: Math.min(known.at, read) });
-        }
-      } else if (read < width - 1) {
-        fitOf.set(key, { at: width, fit: read });
+      if (known?.read === read) {
+        const at = Math.max(known.at, width);
+        fitOf.set(key, {
+          at,
+          fit: Math.min(at, Math.max(known.fit, wide)),
+          read,
+        });
+      } else if (wide < width - 1) {
+        fitOf.set(key, { at: width, fit: wide, read });
+      } else {
+        fitOf.delete(key);
       }
     }
     return fitFor(key, width);
@@ -2185,9 +2192,11 @@ export function bootStage(
    * (core `StageLaid.keeps`): its outermost box's, one that stands alone
    * inside another read through, where that is no phone's. A part of it
    * wider than its screen (a table, a panel off to the side) is its own.
+   * Its own document's window says which pane it is laid out in: WebKit lays
+   * the page out for a narrower one before the document in it.
    */
   function keptWidth(): number | null {
-    if (windowAcross >= PHONE_PANE) {
+    if (viewOf(drawing).innerWidth >= PHONE_PANE) {
       return null;
     }
     let wide = 0;

@@ -531,8 +531,16 @@ export interface LayersHeld {
   /** Measured and grown now, as a reading of the frame wants it whole (a picture, the room it lacks). */
   now: () => void;
   release: () => void;
-  /** How wide the drawing itself draws, px from its body's start, as last measured (paint.ts `inkWidth`), no layer nor what it paints past its body with it; null where it fills its width. */
-  wide: () => number | null;
+  /** How wide the drawing itself draws, as last measured. */
+  wide: () => InkRead;
+}
+
+/** How wide a drawing draws, and the width it was laid out at as that was measured: its document may stand at another by now, or not yet at the one its page has. */
+export interface InkRead {
+  /** Its body's width, px. */
+  at: number;
+  /** How wide it draws, px from its body's start (paint.ts `inkWidth`), no layer nor what it paints past its body with it; null where it fills its width. */
+  ink: number | null;
 }
 
 /** What else may move what a drawing shows, each heard as it is captured in its document: a popover shown or hidden and a disclosure (`toggle`), a picture's size come, what CSS alone opens under the pointer, the focus or a checked box, and a motion that starts, which writes nothing to the tree. */
@@ -729,7 +737,7 @@ export function holdLayers(
 ): LayersHeld {
   let asked = 0;
   let across = 0;
-  let inkWide: number | null = null;
+  let inkRead: InkRead = { at: 0, ink: null };
   /** What holds the body in from its frame's corner: the frame itself, or where it stands in its width's document (body.ts). */
   const within = frame.contains(body) ? frame : body.parentElement;
   /** What a picture laid over it stands in by ({@link LayersHeld.inset}). */
@@ -959,7 +967,7 @@ export function holdLayers(
     const runs = watch.moving();
     const next = held(runs);
     across = next.left + next.across;
-    inkWide = next.ink;
+    inkRead = { at: body.offsetWidth, ink: next.ink };
     itself ||= runs.length > 0;
     windowAdds(body.offsetHeight + next.bottom);
     write(next);
@@ -1002,6 +1010,6 @@ export function holdLayers(
         letScreen(viewOf(body));
       }
     },
-    wide: () => inkWide,
+    wide: () => inkRead,
   };
 }

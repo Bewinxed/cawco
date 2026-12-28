@@ -1708,6 +1708,7 @@
   const widthValue = $derived(String(widthPick));
   const pickWidth = (next: string) => {
     if (next) {
+      widthPicked = true;
       widthPick = next === "adapt" ? "adapt" : Number(next);
       // Wider than a phone's pane, at 1:1 it showed him a corner: on its subject there, and 1:1 a press away.
       fit ||= narrow && widthPick !== "adapt" && widthPick > surface;
@@ -1742,25 +1743,35 @@
    */
   let switched: { back: "adapt" | number; fit: boolean; to: number } | null =
     null;
-  /** The story the stage stood at when the width was last judged, by its file, state and variant. */
-  let judgedAt: string | null = null;
+  /** What the width was last judged for: the story the stage stood at, by its file, state and variant, and whether in a phone's pane. */
+  let judged: { phone: boolean; story: string } | null = null;
+  /** He picked a width since the last step: it stands whatever pane it comes to. */
+  let widthPicked = false;
   /** The state it stands at was widened to the width it keeps; his picks stand from there. */
   let widened = false;
   // Stepping to a story written for one width draws it at that width, and
   // stepping away puts his width back; a width he picks in between stands.
-  // Judged on each step alone, never as he picks a width. In a phone's pane
-  // it is drawn at the pane's own width, as the product stands on the phone
-  // he holds: a screen written for a desk showed him its empty corner.
+  // Judged on each step, and as the pane becomes a phone's or stops being
+  // one (a phone turned, a window dragged), never as he picks a width. In a
+  // phone's pane it is drawn at the pane's own width, as the product stands
+  // on the phone he holds: a screen written for a desk showed him its empty
+  // corner.
   $effect(() => {
-    const standing =
+    const phone = narrow;
+    const story =
       review && kept && surface > 0
         ? `${review.file}\n${kept.state}\n${kept.variant}`
         : null;
     untrack(() => {
-      if (standing === judgedAt || standing === null) {
+      const stepped = story !== judged?.story;
+      if (
+        story === null ||
+        !(stepped || (phone !== judged?.phone && !widthPicked))
+      ) {
         return;
       }
-      judgedAt = standing;
+      judged = { phone, story };
+      widthPicked &&= !stepped;
       widened = false;
       const back = switched && widthPick === switched.to ? switched : null;
       const had = back?.back ?? widthPick;
