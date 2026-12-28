@@ -20,7 +20,7 @@
  * is not.
  */
 
-import { isA, viewOf } from "@cawco/core/realm";
+import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
   clippedAway,
   comesOrGoes,
@@ -143,11 +143,36 @@ const spills = (el: Element, display: string): boolean =>
   el.scrollWidth > el.clientWidth ||
   el.scrollHeight > el.clientHeight;
 
+/** A length as a computed value writes it, px; 0 for a word. */
+const px = (value: string): number => Number.parseFloat(value) || 0;
+
+/** A box's border-box size as laid out, by its used `style`: before any transform of its own or of what it stands in. */
+const laidOut = (style: CSSStyleDeclaration): { tall: number; wide: number } =>
+  style.boxSizing === "border-box"
+    ? { tall: px(style.height), wide: px(style.width) }
+    : {
+        tall:
+          px(style.height) +
+          px(style.paddingTop) +
+          px(style.paddingBottom) +
+          px(style.borderTopWidth) +
+          px(style.borderBottomWidth),
+        wide:
+          px(style.width) +
+          px(style.paddingLeft) +
+          px(style.paddingRight) +
+          px(style.borderLeftWidth) +
+          px(style.borderRightWidth),
+      };
+
 /**
  * A pseudo-element's box where it is placed `absolute` (a tooltip drawn by
  * `::after`); null for any other, which stands in its element's own box. No
  * API answers it, so it is worked out from its used values and the padding
- * box of what it is placed `against`.
+ * box of what it is placed `against`: as laid out there, then at the scale
+ * that box is drawn at. A pressed control drawn at 0.97 draws its press tint
+ * at 0.97 too: laid on at its full width, the tint of one across a page
+ * reached past the page's end.
  */
 export function pseudoBox(
   style: CSSStyleDeclaration,
@@ -168,42 +193,17 @@ export function pseudoBox(
   ) {
     return null;
   }
-  const px = (value: string) => Number.parseFloat(value) || 0;
-  const sized = (of: "Width" | "Height"): number => {
-    const own = px(style[of === "Width" ? "width" : "height"]);
-    if (style.boxSizing === "border-box") {
-      return own;
-    }
-    return of === "Width"
-      ? own +
-          px(style.paddingLeft) +
-          px(style.paddingRight) +
-          px(style.borderLeftWidth) +
-          px(style.borderRightWidth)
-      : own +
-          px(style.paddingTop) +
-          px(style.paddingBottom) +
-          px(style.borderTopWidth) +
-          px(style.borderBottomWidth);
-  };
+  const { tall, wide } = laidOut(style);
   const [originX = 0, originY = 0] = style.transformOrigin
     .split(" ")
     .map((one) => px(one));
-  const x =
-    against.box.left +
-    against.el.clientLeft +
-    px(style.left) +
-    px(style.marginLeft);
-  const y =
-    against.box.top +
-    against.el.clientTop +
-    px(style.top) +
-    px(style.marginTop);
+  const x = against.el.clientLeft + px(style.left) + px(style.marginLeft);
+  const y = against.el.clientTop + px(style.top) + px(style.marginTop);
   const quad = DOMQuad.fromRect({
     x: -originX,
     y: -originY,
-    width: sized("Width"),
-    height: sized("Height"),
+    width: wide,
+    height: tall,
   });
   const moved = new DOMMatrix(
     style.transform === "none" ? undefined : style.transform
@@ -217,11 +217,17 @@ export function pseudoBox(
       : style.translate.split(" ").map((one) => px(one));
   const xs = points.map((one) => one.x + originX + x + slideX);
   const ys = points.map((one) => one.y + originY + y + slideY);
+  const { box, el } = against;
+  const on = styleOf(el);
+  const as = laidOut(on);
+  // One laid out inline says no size of its own (`auto`): it is taken to stand as laid out.
+  const across = px(on.width) > 0 ? box.width / as.wide : 1;
+  const down = px(on.height) > 0 ? box.height / as.tall : 1;
   return {
-    left: Math.min(...xs),
-    right: Math.max(...xs),
-    top: Math.min(...ys),
-    bottom: Math.max(...ys),
+    left: box.left + Math.min(...xs) * across,
+    right: box.left + Math.max(...xs) * across,
+    top: box.top + Math.min(...ys) * down,
+    bottom: box.top + Math.max(...ys) * down,
   };
 }
 
