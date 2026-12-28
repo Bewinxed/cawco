@@ -178,6 +178,7 @@ import { inItsFolder } from "./own-tree";
 import { versionAt } from "./read-version";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
+import { exchange } from "./rename-flags";
 import { isChanging } from "./steady";
 import {
   diskName,
@@ -1897,30 +1898,6 @@ const endViewNow = Effect.fnUntraced(function* (
 
 // ----------------------------------------------------------------- the copy
 
-/**
- * macOS: `renamex_np(2)` with `RENAME_SWAP`, which swaps two paths in one
- * step: the clone's `node_modules` link and its own clone of F's trade
- * places with no moment where neither is there.
- */
-const RENAME_SWAP = 0x2;
-
-const openDarwin = () =>
-  dlopen("libSystem.B.dylib", {
-    renamex_np: {
-      args: [FFIType.ptr, FFIType.ptr, FFIType.u32] as const,
-      returns: FFIType.i32,
-    },
-  });
-let darwin: ReturnType<typeof openDarwin> | undefined;
-const swapPaths = (a: string, b: string): void => {
-  darwin ??= openDarwin();
-  const from = Buffer.from(`${a}\0`);
-  const to = Buffer.from(`${b}\0`);
-  if (darwin.symbols.renamex_np(ptr(from), ptr(to), RENAME_SWAP) !== 0) {
-    throw new Error(`${a} and ${b} could not be swapped`);
-  }
-};
-
 /** The one dependency tree that is linked, not cloned, as a copy starts. */
 const LINKED_MODULES = "node_modules";
 
@@ -2056,7 +2033,7 @@ const owning = makeJoin<string, void>();
 
 /**
  * The copy's own clone of F's root `node_modules`, made beside the link and
- * swapped in for it in one step ({@link swapPaths}), then the link removed.
+ * swapped in for it in one step (rename-flags.ts `exchange`), then the link removed.
  * Once per workspace at a time; again after an agent restart cut one short
  * (its partial clone is removed first).
  */
@@ -2080,7 +2057,12 @@ export const ownModules = (id: string): Promise<void> =>
     );
     const link = await lstat(linked).catch(() => undefined);
     if (link?.isSymbolicLink()) {
-      swapPaths(cloning, linked);
+      const refused = exchange(cloning, linked);
+      if (refused !== undefined) {
+        throw new Error(
+          `${cloning} and ${linked} could not be swapped: ${refused}`
+        );
+      }
       await rm(cloning, { force: true });
     } else {
       // The delegate replaced the link itself: its own tree stands.
