@@ -35,8 +35,10 @@ import {
   maybeTextIn,
   mergesNow,
   numberIn,
+  oneOf,
   type Put,
   type Puts,
+  pathsIn,
   putAt,
   putEdits,
   type ToolPuts,
@@ -602,27 +604,39 @@ export const restAsked = (
   ],
 });
 
-/** The pull request that field `name` of a tool's call numbers. */
-const numbered = (
-  reads: GitHubReads,
-  repo: string,
-  fields: Fields,
-  name: string
-) =>
-  numberIn(fields, name).pipe(
+/** The pull request that a tool's call numbers, by either name that field has. */
+const numbered = (reads: GitHubReads, repo: string, fields: Fields) =>
+  oneOf(fields, ["pullNumber", "pull_number"]).pipe(
+    Effect.flatMap((named) => numberIn(named, "pullNumber")),
     Effect.flatMap((number) => reads.pullAt(repo, String(number)))
   );
+
+/** The file a tool's call names, written with its content, or with `isGone` taken away. */
+const writesNamed = Effect.fnUntraced(function* (
+  repo: string,
+  fields: Fields,
+  isGone: boolean
+) {
+  const after = isGone
+    ? {}
+    : { content: inBase64(yield* textIn(fields, "content")) };
+  const paths = yield* pathsIn(fields);
+  return yield* putEdits(
+    repo,
+    yield* textIn(fields, "branch"),
+    paths.map((path) => ({ ...after, path }))
+  );
+});
 
 /** `push_files`: a commit of ordinary files, on a branch that begins at the default one where it isn't there yet. */
 const pushesFiles: RestPuts = Effect.fnUntraced(
   function* (_reads, repo, fields) {
     const edits: Edit[] = [];
     for (const one of listIn(fields.files)) {
-      edits.push({
-        content: inBase64(String(one.content)),
-        mode: "100644",
-        path: treePath(yield* textIn(one, "path")),
-      });
+      const content = inBase64(String(one.content));
+      for (const path of yield* pathsIn(one)) {
+        edits.push({ content, mode: "100644", path });
+      }
     }
     return yield* putEdits(repo, yield* textIn(fields, "branch"), edits);
   }
@@ -646,32 +660,22 @@ const TOOLS: Readonly<
 > = {
   create_branch: (_reads, repo, fields) =>
     maybeTextIn(fields, "from_branch").pipe(Effect.map((at) => [{ at, repo }])),
-  create_or_update_file: (reads, repo, fields) =>
-    Effect.gen(function* () {
-      const content = inBase64(yield* textIn(fields, "content"));
-      const path = yield* textIn(fields, "path");
-      return yield* writesFile(path, false)(reads, repo, {
-        ...fields,
-        content,
-      });
-    }),
-  delete_file: (reads, repo, fields) =>
-    textIn(fields, "path").pipe(
-      Effect.flatMap((path) => writesFile(path, true)(reads, repo, fields))
-    ),
+  create_or_update_file: (_reads, repo, fields) =>
+    writesNamed(repo, fields, false),
+  delete_file: (_reads, repo, fields) => writesNamed(repo, fields, true),
   enable_pull_request_auto_merge: (reads, repo, fields, takes) =>
-    numbered(reads, repo, fields, "pull_number").pipe(
+    numbered(reads, repo, fields).pipe(
       Effect.flatMap((pull) =>
         laterMergeOf(pull, fields, heldIn(takes), "`merge_pull_request`")
       )
     ),
   merge_pull_request: (reads, repo, fields, takes) =>
-    numbered(reads, repo, fields, "pullNumber").pipe(
+    numbered(reads, repo, fields).pipe(
       Effect.flatMap((pull) => mergeOf(pull, fields, heldIn(takes)))
     ),
   push_files: pushesFiles,
   update_pull_request_branch: (reads, repo, fields) =>
-    numbered(reads, repo, fields, "pullNumber").pipe(
+    numbered(reads, repo, fields).pipe(
       Effect.map(({ base }) => [{ at: base, repo }])
     ),
 };

@@ -19,6 +19,8 @@ import { FORGE_IDS, type ForgeId } from "@cawco/providers/provider";
 interface Methods {
   commits: readonly string[];
   nothing: readonly string[];
+  /** The one a call that names none is of, where the tool has such. */
+  unnamed?: string;
 }
 
 interface ForgeTools {
@@ -31,7 +33,7 @@ interface ForgeTools {
 }
 
 export const FORGE_TOOLS = {
-  /** github.com/github/github-mcp-server, its names before 1.0 among them. */
+  /** github.com/github/github-mcp-server, its names before 1.0 among them, which are those of `@modelcontextprotocol/server-github`. */
   github: {
     commits: {
       create_branch: "always",
@@ -136,7 +138,11 @@ export const FORGE_TOOLS = {
     ],
     text: [],
   },
-  /** docs.gitlab.com/user/model_context_protocol/mcp_server_tools, the aliases it names among them. */
+  /**
+   * GitLab's own (docs.gitlab.com/user/model_context_protocol/mcp_server_tools,
+   * the aliases it names among them), github.com/zereight/gitlab-mcp, and
+   * `@modelcontextprotocol/server-gitlab`, the archived one it grew from.
+   */
   gitlab: {
     commits: {
       accept_merge_request: "always",
@@ -144,16 +150,118 @@ export const FORGE_TOOLS = {
       add_commit: "always",
       apply_suggestion: "always",
       create_branch: "always",
+      create_or_update_file: "always",
+      create_release: "always",
+      create_tag: "always",
+      execute_graphql: "always",
+      // GitLab's REST API at any path, read where it names no method.
+      gitlab_api_request: { commits: [], nothing: ["GET"], unnamed: "GET" },
+      merge_merge_request: "always",
+      push_files: "always",
+      rebase_merge_request: "always",
+      update_default_branch: "always",
+      update_file_patch: "always",
+      update_project: "always",
     },
     nothing: [
+      "add_spent_time",
+      "approve_deployment",
+      "approve_merge_request",
       "attach_scan_profile",
       "attach_security_scan_profile",
+      "cancel_pipeline",
+      "cancel_pipeline_job",
       "ci_linter",
+      "confirm_vulnerability",
+      "convert_work_item_type",
+      "create_commit_status",
+      "create_deployment",
+      "create_group",
+      "create_group_iteration",
+      "create_group_iteration_cadence",
+      "create_group_milestone",
+      "create_group_variable",
+      "create_group_wiki_page",
+      "create_issue_emoji_reaction",
+      "create_issue_link",
+      "create_issue_note_emoji_reaction",
+      "create_label",
+      "create_merge_request_emoji_reaction",
+      "create_merge_request_note_emoji_reaction",
+      "create_milestone",
+      "create_pipeline",
+      "create_pipeline_schedule",
+      "create_pipeline_schedule_variable",
+      "create_pipeline_trigger",
+      "create_project_variable",
+      "create_release_evidence",
+      "create_repository",
+      "create_snippet",
+      "create_timeline_event",
+      "create_webhook",
+      "create_wiki_page",
+      "create_work_item_emoji_reaction",
+      "create_work_item_note_emoji_reaction",
+      "delete_branch",
+      "delete_deployment",
+      "delete_draft_note",
+      "delete_environment",
+      "delete_group_iteration",
+      "delete_group_iteration_cadence",
+      "delete_group_milestone",
+      "delete_group_variable",
+      "delete_group_wiki_page",
+      "delete_issue",
+      "delete_issue_emoji_reaction",
+      "delete_issue_link",
+      "delete_issue_note_emoji_reaction",
+      "delete_label",
+      "delete_merge_request_block",
+      "delete_merge_request_discussion_note",
+      "delete_merge_request_emoji_reaction",
+      "delete_merge_request_note",
+      "delete_merge_request_note_emoji_reaction",
+      "delete_milestone",
       "delete_pipeline",
+      "delete_pipeline_schedule",
+      "delete_pipeline_schedule_variable",
+      "delete_pipeline_trigger",
       "delete_project_memory",
+      "delete_project_variable",
+      "delete_release",
+      "delete_review_app_environments",
+      "delete_snippet",
+      "delete_tag",
+      "delete_webhook",
+      "delete_wiki_page",
+      "delete_work_item_emoji_reaction",
+      "delete_work_item_note_emoji_reaction",
+      "discover_tools",
+      "dismiss_vulnerability",
+      "download_attachment",
+      "download_job_artifacts",
+      "edit_group_milestone",
+      "edit_milestone",
+      "erase_pipeline_job",
       "fork_repository",
+      "help",
       "link_work_items",
       "manage_pipeline",
+      "mark_all_todos_done",
+      "mark_todo_done",
+      "move_work_item",
+      "play_pipeline_job",
+      "play_pipeline_jobs",
+      "play_pipeline_schedule",
+      "promote_milestone",
+      "protect_branch",
+      "protect_tag",
+      "publish_draft_note",
+      "purge_dependency_proxy_cache",
+      "reorder_issue",
+      "resolve_merge_request_thread",
+      "retry_pipeline",
+      "retry_pipeline_job",
       "save_pipeline",
       "save_pipeline_job",
       "save_project",
@@ -162,20 +270,60 @@ export const FORGE_TOOLS = {
       "save_vulnerability",
       "save_work_item_saved_view",
       "send_duo_session_input",
+      "set_time_estimate",
       "start_duo_session",
+      "stop_environment",
+      "stop_stale_environments",
+      "take_ownership_pipeline_schedule",
+      "trigger_pipeline",
+      "unapprove_merge_request",
+      "unprotect_branch",
+      "unprotect_tag",
+      "update_dependency_proxy_settings",
+      "update_deployment",
+      "update_environment",
+      "update_group_iteration",
+      "update_group_iteration_cadence",
+      "update_group_variable",
+      "update_group_wiki_page",
+      "update_label",
+      "update_pipeline_metadata",
+      "update_pipeline_schedule",
+      "update_pipeline_schedule_variable",
+      "update_pipeline_trigger",
+      "update_project_variable",
+      "update_protected_branch",
+      "update_release",
+      "update_snippet",
+      "update_webhook",
+      "update_wiki_page",
+      "upload_markdown",
       "validate_ci_file",
     ],
     text: [
+      "bulk_publish_draft_notes",
+      "create_draft_note",
       "create_issue",
+      "create_issue_note",
       "create_merge_request",
+      "create_merge_request_discussion_note",
       "create_merge_request_note",
+      "create_merge_request_thread",
+      "create_note",
       "create_work_item",
+      "create_work_item_note",
       "create_workitem_note",
       "save_merge_request",
       "save_merge_request_review",
       "save_note",
       "save_work_item",
+      "update_draft_note",
+      "update_issue",
+      "update_issue_description_patch",
+      "update_issue_note",
       "update_merge_request",
+      "update_merge_request_discussion_note",
+      "update_merge_request_note",
       "update_work_item",
     ],
   },
@@ -366,23 +514,29 @@ export const FORGE_TOOLS = {
 export type CommittingTool<F extends ForgeId> =
   keyof (typeof FORGE_TOOLS)[F]["commits"] & string;
 
-/** How many of a server's tools have to be those that write commits on one forge, and on no other as many, to say that it speaks that one's API: any two of them are a Bitbucket's too. */
+/** How many of a server's tools have to be those that write commits or text on one forge to say that it speaks that one's API: any two of them are a Bitbucket's too. */
 const FAMILY = 3;
 
-/** The forge whose API a server speaks by the tools it lists; undefined where they are no one forge's. */
-export const forgeSpoken = (tools: readonly string[]): ForgeId | undefined => {
-  const [most, next] = FORGE_IDS.map((forge) => {
-    const { commits, text }: ForgeTools = FORGE_TOOLS[forge];
-    return {
-      count: tools.filter(
-        (tool) => Object.hasOwn(commits, tool) || text.includes(tool)
-      ).length,
-      forge,
-    };
+/** The forge whose API a server speaks by the tools it lists: of those it may be, the one whose table has the most of them, since servers of several name a file's write alike. `other` where two have as many; undefined where they are no forge's. */
+export const forgeSpoken = (
+  tools: readonly string[]
+): ForgeId | "other" | undefined => {
+  const [most, next] = FORGE_IDS.flatMap((forge) => {
+    const { commits, nothing, text }: ForgeTools = FORGE_TOOLS[forge];
+    const family = tools.filter(
+      (tool) => Object.hasOwn(commits, tool) || text.includes(tool)
+    ).length;
+    return family < FAMILY
+      ? []
+      : [
+          {
+            count:
+              family + tools.filter((tool) => nothing.includes(tool)).length,
+            forge,
+          },
+        ];
   }).sort((one, other) => other.count - one.count);
-  return most && most.count >= FAMILY && most.count > (next?.count ?? 0)
-    ? most.forge
-    : undefined;
+  return most && most.count === next?.count ? "other" : most?.forge;
 };
 
 /** A line that GitLab takes for a quick action that merges, rebases or tags (docs.gitlab.com/user/project/quick_actions). */
@@ -417,7 +571,7 @@ export const toolWrites = (
   if (does === undefined || does === "always") {
     return does ? "commits" : "unknown";
   }
-  const { method } = input;
+  const method = input.method ?? does.unnamed;
   if (typeof method !== "string") {
     return "unknown";
   }

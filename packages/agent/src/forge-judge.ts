@@ -402,7 +402,15 @@ export const judgedTool = (
         forge === "github"
           ? looksAtGitHub(workspace, reads, origin)
           : looksWithGit(workspace, origin),
-        [toolCall(tool, input, puts(input, origin, new Set(takes)), held)]
+        [
+          toolCall(
+            tool,
+            input,
+            takes,
+            puts(input, origin, new Set(takes)),
+            held
+          ),
+        ]
       );
       return why === undefined
         ? { held, kind: "sent" as const }

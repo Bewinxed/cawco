@@ -81,12 +81,13 @@ const GITHUB_REST_SIGN_INS: ReadonlySet<ConnectionAuth> = new Set([
   "device",
 ]);
 
-/** How a forge's server is told which one it is of: gitea-mcp's, github-mcp-server's and forgejo-mcp's flags, and the variables they and GitLab's read instead (`env GITHUB_HOST=… github-mcp-server`). */
+/** How a forge's server is told which one it is of: gitea-mcp's, github-mcp-server's and forgejo-mcp's flags, zereight/gitlab-mcp's `--api-url`, and the variables they and GitLab's read instead (`env GITHUB_HOST=… github-mcp-server`). */
 const HOST_FLAGS: ReadonlySet<string> = new Set([
   "-H",
   "-gh-host",
   "-host",
   "-url",
+  "--api-url",
   "--gh-host",
   "--host",
   "--url",
@@ -214,8 +215,8 @@ const speakerIn = (words: string): ForgeId | "other" | undefined =>
  * The forge whose API a connection's server speaks, wherever it is hosted and
  * however it signs in: by its service as it was declared, else by its
  * server's own name, else by the family its tools are of (forge-tools.ts
- * {@link forgeSpoken}). `other` for a forge that CawCo has no provider of;
- * undefined for a connection of none.
+ * {@link forgeSpoken}). `other` for a forge that CawCo has no provider of, or
+ * can't tell from another; undefined for a connection of none.
  */
 export const connectionForge = ({
   args,

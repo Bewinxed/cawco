@@ -17,24 +17,21 @@ import {
   mergesNow,
   mergesOwnLater,
   numberIn,
+  oneOf,
+  pathsIn,
+  pathsLeft,
   putEdits,
   type ToolPuts,
   textIn,
-  treePath,
   UNGIVEN,
   Untold,
+  valuesIn,
 } from "./forge-calls";
 
 /** The repository a call names, as `<owner>/<name>`. */
 const repoOf = Effect.fnUntraced(function* (fields: Fields) {
   return `${yield* textIn(fields, "owner")}/${yield* textIn(fields, "repo")}`;
 });
-
-/** A field by the names it has had: a server's own in this release, then those of others. */
-const oneOf = (fields: Fields, names: readonly string[]): unknown =>
-  names
-    .map((name) => fields[name])
-    .find((value) => value !== undefined && value !== null && value !== "");
 
 /** What a file then holds, in Base64; what the call doesn't say, where it edits or moves one. */
 const contentOf = ({ content, content_base64: encoded }: Fields): string => {
@@ -46,16 +43,15 @@ const contentOf = ({ content, content_base64: encoded }: Fields): string => {
 
 /** What one file of a call becomes. */
 const fileEdits = Effect.fnUntraced(function* (file: Fields, isGone: boolean) {
-  const path = treePath(
-    yield* textIn({ path: oneOf(file, ["path", "filePath"]) }, "path")
-  );
-  const from = yield* maybeTextIn(file, "from_path");
-  const gone: Edit[] = from === undefined ? [] : [{ path: treePath(from) }];
+  const content = contentOf(file);
+  // One given content is written, whatever else is said of it.
+  const goes =
+    content === UNGIVEN &&
+    (file.delete === true || file.operation === "delete");
+  const after = isGone || goes ? {} : { content };
   return [
-    ...gone,
-    isGone || file.delete === true || file.operation === "delete"
-      ? { path }
-      : { content: contentOf(file), path },
+    ...(yield* pathsLeft(file)).map((path): Edit => ({ path })),
+    ...(yield* pathsIn(file)).map((path): Edit => ({ ...after, path })),
   ];
 });
 
@@ -66,7 +62,9 @@ const writesFiles =
     Effect.gen(function* () {
       const files = listIn(fields.files);
       const edits: Edit[] = [];
-      for (const file of oneOf(fields, ["path", "filePath"])
+      // Its own path is optional beside several files.
+      for (const file of files.length === 0 ||
+      valuesIn(fields, ["path", "filePath", "file_path"]).length > 0
         ? [fields, ...files]
         : files) {
         edits.push(...(yield* fileEdits(file, isGone)));
@@ -80,10 +78,10 @@ const writesFiles =
 
 /** The commit or branch that the field of one of `names` names put on a branch or a tag, the default branch's where it names none. */
 const putsNamed =
-  (...names: readonly string[]): ToolPuts =>
+  (...names: readonly [string, ...string[]]): ToolPuts =>
   (fields) =>
     Effect.gen(function* () {
-      const at = yield* maybeTextIn({ at: oneOf(fields, names) }, "at");
+      const at = yield* maybeTextIn(yield* oneOf(fields, names), names[0]);
       return [{ at, repo: yield* repoOf(fields) }];
     });
 
@@ -93,7 +91,7 @@ const HEAD = "head_commit_id";
 /** A pull request merged or put in the merge queue, held to its head, and later only where it is the repository's own; its branch brought up to the one it goes to is Gitea's to make. */
 const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin, takes) {
   const number = yield* numberIn(
-    { pull_number: oneOf(fields, ["pull_number", "index"]) },
+    yield* oneOf(fields, ["pull_number", "index"]),
     "pull_number"
   );
   if (fields.method === "update_branch") {

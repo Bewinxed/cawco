@@ -116,11 +116,52 @@ export const fieldsIn = (value: unknown): Fields =>
 export const listIn = (value: unknown): Fields[] =>
   (Array.isArray(value) ? value : [value ?? []].flat()).map(fieldsIn);
 
+/** The values that `fields` has under any of `names`, a field's own in one server or another's: each once, and none that is empty. */
+export const valuesIn = (
+  fields: Fields,
+  names: readonly string[]
+): unknown[] => [
+  ...new Set(
+    names
+      .map((name) => fields[name])
+      .filter((value) => value !== undefined && value !== null && value !== "")
+  ),
+];
+
+/** The one value of a field that goes by any of `names`, under the first of them; one given two is none this can tell. */
+export const oneOf = (
+  fields: Fields,
+  names: readonly [string, ...string[]]
+): Effect.Effect<Fields, Untold> => {
+  const [name] = names;
+  const [value, ...others] = valuesIn(fields, names);
+  return others.length > 0
+    ? Effect.fail(new Untold({ why: `it names two of ${name}` }))
+    : Effect.succeed({ [name]: value });
+};
+
 const LEADING_SLASHES = /^\/+/u;
 
 /** A path of a repository as its tree names it. */
 export const treePath = (path: string): string =>
   posix.normalize(path).replace(LEADING_SLASHES, "");
+
+/** Every path a file of a call goes by, whatever its server calls that field; at least one. */
+export const pathsIn = (file: Fields): Effect.Effect<string[], Untold> => {
+  const named = valuesIn(file, ["path", "filePath", "file_path"]);
+  return named.length === 0
+    ? Effect.fail(new Untold({ why: "it names no file" }))
+    : Effect.forEach(named, (path) =>
+        textIn({ path }, "path").pipe(Effect.map(treePath))
+      );
+};
+
+/** The path a file of a call is moved from, if it is. */
+export const pathsLeft = (file: Fields): Effect.Effect<string[], Untold> =>
+  Effect.forEach(
+    valuesIn(file, ["from_path", "previous_path", "previousPath"]),
+    (path) => textIn({ path }, "path").pipe(Effect.map(treePath))
+  );
 
 export const inBase64 = (text: string): string =>
   Buffer.from(text).toString("base64");
@@ -174,7 +215,7 @@ export const mergesNow = (
         ])
       );
 
-/** The put of a commit of `edits` at `at` in `repo`: a call that names no file writes none this can tell. */
+/** The put of a commit of `edits` at `at` in `repo`, a file both taken away and written being written: a call that names no file writes none this can tell. */
 export const putEdits = (
   repo: string,
   at: string,
@@ -182,24 +223,46 @@ export const putEdits = (
 ): Puts =>
   edits.length === 0
     ? Effect.fail(new Untold({ why: "it names no file" }))
-    : Effect.succeed([{ at, edits, repo }]);
+    : Effect.succeed([
+        {
+          at,
+          edits: [
+            ...edits.filter(({ content }) => content === undefined),
+            ...edits.filter(({ content }) => content !== undefined),
+          ],
+          repo,
+        },
+      ]);
 
-/** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
+/** Why `input` can't be read as a tool that `takes` these fields reads it, if it can't. */
+const unreadable = (
+  input: Fields,
+  takes: readonly string[]
+): string | undefined => {
+  const names = Object.keys(input);
+  if (new Set(names.map((name) => name.toLowerCase())).size < names.length) {
+    return "it names a field twice";
+  }
+  const other = names.find((name) => !takes.includes(name));
+  return other === undefined
+    ? undefined
+    : `it names \`${other}\`, which the tool doesn't take`;
+};
+
+/** The call of `tool` with `input`, which sets the fields that hold it in `held`: one that `takes` other fields than those puts what this can't tell. */
 export const toolCall = (
   tool: string,
   input: Fields,
+  takes: readonly string[],
   puts: Puts,
   held: Record<string, string>
 ): Call => {
-  const names = Object.keys(input).map((name) => name.toLowerCase());
+  const why = unreadable(input, takes);
   return {
     hold: (field, commit) => {
       held[field] = commit;
     },
     name: `\`${tool}\``,
-    puts:
-      new Set(names).size < names.length
-        ? Effect.fail(new Untold({ why: "it names a field twice" }))
-        : puts,
+    puts: why === undefined ? puts : Effect.fail(new Untold({ why })),
   };
 };
