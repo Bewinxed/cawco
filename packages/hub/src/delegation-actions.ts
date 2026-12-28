@@ -39,12 +39,13 @@ import {
 } from "@cawco/core/machine-names";
 import type { MachinePath } from "@cawco/core/machine-path";
 import type { ReplyOwed } from "@cawco/core/no-reply";
+import { promptCacheLife } from "@cawco/core/prompt-cache-life";
 import type { InstanceRow, SpawnPayload } from "@cawco/core/protocol";
 import { sessionLink } from "@cawco/core/references";
 import { relaunchOf } from "@cawco/core/relaunch";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
-import { secondsOf } from "@cawco/core/time";
+import { MINUTE_MS, secondsOf } from "@cawco/core/time";
 import { withoutUndefined } from "@cawco/core/without-undefined";
 import { contextWords } from "@cawco/core/words/context";
 import { controlWords } from "@cawco/core/words/control";
@@ -1478,7 +1479,6 @@ function coldRefusalText(
       ? row.lastRequestAt
       : new Date(lastTurnAt ?? 0);
   const idle = Math.floor((now - since.getTime()) / 60_000);
-  const lifetime = row.cacheTtl === "1h" ? "1 hour" : "5 minutes";
   let age = `Its last recorded turn ended ${idle} minutes ago`;
   if (activityBound) {
     age = `Its last model activity was at least ${idle} minutes ago`;
@@ -1489,7 +1489,13 @@ function coldRefusalText(
   if (measured) {
     age = `Its last request was ${idle} minutes ago`;
   }
-  const cache = measured ? lifetime : "not measured, at most 1 hour";
+  const documented = promptCacheLife(row.harness, row.model);
+  let cache = "not measured";
+  if (measured) {
+    cache = row.cacheTtl === "1h" ? "1 hour" : "5 minutes";
+  } else if (documented !== null) {
+    cache = `not measured, ${documented / MINUTE_MS} minutes at most by its provider's word`;
+  }
   const size =
     row.contextTokens === null
       ? "size not recorded"
