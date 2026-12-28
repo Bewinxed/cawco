@@ -829,6 +829,7 @@ export function dragToDismiss({
         return;
       }
       phase = "armed";
+      follow();
       cameIn(node);
       run.hold();
       for (const animation of paused) {
@@ -838,6 +839,18 @@ export function dragToDismiss({
       startAlong = along(event);
       startAcross = across(event);
       landedAt = event.timeStamp;
+    };
+
+    /**
+     * Where the surface moves from: what the finger spent on saying which way
+     * it went moves nothing, and counts for its speed alone. A mouse sizing it
+     * has said so by its slop: the rest of its first step is the drag's.
+     */
+    const setsOffAt = (event: PointerEvent, slop: number): number => {
+      const now = along(event);
+      return sizing && event.pointerType === "mouse"
+        ? startAlong + Math.sign(now - startAlong) * slop
+        : now;
     };
 
     /**
@@ -863,11 +876,10 @@ export function dragToDismiss({
       }
       take();
       node.setPointerCapture(pointer);
-      // It moves from here: what the finger spent on saying which way it
-      // went moves nothing, and counts for its speed alone.
+      const from = setsOffAt(event, slop);
       hand.clear();
-      hand.push(base - sign * (along(event) - startAlong), landedAt);
-      startAlong = along(event);
+      hand.push(base - sign * (from - startAlong), landedAt);
+      startAlong = from;
     };
 
     /** The surface is the finger's, from where it is drawn. */
@@ -968,6 +980,7 @@ export function dragToDismiss({
         return;
       }
       pointer = -1;
+      unfollow();
       if (phase === "dragging") {
         const lifted = event.type === "pointerup";
         holds?.(false);
@@ -980,6 +993,23 @@ export function dragToDismiss({
         disarm();
       }
     };
+
+    /**
+     * A press is heard wherever it goes until it lifts. A mouse is captured
+     * by nothing until the surface takes it, and a handle stands at the
+     * surface's edge: heard on the surface alone, a quick first step off it
+     * was lost, and its lift with it.
+     */
+    function follow() {
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onEnd);
+      window.addEventListener("pointercancel", onEnd);
+    }
+    function unfollow() {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+    }
 
     /** A landing that caught the surface on its way is no sideways drag's inside it. */
     const onLand = (event: TouchEvent) => {
@@ -1074,6 +1104,7 @@ export function dragToDismiss({
         letGo();
         // The finger may have landed on the surface too, on its way out.
         pointer = -1;
+        unfollow();
         sizing = false;
         // What takes it away puts it back where it was going.
         heading = "away";
@@ -1094,9 +1125,6 @@ export function dragToDismiss({
     }
 
     node.addEventListener("pointerdown", onDown);
-    node.addEventListener("pointermove", onMove);
-    node.addEventListener("pointerup", onEnd);
-    node.addEventListener("pointercancel", onEnd);
     node.addEventListener("lostpointercapture", onEnd);
     node.addEventListener("click", onClick, { capture: true });
     node.addEventListener("touchstart", onLand, {
@@ -1119,9 +1147,7 @@ export function dragToDismiss({
       run.drop();
       letGo();
       node.removeEventListener("pointerdown", onDown);
-      node.removeEventListener("pointermove", onMove);
-      node.removeEventListener("pointerup", onEnd);
-      node.removeEventListener("pointercancel", onEnd);
+      unfollow();
       node.removeEventListener("lostpointercapture", onEnd);
       node.removeEventListener("click", onClick, { capture: true });
       node.removeEventListener("touchstart", onLand, { capture: true });
