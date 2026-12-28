@@ -631,6 +631,7 @@ export interface ClosureContext {
   goingOn: (instanceId: string) => boolean;
   /** The deletions that wait on a store of conversations that isn't there (gone-stores.ts). */
   goneStores: GoneStores;
+  goOnOnce: SessionCallsDeps["goOnOnce"];
   /** What CawCo tells a session as it launches (delegation-mcp.ts `guidanceFor`). */
   guidanceFor: (row: InstanceRow) => SessionInstruction;
   handMoveRefusal: (row: StoredRow, account: Account) => string | undefined;
@@ -1424,7 +1425,6 @@ export interface ClosureContext {
     stopped: false | "limit" | "signin",
     picked?: string
   ) => void;
-  startContinuation: SessionCallsDeps["startContinuation"];
   startHold: (
     machineId: string
   ) =>

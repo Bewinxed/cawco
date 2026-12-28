@@ -538,7 +538,12 @@ import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
-import type { ContinuedForWords, GoneOn } from "./gone-on";
+import {
+  type ContinuationFiling,
+  type ContinuedForWords,
+  GOING_ON,
+  type GoneOn,
+} from "./gone-on";
 import { createGoneStores, DeletionWaits } from "./gone-stores";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
@@ -1773,7 +1778,6 @@ export const createServer = (
     resumeSpawn: () => resumeSpawn,
     rowsLeave: () => rowsLeave,
     startCompaction: () => startCompaction,
-    startContinuation: () => startContinuation,
     taskAccounts: () => taskAccounts,
     tickLeaves: () => tickLeaves,
     outOfStore: () => outOfStore,
@@ -1883,6 +1887,7 @@ export const createServer = (
     moveAtMessage: () => moveAtMessage,
     movingAtMessage: () => movingAtMessage,
     goingOn: () => goingOn,
+    goOnOnce: () => goOnOnce,
     opensContinuation: () => opensContinuation,
     waitsForContinuation: () => waitsForContinuation,
     takeOwedMove: () => takeOwedMove,
@@ -2073,7 +2078,6 @@ export const createServer = (
     outcomeOf,
     prepareContinuation,
     settledContinuation,
-    startContinuation,
     unreadAskersFail,
     waitsForContinuation,
   } = createContinuations(ctx);
@@ -8680,30 +8684,43 @@ export const createServer = (
       }
     },
     continueFromSummary: async (instanceId, target, moveId) => {
-      const prepared = await prepareContinuation(instanceId);
-      if (prepared instanceof ElysiaStatus) {
-        return { why: prepared.response.detail };
-      }
-      const [row] = db.getInstancesByIds([instanceId]);
-      const request = {
-        target: {
-          harness: target.harness,
-          machineId: target.machineId,
-          cwd: target.cwd,
-          // Its own model, on its own harness: named by nobody, it would
-          // start on the default.
-          ...(row?.model && row.harness === target.harness
-            ? { model: row.model }
-            : {}),
-          ...(row?.projectId ? { projectId: row.projectId } : {}),
-        },
-      };
       const asker = { kind: "folder" as const, id: moveId };
-      const refusal = await continuationRefusal(prepared, request, asker);
-      if (refusal) {
-        return { why: refusal };
+      const went = await goOnOnce<string>(instanceId, asker, async () => {
+        const prepared = await prepareContinuation(instanceId);
+        if (prepared instanceof ElysiaStatus) {
+          return prepared.response.detail;
+        }
+        const [row] = db.getInstancesByIds([instanceId]);
+        const request = {
+          target: {
+            harness: target.harness,
+            machineId: target.machineId,
+            cwd: target.cwd,
+            // Its own model, on its own harness: named by nobody, it would
+            // start on the default.
+            ...(row?.model && row.harness === target.harness
+              ? { model: row.model }
+              : {}),
+            ...(row?.projectId ? { projectId: row.projectId } : {}),
+          },
+        };
+        return (
+          (await continuationRefusal(prepared, request, asker)) ?? {
+            prepared,
+            request,
+          }
+        );
+      });
+      switch (went.kind) {
+        case "filed":
+          return { job: went.job.id };
+        case "going-on":
+          return { why: GOING_ON };
+        case "refused":
+          return { why: went.why };
+        default:
+          throw unreachable(went);
       }
-      return { job: startContinuation(prepared, request, asker).id };
     },
   });
 
@@ -11163,32 +11180,36 @@ export const createServer = (
       : undefined;
   };
 
-  /** `owner`'s continuation filed, its opening carrying `ride`: why it could not be, or nothing. */
-  const fileOwner = async (
+  /** What `owner`'s continuation is filed with, its opening carrying `ride`, or why it can't be. */
+  const ownerFiling = async (
     owner: InstanceRow,
     ride: Parameters<typeof rideRequest>[1],
     asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
-  ): Promise<string | undefined> => {
-    const prepared = await prepareContinuation(owner.id, ride.note);
-    if (prepared instanceof ElysiaStatus) {
-      return prepared.response.detail;
+  ): Promise<ContinuationFiling | string> => {
+    try {
+      const prepared = await prepareContinuation(owner.id, ride.note);
+      if (prepared instanceof ElysiaStatus) {
+        return prepared.response.detail;
+      }
+      const request = rideRequest(owner, ride);
+      const refusal = await continuationRefusal(prepared, request, asker);
+      if (refusal) {
+        return refusal;
+      }
+      const held = await inFlightFor(owner.id);
+      if ("refusal" in held) {
+        return held.refusal;
+      }
+      // Over its token cap with a turn under way, it ends that first.
+      const inFlight =
+        held.work ??
+        ((await sessionIdle(owner))
+          ? undefined
+          : { since: null, why: "its turn is under way" });
+      return { prepared, request, inFlight };
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
     }
-    const request = rideRequest(owner, ride);
-    const refusal = await continuationRefusal(prepared, request, asker);
-    if (refusal) {
-      return refusal;
-    }
-    const inFlight = await inFlightFor(owner.id);
-    if ("refusal" in inFlight) {
-      return inFlight.refusal;
-    }
-    // Over its token cap with a turn under way, it ends that first.
-    const work =
-      inFlight.work ??
-      ((await sessionIdle(owner))
-        ? undefined
-        : { since: null, why: "its turn is under way" });
-    startContinuation(prepared, request, asker, work);
   };
   /**
    * A project's conversation goes on from a summary for the person's words,
@@ -11208,21 +11229,17 @@ export const createServer = (
       if ("why" in said) {
         return said.why;
       }
-      let filed = false;
-      try {
-        const why = await fileOwner(
-          owner,
-          { note: focus, ...(model ? { model } : {}) },
-          asker
-        );
-        filed = why === undefined;
-        return why;
-      } finally {
-        const send = filed ? undefined : db.sendRecord(said.uuid);
-        if (send) {
-          withdrawOwed(send);
-        }
+      const filing = await ownerFiling(
+        owner,
+        { note: focus, ...(model ? { model } : {}) },
+        asker
+      );
+      const send =
+        typeof filing === "string" ? db.sendRecord(said.uuid) : undefined;
+      if (send) {
+        withdrawOwed(send);
       }
+      return filing;
     });
   };
   const taskTurns = makeTaskTurns();
@@ -11250,7 +11267,7 @@ export const createServer = (
     continueWith: async (owner, said) => {
       const asker = { kind: "event", id: said.name } as const;
       const went = await goOnOnce(owner.id, asker, () =>
-        fileOwner(
+        ownerFiling(
           owner,
           {
             note: said.note,

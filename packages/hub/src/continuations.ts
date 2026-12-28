@@ -48,13 +48,14 @@ import type {
   ContinueRequest,
   PreparedContinuation,
 } from "./db/stored-types";
-import type { GoneOn } from "./gone-on";
+import type { ContinuationFiling, GoneOn, NotGoingOn } from "./gone-on";
 import type { ContinueOutcome } from "./hub-shapes";
 import { MachineAway, type SessionLocation } from "./hub-shapes";
 import { leafOf, sessionLabel } from "./labels";
 import { MachineProblem, silentProblem } from "./machine-answers";
 import { filingPrompt } from "./open-items";
 import { askEnvelope } from "./pending";
+import { isProblem } from "./refusal";
 import type { createSends } from "./sends";
 import { UNREAD } from "./sends";
 import type { createSpawns } from "./spawns";
@@ -162,6 +163,12 @@ export type ContinuationsContext = Pick<
     "carryYours" | "deliverSend" | "notCarried"
   > &
   Pick<ReturnType<typeof createSpawns>, "spawnFromHub">;
+
+/** Whether `file` answered a job to file, or why there is none ({@link NotGoingOn}). */
+const isFiling = (
+  filed: ContinuationFiling | NotGoingOn
+): filed is ContinuationFiling =>
+  typeof filed !== "string" && !isProblem(filed);
 
 export const createContinuations = (ctx: ContinuationsContext) => {
   /**
@@ -621,33 +628,50 @@ export const createContinuations = (ctx: ContinuationsContext) => {
   };
 
   /**
-   * ONE CONTINUATION OF A SESSION AT A TIME: `file` prepares and files the
-   * job that takes `sourceId` on, answering why it could not. The session is
-   * claimed before anything is awaited, so of two asked at the same moment
-   * the first files and the other hears the session is going on already.
+   * THE ONE WAY A CONTINUATION BEGINS, AND ONE OF A SESSION AT A TIME:
+   * `file` prepares the job that takes `sourceId` on, answering why it could
+   * not, and it is filed here. The session is claimed before anything is
+   * awaited, so of two asked at the same moment, whoever asked, the first
+   * files and the other hears the session is going on already; and what is
+   * sent to it from there waits for the new conversation
+   * ({@link waitsForContinuation}). What `file` throws goes on to the caller.
    */
-  const goOnOnce = async (
+  const goOnOnce = async <Why extends NotGoingOn>(
     sourceId: string,
     askedBy: ContinuationAsker,
-    file: () => Promise<string | undefined>
-  ): Promise<GoneOn> => {
+    file: () => Promise<ContinuationFiling | Why>
+  ): Promise<GoneOn<Why>> => {
     if (goingOn(sourceId)) {
       return { kind: "going-on" };
     }
     preparing.add(sourceId);
-    let refused: string | undefined;
+    let filed: ContinuationFiling | Why;
     try {
-      refused = await file();
+      filed = await file();
+      if (isFiling(filed)) {
+        const { inFlight, prepared, request } = filed;
+        return {
+          kind: "filed",
+          job: startContinuation(prepared, request, askedBy, inFlight),
+        };
+      }
     } catch (error) {
-      refused = error instanceof Error ? error.message : String(error);
+      preparing.delete(sourceId);
+      staysAsItIs(
+        sourceId,
+        askedBy,
+        error instanceof Error ? error.message : String(error)
+      );
+      throw error;
     } finally {
       preparing.delete(sourceId);
     }
-    if (refused === undefined) {
-      return { kind: "filed" };
-    }
-    staysAsItIs(sourceId, askedBy, refused);
-    return { kind: "refused", why: refused };
+    staysAsItIs(
+      sourceId,
+      askedBy,
+      typeof filed === "string" ? filed : filed.response.detail
+    );
+    return { kind: "refused", why: filed };
   };
 
   /** A job as every dashboard follows it. */
@@ -1902,7 +1926,6 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     continuationsWhole,
     machineFor,
     forgetContinuationLater,
-    startContinuation,
     advanceContinuation,
     heldJobs,
     cancelContinuation,

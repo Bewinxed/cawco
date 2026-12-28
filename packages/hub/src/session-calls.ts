@@ -36,6 +36,12 @@ import type {
   PreparedContinuation,
 } from "./db/stored-types";
 import { nextTurnPrice, type TurnFacts } from "./decide";
+import {
+  type ContinuationFiling,
+  GOING_ON,
+  type GoneOn,
+  type NotGoingOn,
+} from "./gone-on";
 import type {
   ContinuationUnfound,
   ContinuationUnplaced,
@@ -54,6 +60,7 @@ import {
   type ProjectDelegateTypes,
 } from "./project-delegate-types";
 import { recordsProjectOf } from "./records-project";
+import type { ProblemsOf } from "./refusal";
 import type { continueBody } from "./routes/session-bodies";
 import type { SessionItems } from "./session-items";
 import { sessionActor, type Tasks } from "./tasks";
@@ -91,6 +98,12 @@ export interface SessionCallsDeps {
   };
   /** A parent's forward of the ask its delegate routed to it, to the person (ask-routing.ts `forward`). */
   readonly forwardRouted: (parent: InstanceRow, requestId: string) => string;
+  /** The one way a session's continuation begins (continuations.ts `goOnOnce`). */
+  readonly goOnOnce: <Why extends NotGoingOn>(
+    sourceId: string,
+    askedBy: ContinuationAsker,
+    file: () => Promise<ContinuationFiling | Why>
+  ) => Promise<GoneOn<Why>>;
   /** The asks the hub owns (asks.ts). */
   readonly hubAsks: Asks;
   readonly inFlightFor: (
@@ -125,12 +138,6 @@ export interface SessionCallsDeps {
   readonly settledContinuation: (
     id: string
   ) => Promise<ContinuationRow | undefined>;
-  readonly startContinuation: (
-    prepared: PreparedContinuation,
-    request: ContinueRequest,
-    askedBy: ContinuationAsker,
-    inFlight?: WorkInFlight | undefined
-  ) => ContinuationRow;
   /** The project's tasks (tasks.ts), as an overtaken question's evidence and what one is withdrawn until read them. */
   readonly tasks: Pick<Tasks, "get" | "keptWait">;
   /** What session `instanceId`'s next turn is priced on now (server.ts `turnFactsOf`); undefined for one the hub has no row of. */
@@ -372,17 +379,17 @@ export const continuationCalls = ({
   cloneForContinuation,
   continuationJob,
   continuationRefusal,
+  goOnOnce,
   inFlightFor,
   prepareContinuation,
-  startContinuation,
 }: Pick<
   SessionCallsDeps,
   | "cloneForContinuation"
   | "continuationJob"
   | "continuationRefusal"
+  | "goOnOnce"
   | "inFlightFor"
   | "prepareContinuation"
-  | "startContinuation"
 >) => ({
   /**
    * Continue in new session, for the session `sourceId`: the fit of both
@@ -391,6 +398,7 @@ export const continuationCalls = ({
    * every dashboard on the `instances` frames (`continuations`); nothing about
    * the request that started it can stop it, only its Cancel. A source with
    * nothing to continue from, or no clone to go on in, is the hub's own 4xx;
+   * one already going on from a summary, or to another session, is refused;
    * a machine that is away, silent or failing is thrown as its
    * `MachineProblem`, which Elysia answers, and any other throw is the hub's
    * own failure, Elysia's 500.
@@ -400,14 +408,13 @@ export const continuationCalls = ({
     const asker: ContinuationAsker = askedBy
       ? { kind: "session", id: askedBy }
       : { kind: "person" };
-    const release = await cloneForContinuation(sourceId);
-    if (release instanceof ElysiaStatus) {
-      return release;
-    }
-    // The clone is let go however this ends: a filed job's record holds the
-    // source's workspace from then on (workspaces.ts `holdsOf`), and what
-    // is thrown (a machine's cause, the hub's own failure) goes on to Elysia.
-    try {
+    let release: () => void = () => undefined;
+    const file = async () => {
+      const clone = await cloneForContinuation(sourceId);
+      if (clone instanceof ElysiaStatus) {
+        return clone;
+      }
+      release = clone;
       const prepared = await prepareContinuation(
         sourceId,
         body.note,
@@ -429,13 +436,29 @@ export const continuationCalls = ({
           detail: inFlight.refusal,
         });
       }
-      const row = startContinuation(prepared, request, asker, inFlight.work);
-      const job = continuationJob(row);
+      return { prepared, request, inFlight: inFlight.work };
+    };
+    // The clone is let go however this ends: a filed job's record holds the
+    // source's workspace from then on (workspaces.ts `holdsOf`), and what
+    // is thrown (a machine's cause, the hub's own failure) goes on to Elysia.
+    try {
+      const went = await goOnOnce<ProblemsOf<ReturnType<typeof file>>>(
+        sourceId,
+        asker,
+        file
+      );
+      if (went.kind === "going-on") {
+        return problem(409, { code: "continuation-refused", detail: GOING_ON });
+      }
+      if (went.kind === "refused") {
+        return went.why;
+      }
+      const { waiting } = continuationJob(went.job);
       return {
-        continuationId: row.id,
-        targetInstanceId: row.targetInstanceId,
-        summariserInstanceId: row.summariserInstanceId,
-        ...(job.waiting ? { waiting: job.waiting } : {}),
+        continuationId: went.job.id,
+        targetInstanceId: went.job.targetInstanceId,
+        summariserInstanceId: went.job.summariserInstanceId,
+        ...(waiting ? { waiting } : {}),
       };
     } finally {
       release();

@@ -53,6 +53,7 @@ import {
   decide,
   staleChoice,
 } from "./decide";
+import { GOING_ON } from "./gone-on";
 import type { AccountUse, MoveOffWhy, StoredRow } from "./hub-shapes";
 import { type CacheState, cacheState } from "./keep-alive";
 import {
@@ -117,6 +118,7 @@ export type LimitMovesContext = Pick<
   | "homeLoginMoveOf"
   | "forgetPendingOf"
   | "goingOn"
+  | "goOnOnce"
   | "inFlightFor"
   | "inputRefusal"
   | "codexLeaving"
@@ -153,7 +155,6 @@ export type LimitMovesContext = Pick<
   | "signinsFor"
   | "signinsHeard"
   | "startCompaction"
-  | "startContinuation"
   | "takenUpBy"
   | "taskAccounts"
   | "unstrand"
@@ -2245,7 +2246,7 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       move: how.move,
     };
     let release: () => void = () => undefined;
-    try {
+    const file = async () => {
       const held = await ctx.cloneForContinuation(row.id);
       if (held instanceof ElysiaStatus) {
         return held.response.detail;
@@ -2268,8 +2269,20 @@ export const createLimitMoves = (ctx: LimitMovesContext) => {
       if (refusal) {
         return refusal;
       }
-      ctx.startContinuation(prepared, request, asker);
-      return undefined;
+      return { prepared, request };
+    };
+    try {
+      const went = await ctx.goOnOnce<string>(row.id, asker, file);
+      switch (went.kind) {
+        case "filed":
+          return undefined;
+        case "going-on":
+          return GOING_ON;
+        case "refused":
+          return went.why;
+        default:
+          throw unreachable(went);
+      }
     } catch (error) {
       return error instanceof Error ? error.message : String(error);
     } finally {

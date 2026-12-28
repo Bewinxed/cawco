@@ -13,9 +13,9 @@ export const continuationRoutes = (
     | "continuationJob"
     | "continuationRefusal"
     | "continuationTable"
+    | "goOnOnce"
     | "inFlightFor"
     | "prepareContinuation"
-    | "startContinuation"
     | keyof MachineReadsContext
   >
 ) => {
