@@ -1353,6 +1353,9 @@ type DashboardVerbs = {
   [V in ClientVerb]: (ws: DashboardSocket, message: ClientEnvelope<V>) => void;
 };
 
+/** How long one job works out finished items' changes, ms: well under the scheduler's 50 ms a turn. Ours. */
+const ITEM_CHANGES_SLICE_MS = 20;
+
 export const createServer = (
   { build: hubBuild, registry, db, pending, lifetime }: HubServices,
   { serves = true }: ServerOptions = {}
@@ -9517,6 +9520,24 @@ export const createServer = (
     },
   });
   /**
+   * What each finished item changed, worked out for those still owed it (db
+   * item-changes.ts): a report from before its rows were kept, or one taken
+   * over from an undone update as the database opened. A slice a job, wanted again while
+   * more are owed, so the loop is the hub's between them.
+   */
+  const keepItemChanges = (): void => {
+    lifetime.jobs.want({
+      key: "finished items' changes",
+      name: "finished items' changes",
+      priority: "background",
+      run: () => {
+        if (db.keepOwedChanges(ITEM_CHANGES_SLICE_MS)) {
+          keepItemChanges();
+        }
+      },
+    });
+  };
+  /**
    * The fleet's URL servers settled by a serving hub's startup discovery:
    * what the fleet's reads wait on. Its discovery begins once the hub
    * listens (`startWork`), so a register heard before then waits for it; a
@@ -15173,6 +15194,8 @@ export const createServer = (
                 "stored artifact logs compacted"
               ),
           },
+          // The reports whose changes are not worked out yet, each once.
+          { name: "finished items' changes", run: () => keepItemChanges() },
           { name: "tool releases", run: () => toolReleases.start() },
           {
             name: "claude releases",

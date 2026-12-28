@@ -13,7 +13,6 @@ import type {
 } from "@cawco/core/find";
 import { field, KIND_WORDS, type MatchEntry } from "@cawco/core/find-match";
 import { machineLabel } from "@cawco/core/machine-names";
-import { fencedBlocks } from "@cawco/core/markdown-code";
 import { answerShare } from "@cawco/core/prompt-budget";
 import { CAWCO_SCRATCH_TAG } from "@cawco/core/scratch-tag";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
@@ -28,6 +27,7 @@ import type {
   FindRoutineRow,
   FindWorkItemRow,
 } from "./db/find";
+import type { ItemChanges } from "./db/item-changes";
 import { boardTitle, leafOf, sessionLabel } from "./labels";
 
 /** What the index keeps of a session's first prompt or a routine's prompt as its `purpose`: a hit's share of an answer. */
@@ -96,40 +96,6 @@ export const AUTHOR_POINTS: Record<MomentAuthor, number> = {
   report: -10,
   agent: -50,
   injected: -60,
-};
-
-/** A commit and the files of one work item's report. */
-export interface ItemChanges {
-  commits: { sha: string; subject: string }[];
-  files: string[];
-}
-
-const COMMIT_LINE = /^([0-9a-f]{7,40}) (.+)$/u;
-const DIFFSTAT_LINE = /^\s*(\S.*?)\s+\|\s+/u;
-
-/**
- * A report's commits and diffstat, read back (landing-run.ts
- * `reportedChanges`): the code of the fence under its `Commits:` line, and
- * of the one under its `Diffstat:` line (core markdown-code.ts).
- */
-export const changesOf = (result: string | null): ItemChanges => {
-  const text = result ?? "";
-  const lines = text.split("\n");
-  const blocks = fencedBlocks(text);
-  const under = (label: string): string[] =>
-    (
-      blocks.find((block) => lines[block.from - 1]?.trim() === label)?.code ??
-      ""
-    ).split("\n");
-  const commits = under("Commits:").flatMap((line) => {
-    const hit = COMMIT_LINE.exec(line.trim());
-    return hit ? [{ sha: hit[1], subject: hit[2] }] : [];
-  });
-  const files = under("Diffstat:").flatMap((line) => {
-    const hit = DIFFSTAT_LINE.exec(line);
-    return hit && !hit[1].startsWith("...") ? [hit[1]] : [];
-  });
-  return { commits, files };
 };
 
 /** An ended work item's report, as a conversation's `lastReport` says it. */

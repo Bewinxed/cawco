@@ -2784,6 +2784,53 @@ export const workItemGlobs = sqliteTable(
 );
 
 /**
+ * The commits a finished work item's report names, one row each, newest
+ * first (rowid): what find answers a commit's words with. Worked out from
+ * the report as it is written (item-changes.ts `keepChanges`); gone with
+ * the report when the item is taken up again.
+ */
+export const workItemCommits = sqliteTable(
+  "work_item_commits",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    /** As the report says it: git's short name. */
+    sha: text("sha").notNull(),
+    subject: text("subject").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.sha] })]
+);
+
+/** The files a finished work item's report says it changed, one row each, in its diffstat's order (rowid); kept as {@link workItemCommits} are. */
+export const workItemFiles = sqliteTable(
+  "work_item_files",
+  {
+    itemId: text("item_id")
+      .notNull()
+      .references(() => workItems.id, { onDelete: "cascade" }),
+    path: text("path").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.itemId, table.path] })]
+);
+
+/**
+ * The work items whose report's changes ({@link workItemCommits},
+ * {@link workItemFiles}) are not worked out yet. The database's own triggers
+ * (migration 0618) mark an item whenever its report is written, whoever
+ * writes it: `updateWorkItem` takes the mark off in the same transaction,
+ * and a report that comes any other way (an undone update's trial, whose
+ * rows are put in as they stand, undone-trial.ts; the reports from before
+ * these tables) keeps it until the hub, as it starts, works it out
+ * (item-changes.ts `keepOwedChanges`). No foreign key: a trial's rows that
+ * hang off an item are brought with it, and its marks are not wanted, since
+ * the triggers make this database's own.
+ */
+export const workItemChangesOwed = sqliteTable("work_item_changes_owed", {
+  itemId: text("item_id").primaryKey(),
+});
+
+/**
  * Files in a work item's workspace, as paths from the clone's root, that the
  * hub copies into its project's folder (`assets/<task or item>/`) when it
  * finishes, one row each, in the order it declared them (rowid): its landing

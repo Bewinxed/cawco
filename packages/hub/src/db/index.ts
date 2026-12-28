@@ -63,6 +63,7 @@ import { type HubSettingsDb, hubSettingsDb } from "./hub-settings";
 import { type IngressDb, ingressDb } from "./ingress";
 import { type InstancesDb, instancesDb } from "./instances";
 import { type IntakeDb, intakeDb } from "./intake";
+import { keepOwedChanges } from "./item-changes";
 import {
   type KeptConversationsDb,
   keptConversationsDb,
@@ -200,6 +201,8 @@ interface HubStore {
   readonly ingress: IngressDb;
   /** The door's store: inbound events and the mirror's content, once each (intake.ts). */
   readonly intake: IntakeDb;
+  /** Works out what the finished items still owed it changed, for `ms`; whether more are owed (item-changes.ts). */
+  readonly keepOwedChanges: (ms: number) => boolean;
   readonly keptConversations: KeptConversationsDb;
   readonly keptSignIns: KeptSignInsDb;
   /** LFS servers a checkout named that the project never declared (routes/lfs.ts). */
@@ -468,6 +471,7 @@ const make = async (path: string): Promise<DbShape> => {
     usagePeriods: usagePeriodsDb(db),
     capabilityCalls: capabilityCallsDb(db),
     commitMakers: commitMakersDb(db),
+    keepOwedChanges: (ms) => keepOwedChanges(db, ms),
     toolCallKeys: toolCallKeysDb(db),
     rewinds: rewindsDb(db),
     turnCuts: turnCutsDb(db),

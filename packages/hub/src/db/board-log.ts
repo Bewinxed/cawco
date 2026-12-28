@@ -273,6 +273,13 @@ const LOGGED: readonly Logged[] = [
     kind: "view_work_item",
     columns: ["brief", "result"],
   },
+  // Its changes owed, then worked out (item-changes.ts): the views read them again.
+  {
+    name: "view_work_item_changes",
+    table: "work_item_changes_owed",
+    key: "item_id",
+    kind: "view_work_item",
+  },
   {
     name: "view_workspaces",
     table: "workspaces",

@@ -52,6 +52,8 @@ const LARGE_TABLES = [
   "sent_message_bodies",
   "work_items",
   "work_item_texts",
+  "work_item_commits",
+  "work_item_files",
   "delegate_events",
   "completed_turns",
   "artifacts",

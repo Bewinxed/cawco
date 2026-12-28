@@ -26,13 +26,12 @@ import type {
   FindRoutineRow,
   FindWorkItemRow,
 } from "../db/find";
+import type { ItemChanges } from "../db/item-changes";
 import {
   artifactEntry,
   changeEntries,
-  changesOf,
   conversationEntry,
   type Entry,
-  type ItemChanges,
   kinOf,
   machineEntry,
   projectEntry,
@@ -140,7 +139,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
   const itemsUnder = new Map<string, Set<string>>();
   /** Each task's attempts, by `<project>:<task>` ({@link attemptOn}). */
   const attemptsAt = new Map<string, Set<string>>();
-  /** Each ended work item's commits and files, parsed once per end. */
+  /** Each ended work item's commits and files. */
   const changes = new Map<string, ItemChanges>();
   const branches = new Map<string, string>();
   const artifacts = new Map<string, FindArtifactRow>();
@@ -291,7 +290,7 @@ export const createFindIndex = (deps: FindIndexDeps) => {
   const putItem = (
     id: string,
     item: FindWorkItemRow | undefined,
-    result: string | null | undefined
+    made: ItemChanges | undefined
   ): void => {
     const before = items.get(id);
     for (const held of [before, item]) {
@@ -317,9 +316,9 @@ export const createFindIndex = (deps: FindIndexDeps) => {
     } else {
       items.delete(id);
     }
-    if (item?.endedAt && result !== undefined) {
-      changes.set(id, changesOf(result));
-    } else if (!item?.endedAt) {
+    if (item?.endedAt && made) {
+      changes.set(id, made);
+    } else {
       changes.delete(id);
     }
     changesOwed.add(id);
@@ -468,11 +467,9 @@ export const createFindIndex = (deps: FindIndexDeps) => {
       const fresh = new Map(
         db.find.workItems(ids).map((item) => [item.id, item])
       );
-      const results = new Map(
-        db.find.results(ids).map((ended) => [ended.id, ended.result])
-      );
+      const made = db.find.changes(ids);
       for (const id of ids) {
-        putItem(id, fresh.get(id), results.get(id));
+        putItem(id, fresh.get(id), made.get(id));
       }
     },
     workspaces(ids: NonEmptyReadonlyArray<string>): void {
@@ -584,11 +581,9 @@ export const createFindIndex = (deps: FindIndexDeps) => {
   };
 
   const startWork = (): void => {
-    const results = new Map(
-      db.find.results().map((ended) => [ended.id, ended.result])
-    );
+    const made = db.find.changes();
     for (const item of db.find.workItems()) {
-      putItem(item.id, item, results.get(item.id));
+      putItem(item.id, item, made.get(item.id));
     }
     for (const [id, branch] of db.find.workspaceBranches()) {
       branches.set(id, branch);

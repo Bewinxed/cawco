@@ -33,6 +33,7 @@ import { isReadonlyArrayNonEmpty } from "effect/Array";
 import type { DbCore } from "./core";
 import { idStarts } from "./id-starts";
 import { inArray } from "./in-array";
+import { keepChanges } from "./item-changes";
 import { runsOnWork } from "./runs-on-work";
 import {
   instances,
@@ -559,7 +560,7 @@ export interface WorkRowsDb {
     projectId: string,
     taskId: string
   ) => { onto: string | null; sha: string }[];
-  /** Moves a work item; the hub is its only writer. A landing it says is kept beside those before it. */
+  /** Moves a work item; the hub is its only writer. A landing it says is kept beside those before it, and what a report says it changed as rows (item-changes.ts). */
   readonly updateWorkItem: (
     id: string,
     change: WorkItemChange
@@ -1255,6 +1256,9 @@ export const workRowsDb = (core: DbCore): WorkRowsDb => {
             .set(words)
             .where(eq(workItemTexts.workItemId, id))
             .run();
+        }
+        if (result !== undefined) {
+          keepChanges(tx, id, result);
         }
         const set = {
           ...change,

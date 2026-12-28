@@ -16,6 +16,7 @@ import type { DbCore } from "./core";
 import { idStarts } from "./id-starts";
 import { inArray } from "./in-array";
 import { findable } from "./instances";
+import { changesIn, type ItemChanges } from "./item-changes";
 import { startedInColumn } from "./own-folder";
 import {
   artifactChanges,
@@ -132,6 +133,10 @@ export interface FindDb {
   readonly artifacts: (
     ids?: NonEmptyReadonlyArray<string>
   ) => FindArtifactRow[];
+  /** What each finished work item changed, by its id: every one, or these ids' (item-changes.ts). */
+  readonly changes: (
+    ids?: NonEmptyReadonlyArray<string>
+  ) => Map<string, ItemChanges>;
   /**
    * The conversations the hub made for its own use that hold no one's own
    * words, by the session that made them, each as `machineId:sessionId`
@@ -155,10 +160,6 @@ export interface FindDb {
   readonly purge: (machineId: string, sessionIds: string[]) => void;
   /** Every purged session, or those of these machines, as `machineId:sessionId` (find.ts `purgedKey`). */
   readonly purged: (machineIds?: readonly string[]) => Set<string>;
-  /** Each ended work item's result, or these ids': the commits and diffstat its report names. */
-  readonly results: (
-    ids?: NonEmptyReadonlyArray<string>
-  ) => { id: string; result: string | null }[];
   /** Every routine, or these ids', with its newest ended run's outcome. */
   readonly routines: (ids?: NonEmptyReadonlyArray<string>) => FindRoutineRow[];
   /** Every project's indexed tasks, or these projects', each with its labels. */
@@ -202,6 +203,7 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
         .all()
         .map((row) => `${row.machineId}:${row.sessionId}`)
     ),
+  changes: (ids) => changesIn(db, ids),
   hubMade: (ids) => {
     const made = db
       .select({
@@ -322,18 +324,6 @@ export const findDb = (db: BunSQLiteDatabase): FindDb => ({
     }
     return steps;
   },
-  results: (ids) =>
-    db
-      .select({ id: workItems.id, result: workItemTexts.result })
-      .from(workItems)
-      .leftJoin(workItemTexts, eq(workItemTexts.workItemId, workItems.id))
-      .where(
-        and(
-          isNotNull(workItems.endedAt),
-          ids ? inArray(workItems.id, ids) : undefined
-        )
-      )
-      .all(),
   routines: (ids) => {
     const last = db
       .select({
