@@ -21,7 +21,7 @@ import { Effect } from "effect";
 import { runPromise } from "../daemon-runtime";
 import { leftBehind } from "../leak-watch";
 import { fromPromise, type Rejected } from "../rejected";
-import { marksDirsOf } from "./exec";
+import { marksDirsOf, requestSession } from "./exec";
 import { walls } from "./outer";
 import { type Seen, seenIn } from "./place-guard";
 import {
@@ -60,6 +60,36 @@ const agentExecutors = new Map<string, Set<number>>();
  */
 export const agentCommandStarted = (id: string, pid: number): (() => void) =>
   counted(agentExecutors, id, pid);
+
+/** The request dir each of `pids`, executors of workspace `id`, wrote into its mark in one of `generations` ({@link marksDirsOf}), by its pid. */
+const requestsOf = async (
+  id: string,
+  generations: readonly Pick<Held, "gen">[],
+  pids: readonly number[]
+): Promise<Map<number, string>> => {
+  const found = new Map<number, string>();
+  await Promise.all(
+    pids.flatMap((pid) =>
+      generations
+        .flatMap(({ gen }) => marksDirsOf(id, gen))
+        .map(async (dir) => {
+          const text = await readFile(join(dir, String(pid)), "utf8").catch(
+            () => ""
+          );
+          if (text.trim()) {
+            found.set(pid, text.trim());
+          }
+        })
+    )
+  );
+  return found;
+};
+
+/** Workspace `id`'s boundary now, and each it is closing. */
+const generationsOf = async (id: string) => {
+  const held = await readHeld(id).catch(() => undefined);
+  return [...(held ? [held] : []), ...(await readRetiring(id))];
+};
 
 /**
  * macOS: what inside workspace `id`'s boundaries no session sweep takes, off
@@ -109,20 +139,7 @@ const agentWork = async (
       spared.add(row.pid);
     }
   }
-  const requests = (
-    await Promise.all(
-      agent.flatMap((executor) =>
-        generations.flatMap((generation) =>
-          marksDirsOf(id, generation.gen).map((dir) =>
-            readFile(join(dir, String(executor)), "utf8").then(
-              (text) => text.trim(),
-              () => ""
-            )
-          )
-        )
-      )
-    )
-  ).filter(Boolean);
+  const requests = [...(await requestsOf(id, generations, agent)).values()];
   const leaders = new Set(
     lines
       .filter(
@@ -159,8 +176,7 @@ const workOf = async (
   lines: readonly { command: string; pid: number }[],
   bounded: readonly number[]
 ): Promise<number[]> => {
-  const held = await readHeld(id).catch(() => undefined);
-  const generations = [...(held ? [held] : []), ...(await readRetiring(id))];
+  const generations = await generationsOf(id);
   if (walls() !== "seatbelt") {
     const work = await Promise.all(
       generations.map((generation) => workProcesses(seen, id, generation))
@@ -192,6 +208,7 @@ const workers = async (
   goesOn: boolean,
   only?: readonly string[]
 ): Promise<{
+  lines: readonly { command: string; pid: number }[];
   rows: ReadonlyMap<number, ProcessLineage>;
   work: Map<number, Worker>;
 }> => {
@@ -218,7 +235,7 @@ const workers = async (
       found.set(pid, row);
     }
   }
-  return { rows, work: found };
+  return { lines, rows, work: found };
 };
 
 /**
@@ -271,26 +288,84 @@ const sessionWork = async (
 };
 
 /**
+ * macOS: the session each process of workspace `workspace`'s work (`work`) is
+ * known to be of, by its pid; one that nothing says it of is left out. The
+ * kernel withholds the environment of every Apple platform binary
+ * (`/bin/sleep`, `/bin/bash`, git, xcodebuild: "env 0" read on the Mac), so
+ * the `CAWCO_INSTANCE_ID` that tells it on Linux ({@link sessionWork}) is
+ * read where it is shown, and beside it what CawCo itself wrote as the command
+ * started, its request's dir, named for the session (exec.ts
+ * {@link requestSession}): an executor names it in its mark, and the shell
+ * that runs the command on its command line. Every process below one known,
+ * and every one of its process group, is of the same session: a group is
+ * made inside one command and never holds two. What a command moved out of
+ * its tree into a group of its own, all of it Apple's programs, is known by
+ * nothing once the command has ended.
+ */
+const sessionsOf = async (
+  workspace: string,
+  work: ReadonlyMap<number, Worker>,
+  lines: readonly { command: string; pid: number }[]
+): Promise<Map<number, string>> => {
+  const named = `${CAWCO_ENV.instanceId}=`;
+  const known = new Map<number, string>();
+  const requests = await requestsOf(
+    workspace,
+    await generationsOf(workspace),
+    executors(lines, workspace)
+  );
+  for (const { command, pid } of lines) {
+    const session = requestSession(requests.get(pid) ?? command);
+    if (session && work.has(pid)) {
+      known.set(pid, session);
+    }
+  }
+  await Promise.all(
+    [...work.keys()].map(async (pid) => {
+      const session = ((await processArgs(pid))?.env ?? [])
+        .find((variable) => variable.startsWith(named))
+        ?.slice(named.length);
+      if (session) {
+        known.set(pid, session);
+      }
+    })
+  );
+  for (let grew = true; grew;) {
+    grew = false;
+    const groups = new Map(
+      [...known].map(([pid, session]) => [work.get(pid)?.pgid, session])
+    );
+    for (const [pid, { pgid, ppid }] of work) {
+      const session = known.get(ppid) ?? groups.get(pgid);
+      if (session && !known.has(pid)) {
+        known.set(pid, session);
+        grew = true;
+      }
+    }
+  }
+  return known;
+};
+
+/**
  * macOS: what a session, by any of the names `instanceIds`, left running in its workspace
- * `workspace`: all of that workspace's work ({@link workers}: every process
+ * `workspace`: of that workspace's work ({@link workers}: every process
  * that answers to its name and every executor on its way in, but its
  * runners, their plumbing and the agent's own commands, by lineage,
- * {@link agentWork}), but a process whose environment names another
- * session. The kernel
- * withholds the environment of every Apple platform binary (`/bin/sleep`,
- * `/bin/bash`, git, xcodebuild: "env 0" read on the Mac), so the session's
- * own `CAWCO_INSTANCE_ID` cannot be what finds its work there, as it is on
- * Linux; the workspace is the session's, and what in it says it is another
- * session's is that one's. Split by birth (`now`, `later`) against the
+ * {@link agentWork}), each process known to be the session's
+ * ({@link sessionsOf}), and each that is known to be no one's while the
+ * workspace is the session's alone. With another session there (`shared`, or
+ * work known to be another's), such a one may be that session's, so it runs
+ * on, to its own end or its boundary's. Split by birth (`now`, `later`) against the
  * earliest of the agent's own commands running there (`agents`, their
  * executors): what was born before it is none of theirs.
  */
 const workspaceWork = async (
   instanceIds: readonly string[],
   workspace: string,
-  goesOn: boolean
+  goesOn: boolean,
+  shared: boolean
 ): Promise<{ agents: number[]; later: Worker[]; now: Worker[] }> => {
-  const { rows, work } = await workers(goesOn, [workspace]);
+  const { lines, rows, work } = await workers(goesOn, [workspace]);
   // Read after the process table: every executor of the agent's it holds is here.
   const agents = [...(agentExecutors.get(workspace) ?? [])].filter((pid) =>
     rows.has(pid)
@@ -300,19 +375,13 @@ const workspaceWork = async (
       (pid) => rows.get(pid)?.startSeconds ?? Number.POSITIVE_INFINITY
     )
   );
-  const named = `${CAWCO_ENV.instanceId}=`;
-  const own = new Set(instanceIds.map((id) => `${named}${id}`));
-  const others = await Promise.all(
-    [...work.keys()].map(async (pid) =>
-      ((await processArgs(pid))?.env ?? []).some(
-        (variable) => variable.startsWith(named) && !own.has(variable)
-      )
-        ? pid
-        : undefined
-    )
-  );
-  const theirs = new Set(others);
-  const mine = [...work.values()].filter((one) => !theirs.has(one.pid));
+  const known = await sessionsOf(workspace, work, lines);
+  const own = new Set(instanceIds);
+  const alone = !shared && [...known.values()].every((one) => own.has(one));
+  const mine = [...work.values()].filter(({ pid }) => {
+    const session = known.get(pid);
+    return session === undefined ? alone : own.has(session);
+  });
   return {
     agents,
     now: mine.filter((one) => one.startSeconds < since),
@@ -337,13 +406,16 @@ const AGENT_LOOK_MS = 200;
 const endWorkspaceWork = Effect.fnUntraced(function* (
   instanceIds: readonly string[],
   workspace: string,
-  goesOn: boolean
+  goesOn: boolean,
+  shared: boolean
 ) {
   const ended = new Set<number>();
   const left = new Set<number>();
   for (;;) {
     const round = yield* endWork(() =>
-      workspaceWork(instanceIds, workspace, goesOn).then(({ now }) => now)
+      workspaceWork(instanceIds, workspace, goesOn, shared).then(
+        ({ now }) => now
+      )
     );
     for (const pid of round.ended) {
       ended.add(pid);
@@ -352,7 +424,7 @@ const endWorkspaceWork = Effect.fnUntraced(function* (
       left.add(pid);
     }
     const { agents, later } = yield* fromPromise(() =>
-      workspaceWork(instanceIds, workspace, goesOn)
+      workspaceWork(instanceIds, workspace, goesOn, shared)
     );
     if (later.length === 0) {
       return { ended: [...ended], left: [...left] };
@@ -379,10 +451,11 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
  * (`instanceIds`: its own id, then those of the sessions that went on as it): its commands in the foreground and the background, what
  * they left behind with `&`, `nohup`, `setsid` or a double fork, and the
  * executors still on their way in: on Linux each found by the session's
- * name in its environment ({@link sessionWork}), on macOS all the work of
- * its workspace `workspace` that names no other session, the agent's own
- * commands there left running, the hub's landing among them
- * ({@link endWorkspaceWork}); a place (a person's own folder) is never
+ * name in its environment ({@link sessionWork}), on macOS all of
+ * its workspace `workspace`'s work that is known to be the session's, and
+ * what nothing says whose it is unless another session works there
+ * (`shared`), the agent's own commands there left running, the hub's landing
+ * among them ({@link endWorkspaceWork}); a place (a person's own folder) is never
  * swept. The boundary runs on, and the session keeps its transcript, clone
  * and files, so a later message resumes it there. What an interrupt and a
  * stop of a session do (session.ts), on every harness: Claude Code ends a
@@ -411,7 +484,8 @@ const stillRunning = async (ones: readonly Worker[]): Promise<Worker[]> => {
 export const endSessionWork = (
   instanceIds: readonly string[],
   workspace: string | undefined,
-  why: "finished" | "interrupted" | "moved" | "stopped"
+  why: "finished" | "interrupted" | "moved" | "stopped",
+  shared: boolean
 ): Promise<{ ended: number[]; left: number[] }> => {
   const goesOn = why === "interrupted" || why === "finished";
   // The promise edge of the session's work ended (session.ts).
@@ -437,7 +511,7 @@ export const endSessionWork = (
   if (!workspace || workspaceIdKindOf(workspace) === "place") {
     return Promise.resolve({ ended: [], left: [] });
   }
-  return runPromise(endWorkspaceWork(instanceIds, workspace, goesOn));
+  return runPromise(endWorkspaceWork(instanceIds, workspace, goesOn, shared));
 };
 
 /** {@link endSessionWork}'s ending of the work `read` reads, read again for its kill. */

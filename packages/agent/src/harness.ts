@@ -246,6 +246,14 @@ export interface HarnessContext {
    * `refuseOthersFolder`).
    */
   readonly othersFolder?: true;
+  /**
+   * Whether another session has work in this one's {@link workspace} now
+   * (session.ts `#othersIn`): what nothing says whose it is there may be
+   * that one's, so an end of this session's work there spares it
+   * (boundary/work.ts `endSessionWork`). Absent in a harness's own host
+   * process, which ends no workspace's work.
+   */
+  readonly othersInWorkspace?: () => boolean;
   /** The asks the hub holds open of a session taken back, by request id (core `RegisterAckPayload.parkedAsks`). */
   readonly parkedAsks?: readonly string[];
   /** Park a permission request; the supervisor forwards it and tracks the reply. */

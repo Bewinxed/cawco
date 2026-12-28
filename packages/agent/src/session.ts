@@ -4322,6 +4322,11 @@ export class SessionSupervisor {
     }
     holdCredential(credentialHolder);
     return {
+      othersInWorkspace: () =>
+        this.#othersIn(bounded?.workspace, [
+          instanceId,
+          ...this.#kept.formerOf(instanceId),
+        ]),
       recordSessionAddress: (sessionId) => {
         const known = this.#addressAcknowledged.get(instanceId);
         if (
@@ -6234,10 +6239,12 @@ export class SessionSupervisor {
       if (why === "finished") {
         await this.#live.sessions.get(instanceId)?.endBackground?.();
       }
+      const names = [instanceId, ...this.#kept.formerOf(instanceId)];
       const { ended, left } = await endSessionWork(
-        [instanceId, ...this.#kept.formerOf(instanceId)],
+        names,
         workspace,
-        why
+        why,
+        this.#othersIn(workspace, names)
       );
       if (ended.length > 0) {
         console.info(
@@ -6249,6 +6256,17 @@ export class SessionSupervisor {
         `${instanceId}: ${why}, but what it left running in its workspace could not be read, so it was not ended: ${errorText(error)}`
       );
     }
+  }
+
+  /** Whether a session by none of `names` has work in workspace `workspace` now: its process runs, or jobs of it were kept past it. */
+  #othersIn(workspace: string | undefined, names: readonly string[]): boolean {
+    return [...this.#placed].some(
+      ([id, placed]) =>
+        workspace !== undefined &&
+        placed.workspace === workspace &&
+        !names.includes(id) &&
+        (this.#live.sessions.has(id) || this.#kept.keeps(id))
+    );
   }
 
   /**

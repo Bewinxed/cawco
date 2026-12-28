@@ -1424,6 +1424,11 @@ export class OpencodeSession implements HarnessSession {
     return undefined;
   }
 
+  /** Whether another session has work in its workspace now (harness.ts `HarnessContext.othersInWorkspace`). */
+  get othersInWorkspace(): (() => boolean) | undefined {
+    return this.#ctx.othersInWorkspace;
+  }
+
   /** Whether CawCo's plugin keeps what it does inside a workspace. */
   get bounded(): boolean {
     return this.#ctx.workspace !== undefined;

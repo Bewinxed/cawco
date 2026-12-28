@@ -4106,7 +4106,13 @@ class OpencodeHarness implements Harness<"opencode"> {
    * the session never goes on without its history.
    */
   async #carryHome(
-    { account, instanceId, view, workspace }: OpencodeSession,
+    {
+      account,
+      instanceId,
+      othersInWorkspace,
+      view,
+      workspace,
+    }: OpencodeSession,
     sessionId: string,
     from: OpencodeClient,
     to: OpencodeClient
@@ -4117,6 +4123,7 @@ class OpencodeHarness implements Harness<"opencode"> {
     try {
       await this.#bringHome(sessionId, homeOf(account, view), {
         instanceId,
+        othersInWorkspace,
         workspace,
       });
     } catch (error) {
@@ -7768,7 +7775,11 @@ class OpencodeHarness implements Harness<"opencode"> {
   async #bringHome(
     sessionId: string,
     to: string,
-    worker?: { instanceId: string; workspace?: string | undefined }
+    worker?: {
+      instanceId: string;
+      othersInWorkspace?: (() => boolean) | undefined;
+      workspace?: string | undefined;
+    }
   ): Promise<void> {
     const home = (await readHomes())[sessionId] ?? "";
     if (home === to) {
@@ -7802,7 +7813,13 @@ class OpencodeHarness implements Harness<"opencode"> {
         `[opencode] session ${sessionId} moved from ${homeName(home)} server to ${homeName(to)}, with ${moved.length - 1} subagent session(s)`
       );
       if (worker?.workspace && leavesAccount) {
-        await endSessionWork([worker.instanceId], worker.workspace, "moved");
+        // Unasked, what nothing says whose it is may be another's: it runs on.
+        await endSessionWork(
+          [worker.instanceId],
+          worker.workspace,
+          "moved",
+          worker.othersInWorkspace?.() ?? true
+        );
       }
     });
   }
