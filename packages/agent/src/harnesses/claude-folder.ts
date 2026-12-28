@@ -11,13 +11,18 @@ import { dirname, join, relative } from "node:path";
 import type { FolderCarrySession } from "@cawco/core/folder-move";
 import { projectSlug, sessionConfigDir } from "@cawco/core/paths/claude";
 import {
-  configDirUnread,
+  claudeStore,
   sessionEntriesIn,
   transcriptIn,
   withSession,
 } from "../claude-entries";
-import { bringBack, dropKept } from "../claude-kept";
-import { provenAbsent } from "../conversation-store";
+import {
+  absentFromDir,
+  bringBack,
+  bringWhole,
+  letGoMoved,
+} from "../claude-kept";
+import { provenAbsent, refuseAway } from "../conversation-store";
 import { fileAt, fileReceived, stands } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
@@ -32,7 +37,7 @@ const transcriptOf = async (
 ): Promise<string | null> => {
   const transcript = await transcriptIn(config, one.sessionId, one.from);
   if (!transcript) {
-    provenAbsent("claude", await configDirUnread(config));
+    provenAbsent("claude", await absentFromDir(config, one.sessionId));
   }
   return transcript;
 };
@@ -98,11 +103,11 @@ export const claudeFolderCarry: FolderCarry = {
         await fileAt(join(from, "memory"), join(into, "memory"));
       }
     }),
-  /** Every entry its config dir holds of the session, by its path there, what a clean-up took of it brought back first. */
+  /** Every entry its config dir holds of the session, by its path there, everything kept of it brought back first. */
   tops: (one) =>
     withSession(one.sessionId, async () => {
       const config = configOf(one);
-      await bringBack(config, one.sessionId);
+      await bringWhole(config, one.sessionId);
       const transcript = await transcriptOf(config, one);
       if (!transcript) {
         throw noConversation(config, one);
@@ -120,6 +125,7 @@ export const claudeFolderCarry: FolderCarry = {
         `its account was never signed in on this machine (${config})`
       );
     }
+    await refuseAway(claudeStore(config));
     await fileReceived(
       mine,
       (rel) => (rel.startsWith("projects") ? 3 : 2),
@@ -130,9 +136,9 @@ export const claudeFolderCarry: FolderCarry = {
     withSession(one.sessionId, async () => {
       const config = configOf(one);
       const transcript = await transcriptOf(config, one);
+      await letGoMoved(config, one.sessionId);
       for (const rel of await entriesWith(config, one, transcript)) {
         await removeTree(join(config, rel));
       }
-      await dropKept(one.sessionId);
     }),
 };

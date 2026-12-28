@@ -31,19 +31,47 @@
  * transcript keeps its modification time through all of it, as that is when
  * its session was last used, and the hub dates its row by it.
  *
- * NOTHING HERE DELETES A CONVERSATION BUT THE PERSON'S DELETE ({@link
- * dropKept}). The hub says which stay and which are over
- * (`CONTROL_KEEP_CONVERSATIONS`); one it does not name, or a machine it
- * cannot reach, changes nothing. One that is over is put back whole first,
- * and only then loses its second name ({@link release}): Claude Code cleans
- * it up from there, by the period the person set.
+ * WHAT IS DONE WITH A FILE. The dir's version of it is D, the kept one K. The
+ * hub names each conversation as one that stays, one whose work is over, or
+ * one left (its row is gone, its files stay); a machine that is not told of
+ * one, or can't be reached, does nothing with it.
+ *
+ * | found                 | stays, at rest | stays, runs    | starts      | over, left, moves away     | the person deletes it |
+ * |-----------------------|----------------|----------------|-------------|----------------------------|-----------------------|
+ * | D alone               | K made of D    | K made of D    | -           | -                          | D goes                |
+ * | K alone               | -              | K put back (1) | K put back (1) | K put back              | K goes                |
+ * | D and K, one version  | -              | -              | -           | -                          | both go               |
+ * | D goes on from K      | K made of D    | K made of D    | K made of D | K made of D                | both go               |
+ * | K goes on from D      | D made of K    | - (2)          | D made of K | D made of K                | both go               |
+ * | each has its own      | the newer is both, the older is set aside in the kept folder | D is both, K is set aside | as at rest | as at rest, and what is set aside is put back too | all go |
+ * | then                  |                |                |             | K let go, once D holds all of it | done, or owed (3) |
+ *
+ * 1. But what the session itself took out: a file missing from a list that
+ *    stands, or from {@link READ_ONCE}.
+ * 2. A process writes D now. K has all of it, and stays.
+ * 3. Done once every place that held files of it was read, and holds none:
+ *    the dirs of the other accounts it was on too, by what is on record of
+ *    each (conversation-store.ts).
+ *
+ * "Set aside" is a file of its own beside the kept one, named as Claude Code
+ * names such a transcript (`.superseded-<ms>`), for every kind of file.
+ *
+ * TWO THINGS TAKE A KEPT FILE AWAY, and no other: {@link dropKept}, which
+ * the person's delete alone calls ({@link deleteConversation}), and {@link
+ * letGo}, which takes none whose content does not stand in the conversation's
+ * dir. What the hub asks of kept conversations (`CONTROL_KEEP_CONVERSATIONS`)
+ * has no word for the first.
+ *
+ * One over is Claude Code's to clean up again, by the period the person set
+ * and the times its files have. One left has no row to say when it was last
+ * used, and the person was told that it stays: its files count from the
+ * moment it is handed back.
  */
 import { constants, type Stats } from "node:fs";
 import {
   copyFile,
   link,
   lstat,
-  open,
   readdir,
   rename,
   rm,
@@ -53,6 +81,7 @@ import {
 import { basename, dirname, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
+import { makeLock } from "@cawco/core/keyed-lock";
 import {
   claudeConfigDirs,
   keptClaudeDir,
@@ -66,12 +95,25 @@ import type {
 import { DAY_MS } from "@cawco/core/time";
 import { listingRead } from "./catalog-index";
 import {
+  absentIn,
+  entriesOf,
   indexConfigDir,
+  projectEntryOwner,
+  type SessionsRead,
   type StoredRead,
+  type TurnsSince,
   transcriptIn,
+  turnsFromNow,
   withSession,
 } from "./claude-entries";
-import { provenAbsent } from "./conversation-store";
+import {
+  type Absence,
+  absenceOf,
+  notHeld,
+  provenAbsent,
+  StoreUnread,
+} from "./conversation-store";
+import { type FileAt, versionsOf } from "./file-versions";
 import { removeTree } from "./remove-tree";
 import { storeWork } from "./stores/client";
 
@@ -89,9 +131,6 @@ const NO_LINK: ReadonlySet<string | undefined> = new Set([
 // @limit external: "LastModifiedTimestamp … 2-second multiples" (Microsoft's exFAT specification, 7.4.8.5)
 const TIME_GRAIN_MS = 2000;
 
-/** How much of two transcripts' beginnings is compared. A record's id and time are in its first line, so two conversations differ well within it. Ours. */
-const HEAD_BYTES = 4096;
-
 /** How long a running session's transcript goes unwritten before its running counts as a use of it ({@link used}). Ours: far inside Claude Code's 30 days, and long enough that a restart of what ran this week redates nothing. */
 const USED_AFTER_MS = 7 * DAY_MS;
 
@@ -101,8 +140,8 @@ const READ_ONCE = "mcp-tasks";
 const at = (path: string): Promise<Stats | undefined> =>
   lstat(path).catch(unlessGone(undefined));
 
-/** Whether two files are one, or one a copy of the other as it stands. */
-const same = (one: Stats, other: Stats): boolean =>
+/** Whether two files are one, or one a copy of the other as it stands, by what `lstat` says. */
+const looksSame = (one: Stats, other: Stats): boolean =>
   (one.dev === other.dev && one.ino === other.ino) ||
   (one.size === other.size &&
     Math.abs(one.mtimeMs - other.mtimeMs) < TIME_GRAIN_MS);
@@ -153,122 +192,193 @@ const staged = async (
   }
 };
 
-/** The first {@link HEAD_BYTES} of the file at `path`, or as much of them as `length`. */
-const headOf = async (path: string, length: number): Promise<Buffer> => {
-  const file = await open(path, "r");
-  try {
-    const size = Math.min(HEAD_BYTES, length);
-    const { buffer, bytesRead } = await file.read(
-      Buffer.alloc(size),
-      0,
-      size,
-      0
-    );
-    return buffer.subarray(0, bytesRead);
-  } finally {
-    await file.close();
+/** `from` called `to` too, whole, in place of what stands there. */
+const nameOver = (from: string, to: string): Promise<void> =>
+  staged(from, to, (made) => rename(made, to));
+
+/** `from` called `to` too, whole, where nothing stands there; whether it was. */
+const nameNew = async (from: string, to: string): Promise<boolean> => {
+  let named = true;
+  await staged(from, to, async (made) => {
+    try {
+      await link(made, to);
+    } catch (error) {
+      if (errnoCode(error) === "EEXIST") {
+        named = false;
+        return;
+      }
+      if (!NO_LINK.has(errnoCode(error))) {
+        throw error;
+      }
+      // A filesystem that takes no link: the look and the rename are two steps there.
+      if (await at(to)) {
+        named = false;
+        return;
+      }
+      await rename(made, to);
+    }
+  });
+  return named;
+};
+
+/** The version `one` of the kept file at `kept` set aside beside it, once: one set aside already with the same content is it. */
+const setAside = async (one: FileAt, kept: string): Promise<void> => {
+  const name = `${kept}.superseded-${Math.trunc(one.info.mtimeMs)}`;
+  for (let more = 1; ; more += 1) {
+    const to = more === 1 ? name : `${name}-${more}`;
+    if (await nameNew(one.path, to)) {
+      return;
+    }
+    const info = await at(to);
+    if (info && (await versionsOf(one, { info, path: to })) === "same") {
+      return;
+    }
   }
 };
 
-/** Whether the transcript at `now` is `was` gone on: as long at least, from the same beginning. */
-const goesOnFrom = async (
-  now: string,
-  nowSize: number,
-  was: string,
-  wasSize: number
-): Promise<boolean> =>
-  nowSize >= wasSize &&
-  (await headOf(now, wasSize)).equals(await headOf(was, wasSize));
+/**
+ * The two versions of one file made one by the table (module doc): `dir` as
+ * it stands in the conversation's dir, `kept` as it is kept. `runs`: a
+ * process may write `dir`, which is then the one that goes on, and is not
+ * replaced.
+ */
+const settle = async (
+  dir: FileAt,
+  kept: FileAt,
+  runs: boolean
+): Promise<void> => {
+  if (looksSame(dir.info, kept.info)) {
+    return;
+  }
+  switch (await versionsOf(dir, kept)) {
+    case "same":
+      // A copy whose times moved: read no more until they do again.
+      await utimes(kept.path, dir.info.atime, dir.info.mtime);
+      return;
+    case "first":
+      await nameOver(dir.path, kept.path);
+      return;
+    case "second":
+      if (!runs) {
+        await replaceInDir(kept, dir);
+      }
+      return;
+    case "apart":
+      if (runs || dir.info.mtimeMs >= kept.info.mtimeMs) {
+        await setAside(kept, kept.path);
+        await nameOver(dir.path, kept.path);
+      } else {
+        await setAside(dir, kept.path);
+        await replaceInDir(kept, dir);
+      }
+  }
+};
 
 /**
- * The file at `from` kept as `to`. One Claude Code replaced rather than
- * appended to is another file by now: its new one is taken. A transcript
- * that does not go on from the one kept (Claude Code began it again after a
- * sweep took the first from under it) leaves that one beside it, set aside
- * as Claude Code names one (`.superseded-<ms>`).
+ * `kept` put in the place of `dir`, which it was read to hold all of, or
+ * which is set aside. One written in since is left for the next look; what
+ * is written between that look and the rename goes on in the file set aside,
+ * or is lost with one `kept` went on from: no call closes that.
  */
+const replaceInDir = async (kept: FileAt, dir: FileAt): Promise<void> => {
+  await staged(kept.path, dir.path, async (made) => {
+    const now = await at(dir.path);
+    if (now?.size === dir.info.size && now.mtimeMs === dir.info.mtimeMs) {
+      await rename(made, dir.path);
+    }
+  });
+};
+
+/** The file at `from`, in the conversation's dir, kept as `to`. */
 const keepFile = async (
   from: string,
   to: string,
-  transcript: boolean
+  runs: boolean
 ): Promise<void> => {
-  const here = await at(from);
-  if (!here?.isFile()) {
+  const info = await at(from);
+  if (!info?.isFile()) {
     return;
   }
   const held = await at(to);
-  if (held && same(here, held)) {
-    return;
+  if (held) {
+    await settle({ info, path: from }, { info: held, path: to }, runs);
+  } else {
+    await nameNew(from, to);
   }
-  if (
-    held &&
-    transcript &&
-    !(await goesOnFrom(from, here.size, to, held.size))
-  ) {
-    await rename(to, `${to}.superseded-${Math.trunc(held.mtimeMs)}`);
-  }
-  await staged(from, to, (made) => rename(made, to));
 };
 
 /** What is at `from`, a file or a folder with all in it, kept as `to`; a link is passed by, as Claude Code's sweep does. What a sweep takes meanwhile is kept already, or gone. */
 const keepTree = async (
   from: string,
   to: string,
-  transcript = false
+  runs: boolean
 ): Promise<void> => {
   if (!(await at(from))?.isDirectory()) {
-    await keepFile(from, to, transcript).catch(unlessGone(undefined));
+    await keepFile(from, to, runs).catch(unlessGone(undefined));
     return;
   }
   for (const name of await readdir(from).catch(unlessGone<string[]>([]))) {
-    await keepTree(join(from, name), join(to, name));
+    await keepTree(join(from, name), join(to, name), runs);
   }
 };
 
-/** The kept file `held` put at `to`, where nothing stands: never over what Claude Code has made there since. */
+/** What a session is put back for: to be `used`, or `whole`, to be let go of where it is kept. */
+type Purpose = "use" | "whole";
+
+/** How {@link putBackTree} puts back. */
+interface PutBack {
+  /** What `to` lacks is put there; else only what both have is settled. */
+  readonly adds: boolean;
+  /** What is put there counts from now. */
+  readonly dated: boolean;
+  readonly purpose: Purpose;
+  readonly runs: boolean;
+}
+
+/** The kept file `held` put at `to`, or settled with what stands there ({@link settle}). */
 const putBack = async (
   held: string,
   to: string,
-  dated: boolean
+  { adds, dated, runs }: PutBack
 ): Promise<void> => {
-  if (await at(to)) {
+  const kept = await at(held);
+  if (!kept?.isFile()) {
     return;
   }
-  await staged(held, to, async (made) => {
-    try {
-      await link(made, to);
-    } catch (error) {
-      if (errnoCode(error) === "EEXIST") {
-        return;
-      }
-      if (!NO_LINK.has(errnoCode(error))) {
-        throw error;
-      }
-      await rename(made, to);
+  if (!(await at(to))) {
+    if (!(adds && (await nameNew(held, to)))) {
+      return;
     }
     if (dated) {
       const now = new Date();
       await utimes(to, now, now);
     }
-  });
+    return;
+  }
+  const info = await at(to);
+  if (info?.isFile()) {
+    await settle({ info, path: to }, { info: kept, path: held }, runs);
+  }
 };
 
-/** What is kept at `held`, a file or a folder, put at `to` wherever `to` lacks it. */
+/** What is kept at `held`, a file or a folder, put at `to` ({@link putBack}). */
 const putBackTree = async (
   held: string,
   to: string,
-  dated: boolean
+  how: PutBack
 ): Promise<void> => {
   const info = await at(held);
   if (!info?.isDirectory()) {
-    await putBack(held, to, dated);
+    await putBack(held, to, how);
     return;
   }
   const standing = await at(to);
   for (const name of await readdir(held)) {
-    if (!(standing && name === READ_ONCE && (await at(join(to, name))))) {
-      await putBackTree(join(held, name), join(to, name), dated);
-    }
+    const adds =
+      how.adds &&
+      (how.purpose === "whole" ||
+        !(standing && name === READ_ONCE && (await at(join(to, name)))));
+    await putBackTree(join(held, name), join(to, name), { ...how, adds });
   }
 };
 
@@ -282,46 +392,56 @@ const inProjects = (entry: string): boolean => entry.startsWith("projects/");
 const under = (entry: string, slug: string | undefined): string =>
   slug && inProjects(entry) ? join("projects", slug, basename(entry)) : entry;
 
-/** What a session is put back whole for: to be used, or to be Claude Code's to clean up. */
-type Purpose = "over" | "use";
+/** What is kept of a session, and the project folder its transcript stands in now; none when a sweep took it. */
+interface Held {
+  readonly entries: readonly string[];
+  readonly slug: string | undefined;
+}
+
+/** Where the kept `entry` of a session belongs in `configDir`: where it stands, else under the project folder its transcript is in. */
+const placeOf = async (
+  configDir: string,
+  entry: string,
+  slug: string | undefined
+): Promise<string> => {
+  const own = join(configDir, entry);
+  return (await at(own)) ? own : join(configDir, under(entry, slug));
+};
 
 /**
- * Session `sessionId` whole again in `configDir`, from what is kept of it
- * (`held`): its transcript with its folder and its other entries, each only
- * where it no longer stands. `slug`: the project folder its transcript
- * stands in now; none when a sweep took it. A folder a sweep takes whole is
- * put back only once it is gone: what a session took out of one that stands
- * stays out.
- *
- * For `use`, a stored output or a list counts from now, so the next sweep
- * leaves it, and the copies Claude Code set aside of a transcript that
- * stands stay where they are kept, as nothing reads them. The transcript
- * keeps its time.
+ * Session `sessionId` made one in `configDir` and where it is kept, by the
+ * table (module doc). A folder a sweep takes whole is put back for `use`
+ * only once it is gone: what a session took out of one that stands stays
+ * out. What is put back for it counts from now, a stored output or a list,
+ * so the next sweep leaves it; the transcript keeps its time. The copies set
+ * aside of a transcript that stands stay where they are kept then, as
+ * nothing reads them.
  */
 const complete = async (
   configDir: string,
   sessionId: string,
-  { held, slug }: { held: readonly string[]; slug: string | undefined },
-  purpose: Purpose
+  { entries, slug }: Held,
+  { purpose, runs }: Pick<PutBack, "purpose" | "runs">
 ): Promise<void> => {
-  const kept = keptClaudeDir();
-  for (const entry of held) {
-    const from = join(kept, entry);
-    const own = join(configDir, entry);
-    const to = (await at(own)) ? own : join(configDir, under(entry, slug));
-    if (!inProjects(entry)) {
-      if (!(await at(to))) {
-        await putBackTree(from, to, purpose === "use");
-      }
-    } else if (basename(entry) === sessionId) {
-      await putBackTree(from, to, purpose === "use");
-    } else if (
-      isTranscript(entry, sessionId) ||
-      slug === undefined ||
-      purpose === "over"
-    ) {
-      await putBack(from, to, false);
+  const adds = async (entry: string, to: string): Promise<boolean> => {
+    if (purpose === "whole" || isTranscript(entry, sessionId)) {
+      return true;
     }
+    if (!inProjects(entry)) {
+      return !(await at(to));
+    }
+    return basename(entry) === sessionId || slug === undefined;
+  };
+  for (const entry of entries) {
+    const to = await placeOf(configDir, entry, slug);
+    await putBackTree(join(keptClaudeDir(), entry), to, {
+      adds: await adds(entry, to),
+      dated:
+        purpose === "use" &&
+        (!inProjects(entry) || basename(entry) === sessionId),
+      purpose,
+      runs,
+    });
   }
 };
 
@@ -356,9 +476,11 @@ export const bringBack = async (
   configDir: string,
   sessionId: string
 ): Promise<void> => {
-  const held = await keptOf(sessionId);
-  const slug = await slugIn(configDir, sessionId);
-  await complete(configDir, sessionId, { held, slug }, "use");
+  const held = {
+    entries: await keptOf(sessionId),
+    slug: await slugIn(configDir, sessionId),
+  };
+  await complete(configDir, sessionId, held, { purpose: "use", runs: false });
   await used(await transcriptIn(configDir, sessionId));
 };
 
@@ -373,25 +495,156 @@ const dropEmpty = async (entries: readonly string[]): Promise<void> => {
   }
 };
 
-/** What is kept of a session, `entries` in {@link keptClaudeDir}, let go of. */
-const letGo = async (entries: readonly string[]): Promise<void> => {
+/** Everything kept of session `sessionId` deleted, whatever else holds it: the person's delete, and nothing else. */
+const dropKept = async (sessionId: string): Promise<void> => {
+  const entries = await keptOf(sessionId);
   for (const entry of entries) {
     await removeTree(join(keptClaudeDir(), entry));
   }
   await dropEmpty(entries);
 };
 
-/** Everything kept of session `sessionId` deleted: the person deleted it, or it went to another machine whole. For a caller that holds the session's files. */
-export const dropKept = async (sessionId: string): Promise<void> =>
-  letGo(await keptOf(sessionId));
+/** The first file of what is kept at `held` whose content `to` does not hold, itself or in a version that goes on from it. */
+const lackedAt = async (
+  held: string,
+  to: string
+): Promise<string | undefined> => {
+  const info = await at(held);
+  if (info?.isDirectory()) {
+    for (const name of await readdir(held)) {
+      const lacked = await lackedAt(join(held, name), join(to, name));
+      if (lacked) {
+        return lacked;
+      }
+    }
+    return;
+  }
+  if (!info?.isFile()) {
+    return;
+  }
+  const there = await at(to);
+  if (!there?.isFile()) {
+    return to;
+  }
+  const versions = await versionsOf(
+    { info: there, path: to },
+    { info, path: held }
+  );
+  return versions === "same" || versions === "first" ? undefined : to;
+};
 
-/** Every file config dir `dir` holds of conversation `sessionId` deleted, as it was `read`. */
+/** The first file `configDir` does not hold of what is kept of a session. */
+const lackedOf = async (
+  configDir: string,
+  { entries, slug }: Held
+): Promise<string | undefined> => {
+  for (const entry of entries) {
+    const lacked = await lackedAt(
+      join(keptClaudeDir(), entry),
+      await placeOf(configDir, entry, slug)
+    );
+    if (lacked) {
+      return lacked;
+    }
+  }
+};
+
+/** What is kept of a session let go of, once `configDir` holds the content of every file of it; else none goes, and it is thrown. */
+const letGo = async (configDir: string, held: Held): Promise<void> => {
+  const lacked = await lackedOf(configDir, held);
+  if (lacked) {
+    throw new Error(`${lacked} doesn't hold what is kept of it`);
+  }
+  for (const entry of held.entries) {
+    await removeTree(join(keptClaudeDir(), entry));
+  }
+  await dropEmpty(held.entries);
+};
+
+/** `entries` of session `sessionId`, and what was set aside beside them since they were read. */
+const withSetAside = async (
+  sessionId: string,
+  entries: readonly string[]
+): Promise<string[]> => {
+  const all = new Set(entries);
+  for (const folder of new Set(entries.filter(inProjects).map(dirname))) {
+    for (const item of await entriesOf(join(keptClaudeDir(), folder))) {
+      if (projectEntryOwner(item) === sessionId) {
+        all.add(join(folder, item.name));
+      }
+    }
+  }
+  return [...all];
+};
+
+/** Session `sessionId` whole in `configDir`, every version kept of each file of it: what is kept, as it is then. */
+const makeWhole = async (
+  configDir: string,
+  sessionId: string,
+  held: Held
+): Promise<Held> => {
+  const how = { purpose: "whole" as const, runs: false };
+  await complete(configDir, sessionId, held, how);
+  const whole = {
+    entries: await withSetAside(sessionId, held.entries),
+    slug: held.slug ?? (await slugIn(configDir, sessionId)),
+  };
+  await complete(configDir, sessionId, whole, how);
+  return whole;
+};
+
+/** Session `sessionId`, about to go to another machine from `configDir`, whole there. For a caller that holds the session's files. */
+export const bringWhole = async (
+  configDir: string,
+  sessionId: string
+): Promise<void> => {
+  await makeWhole(configDir, sessionId, {
+    entries: await keptOf(sessionId),
+    slug: await slugIn(configDir, sessionId),
+  });
+};
+
+/** What is kept of session `sessionId`, which went to another machine as `configDir` holds it, let go of ({@link letGo}). For a caller that holds the session's files. */
+export const letGoMoved = async (
+  configDir: string,
+  sessionId: string
+): Promise<void> =>
+  letGo(configDir, {
+    entries: await keptOf(sessionId),
+    slug: await slugIn(configDir, sessionId),
+  });
+
+/** What the machine holds of `sessions`, `also` in the dirs named beside every config dir, read on the stores thread. */
+const readNow = (
+  sessions: readonly string[],
+  also: readonly string[] = []
+): Promise<SessionsRead> =>
+  storeWork("claude.entries", {
+    dirs: [...new Set([...claudeConfigDirs(), ...also])],
+    sessions: [...sessions],
+  });
+
+/** Whether conversation `sessionId`, not found in `configDir`, is gone. */
+export const absentFromDir = async (
+  configDir: string,
+  sessionId: string
+): Promise<Absence> =>
+  absentIn(await readNow([sessionId], [configDir]), sessionId, configDir);
+
+/** A lookup of conversation `sessionId` found it nowhere: null, or thrown while a place it was last seen in can't be read ({@link StoreUnread}). */
+export const notHeldHere = async (sessionId: string): Promise<null> => {
+  const { seen } = await readNow([sessionId]);
+  return notHeld("claude", absenceOf(seen.get(sessionId), []));
+};
+
+/** Every file config dir `dir` holds of conversation `sessionId` deleted, as it was `read`; whether it held any. */
 const deleteIn = async (
   dir: string,
   sessionId: string,
   { index, stored }: StoredRead
-): Promise<void> => {
-  for (const entry of index.get(sessionId) ?? []) {
+): Promise<boolean> => {
+  const entries = index.get(sessionId) ?? [];
+  for (const entry of entries) {
     await removeTree(join(dir, entry));
   }
   // One in a project folder that is a link is none of the entries.
@@ -402,14 +655,17 @@ const deleteIn = async (
     await removeTree(join(dirname(linked), sessionId));
     await removeTree(linked);
   }
+  return entries.length > 0 || linked !== null;
 };
 
 /**
  * Conversation `sessionId` deleted, as the person asked: every file of it in
  * every config dir here, and what is kept of it, so nothing brings it back.
- * `accountId`: the account whose dir it is in. Found in no dir, it is done
- * once that dir could have shown it, and waits while it can't
- * (conversation-store.ts).
+ * `accountId`: the account it ran on last, where the asker knows it. Done
+ * once every place that held files of it was read and holds none; thrown
+ * while one can't be ({@link StoreUnread}), and asked again. Which dirs held
+ * its transcript is on record; what lies beside `projects/` is not, so any
+ * such folder that did not read is waited for.
  */
 export const deleteConversation = (
   sessionId: string,
@@ -418,39 +674,74 @@ export const deleteConversation = (
   withSession(sessionId, async () => {
     const own =
       accountId === undefined ? undefined : sessionConfigDir({ accountId });
-    const dirs = new Set([...claudeConfigDirs(), ...(own ? [own] : [])]);
-    const read = await storeWork("claude.entries", {
-      dirs: [...dirs],
-      sessions: [sessionId],
-    });
-    for (const [dir, one] of read) {
-      await deleteIn(dir, sessionId, one);
+    const read = await readNow([sessionId], own ? [own] : []);
+    let found = false;
+    for (const [dir, one] of read.dirs) {
+      found = (await deleteIn(dir, sessionId, one)) || found;
     }
     await dropKept(sessionId);
-    const looks = [...read];
-    if (!looks.some(([, { stored }]) => stored.has(sessionId))) {
-      provenAbsent(
-        "claude",
-        looks
-          .map(([dir, { failed, unread }]) => (dir === own ? unread : failed))
-          .find((why) => why !== undefined)
-      );
+    if (!found) {
+      provenAbsent("claude", absentIn(read, sessionId, own));
+    }
+    const why =
+      read.seen.get(sessionId) ??
+      [...read.dirs.values()]
+        .map(({ sides }) => sides)
+        .find((one) => one !== undefined);
+    if (why !== undefined) {
+      throw new StoreUnread("claude", why);
     }
   });
 
-/** Session `one`, whose work is over, given back to Claude Code's clean-up: put back whole where a sweep took something, and only then let go of. Nothing where its dir was not read whole (`unread`): what is put into the folder of a disk that is away is not where it belongs. */
-const release = async (
+/** What is at `path`, a file or a folder with all in it, used now. */
+const dateTree = async (path: string, now: Date): Promise<void> => {
+  const info = await at(path);
+  if (!info || info.isSymbolicLink()) {
+    return;
+  }
+  if (info.isDirectory()) {
+    for (const name of await readdir(path)) {
+      await dateTree(join(path, name), now);
+    }
+  }
+  await utimes(path, now, now);
+};
+
+/** Why a config dir, as it was read, is not known to be the one its conversations are in: another stands in its place, it holds none and never did, or it did not read. */
+const notThere = (read: StoredRead | undefined): string | undefined =>
+  read?.look.away ?? read?.look.never ?? read?.look.faults.get("");
+
+/** How a conversation is handed back: `over`, its files with the times they have; `left`, its row gone, counting from now. */
+type HandedBack = "left" | "over";
+
+/**
+ * Session `one` given back to Claude Code's clean-up: whole in its dir, and
+ * only then let go of where it is kept. `away`: why its dir is not known to
+ * be the one it belongs in ({@link notThere}). Nothing is put there then, as
+ * the folder of a disk that is away is covered once the disk is back, and
+ * one left waits even where that folder has all of it.
+ */
+const handBack = async (
   one: StoredConversation,
-  held: readonly string[],
-  unread: string | undefined
+  held: Held,
+  as: HandedBack,
+  away: string | undefined
 ): Promise<void> => {
   const configDir = sessionConfigDir(one);
-  if (unread !== undefined) {
-    throw new Error(unread);
+  if (
+    away !== undefined &&
+    (as === "left" || (await lackedOf(configDir, held)) !== undefined)
+  ) {
+    throw new Error(away);
   }
-  const slug = await slugIn(configDir, one.sessionId);
-  await complete(configDir, one.sessionId, { held, slug }, "over");
-  await letGo(held);
+  const whole = await makeWhole(configDir, one.sessionId, held);
+  if (as === "left") {
+    const now = new Date();
+    for (const entry of whole.entries) {
+      await dateTree(await placeOf(configDir, entry, whole.slug), now);
+    }
+  }
+  await letGo(configDir, whole);
 };
 
 /** What is kept of a conversation (`held`) kept under the project folder it is in now, `slug`, once it left the one it was kept under: its project's folder moved. What stands in its dir where it is kept (`standing`) stays. */
@@ -460,21 +751,27 @@ const followed = async (
   standing: readonly string[]
 ): Promise<string[]> => {
   const kept = keptClaudeDir();
-  const now: string[] = [];
+  const now = new Set<string>();
   const left: string[] = [];
   for (const entry of held) {
     const to = standing.includes(entry) ? entry : under(entry, slug);
-    if (to === entry || (await at(join(kept, to)))) {
-      now.push(entry);
+    now.add(to);
+    if (to === entry) {
       continue;
     }
-    await makeFolder(dirname(join(kept, to)), { mode: 0o700 });
-    await rename(join(kept, entry), join(kept, to));
-    now.push(to);
+    const from = join(kept, entry);
+    if (await at(join(kept, to))) {
+      // Kept under both: made one, as two versions of a file are.
+      await keepTree(from, join(kept, to), false);
+      await removeTree(from);
+    } else {
+      await makeFolder(dirname(join(kept, to)), { mode: 0o700 });
+      await rename(from, join(kept, to));
+    }
     left.push(entry);
   }
   await dropEmpty(left);
-  return now;
+  return [...now];
 };
 
 /**
@@ -488,26 +785,28 @@ const keep = async (
   held: readonly string[]
 ): Promise<boolean> => {
   const configDir = sessionConfigDir(one);
-  const { sessionId } = one;
+  const { running, sessionId } = one;
+  const runs = running === true;
   const transcript = standing.find((entry) => isTranscript(entry, sessionId));
   const slug =
     transcript && (await at(join(configDir, transcript)))
       ? basename(dirname(transcript))
       : undefined;
-  const now = await followed(held, slug, standing);
+  const entries = await followed(held, slug, standing);
   for (const entry of standing) {
-    await keepTree(
-      join(configDir, entry),
-      join(keptClaudeDir(), entry),
-      isTranscript(entry, sessionId)
+    await keepTree(join(configDir, entry), join(keptClaudeDir(), entry), runs);
+  }
+  if (slug || runs) {
+    await complete(
+      configDir,
+      sessionId,
+      { entries, slug },
+      { purpose: "use", runs }
     );
   }
-  if (slug || one.running) {
-    await complete(configDir, sessionId, { held: now, slug }, "use");
-  }
   const there =
-    transcript ?? now.find((entry) => isTranscript(entry, sessionId));
-  if (one.running && there) {
+    transcript ?? entries.find((entry) => isTranscript(entry, sessionId));
+  if (runs && there) {
     await used(join(configDir, there));
   }
   return there !== undefined;
@@ -519,115 +818,129 @@ const AT_ONCE = 8;
 /**
  * What the machine's dirs, as they were `read`, say of the conversations the
  * hub names, where it is not what the hub has marked (`one.gone`): `found`,
- * marked gone and there; `lost`, there no more. One is lost only by a look
- * that could have found it: its own dir read whole, and none of the others,
- * nor what is kept, failing to read. Any other is said nothing of.
+ * marked gone and there; `lost`, there no more ({@link absentIn}). One whose
+ * files something moves as they are read is said nothing of.
  */
 const lookedFor = (
   { keep: stay, over }: KeepConversationsRequest,
-  read: ReadonlyMap<string, StoredRead>
+  read: SessionsRead,
+  since: TurnsSince
 ): { found: string[]; lost: string[] } => {
-  const dirs = [...read.values()];
-  const readable = dirs.every((dir) => dir.failed === undefined);
+  const dirs = [...read.dirs.values(), read.kept];
   const found: string[] = [];
   const lost: string[] = [];
   for (const one of [...stay, ...over]) {
     const { gone, sessionId } = one;
-    const there = dirs.some((dir) => dir.stored.has(sessionId));
-    if (there && gone) {
-      found.push(sessionId);
-    } else if (!(there || gone) && readable) {
-      const own = read.get(sessionConfigDir(one));
-      if (own && own.unread === undefined) {
-        lost.push(sessionId);
+    if (dirs.some((dir) => dir.stored.has(sessionId))) {
+      if (gone) {
+        found.push(sessionId);
       }
+    } else if (
+      !(gone || since.touched(sessionId)) &&
+      absentIn(read, sessionId, sessionConfigDir(one)).proven
+    ) {
+      lost.push(sessionId);
     }
   }
   return { found, lost };
 };
 
+/** One pass over a machine's conversations at a time: what one read, another would have moved. */
+const passes = makeLock();
+
 /**
  * The conversations the hub names kept or let go of, and what the machine
  * has of them ({@link CONTROL_KEEP_CONVERSATIONS}), each by itself: one that
- * fails says why and the rest go on. The dirs are read on the stores thread,
- * as a listing's walk of them is (catalog-index.ts), and each session's
- * files are held only while they are its turn.
+ * fails says why and the rest go on. The dirs are read once, on the stores
+ * thread, as a listing's walk of them is (catalog-index.ts), and each
+ * session's files are held only while they are its turn; one whose files
+ * something else had in hand since that read is read again in its turn.
  */
-export const keepConversations = async (
+export const keepConversations = (
+  request: KeepConversationsRequest
+): Promise<ConversationsKept> => passes.run(() => keepNow(request));
+
+const keepNow = async (
   request: KeepConversationsRequest
 ): Promise<ConversationsKept> => {
-  const kept = keptClaudeDir();
-  const named = [...request.keep, ...request.over];
-  const read = await storeWork("claude.entries", {
-    // A deletion alone asks what is kept, and nothing of the dirs.
-    dirs:
-      named.length === 0
-        ? [kept]
-        : [
-            ...new Set([
-              kept,
-              ...claudeConfigDirs(),
-              ...named.map(sessionConfigDir),
-            ]),
-          ],
-    sessions: [...request.deleted, ...named.map((one) => one.sessionId)],
-  });
-  const heldOf = (sessionId: string): string[] =>
-    read.get(kept)?.index.get(sessionId) ?? [];
+  const named = [...request.keep, ...request.over, ...request.left];
+  const since = turnsFromNow();
+  const read = await readNow(
+    named.map((one) => one.sessionId),
+    named.map(sessionConfigDir)
+  );
+  const looked = lookedFor(request, read, since);
   const failed: ConversationsKept["failed"] = [];
-  /** `work` on session `sessionId`'s files; false, and said, when it fails. */
-  const done = (
-    sessionId: string,
-    work: () => Promise<boolean>
+  /** `work` on the files of `one`, by what they are now; false, and said, when it fails. */
+  const inTurn = <T extends StoredConversation>(
+    one: T,
+    work: (one: T, now: SessionsRead) => Promise<boolean>
   ): Promise<boolean> =>
-    withSession(sessionId, work).catch((error: unknown) => {
+    withSession(one.sessionId, async () =>
+      work(
+        one,
+        since.ended(one.sessionId)
+          ? await readNow([one.sessionId], [sessionConfigDir(one)])
+          : read
+      )
+    ).catch((error: unknown) => {
       failed.push({
         error: error instanceof Error ? error.message : String(error),
-        sessionId,
+        sessionId: one.sessionId,
       });
       return false;
     });
+  const heldOf = (sessionId: string, now: SessionsRead): string[] => {
+    if (now.kept.failed !== undefined) {
+      throw new Error(now.kept.failed);
+    }
+    return now.kept.index.get(sessionId) ?? [];
+  };
   const stay = await listingRead(
     request.keep,
-    (one) =>
-      done(one.sessionId, () =>
+    (asked) =>
+      inTurn(asked, (one, now) =>
         keep(
           one,
-          read.get(sessionConfigDir(one))?.index.get(one.sessionId) ?? [],
-          heldOf(one.sessionId)
+          now.dirs.get(sessionConfigDir(one))?.index.get(one.sessionId) ?? [],
+          heldOf(one.sessionId, now)
         )
       ),
     AT_ONCE
   );
-  const over = request.over.filter((one) => heldOf(one.sessionId).length > 0);
-  const deleted = request.deleted.filter((id) => heldOf(id).length > 0);
-  const gone = await listingRead(
-    [
-      ...over.map((one) => ({
-        sessionId: one.sessionId,
-        work: () =>
-          release(
+  const handing = (as: HandedBack, ones: readonly StoredConversation[]) =>
+    listingRead(
+      ones,
+      (asked) =>
+        inTurn(asked, async (one, now) => {
+          const entries = heldOf(one.sessionId, now);
+          if (entries.length === 0) {
+            return false;
+          }
+          const configDir = sessionConfigDir(one);
+          const slug = await slugIn(configDir, one.sessionId);
+          await handBack(
             one,
-            heldOf(one.sessionId),
-            read.get(sessionConfigDir(one))?.unread
-          ),
-      })),
-      ...deleted.map((sessionId) => ({
-        sessionId,
-        work: () => letGo(heldOf(sessionId)),
-      })),
-    ],
-    ({ sessionId, work }) =>
-      done(sessionId, async () => {
-        await work();
-        return true;
-      }),
-    AT_ONCE
-  );
+            { entries, slug },
+            as,
+            notThere(now.dirs.get(configDir))
+          );
+          return true;
+        }),
+      AT_ONCE
+    );
+  const released = [
+    ...(await handing(
+      "over",
+      // Most were let go of long ago, and take no turn.
+      request.over.filter(({ sessionId }) => read.kept.index.has(sessionId))
+    )),
+    ...(await handing("left", request.left)),
+  ];
   return {
-    ...lookedFor(request, read),
+    ...looked,
     failed,
     kept: stay.filter(Boolean).length,
-    released: gone.filter(Boolean).length,
+    released: released.filter(Boolean).length,
   };
 };

@@ -11,7 +11,13 @@
  *   its transcript reads them all.
  * - **Over:** any other delegate's, a summariser's, and a discarded
  *   session's: Claude Code cleans those up by its own period.
- * - **Deleted:** those the person deleted.
+ * - **Left:** one whose session's row is gone while its files stay, as a
+ *   project's delete says of its sessions' transcripts: handed back whole, and
+ *   named until its machine has done it.
+ *
+ * None of these takes the last copy of one: a deletion the person asked for
+ * is asked of the machine by itself, conversation by conversation
+ * (`DELETE_SESSION`, session-lifecycle.ts), and nothing here speaks of it.
  *
  * A conversation two sessions hold stays while either has to. One the hub
  * has no row of is named in none, and its machine leaves it as it is.
@@ -48,6 +54,9 @@ import { nextTurn } from "./next-turn";
 
 /** How often each connected machine is told again. Ours: a file is safe once it was named, and the least period Claude Code takes is a day. */
 const KEEP_EVERY_MS = HOUR_MS;
+
+/** How long after a row goes its machine is told, so the rows a project's delete drops one after another are told as one: each telling has the machine read every dir. Ours. */
+const HAND_BACK_AFTER_MS = 2000;
 
 /** The statuses whose session may have a process that reads its files. */
 const RUNS: ReadonlySet<InstanceStatus> = new Set([
@@ -167,10 +176,8 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
       }
     }
     return {
-      deleted: db.keptConversations
-        .purged(machineId)
-        .filter((sessionId) => !(keep.has(sessionId) || over.has(sessionId))),
       keep: [...keep.values()],
+      left: db.keptConversations.left(machineId),
       over: [...over.values()].filter(({ sessionId }) => !keep.has(sessionId)),
     };
   };
@@ -184,9 +191,17 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
   ): Effect.Effect<void> =>
     Effect.tryPromise({
       try: async () => {
+        const asked = of(requestOf(machineId));
         const answer = await call(machineId, CONTROL_KEEP_CONVERSATIONS, [
-          of(requestOf(machineId)),
+          asked,
         ]);
+        const failed = new Set(answer.failed.map((one) => one.sessionId));
+        db.keptConversations.handedBack(
+          machineId,
+          asked.left
+            .map((one) => one.sessionId)
+            .filter((sessionId) => !failed.has(sessionId))
+        );
         seen(machineId, answer.found ?? []);
         await gone(machineId, answer.lost ?? []);
         return answer;
@@ -230,16 +245,32 @@ export const createKeptConversations = (deps: KeptConversationsDeps) => {
     )
   );
 
+  /** The machines about to be told what is left on them. */
+  const handing = new Set<string>();
+
   return {
     /** Machine `machineId` connected: told all of it. */
     connected: (machineId: string): void => {
       lifetime.fork("conversations kept", tell(machineId));
     },
-    /** The person deleted a session on `machineId`: what is kept of it goes at once, the conversations it went on from too. */
-    deleted: (machineId: string): void => {
+    /** A session's row on `machineId` is gone: where its files stay, they are handed back now. */
+    rowGone: (machineId: string): void => {
+      if (
+        handing.has(machineId) ||
+        !online().includes(machineId) ||
+        db.keptConversations.left(machineId).length === 0
+      ) {
+        return;
+      }
+      handing.add(machineId);
       lifetime.fork(
-        "deleted conversations let go",
-        tell(machineId, ({ deleted }) => ({ deleted, keep: [], over: [] }))
+        "left conversations handed back",
+        Effect.sync(() => handing.delete(machineId)).pipe(
+          Effect.andThen(
+            tell(machineId, ({ left }) => ({ keep: [], left, over: [] }))
+          ),
+          Effect.delay(HAND_BACK_AFTER_MS)
+        )
       );
     },
     seen,

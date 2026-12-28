@@ -9,9 +9,10 @@
  * account ({@link CONTROL_CARRY_SESSIONS}), an account dir that goes carries
  * its sessions out first ({@link retireConfigDir}), and the agent's start
  * carries every session the hub names into its row's dir. A carry leaves
- * nothing behind: each entry is moved, and an entry the destination already
- * has keeps the newer copy under its name and the older beside it, set aside
- * the way Claude Code sets a transcript aside (`.superseded-<ms>`).
+ * nothing behind: each entry is moved, and of an entry the destination
+ * already has, the copy that goes on from the other stands. Where neither
+ * does, the newer has the name and the older is beside it, set aside the way
+ * Claude Code sets a transcript aside (`.superseded-<ms>`).
  */
 
 import { cp, lstat, readdir, rmdir } from "node:fs/promises";
@@ -22,19 +23,20 @@ import {
   projectSlug,
   sessionConfigDir,
 } from "@cawco/core/paths/claude";
-import type { Effect } from "effect";
 import {
-  carrying,
+  claudeStore,
   entriesOf,
   indexConfigDir,
   projectEntryOwner,
   type SessionIndex,
   transcriptIn,
+  withSessions,
 } from "./claude-entries";
 import { bringBack } from "./claude-kept";
-import { runPromise } from "./daemon-runtime";
-import { fromPromise } from "./rejected";
+import { refuseAway } from "./conversation-store";
+import { versionsOf } from "./file-versions";
 import { endMove, relocate, sameEntry, samePlace } from "./relocate";
+import { removeTree } from "./remove-tree";
 
 /** A session or account id as a path segment: a plain token, never `..`. */
 const TOKEN = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/u;
@@ -42,9 +44,10 @@ const TOKEN = /^(?!\.{1,2}$)[A-Za-z0-9._-]{1,128}$/u;
 /**
  * Moves `from` to `to`. What `to` holds already, whole, as a move cut short
  * leaves it, only goes from `from`. A folder both have is merged entry by
- * entry; a file both have keeps the newer under its name and the older beside
- * it as `<name>.superseded-<ms>`, so nothing either held is lost. Where a link
- * makes the two one place, it is there already.
+ * entry; of a file both have, the one that goes on from the other stands
+ * (file-versions.ts), else the newer under its name and the older beside it as
+ * `<name>.superseded-<ms>`, so nothing either held is lost. Where a link makes
+ * the two one place, it is there already.
  */
 const moveEntry = async (from: string, to: string): Promise<void> => {
   if (await samePlace(from, to)) {
@@ -66,6 +69,20 @@ const moveEntry = async (from: string, to: string): Promise<void> => {
     }
     await rmdir(from);
     return;
+  }
+  if (here.isFile() && there.isFile()) {
+    const versions = await versionsOf(
+      { info: here, path: from },
+      { info: there, path: to }
+    );
+    if (versions === "first") {
+      await relocate(from, to);
+      return;
+    }
+    if (versions !== "apart") {
+      await removeTree(from);
+      return;
+    }
   }
   const aside = `${to}.superseded-${Date.now()}`;
   if (here.mtimeMs > there.mtimeMs) {
@@ -171,15 +188,9 @@ const carryOne = async (
 export const carrySessions = (
   requests: readonly CarryRequest[]
 ): Promise<Map<string, Carried>> =>
-  // Every session's turn, taken in one order, so two carries that name the
-  // same sessions never each hold one the other waits for.
-  runPromise(
-    [...new Set(requests.map((request) => request.sessionId))]
-      .sort()
-      .reduceRight<Effect.Effect<Map<string, Carried>, unknown>>(
-        (inner, sessionId) => carrying.withLock(sessionId, inner),
-        fromPromise(() => carryNow(requests))
-      )
+  withSessions(
+    requests.map((request) => request.sessionId),
+    () => carryNow(requests)
   );
 
 /** {@link carrySessions}' work, once nothing else moves or keeps these sessions' files. */
@@ -208,6 +219,9 @@ const carryNow = async (
         if (!entries?.length || (await sameEntry(dir, into))) {
           continue;
         }
+        // What is put into the folder of a disk that is away is covered once
+        // it is back, and nothing else has it.
+        await refuseAway(claudeStore(into));
         await carryOne(dir, into, request.sessionId, entries);
         index.delete(request.sessionId);
         carried.entries += entries.length;

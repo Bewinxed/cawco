@@ -4,6 +4,7 @@
  */
 
 import type { FleetDeniedTool } from "@cawco/core/fleet";
+import { CLAUDE } from "@cawco/core/harness/claude";
 import { and, eq, isNotNull, not, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import {
@@ -22,6 +23,7 @@ import {
   instanceAliases,
   instanceConversations,
   instances,
+  leftConversations,
   purgedSessions,
   SUPERVISOR_CONFIG_ID,
   supervisorConfig,
@@ -67,7 +69,9 @@ export const dbCore = (
    * key): find and Recent leave it out though its machine's index keeps its
    * words. Its current one and each it went on from (`instance_conversations`)
    * are on its machine; one a fold handed to the survivor, which reads it as
-   * its own earlier conversation, stays.
+   * its own earlier conversation, stays. A Claude one the person was not
+   * deleting stays on its machine, which is owed the word that it is left
+   * there (`left_conversations`).
    */
   const purgeConversations = (
     tx: Tx,
@@ -77,7 +81,9 @@ export const dbCore = (
     const named = [
       ...tx
         .select({
-          instanceId: instances.id,
+          accountId: instances.accountId,
+          endIntent: instances.endIntent,
+          harness: instances.harness,
           machineId: instances.machineId,
           sessionId: instances.sessionId,
         })
@@ -86,7 +92,9 @@ export const dbCore = (
         .all(),
       ...tx
         .select({
-          instanceId: instanceConversations.instanceId,
+          accountId: instanceConversations.accountId,
+          endIntent: instances.endIntent,
+          harness: instanceConversations.harness,
           machineId: instances.machineId,
           sessionId: instanceConversations.sessionId,
         })
@@ -97,8 +105,8 @@ export const dbCore = (
         )
         .where(inArray(instanceConversations.instanceId, ids))
         .all(),
-    ].flatMap(({ machineId, sessionId }) =>
-      sessionId ? [{ machineId, sessionId }] : []
+    ].flatMap(({ sessionId, ...one }) =>
+      sessionId ? [{ ...one, sessionId }] : []
     );
     const keys = [...new Set(named.map((one) => one.sessionId))];
     if (!isReadonlyArrayNonEmpty(keys)) {
@@ -123,12 +131,25 @@ export const dbCore = (
         going.has(id) || !sessionId ? [] : [sessionId]
       )
     );
-    const purgedAt = new Date();
-    const purged = named
-      .filter((one) => !held.has(one.sessionId))
-      .map((one) => ({ ...one, purgedAt }));
-    if (purged.length > 0) {
-      tx.insert(purgedSessions).values(purged).onConflictDoNothing().run();
+    const now = new Date();
+    for (const one of named) {
+      const { accountId, endIntent, harness, machineId, sessionId } = one;
+      if (held.has(sessionId)) {
+        continue;
+      }
+      tx.insert(purgedSessions)
+        .values({ machineId, purgedAt: now, sessionId })
+        .onConflictDoNothing()
+        .run();
+      if (harness === CLAUDE.kind && endIntent !== "delete-transcript") {
+        tx.insert(leftConversations)
+          .values({ accountId, leftAt: now, machineId, sessionId })
+          .onConflictDoUpdate({
+            set: { accountId, leftAt: now },
+            target: [leftConversations.machineId, leftConversations.sessionId],
+          })
+          .run();
+      }
     }
   };
 

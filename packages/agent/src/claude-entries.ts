@@ -8,7 +8,7 @@
 import type { Dirent } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { errnoCode, isGone } from "@cawco/core/absent";
+import { isGone } from "@cawco/core/absent";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import {
   keptClaudeDir,
@@ -16,7 +16,17 @@ import {
   SESSION_ENTRIES,
   type SessionEntry,
 } from "@cawco/core/paths/claude";
-import { holdsNone, type Unread } from "./conversation-store";
+import { Effect } from "effect";
+import {
+  type Absence,
+  absenceOf,
+  lastSeen,
+  recorded,
+  type StoreFolder,
+  type StoreLook,
+  type StoreWalk,
+  walkOf,
+} from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
 
@@ -105,83 +115,44 @@ interface DirRead {
   /** The first look in it that failed, for any reason but nothing being there. */
   failed?: unknown;
   index: SessionIndex;
-  /** The conversations whose transcripts it holds, by session id, those in a project folder that is a link too. */
-  stored: Set<string>;
-  /**
-   * Why a conversation it does not hold may be there all the same: a look in
-   * it failed, a link in it leads nowhere, or it holds no conversation at
-   * all, as the folder a disk stands in does while that disk is away (a
-   * project folder alone says nothing: a workspace's start makes one there,
-   * boundary/decisions.ts `keepSpill`). Absent: it was read whole, and a
-   * conversation it does not hold is not in it.
-   */
-  unread?: string;
+  /** The first look that failed beside `projects/`: what is there of each session is on no record. */
+  sides?: unknown;
 }
 
 const wordsOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
-/** The conversations in the project folder the link at `path` leads to, into `read`; one that leads nowhere is {@link DirRead.unread}. */
-const readLinked = async (path: string, read: DirRead): Promise<void> => {
-  try {
-    for (const name of await readdir(path)) {
-      if (name.endsWith(TRANSCRIPT)) {
-        read.stored.add(name.slice(0, -TRANSCRIPT.length));
+/** What `configDir` holds, whatever of it can be read. */
+const readConfigDir = async (configDir: string): Promise<DirRead> => {
+  const read: DirRead = { index: new Map() };
+  const look = (dir: string, side = false): Promise<Dirent[]> =>
+    entriesOf(dir).catch((error: unknown) => {
+      read.failed ??= error;
+      if (side) {
+        read.sides ??= error;
       }
-    }
-  } catch (error) {
-    // A link to a file is no project folder.
-    if (errnoCode(error) !== "ENOTDIR") {
-      read.unread ??= wordsOf(error);
-    }
-  }
-};
-
-/** Every transcript and transcript folder under `projects/`, into `read`. */
-const readProjects = async (
-  configDir: string,
-  read: DirRead,
-  look: (dir: string) => Promise<Dirent[]>
-): Promise<void> => {
-  const projects = join(configDir, "projects");
-  for (const project of await look(projects)) {
-    const at = join(projects, project.name);
-    if (project.isSymbolicLink()) {
-      await readLinked(at, read);
-    }
-    if (!project.isDirectory()) {
-      continue;
-    }
-    for (const item of await look(at)) {
-      const id = projectEntryOwner(item);
-      if (id) {
-        add(read.index, id, join("projects", project.name, item.name));
-        if (item.name === `${id}${TRANSCRIPT}`) {
-          read.stored.add(id);
+      return [];
+    });
+  const readProjects = async (): Promise<void> => {
+    const projects = join(configDir, "projects");
+    for (const project of await look(projects)) {
+      if (!project.isDirectory()) {
+        continue;
+      }
+      for (const item of await look(join(projects, project.name))) {
+        const id = projectEntryOwner(item);
+        if (id) {
+          add(read.index, id, join("projects", project.name, item.name));
         }
       }
     }
-  }
-  if (read.stored.size === 0) {
-    read.unread ??= holdsNone(projects);
-  }
-};
-
-/** What `configDir` holds, whatever of it can be read. */
-const readConfigDir = async (configDir: string): Promise<DirRead> => {
-  const read: DirRead = { index: new Map(), stored: new Set() };
-  const look = (dir: string): Promise<Dirent[]> =>
-    entriesOf(dir).catch((error: unknown) => {
-      read.failed ??= error;
-      read.unread ??= wordsOf(error);
-      return [];
-    });
+  };
   for (const entry of SESSION_ENTRIES) {
     if (entry.kind === "project") {
-      await readProjects(configDir, read, look);
+      await readProjects();
       continue;
     }
-    for (const item of await look(join(configDir, entry.root))) {
+    for (const item of await look(join(configDir, entry.root), true)) {
       const id = rootEntryOwner(entry, item);
       if (id) {
         add(read.index, id, join(entry.root, item.name));
@@ -202,38 +173,158 @@ export const indexConfigDir = async (
   return index;
 };
 
-/** A {@link DirRead} as the stores thread answers it, its failure in words. */
-export interface StoredRead extends DirRead {
+/** The transcripts of config dir `configDir`, one a conversation, those in a project folder that is a link too. */
+export const claudeStore = (configDir: string): StoreFolder => ({
+  depth: 1,
+  harness: "claude",
+  idOf: (name) =>
+    name.endsWith(TRANSCRIPT) ? name.slice(0, -TRANSCRIPT.length) : undefined,
+  root: join(configDir, "projects"),
+});
+
+/** What a config dir holds of the sessions asked of. */
+interface HeldRead {
+  /** The first look in it that failed ({@link DirRead.failed}), in words. */
   failed?: string;
+  index: SessionIndex;
+  /** {@link DirRead.sides}, in words. */
+  sides?: string;
+  /** The sessions whose transcripts it holds. */
+  stored: Set<string>;
 }
 
-/** Each of `dirs` as it was read, of `sessions` alone, each in one pass. Run on the stores thread (stores/ops.ts `claude.entries`): a machine's dirs hold thousands of project folders. */
+/** A config dir as the stores thread answers it: with what its transcripts come to as a store of conversations. */
+export interface StoredRead extends HeldRead {
+  look: StoreLook;
+}
+
+/** What the machine holds of the sessions asked of. */
+export interface SessionsRead {
+  /** Each config dir asked of. */
+  dirs: Map<string, StoredRead>;
+  /** What is kept of them ({@link keptClaudeDir}). */
+  kept: HeldRead;
+  /** Why a place each was last seen in can't be read, by session id. */
+  seen: Map<string, string>;
+}
+
+const heldOf = async (
+  dir: string,
+  { held }: StoreWalk,
+  asked: ReadonlySet<string>
+): Promise<HeldRead> => {
+  const { failed, index, sides } = await readConfigDir(dir);
+  return {
+    ...(failed === undefined ? {} : { failed: wordsOf(failed) }),
+    index: new Map([...index].filter(([sessionId]) => asked.has(sessionId))),
+    ...(sides === undefined ? {} : { sides: wordsOf(sides) }),
+    stored: new Set([...held.values()].flat()).intersection(asked),
+  };
+};
+
+/**
+ * Each of `dirs` as it was read, and what is kept, of `sessions` alone, each
+ * in one pass, and every conversation the dirs hold put on record
+ * (conversation-store.ts). Run on the stores thread (stores/ops.ts
+ * `claude.entries`): a machine's dirs hold thousands of project folders.
+ */
 export const readForSessions = async (ask: {
   dirs: readonly string[];
   sessions: readonly string[];
-}): Promise<Map<string, StoredRead>> => {
+}): Promise<SessionsRead> => {
   const asked = new Set(ask.sessions);
-  const found = new Map<string, StoredRead>();
-  for (const dir of ask.dirs) {
-    const { failed, index, stored, unread } = await readConfigDir(dir);
-    found.set(dir, {
-      ...(failed === undefined ? {} : { failed: wordsOf(failed) }),
-      index: new Map([...index].filter(([sessionId]) => asked.has(sessionId))),
-      stored: stored.intersection(asked),
-      ...(unread === undefined ? {} : { unread }),
+  const dirs = new Map<string, StoredRead>();
+  for (const dir of new Set(ask.dirs)) {
+    const store = claudeStore(dir);
+    const walk = await walkOf(store);
+    dirs.set(dir, {
+      ...(await heldOf(dir, walk, asked)),
+      look: await recorded(store, walk),
     });
   }
-  return found;
+  const kept = keptClaudeDir();
+  return {
+    dirs,
+    kept: await heldOf(kept, await walkOf(claudeStore(kept)), asked),
+    seen: await lastSeen(
+      "claude",
+      [...dirs.values()].map(({ look }) => look),
+      asked
+    ),
+  };
 };
 
-/** Each session's files, by session id: a carry of them and a keeping of them go one after another. */
-export const carrying = makeKeyedLock<string>();
+/** Whether conversation `sessionId`, which the read found nowhere, is gone; `own` is the dir it ran in, where the asker knows it. */
+export const absentIn = (
+  { dirs, kept, seen }: SessionsRead,
+  sessionId: string,
+  own?: string
+): Absence => {
+  if (kept.failed !== undefined) {
+    return { proven: false, why: kept.failed };
+  }
+  const looks = [...dirs].map(([dir, { look }]) => ({ dir, look }));
+  return absenceOf(
+    seen.get(sessionId),
+    looks.filter(({ dir }) => dir === own).map(({ look }) => look),
+    looks.filter(({ dir }) => dir !== own).map(({ look }) => look)
+  );
+};
 
-/** `work` on session `sessionId`'s files, once no carry and no keeping of them runs ({@link carrying}). */
+/** Each session's files, by session id: whatever moves, keeps, starts on or deletes them goes one after another. */
+const files = makeKeyedLock<string>();
+
+/** How many turns with any session's files have ended, and which was each session's last. */
+let turns = 0;
+const lastTurns = new Map<string, number>();
+
+/** `work` on the files of `sessionIds`, once nothing else works on any of them. */
+export const withSessions = <T>(
+  sessionIds: Iterable<string>,
+  work: () => Promise<T>
+): Promise<T> => {
+  // Taken in one order, so two that name the same sessions never each hold
+  // one the other waits for.
+  const ids = [...new Set(sessionIds)].sort();
+  const turned = Effect.sync(() => {
+    turns += 1;
+    for (const id of ids) {
+      lastTurns.set(id, turns);
+    }
+  });
+  return runPromise(
+    ids.reduceRight<Effect.Effect<T, unknown>>(
+      (inner, id) => files.withLock(id, inner),
+      fromPromise(work).pipe(Effect.ensuring(turned))
+    )
+  );
+};
+
+/** {@link withSessions} of one. */
 export const withSession = <T>(
   sessionId: string,
   work: () => Promise<T>
-): Promise<T> => runPromise(carrying.withLock(sessionId, fromPromise(work)));
+): Promise<T> => withSessions([sessionId], work);
+
+/** What became of a session's files since a moment: what was read of them then may be true no more. */
+export interface TurnsSince {
+  /** Whether work on them was under way then, or has ended since: asked in a turn of one's own. */
+  readonly ended: (sessionId: string) => boolean;
+  /** {@link TurnsSince.ended}, or work on them is under way now. */
+  readonly touched: (sessionId: string) => boolean;
+}
+
+/** {@link TurnsSince} this moment. */
+export const turnsFromNow = (): TurnsSince => {
+  const from = turns;
+  const under = new Set(files.busy());
+  const ended = (sessionId: string): boolean =>
+    under.has(sessionId) || (lastTurns.get(sessionId) ?? 0) > from;
+  return {
+    ended,
+    touched: (sessionId) => ended(sessionId) || files.isBusy(sessionId),
+  };
+};
 
 /**
  * A session's transcript in one config dir: under its cwd's project folder
@@ -263,13 +354,6 @@ export const transcriptIn = async (
     }
   }
   return null;
-};
-
-/** Why config dir `configDir`, with what is kept, can't say a conversation is not in it (conversation-store.ts). */
-export const configDirUnread = async (configDir: string): Promise<Unread> => {
-  const { unread } = await readConfigDir(configDir);
-  const { failed } = await readConfigDir(keptClaudeDir());
-  return unread ?? (failed === undefined ? undefined : wordsOf(failed));
 };
 
 /**

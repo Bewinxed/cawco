@@ -107,7 +107,7 @@ import {
 import { Deferred, Effect, Exit } from "effect";
 import { z } from "zod";
 import { type Boundary, boundaryCommand } from "../boundary/state";
-import { conversationMissing } from "../conversation-store";
+import { absentFrom, conversationMissing } from "../conversation-store";
 import { runPromise } from "../daemon-runtime";
 import {
   callDelegationTool,
@@ -151,7 +151,7 @@ import {
   piSessionPath,
   piSkillCommand,
   piSkillPaths,
-  piStoreUnread,
+  piStore,
   QUIET_NOTE,
   type QuietNote,
   quietNoteOf,
@@ -2609,7 +2609,7 @@ const sessionManagerFor = async (
   // No session file of it: the conversation is gone, or pi's folder of them
   // can't be read now (conversation-store.ts).
   if (!source) {
-    throw conversationMissing("pi", await piStoreUnread());
+    throw conversationMissing("pi", await absentFrom(piStore(), sessionKey));
   }
   if (fork && !atMessage) {
     return SessionManager.forkFrom(source, cwd);

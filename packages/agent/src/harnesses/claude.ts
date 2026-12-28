@@ -275,9 +275,14 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
-import { configDirUnread, transcriptIn } from "../claude-entries";
+import { transcriptIn } from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
-import { deleteConversation, keepConversations } from "../claude-kept";
+import {
+  absentFromDir,
+  deleteConversation,
+  keepConversations,
+  notHeldHere,
+} from "../claude-kept";
 import {
   refuseCredentialOnArgv,
   removeLaunchFile,
@@ -1028,7 +1033,10 @@ const forkedInto = async (
 ): Promise<SpawnPayload> => {
   const origin = await claudeSessionFile(sessionKey, cwd);
   if (!origin) {
-    throw conversationMissing("claude", await configDirUnread(configDir));
+    throw conversationMissing(
+      "claude",
+      await absentFromDir(configDir, sessionKey)
+    );
   }
   // The id its workspace's boundary was started for, when it runs in one
   // (first-session.ts `claudeLaunchSpill`).
@@ -1062,7 +1070,10 @@ const resumedAt = async (
 ): Promise<string | undefined> => {
   const file = await transcriptIn(configDir, sessionKey, cwd);
   if (!file) {
-    throw conversationMissing("claude", await configDirUnread(configDir));
+    throw conversationMissing(
+      "claude",
+      await absentFromDir(configDir, sessionKey)
+    );
   }
   if (atMessage) {
     await ended();
@@ -7004,7 +7015,10 @@ class ClaudeHarness implements Harness<"claude"> {
       ? async (): Promise<Error | undefined> =>
           (await transcriptIn(configDir, resume.sessionKey, cwd))
             ? undefined
-            : conversationMissing("claude", await configDirUnread(configDir))
+            : conversationMissing(
+                "claude",
+                await absentFromDir(configDir, resume.sessionKey)
+              )
       : undefined;
     if (resume) {
       // A conversation goes on in the dir it runs in now, carried whole
@@ -7431,7 +7445,7 @@ class ClaudeHarness implements Harness<"claude"> {
   ): Promise<NeutralSessionInfo | null> {
     const file = await claudeSessionFile(sessionKey, dir);
     if (!file) {
-      return null;
+      return await notHeldHere(sessionKey);
     }
     const info = await sessionInfoAt(file, sessionKey);
     return info ? { ...toInfo(info), ...(await wroteIn(file)) } : null;

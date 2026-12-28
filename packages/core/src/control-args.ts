@@ -506,12 +506,18 @@ const SCHEMAS = {
   ]),
   keepConversations: tuple([
     object({
-      deleted: texts,
       keep: array(
         object({
           accountId: nullable(text),
           gone: optional(literal(true)),
           running: optional(literal(true)),
+          sessionId: text,
+        })
+      ),
+      left: array(
+        object({
+          accountId: nullable(text),
+          gone: optional(literal(true)),
           sessionId: text,
         })
       ),

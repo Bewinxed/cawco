@@ -171,10 +171,10 @@ import { textOf } from "../byte-names";
 import { toolVersion } from "../capabilities";
 import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
 import {
+  type Absence,
   conversationMissing,
   holdsNone,
   provenAbsent,
-  type Unread,
 } from "../conversation-store";
 import {
   every,
@@ -1525,8 +1525,8 @@ const isMissing = async (
 ): Promise<boolean> =>
   notFound(error) && (await sessionsOnMachine({ id: sessionKey })).length === 0;
 
-/** Why the database session `sessionKey`'s server keeps can't say the session is not in it (conversation-store.ts): a server started while its disk was away made it anew, with none in it. */
-const opencodeStoreUnread = async (sessionKey: string): Promise<Unread> => {
+/** Whether session `sessionKey`, which no database here holds, is gone (conversation-store.ts), by the database its server keeps: one with none in it can't say, as a server started while its disk was away made it anew. */
+const opencodeAbsent = async (sessionKey: string): Promise<Absence> => {
   const { account, view } = homeParts((await readHomes())[sessionKey] ?? "");
   let home = opencodeDataDir();
   if (view !== undefined) {
@@ -1536,8 +1536,8 @@ const opencodeStoreUnread = async (sessionKey: string): Promise<Unread> => {
   }
   const database = join(home, "opencode.db");
   return (await storeWork("opencode.holdsAny", database))
-    ? undefined
-    : holdsNone(database);
+    ? { proven: true }
+    : { never: true, proven: false, why: holdsNone(database) };
 };
 
 /**
@@ -1556,7 +1556,7 @@ const missingSession = async (
   what: string
 ): Promise<Error> =>
   (await isMissing(sessionKey, error))
-    ? conversationMissing("opencode", await opencodeStoreUnread(sessionKey))
+    ? conversationMissing("opencode", await opencodeAbsent(sessionKey))
     : new Error(`${what}: ${errorText(error)}`, { cause: error });
 
 const sessionToInfo = (
@@ -8584,7 +8584,7 @@ class OpencodeHarness implements Harness<"opencode"> {
       if (!(await isMissing(sessionKey, error))) {
         throw error;
       }
-      provenAbsent("opencode", await opencodeStoreUnread(sessionKey));
+      provenAbsent("opencode", await opencodeAbsent(sessionKey));
     }
     forgetBackground(sessionKey);
     await forgetCopies(sessionKey);

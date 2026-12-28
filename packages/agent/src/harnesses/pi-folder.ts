@@ -9,11 +9,11 @@
 import { basename, dirname, join } from "node:path";
 import type { FolderCarrySession } from "@cawco/core/folder-move";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { provenAbsent } from "../conversation-store";
+import { absentFrom, provenAbsent, refuseAway } from "../conversation-store";
 import { fileAt, fileReceived } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
-import { piSessionPath, piStoreUnread } from "./pi-services";
+import { piSessionPath, piStore } from "./pi-services";
 
 /** The folder pi keeps the sessions of `cwd` in. */
 const sessionDirOf = (cwd: string): string =>
@@ -23,7 +23,7 @@ const sessionDirOf = (cwd: string): string =>
 const fileOf = async (one: FolderCarrySession): Promise<string | undefined> => {
   const file = await piSessionPath(one.sessionId, one.from);
   if (!file) {
-    provenAbsent("pi", await piStoreUnread());
+    provenAbsent("pi", await absentFrom(piStore(), one.sessionId));
   }
   return file;
 };
@@ -50,12 +50,14 @@ export const piFolderCarry: FolderCarry = {
     const file = await fileToCarry(one);
     return [{ from: file, name: basename(file) }];
   },
-  take: (one, mine) =>
-    fileReceived(
+  take: async (one, mine) => {
+    await refuseAway(piStore());
+    await fileReceived(
       mine,
       () => 1,
       (rel) => join(sessionDirOf(one.to), rel)
-    ),
+    );
+  },
   drop: async (one) => {
     const file = await fileOf(one);
     if (file) {

@@ -34,7 +34,12 @@ import {
 } from "@cawco/core/paths/harnesses";
 import { writeStateFile } from "@cawco/core/state-file";
 import { Option, Schema, Semaphore } from "effect";
-import { folderUnread, type Unread } from "../conversation-store";
+import {
+  type Absence,
+  absentFrom,
+  lookAt,
+  type StoreFolder,
+} from "../conversation-store";
 import { agyCarryFile } from "./agy-carry";
 import { allAgyNotes, removeAgyNote } from "./agy-notes";
 import { LENGTH_DELIMITED, wireField, wireFields } from "./proto-wire";
@@ -322,13 +327,32 @@ export const unkeepAgyDeleted = async (
 export const conversationDatabase = (store: AgyStore, id: string): string =>
   join(store.dir, "conversations", `${id}.db`);
 
-/** Why store `store` can't say a conversation is not in it (conversation-store.ts): its databases, one a conversation. */
-export const agyStoreUnread = (store: AgyStore): Promise<Unread> =>
-  folderUnread({
-    root: join(store.dir, "conversations"),
-    depth: 0,
-    isOne: (name) => name.endsWith(".db"),
-  });
+/** What agy's databases of conversations end in. */
+const DATABASE = ".db";
+
+/** Store `store` as one of conversations: its databases, one each. */
+const conversationsOf = (store: AgyStore): StoreFolder => ({
+  depth: 0,
+  harness: "agy",
+  idOf: (name) =>
+    name.endsWith(DATABASE) ? name.slice(0, -DATABASE.length) : undefined,
+  root: join(store.dir, "conversations"),
+  // agy's own home is the person's, which CawCo never writes.
+  ...(store.accountId === undefined ? { unmarked: true } : {}),
+});
+
+/** Whether conversation `id`, which no store holds, is gone (conversation-store.ts): `store` is the one it ran in. */
+export const agyAbsent = (store: AgyStore, id: string): Promise<Absence> =>
+  absentFrom(conversationsOf(store), id);
+
+/** What each of `stores` holds put on record (conversation-store.ts). */
+export const noteAgyStores = async (
+  stores: readonly AgyStore[]
+): Promise<void> => {
+  for (const store of stores) {
+    await lookAt(conversationsOf(store));
+  }
+};
 
 /**
  * Every file agy, and CawCo beside it, keeps of conversation `id` in store

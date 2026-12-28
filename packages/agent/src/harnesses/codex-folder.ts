@@ -12,11 +12,16 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { unlessGone } from "@cawco/core/absent";
 import { codexStoreDir } from "@cawco/core/paths/harnesses";
-import { isFolder, provenAbsent } from "../conversation-store";
+import {
+  absentFrom,
+  isFolder,
+  provenAbsent,
+  refuseAway,
+} from "../conversation-store";
 import { fileReceived } from "../folder-files";
 import type { FolderCarry } from "../harness";
 import { removeTree } from "../remove-tree";
-import { codexStoreUnread } from "./codex-history";
+import { codexStore } from "./codex-history";
 
 const sessionsDir = (): string => join(codexStoreDir(), "sessions");
 
@@ -52,7 +57,7 @@ const rolloutOf = async (
 const storedRollout = async (threadId: string): Promise<string | undefined> => {
   const rel = await rolloutOf(threadId);
   if (!rel) {
-    provenAbsent("codex", await codexStoreUnread());
+    provenAbsent("codex", await absentFrom(codexStore(), threadId));
   }
   return rel;
 };
@@ -66,12 +71,14 @@ export const codexFolderCarry: FolderCarry = {
     }
     return [{ from: join(sessionsDir(), ...rel.split("/")), name: rel }];
   },
-  take: (_one, mine) =>
-    fileReceived(
+  take: async (_one, mine) => {
+    await refuseAway(codexStore());
+    await fileReceived(
       mine,
       () => Number.POSITIVE_INFINITY,
       (rel) => join(sessionsDir(), rel)
-    ),
+    );
+  },
   drop: async (one) => {
     const rel = await storedRollout(one.sessionId);
     if (rel) {

@@ -33,6 +33,7 @@ import type {
 import { withoutSkillMarkers } from "@cawco/core/skill-words";
 import { typeFilter } from "@cawco/jsonl-parser";
 import { Effect, Option, Schema } from "effect";
+import { absentAnywhere, notHeld } from "../conversation-store";
 import { runSync } from "../daemon-runtime";
 import {
   agyEntries,
@@ -43,9 +44,12 @@ import {
 import { type AgyNote, allAgyNotes, readAgyNote } from "./agy-notes";
 import {
   type AgyStore,
+  accountStore,
+  agyAbsent,
   agyTranscriptPath,
   allStores,
   conversationIds,
+  noteAgyStores,
   summariesFile,
 } from "./agy-store-files";
 import { lastPromptAt } from "./last-prompt";
@@ -238,6 +242,7 @@ export const listAgyConversations = async (
 ): Promise<NeutralSessionInfo[]> => {
   const notes = await allAgyNotes();
   const listed = new Map<string, NeutralSessionInfo>();
+  await noteAgyStores(allStores());
   for (const store of allStores()) {
     const summaries = summariesOf(store);
     for (const id of await conversationIds(store)) {
@@ -279,7 +284,14 @@ export const agyConversationInfo = async (
 ): Promise<NeutralSessionInfo | null> => {
   const store = await findAgyConversation(id);
   if (!store) {
-    return null;
+    // CawCo's note names the account it ran on; without one nothing says where.
+    const { accountId } = await readAgyNote(id);
+    return notHeld(
+      "agy",
+      accountId
+        ? await agyAbsent(accountStore(accountId), id)
+        : await absentAnywhere("agy", id)
+    );
   }
   return (
     (await infoOf(

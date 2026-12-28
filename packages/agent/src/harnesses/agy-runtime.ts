@@ -180,7 +180,7 @@ import {
 import { sendRefusal } from "./agy-pictures";
 import {
   accountStore,
-  agyStoreUnread,
+  agyAbsent,
   applyAgyDeletes,
   conversationDatabase,
   ownStore,
@@ -768,7 +768,7 @@ class AgySession {
     return error instanceof RequestError &&
       (error.code === UNFOUND || error.message.includes(UNREAD)) &&
       !existsSync(conversationDatabase(store, sessionId))
-      ? conversationMissing("agy", await agyStoreUnread(store))
+      ? conversationMissing("agy", await agyAbsent(store, sessionId))
       : undefined;
   }
 

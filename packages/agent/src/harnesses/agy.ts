@@ -35,7 +35,7 @@ import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { agyWords } from "@cawco/core/words/agy";
 import { beforeAccountGoes } from "../accounts";
 import { toolVersion } from "../capabilities";
-import { provenAbsent } from "../conversation-store";
+import { absentAnywhere, provenAbsent } from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
 import {
@@ -86,8 +86,8 @@ import {
 } from "./agy-store";
 import {
   accountStore,
+  agyAbsent,
   agyAccountIds,
-  agyStoreUnread,
   deleteAgyConversation,
   ownStore,
 } from "./agy-store-files";
@@ -367,7 +367,7 @@ class AgyHarness implements Harness<"agy"> {
       const named = accountId ?? (await readAgyNote(sessionKey)).accountId;
       provenAbsent(
         "agy",
-        await agyStoreUnread(named ? accountStore(named) : ownStore())
+        await agyAbsent(named ? accountStore(named) : ownStore(), sessionKey)
       );
       return;
     }
@@ -375,6 +375,7 @@ class AgyHarness implements Harness<"agy"> {
       throw new Error(agyWords.ownDeleteRefused);
     }
     await deleteAgyConversation(store, sessionKey);
+    provenAbsent("agy", await absentAnywhere("agy", sessionKey));
   }
 
   /**

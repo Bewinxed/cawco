@@ -192,6 +192,14 @@ export const codexAccountHome = (accountId: string): string =>
  */
 export const codexStoreDir = (): string => join(cawcoDataDir(), "codex-store");
 
+/**
+ * What this machine last read of each harness's stores of conversations
+ * (agent conversation-store.ts): a folder per harness, a file per store. In
+ * CawCo's own data dir, so it is there while a store's disk is away.
+ */
+export const conversationStoresDir = (): string =>
+  join(cawcoDataDir(), "conversation-stores");
+
 /** What the fleet sync writes for Codex (skills, rules), linked into every account's home. */
 export const codexFleetRoot = (): string => join(cawcoDataDir(), "fleet-codex");
 

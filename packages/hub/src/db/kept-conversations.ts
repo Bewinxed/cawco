@@ -7,14 +7,24 @@
 import { CLAUDE } from "@cawco/core/harness/claude";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceStatus } from "@cawco/core/protocol";
-import { and, eq, isNotNull, isNull, ne, not, or } from "drizzle-orm";
+import type { StoredConversation } from "@cawco/core/session/controls";
+import {
+  and,
+  eq,
+  isNotNull,
+  isNull,
+  ne,
+  not,
+  notExists,
+  or,
+} from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { isReadonlyArrayNonEmpty } from "effect/Array";
 import { inArray } from "./in-array";
 import {
   instanceConversations,
   instances,
-  purgedSessions,
+  leftConversations,
   sentMessages,
   sessionPlanSteps,
   workItems,
@@ -45,12 +55,17 @@ export interface OwnConversation {
 }
 
 export interface KeptConversationsDb {
+  /** The conversations `sessionIds` are handed back on `machineId`: nothing is owed of them. */
+  readonly handedBack: (
+    machineId: string,
+    sessionIds: readonly string[]
+  ) => void;
+  /** The conversations on `machineId` whose sessions' rows are gone and whose files stay, each owed to it (schema `leftConversations`): none a session has again, one being deleted too. */
+  readonly left: (machineId: string) => StoredConversation[];
   /** Every conversation of session `instanceId`, the ones it went on from too, that no other session still has: one being deleted itself has none. */
   readonly ofSession: (instanceId: string) => OwnConversation[];
   /** Every Claude conversation of the sessions on `machineId`, however long ago each ran, but of one being deleted: its deletion takes it. */
   readonly on: (machineId: string) => SessionConversation[];
-  /** The conversations on `machineId` the person deleted. */
-  readonly purged: (machineId: string) => string[];
   /** The sessions whose work is open by the hub's own rows: a live work item, a workspace that stands or is held, a message not read yet, a wait on a step of their plan. */
   readonly working: () => Set<string>;
 }
@@ -177,13 +192,49 @@ export const keptConversationsDb = (
         .all()
         .map((row) => ({ ...row, gone: false })),
     ],
-    purged: (machineId) =>
+    handedBack: (machineId, sessionIds) => {
+      if (!isReadonlyArrayNonEmpty(sessionIds)) {
+        return;
+      }
+      db.delete(leftConversations)
+        .where(
+          and(
+            eq(leftConversations.machineId, machineId),
+            inArray(leftConversations.sessionId, sessionIds)
+          )
+        )
+        .run();
+    },
+    left: (machineId) =>
       db
-        .select({ sessionId: purgedSessions.sessionId })
-        .from(purgedSessions)
-        .where(eq(purgedSessions.machineId, machineId))
-        .all()
-        .map((row) => row.sessionId),
+        .select({
+          accountId: leftConversations.accountId,
+          sessionId: leftConversations.sessionId,
+        })
+        .from(leftConversations)
+        .where(
+          and(
+            eq(leftConversations.machineId, machineId),
+            notExists(
+              db
+                .select({ id: instances.id })
+                .from(instances)
+                .where(eq(instances.sessionId, leftConversations.sessionId))
+            ),
+            notExists(
+              db
+                .select({ id: instanceConversations.instanceId })
+                .from(instanceConversations)
+                .where(
+                  eq(
+                    instanceConversations.sessionId,
+                    leftConversations.sessionId
+                  )
+                )
+            )
+          )
+        )
+        .all(),
     working: () =>
       new Set(
         [

@@ -84,9 +84,9 @@ export class SpinOffs {
       await adapter?.deleteSession(spinOff.sessionId, spinOff.dir);
       await this.#host.transcriptDeleted(spinOff.sessionId);
     } catch (error) {
-      // One discarded before its first message may be in no store yet, and an
-      // empty store can't say so: its harness cleans up what it does hold.
-      if (!(error instanceof StoreUnread)) {
+      // One discarded before its first message may be in no store yet, and one
+      // never used can't say so. Any other may hold it: the discard waits.
+      if (!(error instanceof StoreUnread && error.never)) {
         throw error;
       }
       console.warn(`[spin-offs] ${instanceId}: ${error.message}`);

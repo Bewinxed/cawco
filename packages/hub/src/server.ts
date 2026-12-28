@@ -7205,7 +7205,7 @@ export const createServer = (
     changed: (machineId, removed) => {
       if (removed) {
         forgetInstances([removed]);
-        keptConversations.deleted(machineId);
+        keptConversations.rowGone(machineId);
       }
     },
     // A deletion that keeps failing is said in Needs you, once while it

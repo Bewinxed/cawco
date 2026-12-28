@@ -81,10 +81,13 @@ import {
   type Skill,
 } from "@earendil-works/pi-coding-agent";
 import {
-  folderUnread,
+  absentAnywhere,
+  absentFrom,
   isFolder,
+  lookAt,
+  notHeld,
   provenAbsent,
-  type Unread,
+  type StoreFolder,
 } from "../conversation-store";
 import {
   heldSkills,
@@ -1083,13 +1086,19 @@ export async function piSessionPath(
   }
 }
 
-/** Why pi's store can't say a conversation is not in it (conversation-store.ts): its folder of session files, one folder down each. */
-export const piStoreUnread = (): Promise<Unread> =>
-  folderUnread({
-    root: join(piAgentDir(), "sessions"),
-    depth: 1,
-    isOne: (name) => name.endsWith(".jsonl"),
-  });
+/** pi's store of conversations: a folder of session files for each folder one ran in, each named `<time>_<id>.jsonl`. */
+export const piStore = (): StoreFolder => ({
+  depth: 1,
+  harness: "pi",
+  idOf: (name) =>
+    name.endsWith(PI_SESSION)
+      ? name.slice(name.lastIndexOf("_") + 1, -PI_SESSION.length)
+      : undefined,
+  root: join(piAgentDir(), "sessions"),
+});
+
+/** What pi's session files end in. */
+const PI_SESSION = ".jsonl";
 
 /**
  * Session `sessionKey`'s file, filed in the folder pi keeps sessions for
@@ -1370,6 +1379,9 @@ export class PiProfile {
         ? SessionManager.create(dir).getSessionDir()
         : join(piAgentDir(), "sessions")
     ).catch(unlessGone([]));
+    if (!dir) {
+      await lookAt(piStore());
+    }
     const sessions = dir
       ? await SessionManager.list(dir)
       : await SessionManager.listAll();
@@ -1436,7 +1448,7 @@ export class PiProfile {
     return (
       (await this.listSessions(dir)).find(
         (one) => one.sessionId === sessionKey
-      ) ?? null
+      ) ?? notHeld("pi", await absentFrom(piStore(), sessionKey))
     );
   }
 
@@ -1552,8 +1564,9 @@ export class PiProfile {
   }
   /**
    * The session's file removed. A read that names no folder can't find it,
-   * and a removal that failed says why: neither is answered as done. A file
-   * that is not there is a conversation already gone.
+   * and a removal that failed says why: neither is answered as done, nor is
+   * one while a store it was last seen in can't be read. A file that is not
+   * there is a conversation already gone.
    */
   async deleteSession(sessionKey: string, dir?: string): Promise<void> {
     if (!dir) {
@@ -1562,9 +1575,13 @@ export class PiProfile {
     const path = await piSessionPath(sessionKey, dir);
     if (path) {
       await rm(path, { force: true });
-      return;
     }
-    provenAbsent("pi", await piStoreUnread());
+    provenAbsent(
+      "pi",
+      path
+        ? await absentAnywhere("pi", sessionKey)
+        : await absentFrom(piStore(), sessionKey)
+    );
   }
   dispose(): Promise<void> {
     servicesPromise = null;

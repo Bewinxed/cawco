@@ -7142,6 +7142,31 @@ export const purgedSessions = sqliteTable(
 );
 
 /**
+ * Each Claude conversation whose session's row went while its transcript
+ * stays on its machine, as the person was told it does: owed to the machine,
+ * which hands it back to Claude Code's own clean-up whole and says so
+ * (kept-conversations.ts), and the row goes. No foreign key on the session:
+ * its row is what went.
+ */
+export const leftConversations = sqliteTable(
+  "left_conversations",
+  {
+    machineId: machineColumn("machine_id").notNull(),
+    sessionId: text("session_id").notNull(),
+    /** The account whose dir it is in; null: the machine's own, as once its account is removed. */
+    accountId: text("account_id").references(() => accounts.id, {
+      onDelete: "set null",
+    }),
+    leftAt: timestamp("left_at").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.machineId, table.sessionId] }),
+    // An account's delete sets its conversations' `account_id` null by key.
+    index("left_conversations_account").on(table.accountId),
+  ]
+);
+
+/**
  * The outcome of an act of the person's chat with Caw (caw.ts `noteOwnAct`):
  * a project made, a setting changed, a type proposal answered, a view
  * drafted. Each is a line in its conversation's transcript (`instance_id`), waking nobody; one written

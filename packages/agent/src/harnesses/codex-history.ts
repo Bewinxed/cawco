@@ -24,12 +24,14 @@ import { writeStateFile } from "@cawco/core/state-file";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
 import {
-  folderFault,
-  folderUnread,
+  type Absence,
+  absentAnywhere,
+  absentFrom,
+  lookAt,
+  notHeld,
   provenAbsent,
   type StoreFolder,
   StoreUnread,
-  type Unread,
 } from "../conversation-store";
 import { toolPath } from "../tools";
 import { CAWCO_FEATURES, codexToRead, linkFleetSkills } from "./codex-home";
@@ -165,14 +167,18 @@ export const storedThreads = async (
 
 /** {@link storedThreads}, as CawCo's catalog lists them. */
 export const listCodexThreads = (dir?: string): Promise<NeutralSessionInfo[]> =>
-  inStore(async (peer) => (await storedThreads(peer, dir)).map(sessionInfoOf));
+  inStore(async (peer) => {
+    if (dir === undefined) {
+      await lookAt(codexStore());
+    }
+    return (await storedThreads(peer, dir)).map(sessionInfoOf);
+  });
 
 /**
  * One stored thread; null when Codex holds none under `threadId`, neither in
  * its files nor in its own index of them, which `thread/read` answers from
- * while the files are away (run on 0.180.0). So a store that reads and is
- * empty is one never used here, and holds none; one that does not read is
- * thrown ({@link StoreUnread}).
+ * while the files are away (run on 0.180.0). Thrown while its store can't
+ * say so ({@link StoreUnread}); one never used here holds none.
  */
 export const readCodexThread = (
   threadId: string
@@ -185,11 +191,10 @@ export const readCodexThread = (
       if (says(error, NOT_AN_ID)) {
         return null;
       }
-      const refused = await refusedOf(error, () => folderFault(threadFiles()));
-      if (refused === error && says(error, ...NOT_THERE)) {
-        return null;
+      if (says(error, ...NOT_THERE)) {
+        return notHeld("codex", await absentFrom(codexStore(), threadId));
       }
-      throw refused;
+      throw await refusedOf(error, threadId);
     }
   });
 
@@ -535,7 +540,7 @@ export const renameCodexThread = (
     try {
       await peer.request("thread/name/set", { threadId, name });
     } catch (error) {
-      throw await refusedOf(error, codexStoreUnread);
+      throw await refusedOf(error, threadId);
     }
   });
 
@@ -548,8 +553,9 @@ export const deleteCodexThread = (threadId: string): Promise<void> =>
       if (!noRollout(error)) {
         throw error;
       }
-      provenAbsent("codex", await codexStoreUnread());
+      provenAbsent("codex", await absentFrom(codexStore(), threadId));
     }
+    provenAbsent("codex", await absentAnywhere("codex", threadId));
   });
 
 /** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume`, `thread/fork` and `thread/delete`): the same words when its folder of threads leads to a disk that is away. */
@@ -573,29 +579,30 @@ const says = (error: unknown, ...words: string[]): boolean =>
 
 /**
  * What an act on a stored thread is told, refused with `error`: where Codex
- * did not find the thread, that its store can't be read, when `unread` says
- * so ({@link StoreUnread}); else Codex's own word.
+ * did not find the thread, that its store can't be read, when it can't say
+ * the thread is gone ({@link StoreUnread}); else Codex's own word.
  */
 const refusedOf = async (
   error: unknown,
-  unread: () => Promise<Unread>
+  threadId: string
 ): Promise<unknown> => {
-  const why = says(error, ...NOT_THERE, NOT_LOCATED)
-    ? await unread()
-    : undefined;
-  return why === undefined ? error : new StoreUnread("codex", why);
+  const absence: Absence = says(error, ...NOT_THERE, NOT_LOCATED)
+    ? await absentFrom(codexStore(), threadId)
+    : { proven: true };
+  return absence.proven ? error : new StoreUnread("codex", absence.why);
 };
 
-/** Codex's store of threads: a rollout file each, by year, month and day. */
-const threadFiles = (): StoreFolder => ({
-  root: join(codexStoreDir(), "sessions"),
-  depth: 3,
-  isOne: (name) => name.startsWith("rollout-"),
-});
+/** A thread's file: `rollout-<time>-<its id>.jsonl`. */
+const ROLLOUT =
+  /^rollout-.+-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\.jsonl/u;
 
-/** Why Codex's store can't say a thread is not in it (conversation-store.ts). */
-export const codexStoreUnread = (): Promise<Unread> =>
-  folderUnread(threadFiles());
+/** Codex's store of threads: a rollout file each, by year, month and day. */
+export const codexStore = (): StoreFolder => ({
+  depth: 3,
+  harness: "codex",
+  idOf: (name) => ROLLOUT.exec(name)?.[1],
+  root: join(codexStoreDir(), "sessions"),
+});
 
 /** A tag kept on a stored thread, as a thread attachment of CawCo's (C-i). */
 export const tagCodexThread = (
@@ -611,7 +618,7 @@ export const tagCodexThread = (
         payload: { tag },
       });
     } catch (error) {
-      throw await refusedOf(error, codexStoreUnread);
+      throw await refusedOf(error, threadId);
     }
   });
 

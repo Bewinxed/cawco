@@ -24,6 +24,7 @@ import { agyAccountRecord } from "@cawco/core/paths/harnesses";
 import { accountsWords } from "@cawco/core/words/accounts";
 import { agyWords } from "@cawco/core/words/agy";
 import { onePlanWords } from "@cawco/core/words/one-plan";
+import { forgetStoresIn } from "../conversation-store";
 import { runPromise } from "../daemon-runtime";
 import { fromPromise } from "../rejected";
 import { relocate } from "../relocate";
@@ -145,6 +146,7 @@ export const bringAgyConversation = (
     if (from.kept) {
       if ((await conversationIds(from)).length === 0) {
         await rm(from.home, { recursive: true, force: true });
+        await forgetStoresIn(from.home);
       }
       return entries;
     }

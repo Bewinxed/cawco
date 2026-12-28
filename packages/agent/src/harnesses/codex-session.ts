@@ -92,7 +92,7 @@ import { formWords } from "@cawco/core/words/form";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
 import { Deferred, Exit, Option, Schema } from "effect";
-import { conversationMissing } from "../conversation-store";
+import { absentFrom, conversationMissing } from "../conversation-store";
 import { runPromise } from "../daemon-runtime";
 import {
   delegationMcp,
@@ -141,7 +141,7 @@ import {
   callId,
   codexCommandsOf,
   codexSkills,
-  codexStoreUnread,
+  codexStore,
   endsCompacted,
   noRollout,
   runningCalls,
@@ -646,12 +646,14 @@ type Resume = NonNullable<SpawnPayload["resume"]>;
 /** How Codex refuses a message while it compacts, a turn none joins (0.180.0, `turn/start`). */
 const NOT_JOINED = "ActiveTurnNotSteerable";
 
-/** `error`, or what became of the conversation when Codex says it has none (conversation-store.ts `conversationMissing`): it says the same of one whose folder leads to a disk that is away. */
-const goneThread = async (error: unknown): Promise<never> => {
-  throw noRollout(error)
-    ? conversationMissing("codex", await codexStoreUnread())
-    : error;
-};
+/** Why thread `threadId` was refused with `error`: that, or what became of the conversation when Codex says it has none (conversation-store.ts `conversationMissing`): it says the same of one whose folder leads to a disk that is away. */
+const goneThread =
+  (threadId: string) =>
+  async (error: unknown): Promise<never> => {
+    throw noRollout(error)
+      ? conversationMissing("codex", await absentFrom(codexStore(), threadId))
+      : error;
+  };
 
 /** Why CawCo ends a session's commands itself: it was interrupted, or its work item ended. */
 type CommandsEnd = Parameters<typeof codexWords.commandStopped>[1];
@@ -1100,7 +1102,7 @@ class CodexSession implements HarnessSession {
           ...(lastTurnId ? { lastTurnId } : {}),
           ...settings,
         })
-        .catch(goneThread));
+        .catch(goneThread(resume.sessionKey)));
     } else if (resume) {
       ({ thread } = await this.#peer
         .request("thread/resume", {
@@ -1108,7 +1110,7 @@ class CodexSession implements HarnessSession {
           excludeTurns: true,
           ...settings,
         })
-        .catch(goneThread));
+        .catch(goneThread(resume.sessionKey)));
       await this.#rewind(resume);
     } else {
       ({ thread } = await this.#peer.request("thread/start", {

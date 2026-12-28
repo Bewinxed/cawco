@@ -56,6 +56,7 @@ import { idle } from "./auth";
 import { removeLaunchFile, writeLaunchSettings } from "./claude-launch-files";
 import { retireConfigDir } from "./claude-sessions";
 import { ClaudeRefused, claudeToStart } from "./claude-version";
+import { forgetStoresIn } from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { stands } from "./folder-files";
 import {
@@ -1270,6 +1271,8 @@ export const removeAccountDir = async (
     await keep(account);
   }
   const root = dirname(dir);
+  // Its conversations are out: none is looked for in it again.
+  await forgetStoresIn(root);
   const theirs = await personStandsOn(dir);
   const kept = theirs ? [dir, ...stays] : stays;
   if (kept.length === 0) {
