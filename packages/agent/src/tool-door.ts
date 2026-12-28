@@ -11,9 +11,11 @@
  * it does over MCP. Anything else is answered 403. The executor names the
  * socket to every command (`CAWCO_TOOL_SOCKET`).
  *
- * One more is the agent's own: `POST` {@link REFRESH_ROUTE} (`cawco
+ * Two more are the agent's own: `POST` {@link REFRESH_ROUTE} (`cawco
  * refresh`), the workspace's view of its folder read again (layer.ts
- * `freshenView`).
+ * `freshenView`), and `POST` {@link STORIES_ROUTE}, its story files brought
+ * up to its code, which its `git` asks as it moved it (worktree-guard.ts
+ * `gitShim`).
  */
 import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -26,12 +28,13 @@ import {
 } from "@cawco/core/paths/workspace";
 import { ownSocketRoot } from "@cawco/core/socket-root";
 import { folderViewWords } from "@cawco/core/words/folder-view";
-import { REFRESH_ROUTE } from "@cawco/core/workspace/controls";
+import { REFRESH_ROUTE, STORIES_ROUTE } from "@cawco/core/workspace/controls";
 import { Effect, Exit, Scope } from "effect";
 import { runPromise, runSync } from "./daemon-runtime";
 import { harnessMcpUrl } from "./delegation";
 import { freshenView } from "./layer";
 import { fromPromise } from "./rejected";
+import { storiesFollow } from "./ui-mocks";
 
 /** A workspace's door socket. */
 export const toolDoorOf = (id: string): string =>
@@ -95,11 +98,14 @@ const refresh = async (id: string): Promise<Response> => {
   }
 };
 
-/** What workspace `id`'s door answers: its own route, a request forwarded as the hub's route takes it, or nothing. */
+/** What workspace `id`'s door answers: its own routes, a request forwarded as the hub's route takes it, or nothing. */
 const forward = async (id: string, request: Request): Promise<Response> => {
   const url = new URL(request.url);
   if (request.method === "POST" && url.pathname === REFRESH_ROUTE) {
     return await refresh(id);
+  }
+  if (request.method === "POST" && url.pathname === STORIES_ROUTE) {
+    return new Response(await storiesFollow(id));
   }
   const lists =
     request.method === "GET" && url.pathname === "/api/delegation/tools";

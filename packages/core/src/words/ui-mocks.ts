@@ -28,6 +28,35 @@ export const uiMocksWords = {
   /** To whoever hears of a merged pull request's work. */
   overlapMerged: (url: string, files: readonly string[]) =>
     `${url} is merged, and its story files are not in the project's folder: they were changed by work that landed since.\n${both(files)}. Its workspace is held with them: a handoff to its session to do that and call finish_item again keeps them.`,
+  /** To a session whose code moved onto newer work, its own story changes merged with the newest: those that hold `two` versions, and each of `notes`' files, one side's version of which stands; nothing where neither has any. */
+  followed: (
+    two: readonly string[],
+    notes: ReadonlyMap<string, string>
+  ): string | undefined => {
+    const said = [
+      ...(two.length > 0
+        ? [
+            `These were changed by you and by work that landed since:\n${both(two)}.`,
+          ]
+        : []),
+      ...(notes.size > 0
+        ? [
+            `In these one side's version stands:\n${listed([...notes].map(([path, note]) => `${path} (${note})`))}`,
+          ]
+        : []),
+    ];
+    return said.length > 0
+      ? `Your code moved onto newer work, and CawCo brought the story files up to it.\n${said.join("\n\n")}`
+      : undefined;
+  },
+  /** The same where they could not be brought up to it: every file is as it was. */
+  unfollowed: (why: string) =>
+    `Your code moved onto newer work, and CawCo could not bring the story files in \`.cawco/ui-mocks\` up to it: ${why}. They are as they were, so a check may fail in ones you never touched. CawCo tries again at your next git rebase, merge, pull, checkout or reset, and as you open a design with artifact_create.`,
+  /** Why not: `files` still hold two versions of an earlier change. */
+  unresolved: (files: readonly string[]) =>
+    `these still hold both versions of an earlier change\n${both(files)}`,
+  /** Why not, where nothing answered for the hub or the machine's agent. */
+  unanswered: "CawCo did not answer",
   /** On a file's line: one side deleted it and the other changed it. */
   overDeletion:
     "deleted on one side and changed on the other: the changed file stands",

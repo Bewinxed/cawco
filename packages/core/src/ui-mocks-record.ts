@@ -55,6 +55,8 @@ export const isStoryPath = (path: string): boolean => {
 };
 
 const RecordSchema = z.object({
+  /** The commit of the base branch its code stood on as it was given them ({@link UI_MOCKS_BASE}). Absent from one given in the middle of a rebase or a merge, or by a hub from before it was kept. */
+  base: z.string().optional(),
   /** The commit of its project's folder on the hub it was given its files from. */
   commit: z.string(),
   /** Each file it was given, from its top, by git's name for its content (`git hash-object`). */
@@ -66,6 +68,8 @@ export type UiMocksRecord = z.infer<typeof RecordSchema>;
 
 /** A tree's mock files as {@link UI_MOCKS_LOOK} found them. */
 export interface UiMocksLook {
+  /** The commit of the base branch its code stands on ({@link UI_MOCKS_BASE}); empty while a move of it is stopped halfway, or where nothing says. */
+  base: string;
   /** Each file there now, from its top, by git's name for its content. */
   files: ReadonlyMap<string, string>;
   /** Its `origin`, as its config has it; empty for none. */
@@ -82,6 +86,22 @@ const CONFIGS = ["vite", "astro", "nuxt"]
   .map((tool) => `':(top,glob)**/${tool}.config.*'`)
   .join(" ");
 
+/** The shell that prints the ref a tree's code lands on: its remote's default branch, else its own branch's upstream. */
+export const BASE_REF =
+  'git symbolic-ref -q refs/remotes/origin/HEAD || git rev-parse -q --verify --symbolic-full-name "@{upstream}" 2>/dev/null';
+
+/**
+ * The shell that prints the newest commit of its base branch a tree's code
+ * has, in a subshell: another one than its record names ({@link
+ * UiMocksRecord}) says the code moved since it was given its mock files.
+ * It fails, printing nothing, while a rebase or a merge is stopped halfway:
+ * what stands there is neither the code before nor the code after.
+ */
+const UI_MOCKS_BASE = `(dir=$(git rev-parse --absolute-git-dir) && [ ! -e "$dir/rebase-merge" ] && [ ! -e "$dir/rebase-apply" ] && [ ! -e "$dir/MERGE_HEAD" ] && onto=$(${BASE_REF}) && git merge-base HEAD "$onto" 2>/dev/null)`;
+
+/** The shell that says, by its status, whether the tree it runs at the top of has a record and its code moved since; a tree of no record is asked nothing. */
+export const UI_MOCKS_MOVED = `[ -f ${UI_MOCKS_RECORD} ] && base=$${UI_MOCKS_BASE} && ! grep -q "\\"base\\": *\\"$base\\"" ${UI_MOCKS_RECORD}`;
+
 /**
  * The shell that prints a tree's mock files, read by {@link readLook}; it
  * prints nothing outside a repository. Git lists what it does not track with
@@ -94,7 +114,7 @@ export const UI_MOCKS_LOOK = [
   "(top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0",
   'cd "$top" || exit',
   "others=$(git -c core.quotePath=false ls-files --others --directory) || exit",
-  `printf '%s\\0' "$top" "$(git config --get remote.origin.url)"`,
+  `printf '%s\\0' "$top" "$(git config --get remote.origin.url)" "$${UI_MOCKS_BASE}"`,
   `if [ -f ${UI_MOCKS_RECORD} ]; then cat ${UI_MOCKS_RECORD} || exit; fi; printf '\\0'`,
   `git ls-files -z -- ${CONFIGS} || exit; printf '\\0'`,
   "set -f; set --; IFS='\n'",
@@ -120,7 +140,8 @@ export const readLook = (printed: string): UiMocksLook | undefined => {
   if (!printed) {
     return;
   }
-  const [top = "", origin = "", record = "", ...rest] = printed.split("\0");
+  const [top = "", origin = "", base = "", record = "", ...rest] =
+    printed.split("\0");
   const configs = rest.slice(0, rest.indexOf(""));
   const listed = rest.slice(configs.length + 1);
   const names = listed.slice(0, listed.indexOf(""));
@@ -131,6 +152,7 @@ export const readLook = (printed: string): UiMocksLook | undefined => {
     );
   }
   return {
+    base,
     files: new Map(names.map((name, at) => [name, hashes[at] ?? ""])),
     origin,
     record: recordOf(record),

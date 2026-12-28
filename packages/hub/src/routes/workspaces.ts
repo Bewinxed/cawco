@@ -118,6 +118,32 @@ export const workspaceRoutes = (
             : bytes;
         }
       )
+      // Workspace `:id`'s code moved along its base branch (agent
+      // worktree-guard.ts `gitShim`): the project's newest story files put
+      // there, its own changes merged in (ui-mocks.ts `offer`), before this
+      // answers. `words`: what its session is to hear of them, or null.
+      .post(
+        "/api/workspaces/:id/story-files",
+        hidden,
+        async ({ params, request, server }) => {
+          const caller = hubAuth.callerOf(request, addressOf(server, request));
+          const workspace = ctx.db
+            .workspacesNamed(params.id)
+            .find((one) => one.id === params.id);
+          if (
+            !workspace ||
+            (caller.kind === "machine" &&
+              caller.machineId !== workspace.machineId)
+          ) {
+            return problem(404, {
+              code: "no-workspace",
+              detail: `the hub holds no workspace ${params.id} on this machine`,
+            });
+          }
+          server?.timeout(request, 0);
+          return { words: (await workItems.giveMocks(workspace.id)) ?? null };
+        }
+      )
       .get("/api/workspaces/:id/held", ({ params }) =>
         workItems.held(params.id)
       )

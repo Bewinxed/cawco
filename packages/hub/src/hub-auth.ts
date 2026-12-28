@@ -218,6 +218,8 @@ const RULES: readonly [string, RegExp, Access][] = [
   // Where a project's large files live, and a .lfsconfig its git-lfs refused (agent host-lfs.ts).
   ["GET", /^\/api\/lfs\/projects\/[^/]+$/u, "machine"],
   ["POST", /^\/api\/lfs\/projects\/[^/]+\/refused$/u, "machine"],
+  // A workspace's code moved: its machine asks for the story files that go with it (agent ui-mocks.ts `storiesFollow`).
+  ["POST", /^\/api\/workspaces\/[^/]+\/story-files$/u, "machine"],
   ["POST", /^\/api\/session-identities\/install$/u, "machine-proof"],
   // A browser's pass for its dashboard door, and the dashboard's origins
   // (browser-passes.ts): its machine's agent alone, for its own browsers.

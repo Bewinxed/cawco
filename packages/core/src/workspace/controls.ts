@@ -452,6 +452,9 @@ export interface WorkspaceLanded {
 /** The route of a workspace's tool door that reads its view of its folder again (agent tool-door.ts, `cawco refresh`). */
 export const REFRESH_ROUTE = "/refresh";
 
+/** The route of a workspace's tool door that brings its story files up to its code, which moved (agent ui-mocks.ts `storiesFollow`): what its session is to hear, or nothing. */
+export const STORIES_ROUTE = "/story-files";
+
 /** A workspace as the machine that holds it is told about it. */
 export interface WorkspaceRef {
   id: string;

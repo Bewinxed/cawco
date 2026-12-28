@@ -14,6 +14,7 @@
 import type { CommandResult } from "@cawco/core/commands/controls";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { SAFE_GIT_SHELL } from "@cawco/core/safe-git";
+import { BASE_REF } from "@cawco/core/ui-mocks-record";
 import { uiMocksWords } from "@cawco/core/words/ui-mocks";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
@@ -25,8 +26,7 @@ import type { MocksTree } from "./ui-mocks";
 import type { WorkItems } from "./work-items";
 
 /** Whether a checkout holds nothing its base branch has not: every commit of HEAD on it, and nothing uncommitted. */
-const LANDED =
-  'test -z "$(git status --porcelain)" && base=$(git symbolic-ref -q refs/remotes/origin/HEAD || git rev-parse -q --verify --symbolic-full-name "@{upstream}") && git merge-base --is-ancestor HEAD "$base"';
+const LANDED = `test -z "$(git status --porcelain)" && base=$(${BASE_REF}) && git merge-base --is-ancestor HEAD "$base"`;
 
 export interface CheckoutMocksDeps {
   /** A command on a machine, on its host (machine-commands.ts `runOnMachine`). */

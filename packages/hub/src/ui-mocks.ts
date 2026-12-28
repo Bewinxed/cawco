@@ -15,6 +15,12 @@
  * and is merged with what the folder holds now from the version the record
  * names, which the folder's history holds by that very name.
  *
+ * The newest story files go with the newest code. A workspace whose code has
+ * moved along its base branch since it was given them (its record's `base`)
+ * is given them again, its own changes merged in and kept as its own: asked
+ * for by its `git` as the move ends, before the command after it reads one
+ * (agent worktree-guard.ts `gitShim`), and by a landing that moved it.
+ *
  * Whoever wants a project's story files kept so makes the folder
  * `ui-mocks/<repository>` in it: the next landing's go there.
  */
@@ -546,6 +552,7 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
     { commit, files }: { commit: string; files: Files },
     notes: ReadonlyMap<string, string> = new Map()
   ): UiMocksRecord => ({
+    ...(look.base ? { base: look.base } : {}),
     commit,
     files: Object.fromEntries(
       [...files]
@@ -651,7 +658,7 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
     }
   };
 
-  /** The tree `from` given both versions of each overlap in `to`, marked, for its session to go through. Undefined where its machine can't put them there yet: its files hold what they held. */
+  /** The tree `from` given the folder's newest with its own changes merged in, both versions of each overlap in `to` marked for its session to go through. Undefined where its machine can't put them there yet: its files hold what they held. */
   const marked = async (
     from: Read,
     { both, files, notes, now }: Merged
@@ -776,23 +783,44 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
       return { changed: reported(from, notesOf(from, to)) };
     });
 
-  /** Why `tree` could not be given it, and whether it has some from before; undefined once it stands as it should. */
+  /** The workspace `from`, whose code moved, given the folder's newest with its own changes merged in, still its own; what its session is to hear of them. */
+  const follow = async (from: Read): Promise<string | undefined> => {
+    const own = await ownOf(from);
+    const left = markedIn(own);
+    if (left.length > 0) {
+      throw new Error(uiMocksWords.unresolved(left));
+    }
+    const to = await merged(from, own);
+    await marked(from, to);
+    return uiMocksWords.followed(to.both, to.notes);
+  };
+
+  /** Why `tree` could not be given it, whether it has some from before, and whether its code `moved` since; the words for its session once it was, undefined for none. */
   const giving = (
     tree: MocksTree,
     commit?: string
-  ): Promise<{ error: unknown; had: boolean } | undefined> =>
+  ): Promise<
+    { error: unknown; had: boolean; moved: boolean } | string | undefined
+  > =>
     inTurn(tree, async () => {
       let had = false;
+      let moved = false;
       try {
         const from = await read(tree);
-        if (from && !from.gone && from.changes.length === 0) {
-          had = from.look.record !== null;
+        if (!from || from.gone) {
+          return;
+        }
+        had = from.look.record !== null;
+        moved = commit === undefined && hasMoved(from);
+        if (from.changes.length === 0) {
           // Its record too where there are none yet: what says the hub keeps them.
           const now = await filesAt(from, commit);
           await place(from, now.files, recordFor(from, now), now.files);
+        } else if (moved) {
+          return await follow(from);
         }
       } catch (error) {
-        return { error, had };
+        return { error, had, moved };
       }
     });
 
@@ -809,22 +837,22 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
 
     /** `tree` given the folder's newest files when it has none or changed none; thrown where it could not be, but for one of no name, whose session hears it as it starts (`offer`). */
     give: async (tree: MocksTree): Promise<void> => {
-      const failed = await giving(tree);
-      if (failed) {
-        unlessUnnamed(failed.error);
+      const given = await giving(tree);
+      if (typeof given === "object") {
+        unlessUnnamed(given.error);
       }
     },
 
-    /** The same for a tree that goes on without: a failure is in the log, and answered in words for its session where the tree has none from before either. */
+    /** The same for a tree that goes on without, and for a workspace that changed some whose code moved ({@link follow}), unless `commit` names which it is to have. Answers what its session is to hear: of two changes that met, or of a failure, also in the log, where the tree has none from before or its code moved past them. */
     offer: async (
       tree: MocksTree,
       commit?: string
     ): Promise<string | undefined> => {
-      const failed = await giving(tree, commit);
-      if (!failed) {
-        return;
+      const given = await giving(tree, commit);
+      if (typeof given !== "object") {
+        return given;
       }
-      const { error, had } = failed;
+      const { error, had, moved } = given;
       if (error instanceof OlderAgent) {
         return had ? undefined : uiMocksWords.without(uiMocksWords.olderHere);
       }
@@ -833,6 +861,9 @@ export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
       }
       const why = error instanceof Error ? error.message : String(error);
       console.warn(`[ui-mocks] ${tree.path}: not given the newest: ${why}`);
+      if (moved) {
+        return uiMocksWords.unfollowed(why);
+      }
       return had ? undefined : uiMocksWords.without(why);
     },
 
@@ -882,6 +913,13 @@ const whose = (by: Whose): string => {
     ? `${by.taskId}, attempt ${shortId(by.id)}`
     : `work item ${shortId(by.id)}`;
 };
+
+/** Whether `from`, a workspace, stands on another commit of its base branch than when it was given its files. A checkout nobody lands from keeps what it changed as it is (checkout-mocks.ts). */
+const hasMoved = ({ look, tree }: Read): boolean =>
+  "id" in tree.place &&
+  look.record !== null &&
+  look.base !== "" &&
+  look.base !== look.record.base;
 
 /** `from`'s changes as a report lists them, each with its note; and a deletion of the tree's that another's change stood over, no change of its own any more. */
 const reported = (

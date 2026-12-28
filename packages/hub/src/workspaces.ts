@@ -1469,9 +1469,10 @@ export const createWorkspaces = ({
   };
   /**
    * Workspace `workspace` given its project's story files: the newest, or
-   * those of `commit`. One that could not be goes on without, and answers
-   * the words its session is to hear; it is asked again as its session starts
-   * and as a design is opened in it (checkout-mocks.ts).
+   * those of `commit`; one that changed some, once its code moved (ui-mocks.ts
+   * `offer`). One that could not be goes on without. Answers the words its
+   * session is to hear; it is asked again as its session starts and as a
+   * design is opened in it (checkout-mocks.ts).
    */
   const giveMocks = async (
     workspace: WorkspaceRow,

@@ -61,7 +61,7 @@ import {
   takeFolderFiles,
 } from "./project-folder";
 import { isProblem } from "./refusal";
-import type { MocksTaken } from "./ui-mocks";
+import type { MocksTaken, MocksTree } from "./ui-mocks";
 import { LIVE } from "./work-item-state";
 import type { Workspaces, WorkspacesDeps } from "./workspaces";
 import {
@@ -810,6 +810,15 @@ export const createLandingRun = ({
           };
     db.updateWorkspace(id, { movedUntold: move });
   };
+  /** `tree`, `workspace`'s, its commands run whatever stops `item` from here. */
+  const landedTree = (
+    tree: MocksTree,
+    workspace: WorkspaceRow,
+    item: WorkItemRow
+  ): MocksTree => {
+    const run = runIn(workspace, item);
+    return { ...tree, run: (cmd) => run(cmd, undefined, false, true) };
+  };
   /** The item in the landing queue: named as `“title” (id)`, its wait its status. */
   const turnOf = (item: WorkItemRow): LandingTurn => ({
     who: `“${item.title}” (${shortId(item.id)})`,
@@ -867,6 +876,11 @@ export const createLandingRun = ({
     const after = await headOf(workspace, item);
     if (before && after && before.commit !== after.commit) {
       movedByLanding(workspace.id, base, before, after);
+      if (tree && before.tree !== after.tree) {
+        // Its session goes on in the code as it is now, whatever became of
+        // the landing. An overlap marked here is said as it next lands.
+        await uiMocks.offer(landedTree(tree, workspace, item));
+      }
     }
     // Its own push, cut off before it was heard of, is why the base holds it all.
     const went = db.workItem(item.id)?.landingPush;
@@ -951,13 +965,8 @@ export const createLandingRun = ({
     item: WorkItemRow
   ): Promise<MocksTaken | undefined> => {
     const tree = workspaces.mocksTree(workspace, item.projectId);
-    const run = runIn(workspace, item);
     return (
-      tree &&
-      (await uiMocks.take(
-        { ...tree, run: (cmd) => run(cmd, undefined, false, true) },
-        item
-      ))
+      tree && (await uiMocks.take(landedTree(tree, workspace, item), item))
     );
   };
   /** `done`, its commits on the base, with the story files taken after them; back to the session where they were not. `commits`: what is said of its commits where none went now, so its story files, when it took any, are what landed. */

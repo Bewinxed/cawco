@@ -3,7 +3,8 @@
  * clone-denies.ts `cloneDenies`: `.mcp.json`, OpenCode's config, Claude
  * Code's project settings, hooks, commands, agents and placed skills), as
  * git inside it meets them, and the `git` every command there runs first on
- * its PATH, which judges a move of the worktree on them.
+ * its PATH, which judges a move of the worktree on them and has the story
+ * files, which git passes over, follow it.
  *
  * Inside the boundary git cannot write those paths, so a checkout, switch,
  * reset, merge, rebase, pull or stash that would change one fails on it, or
@@ -15,11 +16,17 @@
  * workspace's read-only bin first on PATH (boundary/exec.ts `execScript`).
  */
 import { realpath } from "node:fs/promises";
-import { relative } from "node:path";
+import { join, relative } from "node:path";
+import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { HARNESS_CONFIG } from "@cawco/core/clone-denies";
 import { GIT_VALUED_OPTIONS } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
-import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { UI_MOCKS_MOVED } from "@cawco/core/ui-mocks-record";
+import { uiMocksWords } from "@cawco/core/words/ui-mocks";
+import {
+  STORIES_ROUTE,
+  type WorkspaceRef,
+} from "@cawco/core/workspace/controls";
 import { systemProgram } from "@cawco/core/workspace-needs";
 import { workspaceDenies } from "@cawco/core/workspace-policy";
 
@@ -97,6 +104,8 @@ const MOVES = [
   "am",
   "restore",
   "bisect",
+  // The end of a merge that stopped on a conflict; any other goes straight on.
+  "commit",
 ];
 
 /**
@@ -110,7 +119,6 @@ const STILL = [
   "diff",
   "show",
   "add",
-  "commit",
   "branch",
   "fetch",
   "push",
@@ -226,6 +234,39 @@ export const shimPaths = async (
   };
 };
 
+/** How long a move waits for its story files, in seconds: past the agent's own two waits for the hub (ui-mocks.ts `storiesFollow`), which answers in words before. */
+const FOLLOW_S = 100;
+
+/**
+ * Asks the workspace's tool door to bring its story files up to its code
+ * (tool-door.ts `STORIES_ROUTE`), and prints what the session is to hear.
+ * Perl, as the git helper is (hub-git.ts `helperScript`): the door's socket,
+ * the route, the wait, and the words where nothing answered. The answer is
+ * read by its length, never to the connection's end.
+ */
+const FOLLOW = `use strict;
+use warnings;
+use IO::Socket::UNIX;
+my ($door, $route, $wait, $unanswered) = @ARGV;
+sub unanswered { print "cawco: $unanswered\\n"; exit 0 }
+$SIG{ALRM} = \\&unanswered;
+$SIG{PIPE} = "IGNORE";
+alarm $wait;
+my $agent = IO::Socket::UNIX->new(Peer => $door) or unanswered();
+$agent->autoflush(1);
+print $agent "POST $route HTTP/1.1\\r\\nHost: cawco\\r\\nContent-Length: 0\\r\\nConnection: close\\r\\n\\r\\n" or unanswered();
+my $status = <$agent> // "";
+my $length = 0;
+while (defined(my $line = <$agent>)) {
+  last if $line =~ /^\\r?\\n\\z/;
+  $length = $1 if $line =~ /^content-length:\\s*([0-9]+)/i;
+}
+$status =~ m{^HTTP/1[.]1 200 } or unanswered();
+my $said = "";
+while (length $said < $length) { read($agent, $said, $length - length $said, length $said) or unanswered(); }
+print "cawco: $said\\n" if length $said;
+`;
+
 /** The judge's file, beside {@link gitShim}'s in the workspace's read-only bin. */
 export const GIT_MOVE = "cawco-git-move";
 
@@ -245,7 +286,14 @@ export const GIT_MOVE = "cawco-git-move";
  *   is a checkout of paths, judged after;
  * - after every move that ends 0: the `after` paths must be in the worktree
  *   as HEAD has them (`git diff HEAD`, a missing file among them). One that
- *   is not fails the command, naming them.
+ *   is not fails the command, naming them;
+ * - after a session's move that ends 0 and left the code on another commit
+ *   of its base branch than its story files were given for (core
+ *   `UI_MOCKS_MOVED`): they are brought up to it before the command ends, so
+ *   whatever the session runs next reads both as one ({@link FOLLOW}). What
+ *   comes of it is said on stderr, and the command ends as git ended it. A
+ *   move of the hub's own (a landing's) names no session, and the hub
+ *   brings them itself.
  *
  * An alias is looked up (`alias.<name>`): one that runs a move is judged
  * after; a shell alias (`!…`) runs as it is. Each refusal says the way out:
@@ -327,6 +375,7 @@ case " ${MOVES.join(" ")} " in
     esac
     ;;
 esac
+[ "$named" != commit ] || [ -e ${shellQuote(join(clone, ".git", "MERGE_HEAD"))} ] || run "$@"
 way="Ask your parent session to land your commits or to cut a workspace at that commit: the hub runs such a move on the host, where git writes them."
 if [ "$named" = "$sub" ] && [[ " ${MOVES_TO.join(" ")} " == *" $sub "* ]] && ! { [ "$sub" = checkout ] && [[ " $* " == *" -- "* ]]; }; then
   value=
@@ -353,6 +402,13 @@ left=$(g diff --name-only HEAD -- "\${after[@]}" 2>/dev/null | tr '\\n' ' ')
 if [ -n "$left" ]; then
   echo "cawco: git $sub left \${left% } other than HEAD has them, paths this workspace's boundary keeps from every command, so it is taken as failed. $way" >&2
   exit 1
+fi
+if [ -n "\${${CAWCO_ENV.instanceId}:-}" ] && (
+  cd ${shellQuote(clone)} || exit
+  git() { "$real" "$@"; }
+  ${UI_MOCKS_MOVED}
+); then
+  ${shellQuote(systemProgram("perl"))} -e ${shellQuote(FOLLOW)} "$${CAWCO_ENV.toolSocket}" ${STORIES_ROUTE} ${FOLLOW_S} ${shellQuote(uiMocksWords.unfollowed(uiMocksWords.unanswered))} >&2
 fi
 exit 0
 `,
