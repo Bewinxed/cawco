@@ -648,6 +648,7 @@ const SCHEMAS = {
         resume: nullable(text),
       })
     ),
+    maybe(boolean()),
   ]),
   placeRepo: tuple([absolute]),
   repoRoot: tuple([absolute]),

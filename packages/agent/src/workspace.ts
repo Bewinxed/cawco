@@ -1114,6 +1114,8 @@ const clearStaleLayer = async (
 /** What a create is handed besides the folder: the hub's names for the workspace's first session and its project. */
 interface CreateAsked {
   account: string | null;
+  /** Its work begins now, as the hub says ({@link CONTROL_WORKSPACE_CREATE}). */
+  begins: boolean;
   first: WorkspaceFirstSession | null;
   /** Told once the workspace waits for its clones of the host's package stores alone. */
   gettingStores: () => void;
@@ -1164,7 +1166,8 @@ const storesReady = async (id: string, waiting: () => void): Promise<void> => {
  * own place has. `at` makes a retired workspace again: a clone at the commit
  * its HEAD was on when it retired ({@link WorkspaceCut}), a folder's with the
  * files it had changed ({@link FolderRemake}), refused when its folder is a
- * repository now: a clone could take none of them.
+ * repository now: a clone could take none of them. `begins`: its work begins
+ * now ({@link makeFolderLayer}).
  */
 export const createWorkspace = (
   making: Making,
@@ -1183,7 +1186,7 @@ interface Making {
 /** {@link createWorkspace}'s cut, which whatever reads the workspace waits for (workspace-cuts.ts). */
 const createNow = async (
   { gettingStores, placeRows }: Making,
-  ...[dir, id, projectId, account, at, first]: ControlArgs<
+  ...[dir, id, projectId, account, at, first, begins]: ControlArgs<
     typeof CONTROL_WORKSPACE_CREATE
   >
 ): Promise<WorkspaceCheckout> => {
@@ -1191,6 +1194,7 @@ const createNow = async (
   await refuseShortOfWorkspace("delegate");
   const asked: CreateAsked = {
     account: account ?? null,
+    begins: begins ?? false,
     first: first ?? null,
     gettingStores: () => gettingStores(id),
     placeRows,
@@ -1750,7 +1754,11 @@ const stillThere = (carry: string, refused: readonly Bytes[]): CarryLeft => ({
  * (`cut`), the files it had changed are put in it (carry-back.ts
  * `putChangesBack`), and each the folder has otherwise since is answered with
  * both versions. Its baseline is the one its work began with (layer.ts
- * `baselineOf`), and one taken now is for work that begins now alone. The
+ * `baselineOf`). One is taken now only for work that begins now, which the
+ * hub alone knows (`begins`): nothing on this machine says so of a workspace
+ * that an agent of 0.1.17 or before put away with nothing in it. For any
+ * other that has none, nothing says what the folder had, and each path its
+ * work changes is a conflict. The
  * layer is recorded unmade before anything of it is made, and made once it is
  * whole.
  */
@@ -1758,7 +1766,7 @@ const makeFolderLayer = async (
   id: string,
   folder: string,
   cut: WorkspaceCut | FolderRemake | undefined,
-  { account, first, gettingStores, placeRows, projectId }: CreateAsked
+  { account, begins, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const path =
     process.platform === "linux"
@@ -1769,12 +1777,7 @@ const makeFolderLayer = async (
   const carry = cut?.carry ? ownCarry(id, cut.carry) : undefined;
   await clearStaleLayer(id, path, Boolean(cut));
   const began = await baselineOf(id, carry);
-  // An archive's answer stands until the workspace is made again of what it
-  // left: with one on record, work that has no baseline began before there were any.
-  const isAgain =
-    carry !== undefined ||
-    (await lstat(answerFile(id)).catch(unlessGone(undefined))) !== undefined;
-  const from = began === "none" && !isAgain ? "new" : began;
+  const from = began === "none" && begins ? "new" : began;
   try {
     await makeFolder(state);
     // Written before the layer: archive-by-id survives a lost reply or an agent restart.

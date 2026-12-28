@@ -3758,7 +3758,7 @@ const startDaemon = (rediscover = false) =>
     // A workspace is cut in this process, so a restart would cut it too: none starts behind a raised fence.
     supervisor.declareFencedControl(
       CONTROL_WORKSPACE_CREATE,
-      (cwd, id, projectId, account, at, first) =>
+      (cwd, id, projectId, account, at, first, begins) =>
         createWorkspace(
           {
             gettingStores: (workspaceId) =>
@@ -3775,7 +3775,8 @@ const startDaemon = (rediscover = false) =>
           projectId,
           account,
           at,
-          first
+          first,
+          begins
         ),
       workspaceCreateLane
     );

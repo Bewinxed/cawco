@@ -4444,7 +4444,7 @@ export const createWorkspaces = ({
   };
   /**
    * Cuts a workspace on `machineId` ({@link CONTROL_WORKSPACE_CREATE}, its
-   * `[cwd, id, projectId, account, at, first]`). The project's folder is made
+   * `[cwd, id, projectId, account, at, first, begins]`). The project's folder is made
    * first (project-folder.ts `makeProjectFolder`), so the boundary has it from
    * its first start, and the folder's first use does not hand the boundary
    * over to a second one. Every cut, new ({@link openWorkspace}) or again
@@ -4459,6 +4459,7 @@ export const createWorkspaces = ({
       account: string | null,
       at: WorkspaceCut | FolderRemake | null,
       first: WorkspaceFirstSession | null,
+      begins: boolean,
     ]
   ) => {
     const [, , projectId] = args;
@@ -4728,6 +4729,7 @@ export const createWorkspaces = ({
         (session && launchesOn(workspace.machineId, session.id)) ?? null,
         head,
         first,
+        false,
       ]);
       if (checkout instanceof ElysiaStatus) {
         return checkout;
@@ -5214,6 +5216,7 @@ export const createWorkspaces = ({
         account ?? null,
         null,
         first ?? null,
+        true,
       ]);
       if (checkout instanceof ElysiaStatus) {
         return problem(checkout.status, {

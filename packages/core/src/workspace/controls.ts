@@ -24,8 +24,15 @@ import { WIRE_MESSAGE_LIMIT_BYTES } from "../wire";
  * starts once. `at`, when given, cuts the branch at that commit instead
  * ({@link WorkspaceCut}): a retired workspace cut again at the same path for
  * its delegate to go on; a folder's is made again with its carry
- * ({@link FolderRemake}).
- * Args `[cwd, workspaceId, projectId | null, account | null, at | null, first | null]`;
+ * ({@link FolderRemake}). `begins` is true for a workspace no work was ever
+ * done in, or none that anyone is left to go on with (hub workspaces.ts
+ * `hasNoneToGoOn`): what a folder has now is then what its work began with.
+ * The hub
+ * alone knows that; an agent of 0.1.17 or before put one away that held
+ * nothing and left no word of it. Without it, as from a hub of before it was
+ * said, nothing tells what the folder had, and its landing asks about each
+ * path it changed.
+ * Args `[cwd, workspaceId, projectId | null, account | null, at | null, first | null, begins]`;
  * answers {@link WorkspaceCheckout}. Machine-scoped; a git worktree (its
  * repository outside it) is refused, so is a repository with no `origin` and
  * no project, and so is a machine that cannot hold the boundary.

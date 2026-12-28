@@ -664,6 +664,7 @@ interface ControlTable {
       account?: string | null,
       at?: WorkspaceCut | FolderRemake | null,
       first?: WorkspaceFirstSession | null,
+      begins?: boolean | null,
     ],
     WorkspaceCheckout
   >;
