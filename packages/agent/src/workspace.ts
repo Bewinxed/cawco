@@ -157,6 +157,7 @@ import {
 import {
   type Apart,
   againOf,
+  begunKept,
   bytesPart,
   type CarrySource,
   CHANGED_TREE,
@@ -3740,7 +3741,7 @@ export const worktreeFolders = async (): Promise<string[]> => {
 /** A scratch dir's name: a workspace id's first 8 characters. */
 const SCRATCH_NAME = /^[0-9a-f]{8}$/u;
 
-/** {@link CONTROL_WORKSPACE_FOLDERS}: the state dirs of workspaces CawCo cut, by id, and the scratch dirs left without one. A place's and a design's are none of them. */
+/** {@link CONTROL_WORKSPACE_FOLDERS}: the state dirs of workspaces CawCo cut, by id, the scratch dirs left without one, and what those of a folder that held nothing go on from. A place's and a design's are none of them. */
 export const workspaceFolders = async (): Promise<WorkspaceFolders> => {
   const [states, scratch] = await Promise.all(
     [workspacesDir(), workspaceScratchRoot()].map((dir) =>
@@ -3749,6 +3750,7 @@ export const workspaceFolders = async (): Promise<WorkspaceFolders> => {
   );
   const beside = new Set(states.map(shortId));
   return {
+    begun: await begunKept(),
     scratch: scratch.filter(
       (name) => SCRATCH_NAME.test(name) && !beside.has(name)
     ),

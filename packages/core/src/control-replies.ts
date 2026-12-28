@@ -822,7 +822,11 @@ const CONTROLS = {
   ),
   [CONTROL_WORKSPACE_CLONES]: z.array(z.string()),
   [CONTROL_WORKSPACE_FOLDERS]: reply<WorkspaceFolders>(
-    z.object({ scratch: z.array(z.string()), states: z.array(z.string()) })
+    z.object({
+      begun: z.array(z.object({ id: z.string(), path: z.string() })).optional(),
+      scratch: z.array(z.string()),
+      states: z.array(z.string()),
+    })
   ),
   [CONTROL_SESSION_SERVERS]: z.number(),
   [CONTROL_HOST_OUTPUTS]: reply<OutputsListed>(OutputsListedSchema),

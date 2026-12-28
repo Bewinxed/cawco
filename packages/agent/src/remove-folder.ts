@@ -120,7 +120,7 @@ export const removeFolder = async (
     await forgetMade(path);
   }
   console.info(
-    `[remove-folder] ${asked.kind} ${path} removed: its project was deleted for good`
+    `[remove-folder] ${asked.kind} ${path} removed, as the hub asked`
   );
   return { removed: true };
 };

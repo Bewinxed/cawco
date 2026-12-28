@@ -140,7 +140,9 @@ export const CONTROL_REPO_ROOT = "repoRoot";
  * the folder there is still the one it made (agent made-folders.ts); a link
  * goes as the link. Args `[RemoveFolder]`; answers {@link FolderRemoved}.
  * Machine-scoped; only the hub sends it, once
- * {@link CONTROL_REMOVE_FOLDER_REFUSAL} let every removal of the delete go.
+ * {@link CONTROL_REMOVE_FOLDER_REFUSAL} let every removal of the delete go,
+ * or for a carry that nothing can go on from ({@link WorkspaceFolders}
+ * `begun`).
  */
 export const CONTROL_REMOVE_FOLDER = "removeFolder";
 export interface RemoveFolder {
@@ -555,17 +557,21 @@ export const CONTROL_WORKSPACE_CLONES = "workspaceClones";
 
 /**
  * What the machine keeps by workspace id outside the workspaces' copies:
- * their state and scratch dirs. The hub closes again each archived workspace
+ * their state and scratch dirs, and what a folder's that held nothing goes on
+ * from. The hub closes again each archived workspace
  * that still has one (hub workspaces.ts `clearLeftFolders`), left by a
  * build before 8f06420d84 or written since; one of a workspace the hub has
  * no row of is never touched, as a folder workspace's written files are in
- * its state dir. Args `[]`; answers {@link WorkspaceFolders}. Only the hub
- * sends it.
+ * its state dir. What one goes on from is removed once no session of its is
+ * left to go on ({@link CONTROL_REMOVE_FOLDER}). Args `[]`; answers
+ * {@link WorkspaceFolders}. Only the hub sends it.
  */
 export const CONTROL_WORKSPACE_FOLDERS = "workspaceFolders";
 
 /** What {@link CONTROL_WORKSPACE_FOLDERS} answers. */
 export interface WorkspaceFolders {
+  /** Each folder workspace put away with nothing of its own that has kept what its folder had as its work began (agent workspace.ts `keepStart`), 88.5 MB for a folder of a million files: its id, and the carry that has it. None from an agent of before it was asked. */
+  begun?: { id: string; path: string }[];
   /** The scratch dirs with no state dir beside them, by name: the first 8 characters of a workspace's id. */
   scratch: string[];
   /** The workspaces with a state dir, by id. */

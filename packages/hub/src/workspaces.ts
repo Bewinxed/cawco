@@ -49,6 +49,7 @@ import {
   CONTROL_HOST_SCRATCH_REMOVE,
   CONTROL_OUTPUT_READ,
   CONTROL_OUTPUTS_CARRY,
+  CONTROL_REMOVE_FOLDER,
   CONTROL_WORKSPACE_ARCHIVE,
   CONTROL_WORKSPACE_AT,
   CONTROL_WORKSPACE_BOUNDARY,
@@ -69,6 +70,7 @@ import {
   OUTPUTS_DIR,
   type OutputListed,
   type OutputsListed,
+  type RemoveFolder,
   type WorkspaceArchive,
   type WorkspaceArchived,
   type WorkspaceBundleAsk,
@@ -3405,7 +3407,8 @@ export const createWorkspaces = ({
   const unknownFolders = new Map<string, string>();
   /**
    * What archived workspaces on `machineId` still have there by their ids,
-   * their state and scratch dirs ({@link CONTROL_WORKSPACE_FOLDERS}),
+   * their state and scratch dirs ({@link CONTROL_WORKSPACE_FOLDERS}), and
+   * what those went on from that no session can any more ({@link hasNoneToGoOn}),
    * cleared off the sweep's step, one after another: its machine's archive
    * again, a `keep`, which reads first and deletes nothing that holds work.
    * An archive takes them all since 8f06420d84; on 2026-12-01 1,374 that
@@ -3451,11 +3454,14 @@ export const createWorkspaces = ({
       );
     }
     unknownFolders.set(machineId, said);
+    const over = (read.begun ?? []).filter(({ id }) =>
+      rowsOf(id).some(hasNoneToGoOn)
+    );
     const left = names.flatMap((name) => {
       const rows = rowsOf(name);
       return rows.every((row) => row.state === "archived") ? rows : [];
     });
-    if (left.length === 0) {
+    if (left.length + over.length === 0) {
       return;
     }
     clearing.add(machineId);
@@ -3463,9 +3469,61 @@ export const createWorkspaces = ({
       `clear left folders on ${machineId}`,
       Effect.forEach(left, (row) => clearFoldersOf(row.id), {
         discard: true,
-      }).pipe(Effect.ensuring(Effect.sync(() => clearing.delete(machineId))))
+      }).pipe(
+        Effect.andThen(
+          Effect.forEach(over, ({ id, path }) => clearBegunOf(id, path), {
+            discard: true,
+          })
+        ),
+        Effect.ensuring(Effect.sync(() => clearing.delete(machineId)))
+      )
     );
   };
+  /**
+   * Whether put away `workspace` held nothing, and every session that worked
+   * in it is deleted. What a folder had as such work began is read for its
+   * session's sake alone, which goes on from what it had read there. Whoever
+   * is sent there next, a retry of its item, has read nothing yet, so their
+   * work begins with the folder as it is then ({@link recut}).
+   */
+  const hasNoneToGoOn = (workspace: WorkspaceRow): boolean =>
+    workspace.state === "archived" &&
+    workspaceOf(workspace).kind === "folderOverlay" &&
+    workspace.carry === null &&
+    cutOf(workspace) === null &&
+    db.getInstancesByIds(
+      db.workItemsIn(workspace.id).map(({ instanceId }) => instanceId)
+    ).length === 0;
+  /** What folder workspace `id` went on from, kept at `path` on its machine, gone in its turn, once nobody can go on from it then ({@link hasNoneToGoOn}). */
+  const clearBegunOf = (id: string, path: string): Effect.Effect<void> =>
+    workspaceTurns
+      .withLock(
+        id,
+        Effect.tryPromise({
+          try: async () => {
+            const [now] = db.workspacesNamed(id);
+            if (now?.id !== id || recutting.has(id) || !hasNoneToGoOn(now)) {
+              return;
+            }
+            await call(now.machineId, CONTROL_REMOVE_FOLDER, [
+              { kind: "carry", path } satisfies RemoveFolder,
+            ]);
+            console.log(
+              `[workspaces] ${id} on ${machineName(db, now.machineId)}: what its folder had as its work began is gone from ${path}, as its sessions are deleted`
+            );
+          },
+          catch: (error) => error,
+        })
+      )
+      .pipe(
+        Effect.catch((error) =>
+          Effect.sync(() => {
+            console.warn(
+              `[workspaces] ${id}: what its folder had as its work began stays at ${path}, though its sessions are deleted: ${error instanceof Error ? error.message : String(error)}`
+            );
+          })
+        )
+      );
   /** Archived workspace `id`'s folders by its id gone from its machine, in its turn, once it is still archived then ({@link clearLeftFolders}). */
   const clearFoldersOf = (id: string): Effect.Effect<void> =>
     workspaceTurns
@@ -4729,7 +4787,7 @@ export const createWorkspaces = ({
         (session && launchesOn(workspace.machineId, session.id)) ?? null,
         head,
         first,
-        false,
+        hasNoneToGoOn(workspace),
       ]);
       if (checkout instanceof ElysiaStatus) {
         return checkout;

@@ -675,6 +675,23 @@ const timeNow = (): string => new Date().toISOString().replaceAll(":", "");
 export const keptFolder = (id: string): string =>
   join(workspaceCarriesDir(), `${id}-kept`);
 
+/** Each {@link keptFolder} on this machine that has a folder workspace's baseline, by the workspace's id. */
+export const begunKept = async (): Promise<{ id: string; path: string }[]> => {
+  const names = await readdir(workspaceCarriesDir()).catch(
+    unlessGone<string[]>([])
+  );
+  const kept: { id: string; path: string }[] = [];
+  for (const name of names) {
+    const id = KEPT.exec(name)?.groups?.id;
+    const path = join(workspaceCarriesDir(), name);
+    if (id && (await statAt(bytesOf(baselineIn(path))))) {
+      kept.push({ id, path });
+    }
+  }
+  return kept;
+};
+const KEPT = /^(?<id>.+)-kept$/u;
+
 /** The same with ignored files in it, which are nowhere else: a folder of its own each time. */
 export const keptWith = (id: string): string =>
   `${keptFolder(id)}-${timeNow()}`;
