@@ -65,6 +65,7 @@
   import { answeredOr } from "./hub/control";
   import { conversationHref } from "./links";
   import OsMark from "./OsMark.svelte";
+  import PermissionSummary from "./PermissionSummary.svelte";
   import { plainMarkdown, plainStreaming } from "./plain-markdown";
   import { stepsTree, todosTree } from "./plan";
   import PlanTree from "./plan/PlanTree.svelte";
@@ -486,7 +487,11 @@
           "mx-inset mb-items flex flex-col gap-items rounded-sm px-inset py-items text-needs",
       })}
     >
-      <p class="type-body">{summary}</p>
+      <p class="type-body">
+        {#if question}{summary}{:else}<PermissionSummary
+            presentation={request.presentation}
+          />{/if}
+      </p>
       {#if !question && request.presentation.command}
         <!-- What runs, under why, in the kit's code well: Approve here is
              made on the command. -->

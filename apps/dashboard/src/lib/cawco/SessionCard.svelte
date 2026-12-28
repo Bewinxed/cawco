@@ -32,6 +32,7 @@
   import { track } from "#lib/platform/track.js";
   import { conversationHref } from "./links";
   import MessageBody from "./MessageBody.svelte";
+  import PermissionSummary from "./PermissionSummary.svelte";
   import {
     sessionAnswer,
     sessionFacts,
@@ -265,7 +266,9 @@
           <!-- Decided on a page of its own, or signed in on its card in the
                session: one way there. -->
           <p class="m-0 mb-items type-label text-pretty wrap-anywhere text-tx">
-            {ask.page?.ask ?? ask.parked?.request.presentation.summary}
+            {#if ask.page}{ask.page.ask}{:else if ask.parked}<PermissionSummary
+                presentation={ask.parked.request.presentation}
+              />{/if}
           </p>
           <div class="not-prose flex">
             <Button

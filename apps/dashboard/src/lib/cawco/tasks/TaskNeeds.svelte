@@ -43,6 +43,7 @@
   import { failureWords as message } from "#lib/platform/hub-read.js";
   import { formatDistanceToNow } from "#lib/utils/time.js";
   import { rowHref } from "../links";
+  import PermissionSummary from "../PermissionSummary.svelte";
   import {
     moveTask,
     readTask,
@@ -192,7 +193,7 @@
             </span></AlertTitle
           >
           <AlertDescription>
-            {blocked.request.presentation.summary}
+            <PermissionSummary presentation={blocked.request.presentation} />
           </AlertDescription>
           <AlertAction data-slot="acts">
             <Button
