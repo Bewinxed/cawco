@@ -99,7 +99,6 @@ import {
   chmod,
   lstat,
   open as openFile,
-  readFile,
   rename,
   rm,
   stat,
@@ -179,6 +178,7 @@ import { inItsFolder } from "./own-tree";
 import { versionAt } from "./read-version";
 import { fromPromise, type Rejected } from "./rejected";
 import { removeTree } from "./remove-tree";
+import { isChanging } from "./steady";
 import {
   diskName,
   folderOf,
@@ -190,7 +190,14 @@ import {
 } from "./text-names";
 import { type CloneTree, withCloner } from "./tree-clone";
 import type { CloneSaid } from "./tree-clone-parts";
-import { folderModeOf, GONE, landedAs, OTHER, type Version } from "./version";
+import {
+  folderModeOf,
+  GONE,
+  landedAs,
+  OTHER,
+  saysAs,
+  type Version,
+} from "./version";
 import { viewLaunch } from "./view-launch";
 
 /**
@@ -4031,8 +4038,22 @@ export const differsFromFolder = async (
   if (mine.mode % 0o1000 !== there.mode % 0o1000) {
     return true;
   }
-  const [a, b] = await Promise.all([readFile(from), readFile(target)]);
-  return !a.equals(b);
+  // Each by its hash, read a part at a time: either may be larger than the memory there is.
+  const tree = delegateTree(layer, rel);
+  const versions = Promise.all([
+    tree && versionAt(tree.root, tree.path),
+    versionAt(layer.folder, rel),
+  ]);
+  try {
+    const [own, theirs] = await versions;
+    return own === undefined || !saysAs(own, theirs);
+  } catch (error) {
+    if (isChanging(error)) {
+      // Whatever is being written there, it is not known to be so.
+      return true;
+    }
+    throw error;
+  }
 };
 
 /** The files the delegate of workspace `id` changed, of its change set, that F is to have and has no more: someone else took each away. */
