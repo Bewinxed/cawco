@@ -2808,6 +2808,14 @@ export class ComposerStack implements MenuStands {
     return card.surface?.kind === kind && !card.folding ? card.height : 0;
   }
 
+  /** How high the straight card (a menu, find's places) stands over the composer's foot, where its move lands; 0 with none up. */
+  get openedRise(): number {
+    const { card } = this;
+    return card.surface && !card.folding && card.height > 0
+      ? this.base + card.height
+      : 0;
+  }
+
   /**
    * `surface` grows out of the pill in front of every pile: its outline is
    * made on the composer's shell at the sizes `measure` reads, reaching

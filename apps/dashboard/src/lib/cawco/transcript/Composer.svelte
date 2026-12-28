@@ -76,6 +76,7 @@
     type SuggestCandidate,
     suggestions,
   } from "../suggest.svelte";
+  import { workspaceOnScreen } from "../workspace/on-screen";
   import AttachButton from "./AttachButton.svelte";
   import AttachmentChips from "./AttachmentChips.svelte";
   import { askSize } from "./ask-size.svelte";
@@ -84,6 +85,7 @@
   import { CardBar } from "./card-bar.svelte";
   import type { ComposerDraft } from "./composer-draft.svelte";
   import type { ComposerFleet } from "./composer-parts";
+  import { composerStands } from "./composer-presence.svelte";
   import { ComposerRecall } from "./composer-recall.svelte";
   import { ComposerSend } from "./composer-send.svelte";
   import {
@@ -408,6 +410,8 @@
    */
   const firstMeasured = untrack(() => takeFirstStack(showing));
 
+  /** The workspace it stands in is on screen; so is one that stands in none. */
+  const onScreen = workspaceOnScreen();
   /** What the composer stands over the transcript's foot, told to the pane it is lent to. */
   const dockFoot = new DockFoot(
     {
@@ -417,7 +421,6 @@
       flowing: () => stack.flowing,
       onfoot: () => onfoot,
       move: () => stack.move,
-      paneVisible: () => paneVisible,
       trayRides: () => trayRides,
       trayStands: () => trayStands,
     },
@@ -1759,7 +1762,10 @@
     bind:this={canvas.column}
     {@attach attach ? takesFiles(() => draft) : undefined}
     {@attach dockFoot.measurePanel}
-    {@attach dockFoot.measureEnd}
+    {@attach composerStands(
+      () => paneVisible && onScreen(),
+      () => Math.max(dockFoot.clears, stack.openedRise)
+    )}
     {@attach measureRoom("composer", () => showing)}
     in:rise
     out:fades

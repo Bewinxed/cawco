@@ -6,9 +6,7 @@
  * its top (what the desk's toasts rise above). Each of these sizes is read
  * as its box mounts, and a change in the next frame (frameSize).
  */
-import type { Attachment } from "svelte/attachments";
-import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
-import { stand } from "./composer-presence.svelte";
+import { frameSize } from "#lib/platform/frame-observer.js";
 import type { StackMove } from "./composer-stack.svelte";
 import type { FirstFoot } from "./first-measured";
 import { footOf, panelOf } from "./stack-geometry";
@@ -52,7 +50,6 @@ export interface DockFootParts {
   move: () => StackMove | null;
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
   onfoot: () => ((foot: ComposerFoot) => void) | undefined;
-  paneVisible: () => boolean;
   /** How high what waits stands over the composer's foot, where it lands, whatever the person opened in front of it; 0 with none (ComposerStack `rise`). */
   rise: () => number;
   /** The tray row rides on the composer's stack's top while a card stands (`rideTray`). */
@@ -71,32 +68,6 @@ export class DockFoot {
    */
   track = $state(0);
   lift = $state(0);
-  /** The panel's right edge, from the window's left. */
-  #end = $state(0);
-  /**
-   * Reads {@link DockFoot.#end}. A panel at its widest keeps its size while
-   * its pane or the window grows round it, so the edge is read again as
-   * either of those changes size too.
-   */
-  readonly measureEnd: Attachment<HTMLElement> = (node) => {
-    let end = 0;
-    const sized = frameObserver(
-      () => {
-        this.#end = end;
-      },
-      {
-        read: () => {
-          end = node.getBoundingClientRect().right;
-        },
-      }
-    );
-    sized.observe(node);
-    sized.observe(document.documentElement);
-    if (node.parentElement) {
-      sized.observe(node.parentElement);
-    }
-    return () => sized.disconnect();
-  };
   readonly measurePanel = frameSize(panelOf, (value) => {
     this.panel = value.panel;
     this.track = value.track;
@@ -135,8 +106,8 @@ export class DockFoot {
    * stands on (ComposerStack `reach`).
    */
   readonly drawn = $derived(this.#foot.drawn);
-  /** What the desk's toasts rise above: all it draws, the tray row's place kept with nothing in it. */
-  readonly #clears = $derived(Math.max(this.drawn, this.panel + this.lift));
+  /** What the desk's toasts rise above of these: all it draws, the tray row's place kept with nothing in it. */
+  readonly clears = $derived(Math.max(this.drawn, this.panel + this.lift));
 
   /**
    * `first`: the panel, its track and the tray row as the first paint
@@ -152,14 +123,6 @@ export class DockFoot {
       this.lift = first.lift;
     }
 
-    // On screen, this composer is what the desk's toasts rise above where
-    // it reaches under them.
-    const presence = {};
-    $effect(() => {
-      if (parts.paneVisible()) {
-        return stand(presence, { end: this.#end, height: this.#clears });
-      }
-    });
     // What stands over the transcript's foot, told to the pane it is lent to
     // (its fade and its "Jump to latest" rest on it).
     $effect(() => {

@@ -30,6 +30,7 @@
   import { asksStore } from "#lib/cawco/stores/asks.svelte.js";
   import { tickersStore } from "#lib/cawco/stores/tickers.svelte.js";
   import TaskRing from "#lib/cawco/TaskRing.svelte";
+  import { composerStands } from "#lib/cawco/transcript/composer-presence.svelte.js";
   import FootFade from "#lib/cawco/transcript/FootFade.svelte";
   import { Badge } from "#lib/components/ui/badge/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -43,6 +44,7 @@
   import { newestRead } from "#lib/platform/newest-read.js";
   import { plainClick } from "#lib/platform/plain-click.js";
   import PaneLine, { type PaneLineSaid } from "../preview/PaneLine.svelte";
+  import { workspaceOnScreen } from "../workspace/on-screen";
   import DecisionAct from "./DecisionAct.svelte";
   import { readDecision } from "./decisions-api";
   import PageFrame from "./PageFrame.svelte";
@@ -138,6 +140,8 @@
 
   // --- the composer ---------------------------------------------------------------
 
+  /** The workspace the page stands in is on screen. */
+  const onScreen = workspaceOnScreen();
   let refusal = $state<string | null>(null);
   /** The live page's own line (PageFrame): a Send of it that didn't go, or the hub not reached. */
   let pageLine = $state.raw<PaneLineSaid | null>(null);
@@ -343,6 +347,7 @@
   <div
     data-slot="dock"
     data-safe-bottom
+    {@attach composerStands(onScreen)}
     class="absolute inset-x-0 bottom-dock-bottom z-(--layer-dock) mx-auto flex w-composer-w max-w-full flex-col gap-items max-desk:w-full"
     bind:this={dock}
   >
