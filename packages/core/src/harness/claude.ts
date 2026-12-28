@@ -152,19 +152,6 @@ export const CLAUDE = {
     },
     [projectClaudeRelative("loop.md")]: EMPTY,
   },
-  // Its memory files, and `AGENTS.md` where a folder has none of those, and
-  // `.claude/rules` (code.claude.com/docs/en/memory; core workspace-judge.ts
-  // `INSTRUCTIONS`, probed at 2.1.358).
-  instructions: {
-    files: [
-      "CLAUDE.md",
-      "CLAUDE.local.md",
-      projectClaudeRelative("CLAUDE.md"),
-      "AGENTS.md",
-      projectClaudeRelative("AGENTS.md"),
-    ],
-    folders: [projectClaudeRelative("rules")],
-  },
   // Each config dir's login (the machine's own, each account's, any it was
   // pointed at), and the fleet's MCP servers with their headers and env.
   credentialPlaces: [

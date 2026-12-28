@@ -305,17 +305,6 @@ interface HarnessDescriptorFacts<K extends string> {
   /** Who runs the fleet's hooks for its sessions. */
   readonly hooks: HookRunner;
   /**
-   * What it loads from a folder as the project's instructions, by path from
-   * that folder: `files` (core workspace-judge.ts judges each it reads, and
-   * `scripts/judge-copies-check.ts` holds its copy to this), and `folders`
-   * whose files it loads so. Where a folder is only a session's word, none
-   * of them is loaded (agent own-config.ts `configWithheld`).
-   */
-  readonly instructions: {
-    readonly files: readonly string[];
-    readonly folders: readonly string[];
-  };
-  /**
    * Whether it stores a conversation as it begins it, so one nobody has
    * written in resumes. Without: it stores one with its first message, and
    * one its process ended before has nothing to resume (core relaunch.ts

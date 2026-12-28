@@ -1833,17 +1833,6 @@ const INSTRUCTIONS: Record<HarnessKind, InstructionFiles> = {
   },
 };
 
-/** Each harness's instruction files in {@link INSTRUCTIONS}: `scripts/judge-copies-check.ts` holds each list to its descriptor's `instructions.files`. */
-export const INSTRUCTION_NAMES: Readonly<
-  Record<HarnessKind, readonly string[]>
-> = {
-  claude: INSTRUCTIONS.claude.names,
-  opencode: INSTRUCTIONS.opencode.names,
-  pi: INSTRUCTIONS.pi.names,
-  codex: INSTRUCTIONS.codex.names,
-  agy: INSTRUCTIONS.agy.names,
-};
-
 /** What {@link INSTRUCTIONS} loads besides instruction files, by its paths: `scripts/judge-copies-check.ts` holds each to what a clone protects. */
 export const LOADED_PATHS: readonly string[] = [
   ...new Set(

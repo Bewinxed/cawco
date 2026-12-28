@@ -158,22 +158,6 @@ export const HARNESS_CONFIG: readonly string[] =
   Object.keys(HARNESS_CONFIG_EMPTY);
 
 /**
- * Every harness's instruction files and folders (descriptor
- * `instructions`), by path from the folder each is found in. A workspace
- * whose origin only a session named has none of them on its disk, at any
- * depth, beside its {@link HARNESS_CONFIG} (agent own-config.ts
- * `configWithheld`); any other workspace's commits change them freely.
- */
-export const HARNESS_INSTRUCTIONS: readonly string[] = [
-  ...new Set(
-    HARNESS_PLUGINS.flatMap(({ instructions }) => [
-      ...instructions.files,
-      ...instructions.folders,
-    ])
-  ),
-];
-
-/**
  * A clone's alternates file, by path from its root: the one line naming the
  * object pool it borrows from (core object-pool.ts), or nothing.
  */

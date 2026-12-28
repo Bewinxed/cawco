@@ -159,9 +159,6 @@ export const OPENCODE = {
     ".opencode": { kind: "dir", readOnly: true },
     ".agents": { kind: "dir", readOnly: true },
   },
-  // `AGENTS.md`, and `CLAUDE.md` in a folder with none (2.6.7
-  // packages/core/src/instruction-discovery.ts `filenames`).
-  instructions: { files: ["AGENTS.md", "CLAUDE.md"], folders: [] },
   // `auth.json`, `mcp-auth.json`; `opencode.json` with provider keys and
   // MCP headers.
   credentialPlaces: [

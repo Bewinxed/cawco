@@ -18,8 +18,7 @@
 import { realpath } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
-import { HARNESS_CONFIG, HARNESS_INSTRUCTIONS } from "@cawco/core/clone-denies";
-import { createRecordOf } from "@cawco/core/object-pool";
+import { HARNESS_CONFIG } from "@cawco/core/clone-denies";
 import { GIT_VALUED_OPTIONS } from "@cawco/core/safe-git";
 import { shellQuote } from "@cawco/core/shell-quote";
 import { UI_MOCKS_MOVED } from "@cawco/core/ui-mocks-record";
@@ -80,16 +79,15 @@ export const denyPathspecs = async (
     (path) => `:(literal)${path}`
   );
   return which === "config"
-    ? [...literal, ...atAnyDepth(HARNESS_CONFIG)]
+    ? [
+        ...literal,
+        ...HARNESS_CONFIG.flatMap((name) => [
+          `:(glob,icase)**/${name}`,
+          `:(glob,icase)**/${name}/**`,
+        ]),
+      ]
     : literal;
 };
-
-/** Each of `names` as pathspecs: at any depth and in any letter case, and the tree under it. */
-const atAnyDepth = (names: readonly string[]): string[] =>
-  names.flatMap((name) => [
-    `:(glob,icase)**/${name}`,
-    `:(glob,icase)**/${name}/**`,
-  ]);
 
 /**
  * The git subcommands that move the worktree: those whose target commit the
@@ -215,10 +213,8 @@ const OPTION_VALUES = [
  * The pathspecs {@link gitShim}'s judge reads a move on: `before`, the
  * target commits are refused on (harness config at any depth and in any
  * letter case, and every path the boundary keeps: {@link denyPathspecs}
- * `config` and `boundary`; where only a session named the origin, every
- * harness's instruction files too, which its cut left off the disk,
- * own-config.ts `configWithheld`); `after`, the worktree must hold as HEAD
- * does once a move ends (the boundary's own, which git cannot write here).
+ * `config` and `boundary`); `after`, the worktree must hold as HEAD does
+ * once a move ends (the boundary's own, which git cannot write here).
  */
 export interface ShimPaths {
   readonly after: readonly string[];
@@ -230,17 +226,10 @@ export const shimPaths = async (
   workspace: WorkspaceRef
 ): Promise<ShimPaths> => {
   const after = await denyPathspecs(workspace, "boundary");
-  const withheld = (await createRecordOf(workspace.id))?.foreign
-    ? atAnyDepth(HARNESS_INSTRUCTIONS)
-    : [];
   return {
     after,
     before: [
-      ...new Set([
-        ...after,
-        ...(await denyPathspecs(workspace, "config")),
-        ...withheld,
-      ]),
+      ...new Set([...after, ...(await denyPathspecs(workspace, "config"))]),
     ],
   };
 };
@@ -400,7 +389,7 @@ if [ "$named" = "$sub" ] && [[ " ${MOVES_TO.join(" ")} " == *" $sub "* ]] && ! {
     target=$(g rev-parse -q --verify "$arg^{commit}" 2>/dev/null) || continue
     differ=$(g diff --name-only HEAD "$target" -- "\${before[@]}" 2>/dev/null | tr '\\n' ' ')
     if [ -n "$differ" ]; then
-      echo "cawco: git $sub did not run, and the worktree is as it was: $arg holds \${differ% } other than HEAD does: harness config (Claude Code's, OpenCode's, pi's) or, where the workspace was cut from a repository a session named, instruction files, which no workspace's git moves into its worktree, or paths its boundary keeps from every command. $way" >&2
+      echo "cawco: git $sub did not run, and the worktree is as it was: $arg holds \${differ% } other than HEAD does: harness config (Claude Code's, OpenCode's, pi's), which no workspace's git moves into its worktree, or paths its boundary keeps from every command. $way" >&2
       exit 1
     fi
   done

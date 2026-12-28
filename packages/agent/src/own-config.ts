@@ -17,7 +17,7 @@
  * the checkout reads them, and each config file's content is held to its id.
  */
 import { posix } from "node:path";
-import { HARNESS_CONFIG, HARNESS_INSTRUCTIONS } from "@cawco/core/clone-denies";
+import { HARNESS_CONFIG } from "@cawco/core/clone-denies";
 import { createRecordOf, isPoolPath } from "@cawco/core/object-pool";
 import { repositoryConfigProblem } from "@cawco/core/safe-git";
 import { ownConfigWords } from "@cawco/core/words/own-config";
@@ -69,9 +69,9 @@ const isAt = (names: ByFirst, parts: readonly string[], from: number) =>
       )
     ) === true;
 
-/** What tells a path of `names` at any depth or of `atRoot` from the root, what is in one, and a folder over one, where anything but a folder decides what is behind it. */
-const tellerOf = (names: readonly string[], atRoot: readonly string[]) => {
-  const anywhere = byFirst(names);
+/** What tells a path that a harness reads as config, whatever stands there: one of core's `HARNESS_CONFIG` at any depth or of `atRoot` from the root, what is in one, and a folder over one, where anything but a folder decides what is behind it. */
+const namesOf = (atRoot: readonly string[]) => {
+  const anywhere = byFirst(HARNESS_CONFIG);
   const root = byFirst(atRoot);
   return (path: string): boolean => {
     const parts = folded(path).split("/");
@@ -81,16 +81,6 @@ const tellerOf = (names: readonly string[], atRoot: readonly string[]) => {
     );
   };
 };
-
-/** What tells a path that a harness reads as config: core's `HARNESS_CONFIG` at any depth, `atRoot` from the root ({@link tellerOf}). What the commits of every workspace are judged by. */
-const namesOf = (atRoot: readonly string[]) => tellerOf(HARNESS_CONFIG, atRoot);
-
-/** What tells a path that a workspace whose origin only a session named has off its disk: config as {@link namesOf} tells it, and every harness's instruction files and folders at any depth (core `HARNESS_INSTRUCTIONS`). */
-const withheldOf = async (workspace: WorkspaceRef) =>
-  tellerOf(
-    [...HARNESS_CONFIG, ...HARNESS_INSTRUCTIONS],
-    await rootConfigPaths(workspace)
-  );
 
 /** Where `text`, the link `link` of a tree, leads in the tree; undefined where it leads out of it. */
 const ledTo = (link: string, text: string): string | undefined => {
@@ -444,11 +434,10 @@ const AS_COMMITTED: LaidConfig = {
 
 /**
  * What a checkout of `commit` in `workspace` leaves off the disk: every path
- * of harness config and every instruction file a harness loads
- * ({@link withheldOf}), where only a session named its origin (core
+ * of harness config, where only a session named its origin (core
  * object-pool.ts `foreign`), since then its default branch is nobody's word
- * for what a harness loads or follows. The commits keep it, so nothing of it
- * is taken away from the repository. Undefined for any other workspace.
+ * for what a harness loads. The commits keep it, so nothing of it is taken
+ * away from the repository. Undefined for any other workspace.
  */
 export const configWithheld = async (
   workspace: WorkspaceRef,
@@ -462,7 +451,7 @@ export const configWithheld = async (
     throw new Error(noDefaultBranch(workspace));
   }
   const { entries } = await treeOf(judge.clone, commit);
-  const paths = [...entries.keys()].filter(await withheldOf(workspace)).sort();
+  const paths = [...entries.keys()].filter(judge.isNamed).sort();
   return paths.length === 0
     ? AS_COMMITTED
     : {
@@ -477,7 +466,7 @@ export const configWithheld = async (
       };
 };
 
-/** Those of `paths` that `workspace` has only in its commits ({@link configWithheld}): harness config and instruction files; none for a workspace that isn't held so. */
+/** Those of `paths` that are harness config of `workspace` which it has only in its commits ({@link configWithheld}); none for a workspace that isn't held so. */
 export const withheldAmong = async (
   workspace: WorkspaceRef,
   paths: readonly string[]
@@ -485,7 +474,7 @@ export const withheldAmong = async (
   if (paths.length === 0 || !(await createRecordOf(workspace.id))?.foreign) {
     return [];
   }
-  return paths.filter(await withheldOf(workspace));
+  return paths.filter(namesOf(await rootConfigPaths(workspace)));
 };
 
 const noDefaultBranch = ({ id }: WorkspaceRef): string =>
