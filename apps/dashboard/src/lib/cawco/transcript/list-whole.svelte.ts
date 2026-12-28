@@ -7,6 +7,9 @@ export interface ListWholeHost {
   readonly jumper: {
     readonly jumping: boolean;
   };
+  readonly keeper: {
+    readonly grewAbove: (by: number) => void;
+  };
   readonly landed: boolean;
   readonly older: {
     readonly olderRoom: number;
@@ -121,6 +124,68 @@ export function seenAt(
     }
   }
   return null;
+}
+
+/**
+ * What a row draws one under another inside itself, each a place of its own
+ * to read: a card's well (a subagent's steps, a delegate's transcript), each
+ * row in it, and each record, by its id.
+ */
+const PARTS = '[data-slot="inner"], [data-slot="inner"] > *, [data-message]';
+
+/**
+ * The innermost part of `row` (`PARTS`) read at `line` (px down the page):
+ * the one the line crosses; in a gap between two, the one under it; past the
+ * last, that last one. Null where the line is above them all, in the row's
+ * own head. They stand one under another in the order they are written, one
+ * inside another after it, so it is searched for by halves: a card of
+ * hundreds of steps is read in the scroll event.
+ */
+function partAt(row: HTMLElement, line: number): HTMLElement | null {
+  const parts = row.querySelectorAll<HTMLElement>(PARTS);
+  let low = -1;
+  let high = parts.length - 1;
+  while (low < high) {
+    const middle = Math.ceil((low + high) / 2);
+    if (parts[middle].getBoundingClientRect().top <= line) {
+      low = middle;
+    } else {
+      high = middle - 1;
+    }
+  }
+  if (low < 0) {
+    return null;
+  }
+  const last = parts[low];
+  let around: HTMLElement | null = last;
+  while (around && around.getBoundingClientRect().bottom <= line) {
+    around = around.parentElement?.closest<HTMLElement>(PARTS) ?? null;
+    if (around && !row.contains(around)) {
+      around = null;
+    }
+  }
+  const next = parts[low + 1];
+  return around && around !== last && next && around.contains(next)
+    ? next
+    : last;
+}
+
+/** The least a row grew by that is growth, px: above any engine's layout step. Our own call. */
+const GROWTH_FLOOR = 0.05;
+
+/** The row at the view's top as it was last seen (ListWhole `seen`). */
+interface Seen {
+  height: number;
+  key: string;
+  offset: number;
+  /** How far the view still has to move for it to stand at `top` (ListWhole `#owedAt`). */
+  owed: number;
+  /** The part of the row they read (`partAt`), and how far below the row's top it stood. */
+  part: { drawn: HTMLElement; into: number } | null;
+  row: HTMLElement;
+  top: number;
+  width: number;
+  writes: number;
 }
 
 export class ListWhole {
@@ -302,6 +367,11 @@ export class ListWhole {
    * 900px, and held by its top, the 1,500px the reader had read into it put
    * them past its end (`stood`).
    *
+   * A row can grow above the reader inside it: a card is one row of the list,
+   * and a subagent's missed steps come in where they belong, over the one
+   * being read. So the row is held by the innermost part they read in it
+   * (`#grewAbove`).
+   *
    * Says whether there was a row to hold the view by.
    */
   holdView(): boolean {
@@ -327,6 +397,12 @@ export class ListWhole {
     if (this.#unmeasured(seen)) {
       return true;
     }
+    const grew = this.#grewAbove(seen, box);
+    if (grew !== 0) {
+      seen.top -= grew;
+      seen.height = box.height;
+    }
+    seen.owed = 0;
     const stands = box.top - scroller.getBoundingClientRect().top;
     const heard =
       seen.top < 0 && box.width !== seen.width
@@ -387,15 +463,78 @@ export class ListWhole {
    * (a place put back, the end followed) moved it as meant, and it is seen
    * again at the scroll that write makes.
    */
-  seen: {
-    height: number;
-    key: string;
-    offset: number;
-    row: HTMLElement;
-    top: number;
-    width: number;
-    writes: number;
-  } | null = null;
+  seen: Seen | null = null;
+
+  /**
+   * What the row seen grew by above the part the reader reads in it, since it
+   * was last read. A part drawn anew (its run of calls folded again with the
+   * ones that came in before it) is found by its record. One that is gone
+   * (its card folded shut) leaves the row held by its top, as is a row that
+   * wrapped to another width, whose every part moved.
+   *
+   * Their kept place is that much further into the row (KeptPlace
+   * `grewAbove`), so neither puts the other's back.
+   */
+  #grewAbove(seen: Seen, box: DOMRect): number {
+    const { part, row } = seen;
+    if (!part || box.width !== seen.width) {
+      return 0;
+    }
+    if (!part.drawn.isConnected) {
+      const { message } = part.drawn.dataset;
+      const again =
+        message === undefined
+          ? null
+          : row.querySelector<HTMLElement>(
+              `[data-message="${CSS.escape(message)}"]`
+            );
+      if (!again) {
+        seen.part = null;
+        return 0;
+      }
+      part.drawn = again;
+    }
+    const by = part.drawn.getBoundingClientRect().top - box.top - part.into;
+    // Two reads of one place differ by the engine's own steps (Firefox lays
+    // out in sixtieths of a pixel): that is no growth.
+    if (Math.abs(by) < GROWTH_FLOOR) {
+      return 0;
+    }
+    part.into += by;
+    this.#host.keeper.grewAbove(by);
+    return by;
+  }
+
+  /**
+   * How far the view still has to move for what `row` grew by above the
+   * reader, at a scroll heard before the list is: a step comes into a card,
+   * and in the same frame, ahead of virtua's measure of it, comes the scroll
+   * of a write before it or of the reader's own wheel. Read as it stood then,
+   * the line the step had pushed down was the reader's, and as steps came one
+   * by one the view lost a third to all of them. Less what the row has been
+   * drawn higher by already (iOS, under a finger: `drawnAt`). Nothing where
+   * the scroll went up more than a view: what came in may be under where they
+   * are now.
+   */
+  #owedAt(
+    row: HTMLElement,
+    box: DOMRect,
+    line: number,
+    offset: number
+  ): number {
+    const { seen } = this;
+    if (seen?.row !== row || seen.writes !== this.#host.pin.writes) {
+      return 0;
+    }
+    const by = this.#grewAbove(seen, box) + seen.owed;
+    const went = offset - seen.offset;
+    if (by === 0 || -went > (this.#host.pin.list?.getViewportSize() ?? 0)) {
+      return 0;
+    }
+    // What the row has moved by, but for the scroll: as much of it is made up.
+    const owed = by + box.top - line - (seen.top + seen.owed - went);
+    return Math.abs(owed) < 0.5 ? 0 : owed;
+  }
 
   /**
    * Whether the row seen is drawn, taking the element virtua drew it again
@@ -460,14 +599,25 @@ export class ListWhole {
           )?.row
         : null;
     const box = row?.getBoundingClientRect();
+    const line = scroller?.getBoundingClientRect().top;
+    const owed =
+      row && box && line !== undefined && offset !== null
+        ? this.#owedAt(row, box, line, offset)
+        : 0;
+    const drawn = row && line !== undefined ? partAt(row, line + owed) : null;
     this.seen =
-      row && box && scroller && offset !== null
+      row && box && line !== undefined && offset !== null
         ? {
             height: box.height,
             key: row.dataset.row ?? "",
             offset,
+            owed,
+            part: drawn && {
+              drawn,
+              into: drawn.getBoundingClientRect().top - box.top,
+            },
             row,
-            top: box.top - scroller.getBoundingClientRect().top,
+            top: box.top - line - owed,
             width: box.width,
             writes: this.#host.pin.writes,
           }

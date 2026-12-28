@@ -82,6 +82,7 @@ export interface ScrollPinHost {
   };
   readonly keeper: {
     holdUntil: number;
+    readonly grewAbove: (by: number) => void;
     keptPlace: { block: string; into: number } | null;
     readonly offsetOf: (place: ReaderPlace) => number | null;
     readonly placeAt: (top: number) => ReaderPlace | null;
@@ -136,6 +137,7 @@ export interface ScrollPinHost {
   readonly whole: {
     readonly keepWhole: () => boolean;
     readonly keepSeen: () => void;
+    readonly seen: { readonly owed: number } | null;
     readonly see: (offset: number | null) => void;
   };
 }
@@ -633,6 +635,9 @@ export class ScrollPin {
     }
     this.#host.keeper.holdUntil = 0;
     this.#host.keeper.keptPlace = this.#host.keeper.placeAt(this.lastTop);
+    // Read before the list measured what came in above them in their row:
+    // they are that much further into it (ListWhole `seen`).
+    this.#host.keeper.grewAbove(this.#host.whole.seen?.owed ?? 0);
     this.stopFollow();
     // A row the reader scrolls to is not arriving, whenever it came in: what
     // is still waiting to mount is theirs to read, not ours to play.

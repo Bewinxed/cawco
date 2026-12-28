@@ -776,6 +776,19 @@ export class KeptPlace {
    */
   keptPlace: ReaderPlace | null = null;
 
+  /** The row at the view's top grew by `by` px above what the reader reads in it (ListWhole `holdView`): their place is that much further into it. */
+  grewAbove(by: number): void {
+    const { keptPlace: place } = this;
+    if (place && by !== 0) {
+      const { seen } = place;
+      this.keptPlace = {
+        block: place.block,
+        into: place.into + by,
+        seen: seen && { ...seen, into: seen.into + by, size: seen.size + by },
+      };
+    }
+  }
+
   /** The frame the place is put back in, while it is. */
   keepFrame = 0;
 
