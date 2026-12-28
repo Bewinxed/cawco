@@ -1105,7 +1105,7 @@ export interface NeutralResultMessage {
    */
   failedSends?: string[];
   is_error: boolean;
-  /** Agent receive time of the last main-loop requesting status, epoch ms. */
+  /** Claude: when the turn's last request that its provider served went out, epoch ms; absent when none was served (offline, signed out, refused). */
   lastRequestAt?: number;
   /**
    * With {@link atLimit}: when that limit resets, epoch ms, as the refusal

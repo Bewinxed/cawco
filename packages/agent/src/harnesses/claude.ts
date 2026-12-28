@@ -210,6 +210,7 @@ import {
   MESSAGES_HELD,
   MESSAGES_READ,
   MESSAGES_STORED,
+  requestTokens,
 } from "@cawco/core/session-messages";
 import { listedPid, signal as signalPid } from "@cawco/core/signal";
 import {
@@ -2007,6 +2008,27 @@ const subagentFrame = (message: SDKMessage): boolean =>
   "parent_tool_use_id" in message && !!message.parent_tool_use_id;
 
 /**
+ * Whether an SDK frame says the provider served a request of the session's
+ * own: its answer beginning, or whole, with the tokens it sent (core
+ * `requestTokens`). The CLI's `requesting` status says only that it asks,
+ * and a failure (offline, signed out, refused) comes as an assistant message
+ * that counts none.
+ */
+const servedRequest = (message: SDKMessage): boolean => {
+  if (subagentFrame(message)) {
+    return false;
+  }
+  if (message.type === "assistant") {
+    return requestTokens(message.message.usage) !== undefined;
+  }
+  return (
+    message.type === "stream_event" &&
+    message.event.type === "message_start" &&
+    requestTokens(message.event.message.usage) !== undefined
+  );
+};
+
+/**
  * A session's added directories. The fleet's root (core `fleetClaudeRoot`),
  * whose `.claude/skills` and `.claude/agents` are the fleet's skills and
  * subagents: "When you add a directory with `--add-dir` or `/add-dir`,
@@ -3309,6 +3331,9 @@ class ClaudeSession implements HarnessSession {
   /** The record of the rewind its conversation ended on as it started, which its CLI was told to resume at. */
   readonly #rewound: string | undefined;
   readonly instanceId: string;
+  /** When the request under way went out (its `requesting` status), its answer not begun. */
+  #requestingAt: number | undefined;
+  /** When the turn's last request that the provider served went out ({@link servedRequest}): what its prompt cache lives from. */
   #lastRequestAt: number | undefined;
   /** The model that answered the session's last request of its own (a top-level assistant message). */
   #answeredBy: string | undefined;
@@ -3946,7 +3971,10 @@ class ClaudeSession implements HarnessSession {
           message.status === "requesting" &&
           !subagentFrame(message)
         ) {
-          this.#lastRequestAt = Date.now();
+          this.#requestingAt = Date.now();
+        }
+        if (servedRequest(message)) {
+          this.#lastRequestAt = this.#requestingAt ?? Date.now();
         }
         if (message.type === "assistant" && !message.parent_tool_use_id) {
           if (this.#answeredBy !== message.message.model) {
@@ -4195,6 +4223,7 @@ class ClaudeSession implements HarnessSession {
             this.#boundaryFailure = undefined;
           }
           this.#lastRequestAt = undefined;
+          this.#requestingAt = undefined;
           turn.end();
           ctx.busy(false);
           // Cheap, and what catches a `/effort` or `/model` run in the turn.

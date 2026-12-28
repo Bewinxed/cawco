@@ -32,7 +32,7 @@ export interface TurnWords {
  *   no-reply.ts `END_TURN_META`): its tool result is the turn's last frame
  *   before a `success` result, with no assistant frame after it.
  * - When it last sent a request: its start (its first request goes as the
- *   turn begins), then each of its own assistant frames (each answers one
+ *   turn begins), then each of the model's own answers (each answers one
  *   request, the next following its tool results). Its prompt cache lives
  *   from there (keep-alive.ts `cacheState`), so a turn parked for hours on
  *   the person's answer reads cold. A subagent's requests are its own
@@ -46,10 +46,12 @@ export const turnState = (
   const said = new Map<string, string[]>();
   const endsOnNoReply = new Set<string>();
   const requested = new Map<string, number>();
+  const served = new Map<string, number>();
   const forget = (instanceId: string): void => {
     said.delete(instanceId);
     endsOnNoReply.delete(instanceId);
     requested.delete(instanceId);
+    served.delete(instanceId);
   };
   return {
     /** A turn of the session starts: it has said and done nothing yet, and its first request goes now. */
@@ -65,13 +67,24 @@ export const turnState = (
     /** When the turn in flight last sent a request, epoch ms; undefined when this hub heard none of it (it started before the hub did, or no turn is in flight). */
     requestAt: (instanceId: string): number | undefined =>
       requested.get(instanceId),
+    /** When the turn in flight last had an answer of its model's, epoch ms; undefined when this hub heard none. */
+    servedAt: (instanceId: string): number | undefined =>
+      served.get(instanceId),
     /**
      * One of the turn's own assistant frames (not a subagent's). A tool call
      * means the turn goes on: everything said up to it, this frame's own text
-     * included, was narration.
+     * included, was narration. `answered`: the model's own, not an error
+     * its harness wrote in the model's place, for which no request was served.
      */
-    frame(instanceId: string, content: readonly NeutralAssistantBlock[]) {
-      requested.set(instanceId, Date.now());
+    frame(
+      instanceId: string,
+      content: readonly NeutralAssistantBlock[],
+      answered: boolean
+    ) {
+      if (answered) {
+        requested.set(instanceId, Date.now());
+        served.set(instanceId, Date.now());
+      }
       const lastCall = content.findLast((block) => block.type === "tool_use");
       if (lastCall) {
         said.delete(instanceId);

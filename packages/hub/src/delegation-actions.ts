@@ -1480,10 +1480,7 @@ function coldRefusalText(
   const title = row.title ?? row.derivedTitle ?? sessionLabel(row).dir;
   const measured = !!(row.cacheTtl && row.lastRequestAt);
   // A turn's end not on record reads as the epoch's start, as it always did.
-  const since =
-    row.cacheTtl && row.lastRequestAt
-      ? row.lastRequestAt
-      : new Date(lastTurnAt ?? 0);
+  const since = row.lastRequestAt ?? new Date(lastTurnAt ?? 0);
   const idle = Math.floor((now - since.getTime()) / 60_000);
   let age = `Its last recorded turn ended ${idle} minutes ago`;
   if (activityBound) {
@@ -1492,7 +1489,7 @@ function coldRefusalText(
   if (!hasTurns) {
     age = `Its last recorded activity was ${Math.floor((now - new Date(row.updatedAt).getTime()) / 60_000)} minutes ago`;
   }
-  if (measured) {
+  if (row.lastRequestAt) {
     age = `Its last request was ${idle} minutes ago`;
   }
   const documented = promptCacheLife(row.harness, row.model);

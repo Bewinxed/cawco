@@ -60699,7 +60699,7 @@
             "type": "boolean"
           },
           "lastRequestAt": {
-            "description": "Agent receive time of the last main-loop requesting status, epoch ms.",
+            "description": "Claude: when the turn's last request that its provider served went out, epoch ms; absent when none was served (offline, signed out, refused).",
             "type": "number"
           },
           "limitResetsAt": {

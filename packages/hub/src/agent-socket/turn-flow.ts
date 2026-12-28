@@ -706,18 +706,21 @@ export const turnFlowStagesOf = (ctx: TurnFlowContext) => {
         if (!neutral.compactSummary) {
           ctx.answeredSinceCompaction(message.instanceId);
         }
+        // The context this request sent: the session's own, as
+        // the turn's result (a sum over its requests) can't say.
+        const { usage } = neutral.message;
+        const sent = requestTokens(usage);
         // Claude Code ending the turn on its account's limit.
         if (neutral.error === "rate_limit") {
           ctx.limitRefused.add(message.instanceId);
-        } else {
-          // The context this request sent: the session's own, as
-          // the turn's result (a sum over its requests) can't say.
-          const sent = requestTokens(neutral.message.usage);
-          if (sent !== undefined) {
-            ctx.lastRequestContext.set(message.instanceId, sent);
-          }
+        } else if (sent !== undefined) {
+          ctx.lastRequestContext.set(message.instanceId, sent);
         }
-        ctx.turnInFlight.frame(message.instanceId, neutral.message.content);
+        ctx.turnInFlight.frame(
+          message.instanceId,
+          neutral.message.content,
+          neutral.error === undefined && (!usage || sent !== undefined)
+        );
         // A Pick in a block of its reply: asked as its own question; a
         // design its block shows: kept as a still of this version.
         if (!neutral.compactSummary) {

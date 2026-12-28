@@ -5,6 +5,7 @@ import { EFFORT_NONE, isEffortLevel } from "@cawco/core/harness/kinds";
 import { Effect } from "effect";
 import { cutCommandsWords } from "../cut-turns";
 import type { HubContext } from "../hub-context";
+import { servedAny, servedAt } from "../keep-alive";
 import { type FrameAnswer, type FrameRun, onSessionFrame } from "./frame-run";
 import { peekSendSignal, RELAUNCH_SUBTYPES } from "./wire-reads";
 
@@ -78,6 +79,15 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
         const [claimed] = ctx.db.getInstancesByIds([instanceId]);
         if (claimed) {
           ctx.recordTurnUsage(claimed, neutral, false);
+          // Every turn's end passes here, a refused one's too.
+          const at = servedAt(
+            claimed.harness,
+            neutral,
+            ctx.turnInFlight.servedAt(instanceId)
+          );
+          if (at !== undefined) {
+            ctx.db.updateKeepAlive(instanceId, { lastRequestAt: new Date(at) });
+          }
         }
         if (neutral.serverStopped === true) {
           // Cut, not ended: the server it ran in stopped. Handed
@@ -272,6 +282,12 @@ export const sessionSignalStagesOf = (ctx: SessionSignalsContext) => {
         },
         false
       );
+      // Its cache was read again: it lives from here.
+      if (servedAny(neutral.spent) && neutral.timestamp) {
+        ctx.db.updateKeepAlive(instanceId, {
+          lastRequestAt: new Date(neutral.timestamp),
+        });
+      }
     }
     return "stop";
   });

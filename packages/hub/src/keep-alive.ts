@@ -5,6 +5,7 @@ import { promptCacheLife } from "@cawco/core/prompt-cache-life";
 import { type KeepAlive, OVER_STATUSES } from "@cawco/core/protocol";
 import {
   cacheHit,
+  type ModelTurnUsage,
   type NeutralResultMessage,
   type NeutralUserMessage,
   promptCacheUsage,
@@ -92,7 +93,8 @@ const coldReading = (
  * cold there as anywhere. Cold is proven only by a measurement: a
  * keep-alive ping that missed (`measuredCold`), or a measured lifetime (its
  * TTL from its last request) that has run out, or the lifetime documented
- * for it (core prompt-cache-life.ts) past since its last request or turn. Anything else is unknown,
+ * for it (core prompt-cache-life.ts) past since its last request its provider
+ * served, or its last turn where the hub holds none. Anything else is unknown,
  * and unknown is never priced as warm or as free (decide.ts).
  */
 export type CacheState =
@@ -184,10 +186,11 @@ export const cacheState = (
   }
   // Without a measured lifetime only the documented one proves expiry.
   const longest = promptCacheLife(row.harness, row.model);
-  if (longest !== null && how.lastTurnAt) {
-    return new Date(how.lastTurnAt).getTime() + longest <= now
-      ? { kind: "cold" }
-      : { kind: "unknown" };
+  const from =
+    row.lastRequestAt?.getTime() ??
+    (how.lastTurnAt ? Date.parse(how.lastTurnAt) : null);
+  if (longest !== null && from !== null) {
+    return from + longest <= now ? { kind: "cold" } : { kind: "unknown" };
   }
   return { kind: "unknown" };
 };
@@ -301,6 +304,37 @@ export const keepAliveState = (
 /** Usage counts include uncached input plus cache reads and writes, as Claude reports them. */
 export const keepAliveUsage = promptCacheUsage;
 
+/** Whether `spent` holds a request that sent something: a provider served it. */
+export const servedAny = (
+  spent: readonly ModelTurnUsage[] | undefined
+): boolean =>
+  !!spent?.some((one) => one.input + one.cacheRead + one.cacheWrite > 0);
+
+/**
+ * When the last request of the turn `result` closes went out that its
+ * provider served, which the session's cache lives from (`last_request_at`).
+ * Undefined when none was: a turn that failed before a model answered
+ * (offline, signed out, refused) leaves the time as it was, as it does the
+ * size (core `requestTokens`). Claude Code's agent times its own; any other
+ * harness's is its last answer this hub heard (`heard`, turn-state.ts), or
+ * the turn's end when this hub heard none of a turn that spent something.
+ */
+export const servedAt = (
+  harness: KeepAliveColumns["harness"],
+  result: NeutralResultMessage,
+  heard: number | undefined
+): number | undefined => {
+  if (traitsOf(harness).reportsCacheUse) {
+    return result.lastRequestAt;
+  }
+  if (heard !== undefined || !servedAny(result.turnUsage)) {
+    return heard;
+  }
+  return result.recovered && result.timestamp
+    ? Date.parse(result.timestamp)
+    : Date.now();
+};
+
 /**
  * What a turn's result says of a session's cache. `context`: the tokens its
  * last request sent, the session's context as it stood (uncached input plus
@@ -364,9 +398,10 @@ export const keepAliveResult = (
     ...(context === undefined
       ? {}
       : { contextTokens: context, contextReadAt: new Date() }),
-    ...(result.lastRequestAt === undefined
-      ? {}
-      : { lastRequestAt: new Date(result.lastRequestAt) }),
+    // A real turn's is kept as its result is taken in ({@link servedAt}).
+    ...(ping && result.lastRequestAt !== undefined
+      ? { lastRequestAt: new Date(result.lastRequestAt) }
+      : {}),
     keepAliveSent: sent,
     ...cold,
     keepAliveTurn: null,
