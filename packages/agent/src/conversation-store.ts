@@ -32,7 +32,7 @@
  * last written to. The hub names them as the machine connects and every hour
  * (Claude Code's in its own pass, claude-kept.ts; every other harness's by
  * {@link nameStores}); until it has, a store says of none that it is gone
- * ({@link hubNames}).
+ * ({@link unnamed}).
  *
  * A STORE OF THE PERSON'S OWN takes no mark, as CawCo writes nothing into it:
  * agy's own home. It is known by the folder it is, by its inode and birth
@@ -71,7 +71,11 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
-import { type HarnessKind, harnessName } from "@cawco/core/harness/kinds";
+import {
+  HARNESSES,
+  type HarnessKind,
+  harnessName,
+} from "@cawco/core/harness/kinds";
 import { makeKeyedLock, makeLock } from "@cawco/core/keyed-lock";
 import { conversationStoresDir } from "@cawco/core/paths/harnesses";
 import { conversationGone, KindedError } from "@cawco/core/relaunch";
@@ -80,6 +84,7 @@ import { writeStateFile } from "@cawco/core/state-file";
 import { controlWords } from "@cawco/core/words/controls";
 import { harnessWords, storeWords } from "@cawco/core/words/harness";
 import { Option, Schema } from "effect";
+import { hubTakes } from "./hub-takes";
 import { sameEntry } from "./relocate";
 
 /** Why a place can't say what it holds; `store`, the root of the store that is not there, where that is why. */
@@ -820,17 +825,9 @@ export const nameStores = async (
   });
 };
 
-/** Whether the hub names what ran in each store ({@link nameStores}): one from before it did not leaves a store its word, as ever. */
-let naming = true;
-
-/** What the hub says of itself as this machine registers (core stream.ts `RegisterAckPayload.namesConversations`). */
-export const hubNames = (names: boolean): void => {
-  naming = names;
-};
-
-/** Why nothing not found in the store of `look` is gone yet: the hub has still to name what ran there. */
+/** Why nothing not found in the store of `look` is gone yet: the hub has still to name what ran there ({@link nameStores}), where it does name it (hub-takes.ts). */
 export const unnamed = (look: StoreLook): Absence | undefined =>
-  look.unasked && naming
+  look.unasked && hubTakes().waits
     ? { never: true, proven: false, why: storeWords.unmet(look.root) }
     : undefined;
 
@@ -1054,7 +1051,7 @@ export const rootsOnRecord = async (
 /** What is on record of every store in folder `path` forgotten, as CawCo took the conversations out and removed it. */
 export const forgetStoresIn = async (path: string): Promise<void> => {
   const root = conversationStoresDir();
-  for (const harness of await readdir(root).catch(unlessGone<string[]>([]))) {
+  for (const harness of HARNESSES) {
     for (const [file, { at }] of await recordsOf(harness)) {
       if (at.every((one) => one.startsWith(`${path}/`))) {
         await rm(file, { force: true });

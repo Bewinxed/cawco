@@ -75,6 +75,9 @@ export const spawnWords = {
   /** The same for a workspace whose copy is where it was, on a disk that isn't there or in a folder that can't be opened (`why`, core harness.ts `storeWords`). */
   workspaceAway: (why: string) =>
     `The workspace this session works in can't be read now: ${why}. So the session didn't start. ${KEPT} Once it can be read again the session goes on by itself.`,
+  /** `waits`, any of the above, where the hub is from before it started such a session again by itself. */
+  olderHubStarts: (waits: string) =>
+    `${waits} The hub runs an older CawCo, so the session starts again only when you send it a message.`,
   /** A message to a session still running in such a workspace, which was closed under it: that message is not kept. */
   workspaceFolderLost: (path: string) =>
     `The workspace this session works in was closed, and its folder ${path} with it, so it can't go on there. Continue it in a new session in another folder.`,

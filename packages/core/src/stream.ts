@@ -1060,8 +1060,11 @@ export interface RegisterAckPayload {
    * This hub names every conversation it has of the machine, as it connects
    * and every hour (session/controls.ts `CONTROL_NAME_CONVERSATIONS`,
    * `CONTROL_KEEP_CONVERSATIONS`): until it has, no conversation is said to be
-   * gone. A hub from before this says nothing, and its machines wait for no
-   * such word.
+   * gone. It came with the hub's wait for a place that is away (core
+   * relaunch.ts `FailureKind` `store-unread`, and `folder-gone` of a work
+   * item; hub places-back.ts), so it says that too. A hub from before this
+   * says nothing: its machines wait for no such word, and tell it of such a
+   * failure in a kind it knows (agent hub-takes.ts).
    */
   namesConversations?: true;
   ok: true;

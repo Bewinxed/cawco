@@ -113,7 +113,7 @@ import {
   repoIdentity,
   repoLeaf,
 } from "@cawco/core/protocol";
-import { lastErrorKindOf } from "@cawco/core/relaunch";
+import { type FailureKind, lastErrorKindOf } from "@cawco/core/relaunch";
 import { SAFE_GIT, SAFE_GIT_SHELL } from "@cawco/core/safe-git";
 import type {
   CarrySessionOutcome,
@@ -246,7 +246,6 @@ import {
 import {
   deleteOwed,
   hearsOf,
-  hubNames,
   nameStores,
   noteDeleted,
   refuseShut,
@@ -299,6 +298,7 @@ import {
 import { Harnesses, type HarnessRegistry } from "./harnesses/service";
 import { hostScratchReady } from "./host-scratch";
 import { folderTurn, runHubCommand } from "./hub-command";
+import { hubTakes, noteHubTakes } from "./hub-takes";
 import { generateImage } from "./image-generation";
 import { lookAtInstructions } from "./instruction-looks";
 import { isDirectory } from "./is-directory";
@@ -1263,8 +1263,10 @@ export class SessionSupervisor {
   readonly #failures = new Map<string, string>();
   /** Each spawned session's title, as its spawn named it: what a failure that names the session calls it. */
   readonly #titles = new Map<string, string>();
+  /** The sessions started for a work item, whose folder an older hub does not wait for ({@link #saidToHub}). */
+  readonly #atWork = new Set<string>();
   /** Spawn failures the sink could not send, until a connection takes them. */
-  readonly #unsentFailures = new Map<string, Parameters<FrameSink>[0]>();
+  readonly #unsentFailures = new Map<string, () => Parameters<FrameSink>[0]>();
   /**
    * Sessions whose process the keeper refused its input ({@link KeeperRefused}),
    * until their next start: the failure that refusal is says why, so the
@@ -1755,7 +1757,7 @@ export class SessionSupervisor {
    */
   linkUp(ack: RegisterAckPayload): void {
     this.#hubTakesCredentialAsk = ack.takesCredentialRelaunch;
-    hubNames(ack.namesConversations === true);
+    noteHubTakes(ack);
     for (const read of this.#workplacesRead.values()) {
       this.sink(read);
     }
@@ -3604,6 +3606,11 @@ export class SessionSupervisor {
     }
     if (payload.title) {
       this.#titles.set(instanceId, payload.title);
+    }
+    if (payload.workspace || payload.hostScratch) {
+      this.#atWork.add(instanceId);
+    } else {
+      this.#atWork.delete(instanceId);
     }
     if (!kind) {
       throw new Error(
@@ -5867,6 +5874,30 @@ export class SessionSupervisor {
   }
 
   /**
+   * A failure of session `instanceId` as the hub keeps what the session was
+   * sent for it. One from before it waited for a store, or for the folder of a
+   * work item (hub-takes.ts), takes those kinds for no kind and fails every
+   * message: it is told `not-written`, which it keeps them for, and the reader
+   * that a message is what starts the session again.
+   */
+  #saidToHub(
+    instanceId: string,
+    kind: FailureKind | undefined,
+    message: string
+  ): { lastErrorKind?: FailureKind; message: string } {
+    const waits =
+      kind === "store-unread" ||
+      (kind === "folder-gone" && this.#atWork.has(instanceId));
+    if (waits && !hubTakes().waits) {
+      return {
+        lastErrorKind: "not-written",
+        message: spawnWords.olderHubStarts(message),
+      };
+    }
+    return { message, ...(kind ? { lastErrorKind: kind } : {}) };
+  }
+
+  /**
    * A session that failed, said to the hub with why. `goesOn`: only a start
    * of it did, before it replaced the process the session runs, which keeps
    * what it was handed and takes what comes.
@@ -5910,19 +5941,18 @@ export class SessionSupervisor {
     if (!goesOn) {
       this.#failures.set(instanceId, message);
     }
-    const lastErrorKind = lastErrorKindOf(error);
-    const frame = {
+    // Worded as it goes: the hub that takes it may be another by then.
+    const frame = () => ({
       kind: "error" as const,
       instanceId,
       processGeneration,
       verb: "spawn" as const,
-      message,
-      ...(lastErrorKind ? { lastErrorKind } : {}),
+      ...this.#saidToHub(instanceId, lastErrorKindOf(error), message),
       ...(goesOn ? { running: true as const } : {}),
-    };
+    });
     // The hub fails the row and its work item on this frame alone. One that
     // could not go out now goes out on the next connection.
-    if (this.sink(frame)) {
+    if (this.sink(frame())) {
       this.#unsentFailures.delete(instanceId);
     } else {
       this.#unsentFailures.set(instanceId, frame);
@@ -5941,7 +5971,7 @@ export class SessionSupervisor {
    */
   replaySpawnFailures(): void {
     for (const [instanceId, frame] of this.#unsentFailures) {
-      if (this.sink(frame)) {
+      if (this.sink(frame())) {
         this.#unsentFailures.delete(instanceId);
       }
     }
