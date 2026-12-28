@@ -217,7 +217,7 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
      * take-over heard of here for the first time included. `stopped`: the
      * browser no longer runs, and its page went with it. `signIn`: what came
      * of a sign-in; `notCarried`, why one for every project did not reach
-     * the session's own browser.
+     * the session's own browser. `unwatched`: its machine took it back.
      */
     handedBack(
       machineId: string,
@@ -228,12 +228,14 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
         requestId,
         signIn,
         stopped,
+        unwatched,
       }: {
         notCarried?: string;
         origin: string | null;
         requestId?: string;
         signIn?: SignInHandedBack;
         stopped: boolean;
+        unwatched: boolean;
       }
     ): void {
       const said = (): string => {
@@ -244,8 +246,8 @@ export const createBrowserAsks = (deps: BrowserAsksDeps) => {
           return browserAskWords.notCarried(notCarried);
         }
         return signIn
-          ? browserAskWords.signedIn(signIn)
-          : browserAskWords.handedBack(origin);
+          ? browserAskWords.signedIn(signIn, unwatched)
+          : browserAskWords.handedBack(origin, unwatched);
       };
       for (const { ask, asked } of takeOvers(deps.asks.standing("browser"))) {
         const { browser } = asked;

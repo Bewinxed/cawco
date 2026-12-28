@@ -316,6 +316,12 @@ export const passkeyHereWords = {
   },
 };
 
+/** How the browser came back: by the person, or `unwatched`, by its machine once nobody had viewed it for two minutes. */
+const backWords = (unwatched: boolean): string =>
+  unwatched
+    ? "They took the browser over and then left it for two minutes, so they may not have finished. It came back to you by itself"
+    : "They handed the browser back";
+
 /**
  * What a browser ask says: to its agent, the person's hand-back (hub
  * browser-tools.ts) and the call's refusal when the agent has no page open
@@ -323,14 +329,14 @@ export const passkeyHereWords = {
  * refusal of a take-over whose page closed after the ask.
  */
 export const browserAskWords = {
-  handedBack: (origin: string | null) =>
-    `They handed the browser back${origin ? `, on ${origin}` : "; it did not say which origin it was on"}. Go on in your browser tool.`,
+  handedBack: (origin: string | null, unwatched: boolean) =>
+    `${backWords(unwatched)}${origin ? `, on ${origin}` : "; it did not say which origin it was on"}. Go on in your browser tool.`,
   /** A sign-in's hand-back: the sites it is on, who else can use it, and the pages the agent has now. */
-  signedIn: ({ pages, share, sites }: SignInHandedBack) =>
+  signedIn: ({ pages, share, sites }: SignInHandedBack, unwatched: boolean) =>
     [
       sites.length > 0
-        ? `They handed the browser back, and what they did on ${andList(sites)} is kept.`
-        : "They handed the browser back, and no site kept anything: you are likely not signed in.",
+        ? `${backWords(unwatched)}, and what they did on ${andList(sites)} is kept.`
+        : `${backWords(unwatched)}, and no site kept anything: you are likely not signed in.`,
       sites.length > 0 ? KEEPERS[share] : "",
       pages.length > 0
         ? `Your pages now: ${andList(pages)}.`

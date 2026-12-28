@@ -220,6 +220,8 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       signIn?: SignInHandedBack;
       /** It ended with its browser stopped in the person's hands. */
       stopped: boolean;
+      /** Its machine ended it: nobody had viewed it for two minutes. */
+      unwatched: boolean;
     }
   >();
   /** The take-over of each browser that ended last, by when it began: its machine's frames go on naming it until its release is done, and it is the person's no more ({@link rowOf}). */
@@ -515,6 +517,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
       ...(requestId ? { requestId } : {}),
       ...(signIn ? { signIn } : {}),
       stopped: kept?.stopped ?? back.stopped,
+      unwatched: kept?.unwatched ?? false,
     };
     const ask = requestId ? deps.asks().get(requestId) : undefined;
     const session = ask && deps.instance(ask.instanceId);
@@ -796,6 +799,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         ...(frame.requestId ? { requestId: frame.requestId } : {}),
         ...(frame.signIn ? { signIn: frame.signIn } : {}),
         stopped: frame.why === "stopped",
+        unwatched: frame.why === "unwatched",
       });
       ended(frame.machineId, frame.key);
     },

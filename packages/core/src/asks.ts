@@ -724,7 +724,7 @@ const browserAnsweredText = (ask: AskRecord): string => {
     const words = result?.message.trim();
     return `The person declined ${link}.${words ? ` They said: ${words}` : ""}\nNobody took over the browser.`;
   }
-  return `The person is done with ${link}.\n${ask.carried?.said ?? ""}`;
+  return `The take-over is over: ${link}.\n${ask.carried?.said ?? ""}`;
 };
 
 /** One answer as its line reads: the labels chosen, joined, or the words typed. */
