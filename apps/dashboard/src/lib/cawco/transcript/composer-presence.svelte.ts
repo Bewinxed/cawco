@@ -6,7 +6,8 @@
  * anything else that floats at the bottom of the window (the desk's toasts)
  * has to clear it rather than land on its Send button. Each composer reports
  * its own place while it is on screen, whatever page draws it: a tab, a
- * project's panel, a decision page's note, Caw's panel. An overlay rises
+ * project's panel, a decision page's note, Caw's panel. So does a framed
+ * page's own foot bar, whose Send is as much in the way. An overlay rises
  * above those it would overlap ({@link composersUnder}), and stands in its
  * corner beside one that ends short of it (a composer centred in a wide
  * window, or beside the side panel) or under one that stands higher than it

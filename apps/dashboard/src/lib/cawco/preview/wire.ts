@@ -641,3 +641,9 @@ export function pageMessage(value: unknown): PageMessage | null {
   const type = PAGE_MESSAGES.find((one) => one === message?.type);
   return message && type && withinGate(message) ? { ...message, type } : null;
 }
+
+/** How high the page's own foot bar, its Send, stands over its viewport's foot, px, as it says it (`cawco:page-foot`); 0 with none. */
+export const pageFootOf = (message: Record<string, unknown>): number =>
+  typeof message.px === "number" && Number.isFinite(message.px)
+    ? Math.max(0, message.px)
+    : 0;

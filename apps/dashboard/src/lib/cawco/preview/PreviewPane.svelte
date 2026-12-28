@@ -75,6 +75,7 @@
   import SideSurface from "../side/SideSurface.svelte";
   import { setSkills, skillsOf } from "../skill-chips";
   import type { ComposerDraft } from "../transcript/composer-draft.svelte";
+  import { composerStands } from "../transcript/composer-presence.svelte";
   import { browserHead } from "./browser-head";
   import ChangeLines from "./ChangeLines.svelte";
   import ChangesTag from "./ChangesTag.svelte";
@@ -619,6 +620,17 @@
         }
       : null
   );
+
+  // A page's own foot bar, its Send, is what a desk's toasts stand clear of.
+  $effect(() => {
+    const { iframe } = previewFrame;
+    if (iframe && paneSubject.artifact?.kind === "page") {
+      return composerStands(
+        () => onScreen && (changeTour.pageFoot ?? 0) > 0,
+        () => changeTour.pageFoot ?? 0
+      )(iframe);
+    }
+  });
 
   /** The title the artifact's agent wrote: the head says it, and the panel's region is named by it. */
   const artifactName = $derived(paneSubject.artifact?.title ?? "");

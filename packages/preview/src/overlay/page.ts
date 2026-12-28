@@ -1124,6 +1124,11 @@ function takeTheme(said: unknown) {
   }
 }
 
+/** What the host's docked composer covers of the page's foot, px, as its place last said it ({@link takeInset}). */
+let footCovered = 0;
+/** The foot of what the host leaves the page to be seen in, px from the viewport's top. */
+const viewFoot = (): number => innerHeight - footCovered;
+
 /**
  * What of the page's edges the host's chrome takes, px (`inset` in its
  * `cawco:hello` and `cawco:place`): `top`, the composer's grab band, or in a
@@ -1151,6 +1156,7 @@ function takeInset(said: unknown) {
   const bottom = px(inset.bottom);
   if (bottom !== null) {
     document.documentElement.style.setProperty(PAGE_INSETS.bottom, bottom);
+    footCovered = Number.parseFloat(bottom);
   }
   const top = px(inset.top);
   if (top === null) {
@@ -1624,8 +1630,8 @@ const positionsNow = () => restyledNow(restyled.takeRecords());
 
 /**
  * How tall the page's own foot bar stands over the viewport's foot, px: a
- * box under any of three points along the viewport's last pixel row that
- * no scroll moves (a decision page's Send, an app's tab bar), the overlay's
+ * box under any of three points along the last pixel row the host leaves
+ * the page ({@link viewFoot}) that no scroll moves (a decision page's Send, an app's tab bar), the overlay's
  * own nodes left out; 0 for none ({@link footBarOver}). Told to the host
  * (`cawco:page-foot`) as it changes, so what the host floats over the
  * page's foot (Changed since you looked, a tab's own mode capsule) stands
@@ -1634,7 +1640,7 @@ const positionsNow = () => restyledNow(restyled.takeRecords());
  */
 function pageFootNow(): number {
   forgetIfRestyled(restyled.takeRecords());
-  const y = innerHeight - 1;
+  const y = viewFoot() - 1;
   let top = innerHeight;
   const readOff = new Set<Element>();
   for (const share of [0.25, 0.5, 0.75]) {
@@ -1654,9 +1660,9 @@ function pageFootNow(): number {
   return Math.max(0, Math.round(innerHeight - top));
 }
 
-/** Whether a box bottoms out on the viewport's foot and is short enough to be a bar there, not the page. */
+/** Whether a box bottoms out on the viewport's foot ({@link viewFoot}) and is short enough to be a bar there, not the page. */
 const barAtFoot = (box: DOMRect): boolean =>
-  box.bottom >= innerHeight - 1 && box.height < innerHeight / 2;
+  box.bottom >= viewFoot() - 1 && box.height < innerHeight / 2;
 
 /** The boxes the foot was last read off ({@link footBarOver}'s `by`), each heard as it changes size. */
 const footBoxes = new Set<Element>();
@@ -3190,7 +3196,10 @@ const fromHost: Record<string, (message: HostMessage) => void | Promise<void>> =
         new CustomEvent(REFERENCE_FACES, { detail: { faces: message.faces } })
       );
     },
-    "cawco:place": (message) => takeInset(message.inset),
+    "cawco:place": (message) => {
+      takeInset(message.inset);
+      tellPageFoot();
+    },
     // The host's composer over a card: how tall it stands, that they write in it, and that it has gone.
     [CARD_WRITE_ROOM]: ({ height }) => {
       if (typeof height === "number" && height > 0) {

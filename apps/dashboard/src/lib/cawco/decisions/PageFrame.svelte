@@ -58,12 +58,15 @@
   import { keepsTyped } from "#lib/cawco/preview/typed-words.js";
   import { onUnsent, unsentOf } from "#lib/cawco/preview/unsent-store.js";
   import {
+    pageFootOf,
     pageMessage,
     previewError,
     previewErrorOf,
   } from "#lib/cawco/preview/wire.js";
   import { sessionHere } from "#lib/cawco/session-here.js";
   import { previewsStore } from "#lib/cawco/stores/previews.svelte.js";
+  import { composerStands } from "#lib/cawco/transcript/composer-presence.svelte.js";
+  import { workspaceOnScreen } from "#lib/cawco/workspace/on-screen.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
   import { framePressed } from "#lib/components/ui/frame-press.svelte.js";
   import pageBones from "#lib/components/ui/skeleton/bones/decisions-page.bones.json";
@@ -116,6 +119,8 @@
    * line stands until a Send goes (`cawco:resolved`) or the page loads again.
    */
   let notSent = $state<string | null>(null);
+  /** How high the page's own foot bar, its Send, stands over the frame's foot, px (`cawco:page-foot`); 0 with none. */
+  let pageFoot = $state(0);
   let turnedAway = 0;
   /** The next load is the one an entry beside the frame let in: turned away again, it is not entered twice. */
   let entered = false;
@@ -173,6 +178,7 @@
     connected = false;
     spoke = false;
     notSent = null;
+    pageFoot = 0;
     turnedAway = entered ? 1 : 0;
     entered = false;
     untrack(() => pageLink.reset());
@@ -205,6 +211,8 @@
     );
   });
 
+  /** The workspace the page stands in is on screen. */
+  const onScreen = workspaceOnScreen();
   /** The session whose conversation the page stands in, where it stands in one. */
   const here = sessionHere();
 
@@ -444,6 +452,8 @@
       connected = true;
       cardWritings.over();
       turnedAway = 0;
+    } else if (message?.type === "cawco:page-foot") {
+      pageFoot = pageFootOf(message);
     } else if (message?.type === "cawco:sync") {
       pageLink.heard(message);
     } else if (message?.type === "cawco:press") {
@@ -544,6 +554,10 @@
             (size) => {
               room = { ...size, foot: insetBottom, top: 0 };
             }
+          )}
+          {@attach composerStands(
+            () => pageFoot > 0 && onScreen(),
+            () => pageFoot
           )}
         >
           <LoneFrame

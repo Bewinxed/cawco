@@ -15,6 +15,7 @@ import type { PaneDoc } from "./pane-doc.svelte";
 import type { PaneNotice } from "./pane-notice.svelte";
 import type { PaneSubject } from "./pane-subject.svelte";
 import type { PreviewFrame } from "./preview-frame.svelte";
+import { pageFootOf } from "./wire";
 
 const PageStopSchema = z.object({
   anchors: z.array(z.string()),
@@ -364,10 +365,7 @@ export class ChangeTour {
 
   /** The page's own foot bar over the viewport's foot (its Send): Changed since you looked stands above it (`cawco:page-foot`). */
   heardFoot(message: Record<string, unknown>) {
-    this.pageFoot =
-      typeof message.px === "number" && Number.isFinite(message.px)
-        ? Math.max(0, message.px)
-        : 0;
+    this.pageFoot = pageFootOf(message);
     this.footSaysHeld = message.saysHeld === true;
   }
 }
