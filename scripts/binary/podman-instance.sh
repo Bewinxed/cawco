@@ -56,12 +56,6 @@ process_started() {
   echo "${stat[19]}"
 }
 
-# Whether the script that made the instance of RECORD (`<run dir>.owner`) still runs.
-podman_owner_lives() {
-  local pid started
-  read -r pid started < "$1" && [[ $(process_started "$pid") == "$started" ]]
-}
-
 # podman_instance NAME ROOT [IMAGE_STORE]: writes the instance's config files beside ROOT and prints its command.
 podman_instance() {
   local name=$1 root=$2 images=${3:-} run
