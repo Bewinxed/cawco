@@ -2401,8 +2401,6 @@ export const createDesignSystem = (deps: {
   /** Why a proposal no longer applies: the reason kept, what its session reads, its transcript's line. */
   interface Closing {
     line: string;
-    /** What the person reads of it on a notification, where they can't see which change it was any other way. */
-    notice: string;
     told: string;
     why: string;
   }
@@ -2414,7 +2412,6 @@ export const createDesignSystem = (deps: {
       why: askWords.proposalClosed(at),
       told: askWords.proposalClosedTold(row.id, at),
       line: askWords.proposalClosedLine(at),
-      notice: askWords.proposalClosedLine(at),
     };
   };
 
@@ -2423,7 +2420,6 @@ export const createDesignSystem = (deps: {
     why: askWords.proposalUnbased,
     told: askWords.proposalUnbasedTold(row.id),
     line: askWords.proposalUnbasedLine,
-    notice: askWords.proposalUnbasedLine,
   });
 
   /**
@@ -2695,9 +2691,16 @@ export const createDesignSystem = (deps: {
 
   /**
    * An approval that no longer applies on the default branch: the person
-   * answered it already, so each who counts on it is told here that it closed.
+   * answered it already, so each who counts on it is told here that it closed,
+   * the person by `notice`, which names the change since their notification
+   * is all they see of it. Only an approval has one: a {@link Closing} also
+   * closes proposals nobody approved, so it carries none.
    */
-  const closeApproved = (row: DesignProposalRow, closing: Closing): void => {
+  const closeApproved = (
+    row: DesignProposalRow,
+    closing: Closing,
+    notice: (what: string) => string
+  ): void => {
     deps.tell(row.instanceId, closing.told, closing.line);
     deps.tellAbove(
       askOf(row),
@@ -2707,7 +2710,7 @@ export const createDesignSystem = (deps: {
     );
     deps.approvalNotIn({
       instanceId: row.instanceId,
-      line: closing.notice,
+      line: notice(unstopped(row.why)),
       projectId: row.projectId,
       proposal: row.id,
     });
@@ -2724,7 +2727,6 @@ export const createDesignSystem = (deps: {
       why: askWords.approvalMergedWithout(at),
       told: askWords.approvalMergedWithoutTold(row.id, at),
       line: askWords.approvalMergedWithoutLine,
-      notice: askWords.approvalMergedWithoutNotice(unstopped(row.why)),
     };
   };
 
@@ -2844,13 +2846,19 @@ export const createDesignSystem = (deps: {
       return stands;
     }
     if (stands === "unbased") {
-      return closeApproved(row, unbased(row));
+      return closeApproved(row, unbased(row), askWords.approvalUnbasedNotice);
     }
     if (review === "merged") {
-      return closeApproved(row, mergedWithout(row, stands.path));
+      return closeApproved(
+        row,
+        mergedWithout(row, stands.path),
+        askWords.approvalMergedWithoutNotice
+      );
     }
     if (!stands.files) {
-      return closeApproved(row, staleAt(row, stands.path));
+      return closeApproved(row, staleAt(row, stands.path), (what) =>
+        askWords.approvalStaleNotice(what, `${DESIGN_DIR}/${stands.path}`)
+      );
     }
     const committed = await apply(row, store, stands.files);
     if (committed instanceof ElysiaStatus) {

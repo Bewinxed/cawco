@@ -166,6 +166,16 @@ export const askWords = {
     "Approved change dropped: the review finished with a different version",
   approvalMergedWithoutNotice: (what: string) =>
     `“${what}” was approved, then dropped: the review finished with a different version`,
+  /**
+   * The notification the person who approved a change (`what`, its
+   * proposer's one line) gets when it closed before it could be written:
+   * `path` changed under it, or it was proposed before proposals kept their
+   * base. Each ends in its own stop.
+   */
+  approvalStaleNotice: (what: string, path: string) =>
+    `“${what}” was approved, then dropped: ${path} changed, so it no longer fits. Ask the agent to propose it again, or make the change yourself.`,
+  approvalUnbasedNotice: (what: string) =>
+    `“${what}” was approved, then dropped: it was proposed before a CawCo update, so CawCo can't tell whether it still fits. Ask the agent to propose it again, or make the change yourself.`,
   /** While the session's machine is offline. */
   connectOffline: "The machine is offline, so it can't connect yet.",
   /**
