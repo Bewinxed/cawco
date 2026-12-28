@@ -9,11 +9,11 @@ import {
   string,
   unknown,
 } from "valibot";
-import { Backoff } from "../backoff";
 import { fetchLive } from "../bounded";
 import { isRecord } from "../is-record";
+import { pacedRead } from "../paced-read";
 import type { ModelTurnUsage } from "../session-messages";
-import { DAY_MS, HOUR_MS, MINUTE_MS } from "../time";
+import { DAY_MS, HOUR_MS } from "../time";
 import snapshot from "./pricing-snapshot.json";
 import type { UsageTokens } from "./types";
 
@@ -187,17 +187,6 @@ const chineseHoliday = (at: number): boolean => {
 };
 
 const RATES: Map<string, ModelRates> = new Map();
-/** When models.dev may next be read, epoch ms ({@link refreshPricing}). */
-let nextRead = 0;
-/** A read of models.dev that failed, tried again. */
-const readTries = new Backoff({
-  firstMs: MINUTE_MS,
-  mostMs: HOUR_MS,
-  giveUp: {
-    never:
-      "a machine back on its network prices the models released since its build with nobody asking, at one request an hour until then",
-  },
-});
 let fingerprint = 0;
 
 /**
@@ -518,48 +507,36 @@ export const pricedRequest = (
   ),
 });
 
-/** What models.dev lists now; undefined when it doesn't answer, or its answer prices nothing. */
-const readModelsDev = async (): Promise<
-  PricingSnapshot["models"] | undefined
-> => {
-  try {
-    const read = await fetchLive(modelsDevUrl());
-    if (read.kind === "unanswered" || !read.value.ok) {
-      return;
-    }
-    const { models } = filterModelsDev(await read.value.json());
-    return Object.keys(models).length > 0 ? models : undefined;
-  } catch {
-    // Offline, or an answer that is no JSON: nothing was read.
+/** What models.dev lists, read once a day; it throws when it doesn't answer, or its answer prices nothing. */
+const readModelsDev = pacedRead(DAY_MS, async () => {
+  const read = await fetchLive(modelsDevUrl());
+  if (read.kind === "unanswered" || !read.value.ok) {
+    throw new Error("models.dev didn't answer");
   }
-};
+  const { models } = filterModelsDev(await read.value.json());
+  if (Object.keys(models).length === 0) {
+    throw new Error("models.dev's answer prices nothing");
+  }
+  return models;
+});
 
 /**
  * Refresh the in-memory rates from models.dev ({@link layRates}) when a read
- * is due, and answer what it listed: a day after the last that succeeded, or
- * {@link readTries}' wait after one that failed. Undefined when nothing was
- * read, which leaves the rates as they are. The rates are the thread's own,
- * so the hub's (server.ts), the agent's loop (agent usage/kept-rates.ts, for
- * its session hosts too) and its stores thread (usage/scanner.ts) each ask
- * this every minute; when a read is due is decided here alone.
+ * is due (core paced-read.ts), and answer what it listed. Undefined when
+ * nothing was read, which leaves the rates as they are. The rates are the
+ * thread's own, so the hub's (server.ts), the agent's loop (agent
+ * usage/kept-rates.ts, for its session hosts too) and its stores thread
+ * (usage/scanner.ts) each ask this every minute.
  */
 export async function refreshPricing(): Promise<
   PricingSnapshot["models"] | undefined
 > {
-  if (Date.now() < nextRead) {
+  const asked = await readModelsDev();
+  if (asked.kind !== "read") {
     return;
   }
-  const models = await readModelsDev();
-  if (!models) {
-    const step = readTries.failed();
-    nextRead =
-      step.kind === "wait" ? Date.now() + step.ms : Number.POSITIVE_INFINITY;
-    return;
-  }
-  readTries.succeeded();
-  nextRead = Date.now() + DAY_MS;
-  layRates(models);
-  return models;
+  layRates(asked.value);
+  return asked.value;
 }
 
 /** One models.dev `cost` (or one of its `tiers`), per million tokens. */
