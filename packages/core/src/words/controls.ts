@@ -17,6 +17,9 @@ export const controlWords = {
   /** A machine whose store of harness `name`'s conversations did not read (`why`, the machine's words), so one of them can't be found, nor said to be gone. */
   storeUnread: (name: string, why: string): string =>
     `${name}'s stored conversations can't be read: ${why}`,
+  /** A stored conversation's deletion, where session `name` went on from it and reads it as its own beginning. */
+  wentOnFrom: (name: string): string =>
+    `"${name}" goes on from this conversation, so nothing was deleted. Delete that session, and this goes with it.`,
   /** A machine's answer that is not the call's reply, as the person reads it: what didn't happen, and the way on. */
   replyUnread: (machine: string) =>
     `${machine}'s answer came back incomplete, so nothing changed. Try again.`,

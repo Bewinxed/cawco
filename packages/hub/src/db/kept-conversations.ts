@@ -72,6 +72,8 @@ export interface KeptConversationsDb {
   readonly ofSession: (instanceId: string) => OwnConversation[];
   /** Every Claude conversation of the sessions on `machineId`, however long ago each ran, but of one being deleted: its deletion takes it. */
   readonly on: (machineId: string) => SessionConversation[];
+  /** The sessions on `machineId` that went on from conversation `sessionId`, and stand. */
+  readonly wentOnFrom: (machineId: string, sessionId: string) => string[];
   /** The sessions whose work is open by the hub's own rows: a live work item, a workspace that stands or is held, a message not read yet, a wait on a step of their plan. */
   readonly working: () => Set<string>;
 }
@@ -261,6 +263,22 @@ export const keptConversationsDb = (
             .all()
             .map((row) => row.sessionId)
         : [],
+    wentOnFrom: (machineId, sessionId) =>
+      db
+        .select({ id: instances.id })
+        .from(instanceConversations)
+        .innerJoin(
+          instances,
+          eq(instances.id, instanceConversations.instanceId)
+        )
+        .where(
+          and(
+            eq(instanceConversations.sessionId, sessionId),
+            standsOn(machineId)
+          )
+        )
+        .all()
+        .map((row) => row.id),
     left: (machineId) =>
       db
         .select({

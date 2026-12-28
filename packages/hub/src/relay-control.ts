@@ -15,6 +15,7 @@ import type { PermissionResult } from "@cawco/core/session-messages";
 import { shortId } from "@cawco/core/short-id";
 import { PermissionResultSchema } from "@cawco/core/stored-shapes";
 import { unshownAskMessage } from "@cawco/core/words/ask-lines";
+import { controlWords } from "@cawco/core/words/controls";
 import { turnCutWords } from "@cawco/core/words/cuts";
 import { awaySendWords } from "@cawco/core/words/held-sends";
 import { pictureWords } from "@cawco/core/words/pictures";
@@ -110,6 +111,7 @@ export type RelayControlContext = Pick<
   | "relaunchOnAccount"
   | "sendToClient"
   | "sessionIdle"
+  | "sessionName"
   | "typeProposals"
   | "silentWords"
   | "streams"
@@ -742,6 +744,21 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       const rows = ctx.db
         .sessionOwnership(message.machineId)
         .filter((row) => row.sessionId === deleted);
+      // A session that went on from it reads it as its own beginning, so it stays while that one does.
+      const [next] = ctx.db.getInstancesByIds(
+        ctx.db.keptConversations
+          .wentOnFrom(message.machineId, deleted)
+          .filter((id) => !rows.some((row) => row.id === id))
+      );
+      if (rows.length === 0 && next) {
+        refuseControl(
+          message,
+          dashboard,
+          replyAsFrame,
+          controlWords.wentOnFrom(ctx.sessionName(next))
+        );
+        return true;
+      }
       // An agent's browser is asked nothing, so what the person wrote there
       // and still waits keeps the session from it.
       const waiting = ctx.answeredFrom(dashboard)
@@ -762,7 +779,7 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       // The person purges the session: an agent's find no longer answers
       // with it.
       ctx.db.find.purge(message.machineId, [
-        deleted,
+        ...(next ? [] : [deleted]),
         // And the ones it went on from, which go with it.
         ...rows.flatMap((row) =>
           ctx.db.keptConversations.ofSession(row.id).map((one) => one.sessionId)
