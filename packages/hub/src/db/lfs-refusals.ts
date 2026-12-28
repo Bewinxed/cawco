@@ -1,4 +1,4 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { lfsRefusals } from "./schema";
 
@@ -12,10 +12,13 @@ export interface LfsRefusalsDb {
   readonly open: () => LfsRefusalRow[];
   /**
    * Records that git-lfs refused `endpoint` for project `projectId` in the
-   * checkout `root` on `machineId`; false when it was raised already.
+   * checkout `root` on `machineId`; false when it was raised already. One
+   * raised for a checkout whose origin only a session named (`foreign`) is
+   * raised again for one of the person's own, which declaring it does help.
    */
   readonly refused: (refusal: {
     endpoint: string;
+    foreign: boolean;
     machineId: string;
     projectId: string;
     root: string;
@@ -23,13 +26,21 @@ export interface LfsRefusalsDb {
 }
 
 export const lfsRefusalsDb = (db: BunSQLiteDatabase): LfsRefusalsDb => ({
-  refused: ({ endpoint, machineId, projectId, root }) =>
-    db
-      .insert(lfsRefusals)
-      .values({ projectId, endpoint, machineId, root, notedAt: new Date() })
-      .onConflictDoNothing()
-      .returning({ projectId: lfsRefusals.projectId })
-      .all().length > 0,
+  refused: ({ endpoint, foreign, machineId, projectId, root }) => {
+    const said = { foreign, machineId, root, notedAt: new Date() };
+    return (
+      db
+        .insert(lfsRefusals)
+        .values({ projectId, endpoint, ...said })
+        .onConflictDoUpdate({
+          target: [lfsRefusals.projectId, lfsRefusals.endpoint],
+          set: { ...said, dismissedAt: null },
+          setWhere: and(eq(lfsRefusals.foreign, true), sql`${!foreign}`),
+        })
+        .returning({ projectId: lfsRefusals.projectId })
+        .all().length > 0
+    );
+  },
   open: () =>
     db
       .select()

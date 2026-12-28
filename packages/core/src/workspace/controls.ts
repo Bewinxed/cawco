@@ -1007,6 +1007,8 @@ export interface WorkspaceBundleAsk {
   commit?: string;
   /** A commit the taker has, left out of the bundle with its history when this clone has it too. */
   has: string;
+  /** The workspace that takes it, on the same machine: the large files its commits name go into that one's clone. */
+  taker?: WorkspaceRef;
 }
 
 /** What {@link CONTROL_WORKSPACE_BUNDLE} answers. */

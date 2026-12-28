@@ -112,6 +112,10 @@ export const recordedPoolSync = (id: string): string | undefined => {
   return pool && isPoolPath(pool) ? pool : undefined;
 };
 
+/** Whether only a session named the `origin` of workspace `id`'s clone ({@link CreateRecordSchema} `foreign`), read synchronously as {@link recordedPoolSync} is. */
+export const isForeignSync = (id: string): boolean =>
+  readRecordSync(workspaceCreateFile(id), CreateRecordSchema)?.foreign === true;
+
 /**
  * What this machine's agent made of the project whose objects `pool` holds
  * (agent made-store.ts), for every workspace of it: beside its objects, since

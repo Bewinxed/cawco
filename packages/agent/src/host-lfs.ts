@@ -27,6 +27,7 @@
 import { spawn } from "node:child_process";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
+import { workspaceReach } from "@cawco/core/boundary-reach";
 import { CAWCO_ENV } from "@cawco/core/cawco-env";
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { machineId } from "@cawco/core/machine-id";
@@ -381,13 +382,16 @@ const PASSWORD = /^password=./mu;
 /**
  * The project's conversation told that the `.lfsconfig` in `root` named
  * `endpoint`, which it was never told of, so its large files stayed
- * pointers there (hub `POST /api/lfs/projects/:id/refused`). A note the
+ * pointers there (hub `POST /api/lfs/projects/:id/refused`). `isForeign`:
+ * only a session named the repository's origin, so declaring the endpoint
+ * brings nothing there, and the person is told what does. A note the
  * hub cannot be reached for is said in this agent's log alone.
  */
 export const noteRefused = async (
   projectId: string | undefined,
   root: string,
-  endpoint: string
+  endpoint: string,
+  isForeign: boolean
 ): Promise<void> => {
   console.warn(
     `[host-lfs] ${root}: its .lfsconfig names ${endpoint}, which is neither its origin's LFS nor its project's declared one: its large files stay pointers, and nothing is fetched from there`
@@ -404,6 +408,7 @@ export const noteRefused = async (
       client.api.lfs.projects({ id: projectId }).refused.post({
         root,
         endpoint,
+        foreign: isForeign,
         machineId: machine,
       }),
     "it told the project's conversation"
@@ -439,6 +444,8 @@ export const marksLfs = (
 
 /** A checkout or pull of large files in a repository whose origin is not the hub ({@link outsideLfs}). */
 interface OutsideLfs {
+  /** Only a session named its origin: it is read as anyone reads it, so no helper of this machine's is asked, and nothing the project declared is for it. */
+  asStranger?: boolean;
   /** The repository on this computer that git-lfs runs in. */
   clone: string;
   /** Where its project declared that its large files live ({@link declaredLfs}). */
@@ -459,11 +466,12 @@ interface OutsideLfs {
  * config for the run (`pins`): the declared one, the person's own, or the
  * origin's. An ssh origin's is not pinned: git-lfs derives it, and
  * authenticates over ssh. Where a `.lfsconfig` names any other, no server is
- * asked (`isRefused`): what the repository has here already is laid, the
+ * asked (`refused`, that one): what the repository has here already is laid, the
  * rest stay pointers (git/lfs.ts `checkoutPins`), and the project's
  * conversation is told.
  */
 export const outsideLfs = async ({
+  asStranger = false,
   clone,
   declared,
   isSigned,
@@ -471,26 +479,65 @@ export const outsideLfs = async ({
   origin,
   projectId,
   reads,
-}: OutsideLfs): Promise<{ isRefused: boolean; pins: [string, string][] }> => {
+}: OutsideLfs): Promise<{
+  pins: [string, string][];
+  refused?: string;
+}> => {
   const own = named ?? (origin ? originEndpoint(origin) : undefined);
   const refused = named
     ? undefined
     : await undeclaredEndpoint(clone, reads, [own, declared?.endpoint]);
   if (refused) {
-    await noteRefused(projectId, clone, refused);
-    return { isRefused: true, pins: checkoutPins(clone) };
+    await noteRefused(projectId, clone, refused, asStranger);
+    return { pins: checkoutPins(clone), refused };
   }
   if (declared) {
-    return {
-      isRefused: false,
-      pins: declaredPins(declared, origin && urlOrigin(origin)),
-    };
+    return { pins: declaredPins(declared, origin && urlOrigin(origin)) };
   }
   const isWeb = (url: string | undefined): boolean =>
     url !== undefined && urlOrigin(url)?.startsWith("http") === true;
   if (!(own && (named || isWeb(origin)))) {
-    return { isRefused: false, pins: [] };
+    return { pins: [] };
   }
-  const signed = isWeb(own) && (isSigned || (await hostSigns(own)));
-  return { isRefused: false, pins: lfsPins(own, signed) };
+  const signed =
+    !asStranger && isWeb(own) && (isSigned || (await hostSigns(own)));
+  return { pins: lfsPins(own, signed) };
+};
+
+/** The keys of a `.lfsconfig` that say where git-lfs downloads from, the first that is there (lfsapi/endpoint_finder.go `getEndpoint`). */
+const DOWNLOAD_KEYS = ["lfs.url", "remote.origin.lfsurl"];
+
+/**
+ * The server a session's own `git lfs pull` in its workspace's clone `clone`
+ * of `origin` asks at the commit `treeish`, where that can reach it: one its
+ * `.lfsconfig` names, on a public host. None for any other. Inside the
+ * boundary the origin's URL, and each that begins as it does, is the git
+ * door's (hub-git.ts `gitDoorEnv`), which git-lfs reads as the endpoint
+ * `cawco::…` and refuses ("missing protocol", lfshttp/client.go), and no
+ * machine of the owner's is reached (core boundary-reach.ts).
+ */
+export const pulledInside = async (
+  clone: string,
+  treeish: string,
+  origin: string
+): Promise<string | undefined> => {
+  const text = lfsconfigAt(clone, treeish);
+  if (!Buffer.isBuffer(text)) {
+    return;
+  }
+  const named = DOWNLOAD_KEYS.map((key) =>
+    gitSaid(
+      clone,
+      ["config", "--file", "-", "--no-includes", "--get", key],
+      text
+    )
+      ?.toString()
+      .trim()
+  ).find(Boolean);
+  if (!(named && urlOrigin(named)?.startsWith("http"))) {
+    return;
+  }
+  return named.startsWith(origin) || (await workspaceReach(named)) !== null
+    ? undefined
+    : named;
 };

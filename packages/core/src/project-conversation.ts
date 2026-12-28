@@ -299,7 +299,8 @@ export interface DesignOfferState {
  *   through `/api/projects/:id/design-offer`.
  * - `lfs-refused`: a checkout's `.lfsconfig` names an LFS server the project
  *   never declared, so its large files stayed pointers (hub routes/lfs.ts);
- *   declared in the project's settings, or put away with Dismiss through
+ *   declared in the project's settings unless only a session named the
+ *   checkout's origin (`foreign`), or put away with Dismiss through
  *   `/api/lfs-refusals/dismiss`.
  * - `outsider`: someone an outside service does not vouch for opened or
  *   commented on an item no task links, and the project holds outsiders
@@ -327,6 +328,8 @@ export type WaitingOffer =
   | {
       /** The LFS server its `.lfsconfig` names. */
       endpoint: string;
+      /** Only a session named the checkout's origin: nothing the project declares is for it. */
+      foreign: boolean;
       kind: "lfs-refused";
       machineId: string | null;
       offeredAt: number;

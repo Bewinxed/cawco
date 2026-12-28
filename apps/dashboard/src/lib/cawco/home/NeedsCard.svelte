@@ -229,7 +229,7 @@
           )
         );
       case "lfs-refused":
-        return lfsWords.refusedLine(offer.endpoint);
+        return lfsWords.refusedLine(offer.endpoint, offer.foreign);
       case "outsider":
         return outsiderWords.line(offer.firstLine, offer.count);
       case "place":

@@ -41,7 +41,7 @@ import {
 } from "./byte-names";
 import { requireReadable, treesOf } from "./carry-check";
 import { mergeExclude } from "./checkout-exclude";
-import { LFS_POINTER, POINTER_MAX } from "./git/lfs";
+import { copyLargeFiles, lfsStoreOf } from "./git/lfs-store";
 import type { Git } from "./git/run";
 import {
   inRepository,
@@ -147,7 +147,7 @@ export const keepCloneHistory = async (
     { common: gitDir, gitDir },
     { commits, path: dir, tips }
   );
-  await keepLargeFiles(
+  await copyLargeFiles(
     gitDir,
     join(kept, "lfs"),
     tree ? [...commits, tree] : commits,
@@ -211,50 +211,6 @@ export const keepFlags = async (
   }
 };
 
-/** The large files that the commits and trees `from` of the repository at `gitDir`, but for what `tips` reach, name by a pointer and its LFS store has, copied into `into` by their path in the store. */
-const keepLargeFiles = async (
-  gitDir: string,
-  into: string,
-  from: readonly string[],
-  tips: readonly string[]
-): Promise<void> => {
-  const store = join(gitDir, "lfs", "objects");
-  if (!(await statAt(bytesOf(store)))) {
-    return;
-  }
-  const objects = await inRepository(
-    gitDir,
-    ["rev-list", "--objects", "--no-object-names", "--stdin"],
-    [...from, ...tips.map((id) => `^${id}`)].map((id) => `${id}\n`).join("")
-  );
-  const sized = await inRepository(
-    gitDir,
-    ["cat-file", "--batch-check=%(objecttype) %(objectsize) %(objectname)"],
-    objects
-  );
-  const small = linesOf(sized).flatMap((line) => {
-    const [type, size, id] = line.split(" ");
-    return type === "blob" && Number(size) < POINTER_MAX ? [id] : [];
-  });
-  if (small.length === 0) {
-    return;
-  }
-  const texts = await inRepository(
-    gitDir,
-    ["cat-file", "--batch"],
-    small.map((id) => `${id}\n`).join("")
-  );
-  for (const [, oid] of texts.matchAll(new RegExp(LFS_POINTER, "gmu"))) {
-    const file = join(oid.slice(0, 2), oid.slice(2, 4), oid);
-    await makeFolder(dirname(join(into, file)));
-    await withEntry(gitDir, `lfs/objects/${file}`, async (made) => {
-      if ("copyTo" in made) {
-        await made.copyTo(join(into, file));
-      }
-    }).catch(unlessNoFile);
-  }
-};
-
 /** A carry as a cut again reads it: one of this machine's, of the workspace's own (workspace.ts `carryOf`). */
 export interface Carried {
   /** The branch it was on; undefined for one on none. */
@@ -313,7 +269,7 @@ export const putCommits = async (
   await putHistoryCommits(carried.history, path, gitDir);
   const large = join(carried.history, "lfs");
   for (const file of await filesUnder(bytesOf(large))) {
-    const to = join(gitDir, "lfs", "objects", shown(file));
+    const to = join(lfsStoreOf(gitDir), shown(file));
     await makeFolder(dirname(to));
     await copyFile(
       onDisk(pathIn(bytesOf(large), file)),

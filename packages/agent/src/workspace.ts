@@ -230,7 +230,8 @@ import {
   rootCommitOf,
 } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
-import { type DeclaredLfs, LFS_FILTERS } from "./git/lfs";
+import { type DeclaredLfs, LFS_FILTERS, NO_LFS_FILTERS } from "./git/lfs";
+import { copyLargeFiles, lackedLargeFiles, lfsStoreOf } from "./git/lfs-store";
 import {
   type CopyRunner,
   type Git,
@@ -247,11 +248,18 @@ import {
   unrestedIn,
   unrestedWords,
 } from "./git-rest";
-import { declaredLfs, marksLfs, outsideLfs, STANDING } from "./host-lfs";
+import {
+  declaredLfs,
+  marksLfs,
+  outsideLfs,
+  pulledInside,
+  STANDING,
+} from "./host-lfs";
 import { outputsListed } from "./host-scratch";
 import { fillEveryPool, fillFromPool } from "./host-store-fill";
 import { cloneStores, storesCloned, storesCloning } from "./host-stores";
 import { runHubCommand } from "./hub-command";
+import { fetchLargeFiles } from "./hub-git";
 import {
   dropCarry,
   dropKept,
@@ -369,34 +377,81 @@ const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
  * large files come from the project's own repository on the hub (probe-kit
  * landing-cutoff E, where a landed `.lfsconfig` naming another project's
  * repository left a workspace cut after it with pointers).
+ *
+ * An outside origin that only a session named (`foreign`) is read as anyone
+ * reads it: its own endpoint, no login of this machine's, nothing the project
+ * declared, and git-lfs's filters named here, as the person's config is not
+ * read. A file its server doesn't give so stays a pointer. On a machine
+ * without git-lfs every large file does. `untold` answers what the session is
+ * to be told of those, once they are laid.
  */
 const lfsCheckout = async ({
   declared,
+  foreign,
   hub,
   path,
   plain,
   projectId,
   start,
 }: {
-  declared: DeclaredLfs | undefined;
+  declared: () => Promise<DeclaredLfs | undefined>;
+  foreign: boolean;
   hub: string | undefined;
   path: string;
   plain: Git;
   projectId: string | undefined;
   start: string;
-}): Promise<Git> => {
-  if (hub) {
-    return gitLive(hubGitEnv(hub, LFS_FILTERS, declared));
+}): Promise<LfsCheckout> => {
+  const origin = hub ?? (await plain(path, "remote", "get-url", "origin"));
+  const env = originGitEnv(origin, foreign);
+  const withConfig = (pairs: [string, string][]): Git =>
+    gitLive({ ...env, ...configEnv(pairs, env) });
+  if (!Bun.which("git-lfs")) {
+    return {
+      git: withConfig(NO_LFS_FILTERS),
+      untold: () => Promise.resolve([lfsWords.notInstalled]),
+    };
   }
-  const { pins } = await outsideLfs({
+  const nothing = () => Promise.resolve([]);
+  if (hub) {
+    return {
+      git: gitLive(hubGitEnv(hub, LFS_FILTERS, await declared())),
+      untold: nothing,
+    };
+  }
+  const { pins, refused } = await outsideLfs({
+    asStranger: foreign,
     clone: path,
-    declared,
-    origin: await plain(path, "remote", "get-url", "origin"),
+    declared: foreign ? undefined : await declared(),
+    origin,
     projectId,
     reads: [start, STANDING],
   });
-  return gitLive({ ...hostEnvironment(), ...configEnv(pins) });
+  if (!foreign) {
+    return { git: withConfig(pins), untold: nothing };
+  }
+  return {
+    git: withConfig([
+      ...pins,
+      ...LFS_FILTERS,
+      ["lfs.skipdownloaderrors", "true"],
+    ]),
+    untold: async () => {
+      const lacked = await lackedLargeFiles(join(path, ".git"), start);
+      if (lacked === 0) {
+        return [];
+      }
+      const from = refused && (await pulledInside(path, start, origin));
+      return [from ? lfsWords.elsewhere(from) : lfsWords.notGiven(lacked)];
+    },
+  };
 };
+
+/** What checks out a commit with large files ({@link lfsCheckout}). */
+interface LfsCheckout {
+  git: Git;
+  untold: () => Promise<string[]>;
+}
 
 /**
  * The branch a workspace of `repo`, whose `origin` is the hub, is cut from
@@ -1439,11 +1494,11 @@ const cutClone = async (
     }
     const start = head ?? `origin/${base}`;
     const { config, untold } = await laidOut({ id, path }, authed, {
-      foreign,
       head,
       lfs: async () =>
         await lfsCheckout({
-          declared: await declared(),
+          declared,
+          foreign,
           hub,
           path,
           plain,
@@ -1999,34 +2054,31 @@ const checkOut = async (
  * `lfs`'s git where the commit marks large files. The paths its harness loads
  * outside any boundary come as origin's default branch has them, not as a
  * session committed them; of a `foreign` origin, none does (own-config.ts
- * `configWithheld`), and this host's logins go to no server it names, so its
- * large files stay pointers. Answers that config, and what its session is
- * still to be told.
+ * `configWithheld`). Answers that config, and what its session is still to be
+ * told of its large files.
  */
 const laidOut = async (
   workspace: WorkspaceRef,
   git: Git,
   {
-    foreign,
     head,
     lfs,
     ...to
   }: Omit<Parameters<typeof checkOut>[2], "config"> & {
-    foreign: boolean;
     head: string | undefined;
-    lfs: () => Promise<Git>;
+    lfs: () => Promise<LfsCheckout>;
   }
 ): Promise<{ config: LaidConfig; untold: string[] }> => {
   const { path } = workspace;
-  const isLarge = await marksLfs(git, path, to.start);
+  const large = (await marksLfs(git, path, to.start)) ? await lfs() : undefined;
   const config =
     (await configWithheld(workspace, to.start)) ??
     (await configPutBack(workspace, head));
-  await checkOut(path, isLarge && !foreign ? await lfs() : git, {
+  await checkOut(path, large?.git ?? git, {
     config,
     ...to,
   });
-  return { config, untold: isLarge && foreign ? [lfsWords.pointers] : [] };
+  return { config, untold: (await large?.untold()) ?? [] };
 };
 
 /** What the session that goes on is told of a carry someone deleted: `folder`, where it was. */
@@ -2162,6 +2214,10 @@ const bundleName = (): string => `.cawco-bundle-${crypto.randomUUID()}`;
  * `commondir`) and whose HEAD is that commit: the clone's own HEAD, which
  * may have moved on, and its refs are left as they are. The file is opened without following a link and
  * taken only as a regular file of one link: the workspace writes that dir.
+ *
+ * A bundle has the pointers of large files alone. Those that its commits name
+ * go from this clone's own LFS store to the clone of `ask.taker`, a workspace
+ * of this machine too, on this host: they may be on no server yet.
  */
 export const workspaceBundle = async (
   ...[workspace, base, ask]: ControlArgs<typeof CONTROL_WORKSPACE_BUNDLE>
@@ -2181,13 +2237,19 @@ export const workspaceBundle = async (
     )
   )
     .split("\n")
-    .filter(Boolean)
-    .join(" ");
+    .filter(Boolean);
   const ahead = Number(
-    await git(`git rev-list --count ${head} --not ${known}`)
+    await git(`git rev-list --count ${head} --not ${known.join(" ")}`)
   );
   if (ahead === 0) {
     return { head, bundle: null };
+  }
+  if (ask?.taker) {
+    const [from, to] = await Promise.all([
+      gitDirOf(workspace),
+      gitDirOf(ask.taker),
+    ]);
+    await copyLargeFiles(from, lfsStoreOf(to), [head], known);
   }
   const { scratch } = await ensureBoundary(workspace);
   const name = bundleName();
@@ -2200,7 +2262,7 @@ export const workspaceBundle = async (
         "trap 'rm -rf \"$dir\"' EXIT",
         'git rev-parse --path-format=absolute --git-common-dir > "$dir/commondir"',
         `echo ${head} > "$dir/HEAD"`,
-        `git --git-dir="$dir" bundle create --quiet "$TMPDIR"/${name} HEAD --not ${known}`,
+        `git --git-dir="$dir" bundle create --quiet "$TMPDIR"/${name} HEAD --not ${known.join(" ")}`,
       ].join("\n")
     );
     const file = await open(
@@ -2246,9 +2308,10 @@ export const workspaceBundle = async (
  * permitted", Seatbelt's `(deny file-write* (subpath …))` on macOS; srt's
  * read-only bind on Linux). The boundary the next command starts denies them
  * again. git-lfs smudges nothing on the host, where a `.lfsconfig` of the
- * commit could point it anywhere with the owner's credentials: a commit that
- * marks files for LFS has them pulled inside the boundary, where its
- * checkout smudged them before. A commit whose own commits change harness
+ * commit could point it anywhere with the owner's credentials: the large
+ * files that did not come with the bundle ({@link workspaceBundle}) are
+ * fetched by the host as the git door fetches them (hub-git.ts
+ * `fetchLargeFiles`), then laid inside the boundary. A commit whose own commits change harness
  * project config (own-config.ts) is never checked
  * out: the host would write it into a worktree a session's harness loads
  * outside any boundary. In a workspace whose origin only a session named, the
@@ -2299,10 +2362,6 @@ export const workspaceAt = async (
   };
   // Before anything there is stopped for it, and again once nothing runs.
   await requireNoConfig();
-  const large =
-    (await git(
-      `if git grep -q filter=lfs ${head} -- ':(glob)**/.gitattributes'; then echo lfs; fi`
-    )) === "lfs";
   await whileBoundaryClosed(workspace, async () => {
     const host = await closedCloneGit(
       workspace,
@@ -2323,8 +2382,8 @@ export const workspaceAt = async (
   });
   // Running again, as the hub found it, for the gate's first command.
   await ensureBoundary(workspace);
-  if (large) {
-    await git("git lfs pull");
+  if (await fetchLargeFiles(workspace, head)) {
+    await git("git lfs checkout");
   }
   console.info(
     `[workspace] ${workspace.id}: at ${shortSha(head)}, the commit of workspace ${String(source)}`
@@ -2606,6 +2665,16 @@ const closedCloneGit = async (
     }
     return bytes ? ran.stdout : shown(ran.stdout).trim();
   };
+};
+
+/** The `.git` of `workspace`'s copy as this process reaches it, where git may run ({@link gitRefusal}). */
+const gitDirOf = async (workspace: WorkspaceRef): Promise<string> => {
+  const access = await accessOrThrow(workspace);
+  const refused = await gitRefusal(workspace, access);
+  if (refused) {
+    throw new Error(`git did not run in workspace ${workspace.id}: ${refused}`);
+  }
+  return access.at(join(workspace.path, ".git"));
 };
 
 type ClosedGit = Awaited<ReturnType<typeof closedCloneGit>>;

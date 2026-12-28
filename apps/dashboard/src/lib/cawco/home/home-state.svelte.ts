@@ -724,7 +724,7 @@ const offerFacts = (
       };
     case "lfs-refused":
       return {
-        href: `${at}?view=settings`,
+        href: offer.foreign ? at : `${at}?view=settings`,
         key: `offer:lfs-refused:${offer.projectId}:${offer.endpoint}`,
         title: lfsWords.refusedTitle,
       };

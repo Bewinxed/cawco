@@ -52,6 +52,7 @@ export const createOffersWaiting = ({
     const refused: WaitingOffer[] = db.lfsRefusals.open().map((row) => ({
       kind: "lfs-refused",
       endpoint: row.endpoint,
+      foreign: row.foreign,
       machineId: row.machineId,
       offeredAt: row.notedAt.getTime(),
       projectId: row.projectId,

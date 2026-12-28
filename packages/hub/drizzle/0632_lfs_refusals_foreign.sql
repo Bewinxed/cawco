@@ -1,0 +1,1 @@
+ALTER TABLE `lfs_refusals` ADD `foreign` integer DEFAULT false NOT NULL;

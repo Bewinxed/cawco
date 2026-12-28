@@ -53,12 +53,15 @@ const ALWAYS = [
   ...keepBothConfig().map(([key, value]) => `${key.toLowerCase()}=${value}`),
 ];
 const HUB_REWRITE = `url.cawco::${HUB_GIT}.insteadof=${HUB_GIT}`;
-const LFS = [
-  "filter.lfs.clean=git-lfs clean -- %f",
-  "filter.lfs.smudge=git-lfs smudge -- %f",
-  "filter.lfs.process=git-lfs filter-process",
-  "filter.lfs.required=true",
-];
+/** git-lfs's filters, given where this machine has git-lfs. */
+const LFS = Bun.which("git-lfs")
+  ? [
+      "filter.lfs.clean=git-lfs clean -- %f",
+      "filter.lfs.smudge=git-lfs smudge -- %f",
+      "filter.lfs.process=git-lfs filter-process",
+      "filter.lfs.required=true",
+    ]
+  : [];
 
 const scratch = mkdtempSync(join(tmpdir(), "git-door-words-"));
 // No hub as the module loads, so it reads no hub's kept git origins

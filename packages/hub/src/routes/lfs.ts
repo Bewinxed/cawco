@@ -69,6 +69,8 @@ export const lfsRoutes = ({
           // @limit external: Linux PATH_MAX, 4,096 bytes (limits.h)
           root: t.String({ minLength: 1, maxLength: 4096 }),
           endpoint: t.String({ minLength: 1 }),
+          // Only a session named the checkout's origin; an agent of a build before it was said leaves it out.
+          foreign: t.Optional(t.Boolean()),
           // The asking machine's own word for itself, for a trusted hub's
           // caller, which proves none.
           machineId: t.String({ minLength: 1 }),
@@ -88,6 +90,7 @@ export const lfsRoutes = ({
           db.lfsRefusals.refused({
             projectId: params.id,
             endpoint: body.endpoint,
+            foreign: body.foreign ?? false,
             machineId,
             root: body.root,
           })

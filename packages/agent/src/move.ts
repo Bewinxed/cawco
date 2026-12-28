@@ -1534,7 +1534,7 @@ const pullOf = async (
   );
   const origin = said.trim();
   const { path, projectId, remoteBasic, snapshot } = request;
-  const { isRefused, pins } = await outsideLfs({
+  const { pins, refused } = await outsideLfs({
     clone: path,
     declared: await declaredLfs(projectId),
     isSigned: remoteBasic !== undefined,
@@ -1543,7 +1543,7 @@ const pullOf = async (
     reads: [snapshot.commit, STANDING],
   });
   return {
-    command: isRefused ? "checkout" : "pull",
+    command: refused ? "checkout" : "pull",
     env: outsideEnv(origin, remoteBasic, pins),
   };
 };

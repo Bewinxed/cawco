@@ -62,7 +62,11 @@ import { type Bounded, QUIET_MS } from "@cawco/core/bounded";
 import { keepBothConfig } from "@cawco/core/kept-both";
 import { makeLock } from "@cawco/core/keyed-lock";
 import { listenOrEnd } from "@cawco/core/listeners";
-import { createRecordOf, recordedPool } from "@cawco/core/object-pool";
+import {
+  createRecordOf,
+  isForeignSync,
+  recordedPool,
+} from "@cawco/core/object-pool";
 import {
   lastOutput,
   OUTPUT_TAIL_KEPT,
@@ -687,10 +691,12 @@ const movedRefs = (
  * Where a workspace's git-lfs may reach for its clone's origin (host-lfs.ts):
  * the project's declared endpoint, when it declared one, else the origin's
  * own; and the project, whose conversation is told of any other a `.lfsconfig`
- * names.
+ * names. `asStranger`: only a session named the origin, and what the project
+ * declared is not for it.
  */
 interface DoorLfs {
   allowed: (string | undefined)[];
+  asStranger: boolean;
   declared: DeclaredLfs | undefined;
   projectId: string | undefined;
 }
@@ -698,12 +704,14 @@ interface DoorLfs {
 /** {@link DoorLfs} for `ref`'s clone, whose origin is `origin`, as its project declared it on the hub. */
 const doorLfsOf = async (
   ref: WorkspaceRef,
-  origin: string
+  origin: string,
+  asStranger: boolean
 ): Promise<DoorLfs> => {
   const projectId = await workspaceProjectOf(ref.id);
-  const declared = await declaredLfs(projectId);
+  const declared = asStranger ? undefined : await declaredLfs(projectId);
   return {
     allowed: [originEndpoint(origin), declared?.endpoint],
+    asStranger,
     declared,
     projectId,
   };
@@ -723,12 +731,15 @@ type LfsSide = () => Promise<{ env: Record<string, string>; lfs: DoorLfs }>;
 
 const lfsSideOf = (
   ref: WorkspaceRef,
-  envFor: (declared: DeclaredLfs | undefined) => Promise<Record<string, string>>
+  envFor: (
+    declared: DeclaredLfs | undefined
+  ) => Promise<Record<string, string>>,
+  asStranger = false
 ): LfsSide => {
   let made: ReturnType<LfsSide> | undefined;
   return () => {
     made ??= (async () => {
-      const lfs = await doorLfsOf(ref, originOf(ref.id, ref.path));
+      const lfs = await doorLfsOf(ref, originOf(ref.id, ref.path), asStranger);
       return { lfs, env: await envFor(lfs.declared) };
     })();
     return made;
@@ -826,7 +837,7 @@ const fetchLfs = async (
     lfs.allowed
   );
   if (refused) {
-    await noteRefused(lfs.projectId, ref.path, refused);
+    await noteRefused(lfs.projectId, ref.path, refused, lfs.asStranger);
     return;
   }
   const { code, err } = await runOnHost(
@@ -1198,11 +1209,15 @@ const originLfsSides = (
   const pins = lfsPins(lfsEndpointOf(url), false);
   return {
     brings: asStranger
-      ? lfsSideOf(ref, () => Promise.resolve(withGitConfig(reads, pins)))
+      ? lfsSideOf(ref, () => Promise.resolve(withGitConfig(reads, pins)), true)
       : sends,
     sends,
   };
 };
+
+/** git-lfs's side of the clone's own origin at `url` on the hub, for a push and a fetch alike. */
+const hubLfsSide = (ref: WorkspaceRef, url: string): LfsSide =>
+  lfsSideOf(ref, async (declared) => hubGitEnv(url, [], declared));
 
 /**
  * A remote outside the hub, as the host's own git reaches it ({@link
@@ -1514,6 +1529,45 @@ const configProblem = async (ref: WorkspaceRef): Promise<string | undefined> =>
     : undefined;
 
 /**
+ * The large files of `commit` brought into the store of `ref`'s clone, from
+ * where a fetch through its door has them ({@link fetchLfs}), and by this
+ * host: inside the boundary git-lfs reaches no origin (host-lfs.ts
+ * `pulledInside`). Those the store has are asked of no server. Answers whether
+ * `git lfs checkout`, which asks none either, has any to lay: not of a commit
+ * that marks no large file, nor on a machine without git-lfs, where they stay
+ * pointers. So does one that an origin only a session named does not give to
+ * everyone; any other failure throws.
+ */
+export const fetchLargeFiles = async (
+  ref: WorkspaceRef,
+  commit: string
+): Promise<boolean> => {
+  await viewRunning(ref.id);
+  const problem = await configProblem(ref);
+  if (problem) {
+    throw new Error(`git did not run in ${ref.path}: ${problem}`);
+  }
+  if (!(Bun.which("git-lfs") && marksLfs(ref, [commit]))) {
+    return false;
+  }
+  const origin = originOf(ref.id, ref.path);
+  if (isHubRemote(origin)) {
+    await fetchLfs(ref, [commit], hubLfsSide(ref, origin));
+    return true;
+  }
+  const envs = await doorEnvsOf(ref, origin, true);
+  await fetchLfs(ref, [commit], originLfsSides(ref, origin, envs).brings).catch(
+    (error: Error) => {
+      if (!envs.asStranger) {
+        throw error;
+      }
+      console.warn(`[hub-git] ${ref.id}: ${error.message}`);
+    }
+  );
+  return true;
+};
+
+/**
  * How often the door tells the helper it is still at work while it says
  * nothing else ({@link DoorChannel}). Our choice: a fraction of
  * {@link HELPER_SILENCE_S}, so a busy event loop's delay never reads as a
@@ -1717,7 +1771,7 @@ const pipeHubHelper = (
   rest: Buffer
 ): void => {
   const env = hubGitEnv(url);
-  const side = lfsSideOf(ref, async (declared) => hubGitEnv(url, [], declared));
+  const side = hubLfsSide(ref, url);
   const scheme = new URL(url).protocol === "https:" ? "https" : "http";
   const run = inCopySync(
     ref.id,
@@ -1917,8 +1971,9 @@ const originOf = (id: string, clone: string): string =>
  * any host and over any transport ({@link isNetworkRemote}), rewritten to
  * the `cawco::` helper. A workspace holds no credential of any host, so its
  * origin's fetches and pushes are signed on the host, by the door, with the
- * host's own (`doorTarget`). When the clone's origin is the hub, also
- * git-lfs's filters ({@link LFS_FILTERS}). When the door takes the origin,
+ * host's own (`doorTarget`). When the clone's origin is the hub, or only a
+ * session named it, also git-lfs's filters ({@link LFS_FILTERS}), where this
+ * machine has git-lfs. When the door takes the origin,
  * `GIT_LFS_SKIP_PUSH=1` (git-lfs: "Do nothing on pre-push"): any git-lfs
  * command installs a pre-push hook, which inside the boundary reaches no
  * LFS server with a credential; the door sends a push's large files from
@@ -1944,6 +1999,7 @@ export const gitDoorEnv = (
   const origin = originOf(id, clone);
   const hubOrigin = isHubRemote(origin);
   const outsideOrigin = !hubOrigin && isNetworkRemote(origin);
+  const foreign = isForeignSync(id);
   return {
     CAWCO_GIT_SOCKET: gitDoorOf(id),
     GIT_SSH_COMMAND: sshRefusalOf(id),
@@ -1960,11 +2016,16 @@ export const gitDoorEnv = (
             string,
           ][])
         : []),
-      // The filters the hub branch's checkout ran with (workspace.ts
-      // `createWorkspace`): without the clean one, git inside reads every
+      // The filters its checkout ran with (workspace.ts `lfsCheckout`):
+      // without the clean one, git inside reads every
       // large file it smudged as changed, and a landing hands the item back
       // as uncommitted work.
-      ...(hubOrigin ? LFS_FILTERS : []),
+      ...((hubOrigin || foreign) && Bun.which("git-lfs") ? LFS_FILTERS : []),
+      // A large file its server gives to no stranger stays a pointer, and
+      // stops no checkout.
+      ...(foreign
+        ? ([["lfs.skipdownloaderrors", "true"]] satisfies [string, string][])
+        : []),
       ...always,
     ]),
     ...(hubOrigin || outsideOrigin ? { GIT_LFS_SKIP_PUSH: "1" } : {}),

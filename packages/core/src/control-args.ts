@@ -692,7 +692,13 @@ const SCHEMAS = {
   workspaceBundle: tuple([
     WorkspaceRef,
     text,
-    optional(object({ commit: optional(text), has: text })),
+    optional(
+      object({
+        commit: optional(text),
+        has: text,
+        taker: optional(WorkspaceRef),
+      })
+    ),
   ]),
   workspaceAt: tuple([WorkspaceRef, text, WorkspaceCommit, text]),
   inputsAdmit: tuple([texts, nullable(WorkspaceRef), nullable(text)]),

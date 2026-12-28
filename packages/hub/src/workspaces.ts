@@ -5471,7 +5471,8 @@ export const createWorkspaces = ({
    * `sourceId`'s HEAD, or `commit` of it wherever its HEAD is by now, checked
    * out detached in the new `workspace`, on origin or not. What the new
    * clone lacks of it is bundled inside the source's boundary
-   * ({@link CONTROL_WORKSPACE_BUNDLE}) and taken inside the new workspace's
+   * ({@link CONTROL_WORKSPACE_BUNDLE}), its large files handed over on their
+   * one machine (a workspace is always cut on its source's), and taken inside the new workspace's
    * own ({@link CONTROL_WORKSPACE_AT}); a commit its own cut brought is read
    * from no source. Every git step runs inside a boundary but the checkout
    * of the commit's tracked files, which the agent runs on its host with the
@@ -5503,7 +5504,11 @@ export const createWorkspaces = ({
       );
     }
     const [has = "", held] = read.stdout.trim().split("\n");
-    const ask: WorkspaceBundleAsk = { has, ...(commit ? { commit } : {}) };
+    const ask: WorkspaceBundleAsk = {
+      has,
+      taker: refOf(workspace),
+      ...(commit ? { commit } : {}),
+    };
     const made =
       commit && held && !uiMocks.kept(projectId)
         ? { head: commit, bundle: null }

@@ -17,6 +17,14 @@ export const LFS_FILTERS: [string, string][] = [
   ["filter.lfs.required", "true"],
 ];
 
+/** Those filters taken away, whatever a config names (one with no command leaves a file as it is, git's convert.c `apply_filter`): on a machine without git-lfs a large file is laid as its pointer. */
+export const NO_LFS_FILTERS: [string, string][] = [
+  ["filter.lfs.clean", ""],
+  ["filter.lfs.smudge", ""],
+  ["filter.lfs.process", ""],
+  ["filter.lfs.required", "false"],
+];
+
 /** A large file's pointer, what git holds of it: its sha256 and its size. */
 export const LFS_POINTER =
   /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:([0-9a-f]{64})\nsize (\d+)\n/u;

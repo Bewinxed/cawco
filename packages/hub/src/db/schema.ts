@@ -6192,6 +6192,8 @@ export const lfsRefusals = sqliteTable(
     /** The checkout whose large files stayed pointers, and its machine; null on a row from before they were kept. */
     root: text("root"),
     machineId: machineColumn("machine_id"),
+    /** Only a session named that checkout's origin (core object-pool.ts `foreign`): declaring the endpoint brings nothing there. False once a checkout of the person's own meets it. */
+    foreign: integer("foreign", { mode: "boolean" }).notNull().default(false),
     /** When the person put it away from Needs you; null while it stands. */
     dismissedAt: timestamp("dismissed_at"),
   },

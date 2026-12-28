@@ -49,6 +49,7 @@ import { hostPidOf } from "./boundary/processes";
 import { agentCommandStarted } from "./boundary/work";
 import { runPromise } from "./daemon-runtime";
 import { fillLanded } from "./host-store-fill";
+import { fetchLargeFiles } from "./hub-git";
 import { copyPathSync, inCopySync, viewRunning } from "./layer";
 import { configRefusal, OWN_OBJECTS, withheldAmong } from "./own-config";
 import { fromPromise } from "./rejected";
@@ -880,8 +881,8 @@ const movedCommand = async (
  * holds no key past the allowlist (`repositoryConfigProblem`), looked at
  * again once the sandbox is down. git-lfs smudges nothing here, where a
  * `.lfsconfig` could point it anywhere with the owner's credentials; a
- * target that marks files for LFS has them pulled inside the boundary
- * after. `$TMPDIR` is the workspace's scratch dir, as inside. While
+ * target that marks files for LFS has them fetched and laid after
+ * ({@link largeFilesAfter}). `$TMPDIR` is the workspace's scratch dir, as inside. While
  * something still runs in the boundary, the move waits (the run's `folder`
  * wait, which a run that may not wait is cancelled on), for the run's
  * `queueMaxMs` at most, then fails in words.
@@ -996,24 +997,24 @@ const hostGitRefusal = async (
   );
 };
 
-/** `ran`, once the large files `target` marks for LFS are pulled inside the boundary; its failure in words otherwise. */
+/** `ran`, once the large files of `target` are here (hub-git.ts `fetchLargeFiles`) and laid inside the boundary; its failure in words otherwise. */
 const largeFilesAfter = async (
   workspace: WorkspaceRef,
   target: string,
   ran: CommandResult
 ): Promise<CommandResult> => {
-  const marked = await insideRead(
-    workspace,
-    `if git grep -q filter=lfs ${target} -- ':(glob)**/.gitattributes'; then echo lfs; fi`
-  );
-  if (!marked.ok) {
-    return { ...ran, exitCode: 1, stderr: `${ran.stderr}${marked.why}\n` };
+  const failed = (why: string): CommandResult => ({
+    ...ran,
+    exitCode: 1,
+    stderr: `${ran.stderr}${why}\n`,
+  });
+  try {
+    if (!(await fetchLargeFiles(workspace, target))) {
+      return ran;
+    }
+  } catch (error) {
+    return failed(error instanceof Error ? error.message : String(error));
   }
-  if (marked.out.trim() !== "lfs") {
-    return ran;
-  }
-  const pulled = await insideRead(workspace, "git lfs pull");
-  return pulled.ok
-    ? ran
-    : { ...ran, exitCode: 1, stderr: `${ran.stderr}${pulled.why}\n` };
+  const laid = await insideRead(workspace, "git lfs checkout");
+  return laid.ok ? ran : failed(laid.why);
 };
