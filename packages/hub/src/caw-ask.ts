@@ -24,7 +24,9 @@ import { type InstanceRow, OVER_STATUSES } from "@cawco/core/protocol";
 import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import type { DbShape } from "./db";
 import type { ContinueRequest } from "./db/stored-types";
+import type { GoneOn } from "./gone-on";
 import { continueBody } from "./routes/session-bodies";
+import { unreachable } from "./unreachable";
 
 /**
  * Where the person's words to Caw go now, and why not to the conversation as
@@ -38,16 +40,16 @@ export type CawAsk =
 export interface CawAskDeps {
   /** Whether the session's prompt cache is warm now (keep-alive.ts `cacheState`). */
   readonly cacheWarm: (instanceId: string) => boolean;
-  /** `owner` goes on from a summary as the same session, `ride` on its opening: why it could not, or nothing (server.ts `continueOwner`). */
+  /** `owner` goes on from a summary as the same session, `ride` on its opening (server.ts `continueOwner`). */
   readonly continueOwner: (
     owner: InstanceRow,
     ride: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
       model?: string;
     },
     asker: { id: string; kind: "caw" }
-  ) => Promise<string | undefined>;
+  ) => Promise<GoneOn>;
   readonly db: Pick<DbShape, "getInstancesByIds" | "project">;
-  /** Whether the session is already going on from a summary (server.ts `goingOn`). */
+  /** Whether the session is already going on from a summary (continuations.ts `goingOn`). */
   readonly goingOn: (instanceId: string) => boolean;
   /** Why the session's context is over its token cap, or nothing (server.ts `overCap`). */
   readonly overCap: (row: InstanceRow) => Promise<string | undefined>;
@@ -78,6 +80,13 @@ export const createCawAsk = ({
       : undefined;
   };
 
+  /** The words go into the conversation as it stands, as any send does. */
+  const standsAs = (row: InstanceRow): CawAsk => ({
+    opens: "conversation",
+    instanceId: row.id,
+    machineId: row.machineId,
+  });
+
   /** Where Ask Caw takes the person's words in `projectId` now. */
   const decide = async (projectId: string) => {
     const project = projectOf(projectId);
@@ -98,11 +107,7 @@ export const createCawAsk = ({
         : (over ?? (cacheWarm(row.id) ? undefined : COLD));
     const ask: CawAsk = why
       ? { opens: "summary", instanceId: row.id, why }
-      : {
-          opens: "conversation",
-          instanceId: row.id,
-          machineId: row.machineId,
-        };
+      : standsAs(row);
     return ask;
   };
 
@@ -127,15 +132,22 @@ export const createCawAsk = ({
       return none;
     }
     const project = db.project(projectId);
-    const refused = await continueOwner(
+    const went = await continueOwner(
       row,
       { ...said, ...(project?.cawModel ? { model: project.cawModel } : {}) },
       { kind: "caw", id: projectId }
     );
-    if (refused) {
-      return problem(409, { code: "caw-ask-refused", detail: refused });
+    switch (went.kind) {
+      case "filed":
+        return ask;
+      // Another message, at the same moment, has it going on already.
+      case "going-on":
+        return standsAs(row);
+      case "refused":
+        return problem(409, { code: "caw-ask-refused", detail: went.why });
+      default:
+        throw unreachable(went);
     }
-    return ask;
   };
 
   return { continued, decide };

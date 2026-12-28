@@ -48,6 +48,7 @@ import type {
   ContinueRequest,
   PreparedContinuation,
 } from "./db/stored-types";
+import type { GoneOn } from "./gone-on";
 import type { ContinueOutcome } from "./hub-shapes";
 import { MachineAway, type SessionLocation } from "./hub-shapes";
 import { leafOf, sessionLabel } from "./labels";
@@ -557,6 +558,45 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     "failed",
     "cancelled",
   ]);
+
+  /** Sessions whose continuation is being prepared, its job not filed yet ({@link goOnOnce}). */
+  const preparing = new Set<string>();
+
+  /** Whether the session is going on from a summary: its continuation being prepared, or its job under way. */
+  const goingOn = (instanceId: string): boolean =>
+    preparing.has(instanceId) ||
+    ctx.db
+      .continuationSlips()
+      .some(
+        (job) => job.sourceInstanceId === instanceId && !SETTLED.has(job.stage)
+      );
+
+  /**
+   * ONE CONTINUATION OF A SESSION AT A TIME: `file` prepares and files the
+   * job that takes `sourceId` on, answering why it could not. The session is
+   * claimed before anything is awaited, so of two asked at the same moment
+   * the first files and the other hears the session is going on already.
+   */
+  const goOnOnce = async (
+    sourceId: string,
+    file: () => Promise<string | undefined>
+  ): Promise<GoneOn> => {
+    if (goingOn(sourceId)) {
+      return { kind: "going-on" };
+    }
+    preparing.add(sourceId);
+    let refused: string | undefined;
+    try {
+      refused = await file();
+    } catch (error) {
+      refused = error instanceof Error ? error.message : String(error);
+    } finally {
+      preparing.delete(sourceId);
+    }
+    return refused === undefined
+      ? { kind: "filed" }
+      : { kind: "refused", why: refused };
+  };
 
   /** A job as every dashboard follows it. */
   const continuationJob = (row: ContinuationSlip): ContinuationJob => ({
@@ -1797,6 +1837,8 @@ export const createContinuations = (ctx: ContinuationsContext) => {
     prepareContinuation,
     cloneForContinuation,
     continuationRefusal,
+    goingOn,
+    goOnOnce,
     inFlightFor,
     SETTLED,
     continuationJob,

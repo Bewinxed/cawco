@@ -24130,7 +24130,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/getApiProjectsByIdCawAsk200"
+                  "$ref": "#/components/schemas/CawAsk"
                 }
               }
             }
@@ -24283,7 +24283,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/postApiProjectsByIdCawContinue200"
+                  "$ref": "#/components/schemas/CawAsk"
                 }
               }
             }
@@ -45060,6 +45060,69 @@
             },
             "required": [
               "source"
+            ]
+          }
+        ]
+      },
+      "CawAsk": {
+        "description": "Where the person's words to Caw go now, and why not to the conversation as\nit stands. A warm one names its machine too: a send is addressed to both.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "machineId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "conversation"
+                ]
+              }
+            },
+            "required": [
+              "instanceId",
+              "machineId",
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "new"
+                ]
+              }
+            },
+            "required": [
+              "opens"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "instanceId": {
+                "type": "string"
+              },
+              "opens": {
+                "type": "string",
+                "enum": [
+                  "summary"
+                ]
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "instanceId",
+              "opens",
+              "why"
             ]
           }
         ]
@@ -110563,68 +110626,6 @@
           "status",
           "title",
           "type"
-        ]
-      },
-      "getApiProjectsByIdCawAsk200": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "instanceId": {
-                "type": "string"
-              },
-              "machineId": {
-                "type": "string"
-              },
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "conversation"
-                ]
-              }
-            },
-            "required": [
-              "instanceId",
-              "machineId",
-              "opens"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "new"
-                ]
-              }
-            },
-            "required": [
-              "opens"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "instanceId": {
-                "type": "string"
-              },
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "summary"
-                ]
-              },
-              "why": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "instanceId",
-              "opens",
-              "why"
-            ]
-          }
         ]
       },
       "getApiProjectsByIdCawAsk404": {
@@ -183291,68 +183292,6 @@
               "status",
               "title",
               "type"
-            ]
-          }
-        ]
-      },
-      "postApiProjectsByIdCawContinue200": {
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {
-              "instanceId": {
-                "type": "string"
-              },
-              "machineId": {
-                "type": "string"
-              },
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "conversation"
-                ]
-              }
-            },
-            "required": [
-              "instanceId",
-              "machineId",
-              "opens"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "new"
-                ]
-              }
-            },
-            "required": [
-              "opens"
-            ]
-          },
-          {
-            "type": "object",
-            "properties": {
-              "instanceId": {
-                "type": "string"
-              },
-              "opens": {
-                "type": "string",
-                "enum": [
-                  "summary"
-                ]
-              },
-              "why": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "instanceId",
-              "opens",
-              "why"
             ]
           }
         ]

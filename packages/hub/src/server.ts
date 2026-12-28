@@ -537,6 +537,7 @@ import { createFleetWatch, type FleetWatch } from "./fleet-watch";
 import { createFolderMoves } from "./folder-moves";
 import { folderStandsOn } from "./folder-stands";
 import { bareRepoPath, gitRemoteRoutes } from "./git-remote";
+import type { GoneOn } from "./gone-on";
 import { createGoneStores, DeletionWaits } from "./gone-stores";
 import { handMoveOf } from "./hand-move";
 import { createHandedInputs } from "./handed-inputs";
@@ -2057,6 +2058,8 @@ export const createServer = (
     continuationTable,
     continuationsWhole,
     forgetContinuationLater,
+    goingOn,
+    goOnOnce,
     heldJobs,
     inFlightFor,
     machineFor,
@@ -11103,12 +11106,6 @@ export const createServer = (
   triggerSettings.fillCawRunsOn(cawRunsOn);
   // The trigger router (triggers.ts): every trigger on a project's thing
   // goes to the session on it, else a fresh one; never to Caw's conversation.
-  /** Where a continuation's job stands once nothing more happens to it. */
-  const CONTINUATION_SETTLED: ReadonlySet<string> = new Set([
-    "started",
-    "failed",
-    "cancelled",
-  ]);
   /** A continuation of `owner` as the same session, on its harness, its model (or the one `ride` names) and in its place, `ride` on its opening. */
   const rideRequest = (
     owner: InstanceRow,
@@ -11155,47 +11152,30 @@ export const createServer = (
       : undefined;
   };
 
-  /** Whether the session is going on from a summary now: a continuation of it is under way. */
-  const goingOn = (instanceId: string): boolean =>
-    db
-      .continuationSlips()
-      .some(
-        (job) =>
-          job.sourceInstanceId === instanceId &&
-          !CONTINUATION_SETTLED.has(job.stage)
-      );
-
   /**
    * `owner` goes on from a summary as the same session, `ride` on its
-   * opening (continuations.ts): why it could not, or nothing once its
-   * continuation is under way. One already going on from a summary takes
-   * nothing more: its continuation reads what stands then.
+   * opening (continuations.ts): what came of it. One already going on takes
+   * nothing more on its opening, whose continuation reads what stands then.
    */
-  const continueOwner = async (
+  const continueOwner = (
     owner: InstanceRow,
     ride: Pick<ContinueRequest, "attachments" | "images" | "note"> & {
       model?: string;
     },
     asker: Extract<ContinuationAsker, { kind: "event" | "caw" }>
-  ): Promise<string | undefined> => {
-    if (goingOn(owner.id)) {
-      return;
-    }
-    try {
+  ): Promise<GoneOn> =>
+    goOnOnce(owner.id, async () => {
       const prepared = await prepareContinuation(owner.id, ride.note);
       if (prepared instanceof ElysiaStatus) {
         return prepared.response.detail;
       }
       const request = rideRequest(owner, ride);
       const refusal = await continuationRefusal(prepared, request, asker);
-      if (refusal) {
-        return refusal;
+      if (!refusal) {
+        startContinuation(prepared, request, asker);
       }
-      startContinuation(prepared, request, asker);
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-  };
+      return refusal;
+    });
   const taskTurns = makeTaskTurns();
   /** Whether an attempt at the task still waits for its brief (work-items.ts `handInWhenStarted`). */
   const briefOwed = (projectId: string, taskId: string): boolean =>
@@ -11218,8 +11198,8 @@ export const createServer = (
     // owner of a thing has gone quiet"). One already going on from a
     // summary takes nothing more: its continuation reads the thing as it
     // stands then.
-    continueWith: (owner, said) =>
-      continueOwner(
+    continueWith: async (owner, said) => {
+      const went = await continueOwner(
         owner,
         {
           note: said.note,
@@ -11232,7 +11212,9 @@ export const createServer = (
           ],
         },
         { kind: "event", id: said.name }
-      ),
+      );
+      return went.kind === "refused" ? went.why : undefined;
+    },
     hearAnswers: async (session, artifactId, since) => {
       const artifact = db.artifacts.get(artifactId);
       if (!artifact) {
@@ -11923,7 +11905,7 @@ export const createServer = (
   const cawAsk = createCawAsk({
     db,
     cacheWarm: (instanceId) => cacheWarm(instanceId),
-    goingOn: (instanceId) => goingOn(instanceId),
+    goingOn,
     overCap: (row) => sessionOverCap(row),
     continueOwner: (owner, ride, asker) => continueOwner(owner, ride, asker),
   });
@@ -14285,11 +14267,7 @@ export const createServer = (
     goingOn: (row) =>
       db.atLimit.compaction(row.id) !== undefined ||
       owedCarries.has(row.id) ||
-      db
-        .continuationSlips()
-        .some(
-          (job) => job.sourceInstanceId === row.id && !SETTLED.has(job.stage)
-        ),
+      goingOn(row.id),
     carryRefusal: (row) =>
       inputRefusal(row.id, { kind: "system", name: LIMIT_ORIGIN })?.reason,
     dropCompaction: (row) => {
