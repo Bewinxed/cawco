@@ -510,11 +510,18 @@ const SCHEMAS = {
       keep: array(
         object({
           accountId: nullable(text),
+          gone: optional(literal(true)),
           running: optional(literal(true)),
           sessionId: text,
         })
       ),
-      over: array(object({ accountId: nullable(text), sessionId: text })),
+      over: array(
+        object({
+          accountId: nullable(text),
+          gone: optional(literal(true)),
+          sessionId: text,
+        })
+      ),
     }),
   ]),
   spinOffHeld: tuple([text]),

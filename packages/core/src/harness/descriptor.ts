@@ -246,11 +246,6 @@ interface HarnessDescriptorFacts<K extends string> {
   /** How its calls name the MCP server that answered them and the skill they load. */
   readonly callNaming: CallNaming;
   /**
-   * Whether a stored conversation its machine's catalog leaves out is gone:
-   * the catalog is the harness's whole store.
-   */
-  readonly catalogProvesGone: boolean;
-  /**
    * How CawCo's own tools reach it: `mcp`, as CawCo's MCP server, each named
    * as its MCP tools are (core cawco-tools.ts `cawcoToolPrefix`);
    * `extension`, registered by CawCo's own extension under their own bare

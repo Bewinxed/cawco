@@ -379,7 +379,6 @@ export const AGY = {
   // harnesses/agy-store.ts); agy's own home's index is read as it stands on
   // disk, which may lag agy, so a conversation left out is not proved gone.
   listsAllConversations: true,
-  catalogProvesGone: false,
   readsStoredContext: false,
   readsThroughCli: false,
   sessionControls: [

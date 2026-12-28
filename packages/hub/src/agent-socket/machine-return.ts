@@ -12,7 +12,7 @@ import type { DbShape } from "../db";
 import type { AuthSocket } from "../hub-shapes";
 import type { MachineSocket } from "../wire-socket";
 
-type Settled = ReturnType<DbShape["settleInstances"]>["settled"];
+type Settled = ReturnType<DbShape["settleInstances"]>;
 type Row = ReturnType<DbShape["ownedByIds"]>[number];
 
 export interface MachineReturn {
@@ -23,12 +23,10 @@ export interface MachineReturn {
   heldIds: Set<string>;
   heldOpencode: boolean;
   heldRows: Set<string>;
-  /** The sessions found to have no conversation left there. */
-  lost: string[];
   message: MachineEnvelope<"register">;
-  outlived: (orphan: Settled[number]) => boolean;
+  outlived: (row: Settled[number]) => boolean;
   returningRemoved: Set<string>;
-  revivable: { row: Settled[number]["row"]; resumes: boolean }[];
+  revivable: (Row | Settled[number])[];
   settled: Settled;
   toEnd: Row[];
   ws: AuthSocket<MachineSocket> & { remoteAddress: string };

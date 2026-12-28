@@ -157,7 +157,6 @@ import { fleetMemoriesDir } from "@cawco/core/paths/fleet";
 import { mcpGatewayPort } from "@cawco/core/ports";
 import { processLineage, treeCpuTimes } from "@cawco/core/process-identity";
 import type { SpawnPayload } from "@cawco/core/protocol";
-import { conversationGone } from "@cawco/core/relaunch";
 import { watchCpu } from "@cawco/core/run-captured";
 import type {
   EndedTask,
@@ -277,7 +276,11 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
-import { transcriptIn, withSession } from "../claude-entries";
+import {
+  conversationMissing,
+  transcriptIn,
+  withSession,
+} from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
 import { dropKept, keepConversations } from "../claude-kept";
 import {
@@ -521,8 +524,8 @@ const rulesNotTaken = (why: string): HeldProcessRefused =>
  * reaped it (`exit`, the bridge's {@link ProcessExit}), never off the SDK's
  * words: a signal (named, or an exit over 128) is a death the supervisor
  * attributes, to its own stop or to something outside CawCo; any other exit
- * of a resumed conversation whose transcript is no longer there
- * (`conversationKept`) is that conversation gone; one that names the rewind
+ * of a resumed conversation whose transcript is no longer there is told as
+ * what became of it (`missing`); one that names the rewind
  * it was started at (`rewound`) read none of it; any other is the CLI ending
  * on its own, in the last of what it said on stderr (`exit.stderr`, which
  * its keeper kept), or as one that said nothing. Never a bare exit code. An
@@ -533,7 +536,7 @@ const processEnded = async (
   ctx: Pick<HarnessContext, "died" | "failed">,
   error: unknown,
   exit: ProcessExit | undefined,
-  conversationKept: (() => Promise<boolean>) | undefined,
+  missing: (() => Promise<Error | undefined>) | undefined,
   rewound: string | undefined,
   /** The shell commands it was running, with what they printed (`#cutCommands`). */
   cut: () => Promise<CutCommand[]> = () => Promise.resolve([])
@@ -551,8 +554,9 @@ const processEnded = async (
     }
     return;
   }
-  if (conversationKept && !(await conversationKept())) {
-    ctx.failed(conversationGone());
+  const gone = await missing?.();
+  if (gone) {
+    ctx.failed(gone);
     return;
   }
   const said = stderrSaid(exit.stderr);
@@ -934,7 +938,10 @@ async function claudeSessionFile(
   for (const projectsDir of projects) {
     for (const entry of await looks.entries(projectsDir)) {
       const candidate = join(projectsDir, entry.name, fileName);
-      if (entry.isDirectory() && (await looks.there(() => access(candidate)))) {
+      if (
+        (entry.isDirectory() || entry.isSymbolicLink()) &&
+        (await looks.there(() => access(candidate)))
+      ) {
         return candidate;
       }
     }
@@ -1014,7 +1021,8 @@ async function launchAccountOf(
 /**
  * Fork `asked` with a conversation of its own in `configDir`, filed for
  * `cwd` (claude-fork.ts), and the launch that resumes it. Its origin's is
- * read wherever it is stored on this machine; one stored nowhere is gone.
+ * read wherever it is stored on this machine; one stored nowhere is missing
+ * ({@link conversationMissing}).
  */
 const forkedInto = async (
   configDir: string,
@@ -1024,7 +1032,7 @@ const forkedInto = async (
 ): Promise<SpawnPayload> => {
   const origin = await claudeSessionFile(sessionKey, cwd);
   if (!origin) {
-    throw conversationGone();
+    throw await conversationMissing(configDir);
   }
   // The id its workspace's boundary was started for, when it runs in one
   // (first-session.ts `claudeLaunchSpill`).
@@ -1058,7 +1066,7 @@ const resumedAt = async (
 ): Promise<string | undefined> => {
   const file = await transcriptIn(configDir, sessionKey, cwd);
   if (!file) {
-    throw conversationGone();
+    throw await conversationMissing(configDir);
   }
   if (atMessage) {
     await ended();
@@ -3253,8 +3261,8 @@ class ClaudeSession implements HarnessSession {
   readonly #stored: boolean;
   /** How its CLI ended, as sessiond reaped it ({@link launchUnderSessiond}); undefined while it runs, or when no end was reaped. */
   #exit: ProcessExit | undefined;
-  /** For a resumed conversation: whether its transcript is still where the CLI reads it ({@link processEnded}). */
-  readonly #conversationKept: (() => Promise<boolean>) | undefined;
+  /** For a resumed conversation: why its transcript is not where the CLI reads it, nothing while it is ({@link processEnded}). */
+  readonly #missing: (() => Promise<Error | undefined>) | undefined;
   /** The record of the rewind its conversation ended on as it started, which its CLI was told to resume at. */
   readonly #rewound: string | undefined;
   readonly instanceId: string;
@@ -3320,8 +3328,8 @@ class ClaudeSession implements HarnessSession {
     /** What this session is denied for its process's life (denied-tools.ts `ownToolDenials`); none at an attach. */
     ownDenials: readonly string[],
     /**
-     * What only a launch has: `conversationKept` says, for a resumed
-     * conversation, whether its transcript is still on disk; `rewound` is the
+     * What only a launch has: `missing` says, for a resumed conversation,
+     * why its transcript is not on disk, if it is not; `rewound` is the
      * record of the rewind it ends on (claude-rewind.ts); `fleetMcp` is
      * the fleet's servers it takes as it starts, `rules` the fleet's and its
      * folder's project's hooks, settings and denied tools, with a workspace
@@ -3332,7 +3340,7 @@ class ClaudeSession implements HarnessSession {
      * `pluginDirsAt`), where its plugin skills are.
      */
     launch: {
-      conversationKept?: () => Promise<boolean>;
+      missing?: () => Promise<Error | undefined>;
       rewound?: string;
       fleetMcp?: Record<string, McpServerConfig>;
       rules?: LaunchRules;
@@ -3364,7 +3372,7 @@ class ClaudeSession implements HarnessSession {
     this.instanceId = instanceId;
     this.#ctx = ctx;
     this.#pluginDirs = launch.pluginDirs;
-    const { conversationKept, fleetMcp, rewound } = launch;
+    const { fleetMcp, missing, rewound } = launch;
     const {
       options,
       permissionMode,
@@ -3417,7 +3425,7 @@ class ClaudeSession implements HarnessSession {
     this.#sessiond = sessiond;
     this.#running = sessiond.attach?.running ?? new RunningCalls();
     this.#stored = persistSession !== false;
-    this.#conversationKept = conversationKept;
+    this.#missing = missing;
     this.#rewound = rewound;
     const seqs = this.#seqs;
     const input = new InputStream();
@@ -4166,7 +4174,7 @@ class ClaudeSession implements HarnessSession {
           ctx,
           error,
           this.#exit,
-          this.#conversationKept,
+          this.#missing,
           this.#rewound,
           () => this.#cutCommands()
         );
@@ -6992,13 +7000,15 @@ class ClaudeHarness implements Harness<"claude"> {
       ? await forkedInto(configDir, cwd, asked, asked.resume)
       : undefined;
     const spec = forked ?? asked;
-    // Whether the conversation it resumes is where its CLI reads it: asked
-    // before the launch, and again of a CLI that ends on its own, which is
-    // then that conversation gone ({@link processEnded}).
+    // Why the conversation it resumes is not where its CLI reads it; nothing
+    // while it is: asked before the launch, and again of a CLI that ends on
+    // its own ({@link processEnded}).
     const { resume } = spec;
-    const conversationKept = resume
-      ? async (): Promise<boolean> =>
-          !!(await transcriptIn(configDir, resume.sessionKey, cwd))
+    const missing = resume
+      ? async (): Promise<Error | undefined> =>
+          (await transcriptIn(configDir, resume.sessionKey, cwd))
+            ? undefined
+            : await conversationMissing(configDir)
       : undefined;
     if (resume) {
       // A conversation goes on in the dir it runs in now, carried whole
@@ -7012,8 +7022,9 @@ class ClaudeHarness implements Harness<"claude"> {
           `Claude Code's conversation could not be brought into ${configDir}: ${carried.error}`
         );
       }
-      if (!(await conversationKept?.())) {
-        throw conversationGone();
+      const gone = await missing?.();
+      if (gone) {
+        throw gone;
       }
     }
     // The session's data is in this dir now: the hub's row says its account
@@ -7044,7 +7055,7 @@ class ClaudeHarness implements Harness<"claude"> {
       session,
       ownDenials,
       {
-        ...(conversationKept ? { conversationKept } : {}),
+        ...(missing ? { missing } : {}),
         ...(rewound ? { rewound } : {}),
         fleetMcp: launch.fleet,
         rules: launch.rules,

@@ -170,7 +170,6 @@ export const OPENCODE = {
   // Its sessions live in its server, no keeper's children.
   procIdPrefix: null,
   listsAllConversations: false,
-  catalogProvesGone: false,
   readsStoredContext: false,
   readsThroughCli: true,
   sessionControls: [

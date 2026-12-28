@@ -889,9 +889,10 @@
 
   /**
    * The conversation is gone from its machine (core relaunch.ts
-   * `conversation-gone`): this one never runs again, so its page says so and
+   * `conversation-gone`): it can't run while it is, so its page says so and
    * offers a new session in its composer's place, before a word is written
-   * to it. The hub refuses a message to it all the same.
+   * to it. The composer is back once its machine has the conversation again.
+   * The hub refuses a message to it meanwhile all the same.
    */
   const gone = $derived.by((): boolean => {
     // The row while the board lists it; else its newest page's word.
@@ -899,7 +900,7 @@
     return (
       !continuedTo &&
       (row
-        ? row.lastErrorKind === "conversation-gone"
+        ? row.lastErrorKind === "conversation-gone" && !row.unwritten
         : (session?.conversationGone ?? false))
     );
   });

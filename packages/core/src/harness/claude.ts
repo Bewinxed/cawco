@@ -163,7 +163,6 @@ export const CLAUDE = {
   // Its children predate the prefix: a bare id is Claude Code's.
   procIdPrefix: "",
   listsAllConversations: true,
-  catalogProvesGone: true,
   readsStoredContext: true,
   readsThroughCli: false,
   sessionControls: [

@@ -20,6 +20,7 @@ export type MachineReportsContext = Pick<
   | "db"
   | "fleetSyncs"
   | "keepFleetReport"
+  | "keptConversations"
   | "lifetime"
   | "machineCalls"
   | "moves"
@@ -160,6 +161,10 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
     if (body.kind === "catalog_moved") {
       const moved = MovedShape.safeParse(body);
       if (moved.success) {
+        ctx.keptConversations.seen(
+          message.machineId,
+          moved.data.moved.map((info) => info.sessionId)
+        );
         ctx.transcripts.storedMoved(message.machineId, moved.data.moved);
         ctx.lifetime.fork(
           "keep the machine's moved transcripts",

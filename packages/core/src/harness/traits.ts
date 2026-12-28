@@ -39,7 +39,6 @@ export type HarnessTraits = HarnessHomeLogin &
     | "accountDir"
     | "accountStore"
     | "boundaryBeforeCompactionFailure"
-    | "catalogProvesGone"
     | "cleanStartRefused"
     | "commandAsideFor"
     | "contextWindow"
@@ -95,7 +94,6 @@ const UNKNOWN_TRAITS: HarnessTraits = {
   keepsUnwritten: true, // it is resumed by its key, as any conversation is
   listsAllConversations: true, // as a compare with a name it isn't
   loadsPlugins: false, // nothing claimed
-  catalogProvesGone: false, // nothing claimed
   mcpPerFolder: false, // nothing claimed
   readsStoredContext: false, // nothing claimed
   readsThroughCli: false, // nothing claimed

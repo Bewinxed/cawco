@@ -468,6 +468,8 @@ export const CONTROL_CARRY_SESSIONS = "carrySessions";
 /** One stored Claude conversation, and the account whose dir it is in (null: the machine's own, core paths/claude.ts `claudeHome`). */
 export interface StoredConversation {
   accountId: string | null;
+  /** The hub has it marked gone (core relaunch.ts `conversation-gone`): asked whether it is there again. */
+  gone?: true;
   sessionId: string;
 }
 
@@ -489,8 +491,12 @@ export interface KeepConversationsRequest {
 export interface ConversationsKept {
   /** Those that could not be kept, or handed back, each with why; the next ask tries them again. */
   failed: { error: string; sessionId: string }[];
+  /** Those named `gone` that the machine has. Absent from an agent that doesn't look yet. */
+  found?: string[];
   /** How many of `keep` are kept now. */
   kept: number;
+  /** Those not named `gone` that the machine has no more: each by a look that could have found it. Absent as `found` is. */
+  lost?: string[];
   /** How many of `over` and `deleted` were let go of now. */
   released: number;
 }

@@ -3,10 +3,6 @@
 import { serverDownStatus } from "../fleet-fault-reason";
 import { fleetFaultWords } from "./fleet-faults";
 
-/** What the hub records on a session whose daemon restarted out from under it, with nothing to go back to. */
-export const RESTART_LOST =
-  "The agent restarted, and this session left nothing to resume from.";
-
 /**
  * What the hub records on a session whose conversation its harness no longer
  * stores (core relaunch.ts `conversationGone`): a Claude Code transcript

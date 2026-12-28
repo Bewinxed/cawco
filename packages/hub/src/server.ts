@@ -304,6 +304,7 @@ import {
   relaunchWords,
 } from "@cawco/core/words/relaunch";
 import {
+  CONVERSATION_GONE,
   STOP_ANSWERED_UNENDED,
   stopStartedAgain,
   stopUnconfirmed,
@@ -12329,9 +12330,14 @@ export const createServer = (
   // Which stored conversations have to stay on each machine, past Claude
   // Code's own clean-up (kept-conversations.ts).
   const keptConversations = createKeptConversations({
+    back: (instanceId) => transcripts.reread(instanceId),
     call: callMachine,
     db,
     lifetime,
+    lost: (instanceId) => {
+      conversationLost(instanceId, CONVERSATION_GONE);
+      escalateRoutedAsks(instanceId);
+    },
     machineName,
     needs: () => artifactLane.now().needs,
     online: onlineMachines,
@@ -15568,7 +15574,6 @@ export const createServer = (
       returningRemoved: new Set(),
       cutoff: 0,
       heldRows: new Set(),
-      lost: [],
       revivable: [],
       toEnd: [],
     });
@@ -15895,6 +15900,7 @@ export const createServer = (
         kept.add(key);
       }
       keptOn.set(machineId, kept);
+      keptConversations.seen(machineId, Object.keys(served));
     }
     return db.dateStoredSessions(machineId, agentFrame.instances, served);
   };

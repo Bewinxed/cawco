@@ -13,18 +13,21 @@ import { CONVERSATION_GONE, FORK_POINT_UNKEPT } from "./words/session-ends";
  * What a session's failure was, typed where it is found, beside the words
  * (`lastError`) a person reads. Every decision about a failed row reads this,
  * never the words:
- * - `conversation-gone` — the conversation it would resume is gone from
- *   its harness's store ({@link CONVERSATION_GONE}): it never runs on it
- *   again, and a new session is how its work goes on;
- * - `restart-lost` — its daemon restarted and it left nothing to resume from
- *   ({@link RESTART_LOST});
+ * - `conversation-gone` — the conversation it would resume is not in its
+ *   harness's store ({@link CONVERSATION_GONE}): it does not run on it, and
+ *   a new session is how its work goes on. The mark goes once its machine
+ *   has the conversation again (hub kept-conversations.ts `seen`);
+ * - `restart-lost` — a hub before 2026-12-28 found it in no listing of its
+ *   daemon's after a restart. A listing proves no absence, so nothing files
+ *   it any more, and a row that has it resumes;
  * - `start-refused` — the hub would not restore it: its account or its
  *   settings cannot run on its machine (hub server.ts `restore`). It stays
  *   so, unrestored, until they can;
  * - `not-written` — its start needs what its machine could not give: a file
  *   that could not be written, on a full disk or in a folder that takes no
- *   write (agent disk-full.ts `startUnwritten`), or its own folder, gone
- *   ({@link FailureKind} `folder-gone`). Nothing of the session is at fault,
+ *   write (agent disk-full.ts `startUnwritten`); its conversation, on a disk
+ *   that does not read now (agent claude-entries.ts `conversationMissing`);
+ *   or its own folder, gone ({@link FailureKind} `folder-gone`). Nothing of the session is at fault,
  *   so all it was sent waits for its next start.
  * A failure no producer typed has none. The hub stores it on the session's
  * row, and a rollback leaves out a whole row with a value the build before

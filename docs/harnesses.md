@@ -433,7 +433,8 @@ back and resume as they ran (`listSessions`, `readTranscriptWindow`,
 `storedRun`), and a name given to one is kept in the harness's own store
 (`renameSession`); transcript search parses its format
 (`packages/jsonl-parser`). What a listing proves is descriptor
-`listsAllConversations` and `catalogProvesGone`.
+`listsAllConversations`; one that leaves a conversation out never proves it
+gone (hub `kept-conversations.ts`).
 
 Antigravity's home is one per account, under the account's dir (core
 `paths/harnesses.ts` `agyAccountHome`), its app-data dir shared by that

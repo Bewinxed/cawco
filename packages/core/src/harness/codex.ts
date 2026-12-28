@@ -200,7 +200,6 @@ export const CODEX = {
   procIdPrefix: "codex:",
   // A machine's listing is its thread store's, filtered by folder.
   listsAllConversations: false,
-  catalogProvesGone: false,
   readsStoredContext: false,
   readsThroughCli: true,
   sessionControls: [

@@ -24,6 +24,8 @@ import { stepOpen } from "./session-plans";
 export interface SessionConversation {
   /** The account whose dir it is in; null: the machine's own. */
   accountId: string | null;
+  /** Its session is marked as having no conversation any more (core `conversation-gone`): always false of one it went on from. */
+  gone: boolean;
   instanceId: string;
   kind: string;
   sessionId: string;
@@ -65,6 +67,7 @@ export const keptConversationsDb = (
         .select({
           ...ofSession,
           accountId: instances.accountId,
+          kindOfError: instances.lastErrorKind,
           sessionId: instances.sessionId,
         })
         .from(instances)
@@ -76,8 +79,10 @@ export const keptConversationsDb = (
           )
         )
         .all()
-        .flatMap(({ sessionId, ...row }) =>
-          sessionId === null ? [] : [{ ...row, sessionId }]
+        .flatMap(({ kindOfError, sessionId, ...row }) =>
+          sessionId === null
+            ? []
+            : [{ ...row, gone: kindOfError === "conversation-gone", sessionId }]
         ),
       ...db
         .select({
@@ -96,7 +101,8 @@ export const keptConversationsDb = (
             eq(instanceConversations.harness, CLAUDE.kind)
           )
         )
-        .all(),
+        .all()
+        .map((row) => ({ ...row, gone: false })),
     ],
     purged: (machineId) =>
       db

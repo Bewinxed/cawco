@@ -53,7 +53,11 @@ import {
 import { basename, dirname, join } from "node:path";
 import { errnoCode, isGone, unlessGone } from "@cawco/core/absent";
 import { makeFolder } from "@cawco/core/folders";
-import { keptClaudeDir, sessionConfigDir } from "@cawco/core/paths/claude";
+import {
+  claudeConfigDirs,
+  keptClaudeDir,
+  sessionConfigDir,
+} from "@cawco/core/paths/claude";
 import type {
   ConversationsKept,
   KeepConversationsRequest,
@@ -61,7 +65,12 @@ import type {
 } from "@cawco/core/session/controls";
 import { DAY_MS } from "@cawco/core/time";
 import { listingRead } from "./catalog-index";
-import { indexConfigDir, transcriptIn, withSession } from "./claude-entries";
+import {
+  type DirRead,
+  indexConfigDir,
+  transcriptIn,
+  withSession,
+} from "./claude-entries";
 import { removeTree } from "./remove-tree";
 import { storeWork } from "./stores/client";
 
@@ -375,14 +384,15 @@ const letGo = async (entries: readonly string[]): Promise<void> => {
 export const dropKept = async (sessionId: string): Promise<void> =>
   letGo(await keptOf(sessionId));
 
-/** Session `one`, whose work is over, given back to Claude Code's clean-up: put back whole where a sweep took something, and only then let go of. */
+/** Session `one`, whose work is over, given back to Claude Code's clean-up: put back whole where a sweep took something, and only then let go of. Nothing where its dir was not read whole (`unread`): what is put into the folder of a disk that is away is not where it belongs. */
 const release = async (
   one: StoredConversation,
-  held: readonly string[]
+  held: readonly string[],
+  unread: string | undefined
 ): Promise<void> => {
   const configDir = sessionConfigDir(one);
-  if (!(await at(configDir))) {
-    throw new Error(`${configDir} is not on this machine`);
+  if (unread !== undefined) {
+    throw new Error(unread);
   }
   const slug = await slugIn(configDir, one.sessionId);
   await complete(configDir, one.sessionId, { held, slug }, "over");
@@ -453,26 +463,63 @@ const keep = async (
 const AT_ONCE = 8;
 
 /**
- * The conversations the hub names kept or let go of
- * ({@link CONTROL_KEEP_CONVERSATIONS}), each by itself: one that fails says
- * why and the rest go on. The dirs are read on the stores thread, as a
- * listing's walk of them is (catalog-index.ts), and each session's files are
- * held only while they are its turn.
+ * What the machine's dirs, as they were `read`, say of the conversations the
+ * hub names, where it is not what the hub has marked (`one.gone`): `found`,
+ * marked gone and there; `lost`, there no more. One is lost only by a look
+ * that could have found it: its own dir read whole, and none of the others,
+ * nor what is kept, failing to read. Any other is said nothing of.
+ */
+const lookedFor = (
+  { keep: stay, over }: KeepConversationsRequest,
+  read: ReadonlyMap<string, DirRead>
+): { found: string[]; lost: string[] } => {
+  const dirs = [...read.values()];
+  const readable = dirs.every((dir) => dir.failed === undefined);
+  const found: string[] = [];
+  const lost: string[] = [];
+  for (const one of [...stay, ...over]) {
+    const { gone, sessionId } = one;
+    const there = dirs.some((dir) => dir.stored.has(sessionId));
+    if (there && gone) {
+      found.push(sessionId);
+    } else if (!(there || gone) && readable) {
+      const own = read.get(sessionConfigDir(one));
+      if (own && own.unread === undefined) {
+        lost.push(sessionId);
+      }
+    }
+  }
+  return { found, lost };
+};
+
+/**
+ * The conversations the hub names kept or let go of, and what the machine
+ * has of them ({@link CONTROL_KEEP_CONVERSATIONS}), each by itself: one that
+ * fails says why and the rest go on. The dirs are read on the stores thread,
+ * as a listing's walk of them is (catalog-index.ts), and each session's
+ * files are held only while they are its turn.
  */
 export const keepConversations = async (
   request: KeepConversationsRequest
 ): Promise<ConversationsKept> => {
   const kept = keptClaudeDir();
-  const dirs = [...new Set(request.keep.map(sessionConfigDir))];
+  const named = [...request.keep, ...request.over];
   const read = await storeWork("claude.entries", {
-    dirs: [kept, ...dirs],
-    sessions: [
-      ...request.deleted,
-      ...[...request.keep, ...request.over].map((one) => one.sessionId),
-    ],
+    // A deletion alone asks what is kept, and nothing of the dirs.
+    dirs:
+      named.length === 0
+        ? [kept]
+        : [
+            ...new Set([
+              kept,
+              ...claudeConfigDirs(),
+              ...named.map(sessionConfigDir),
+            ]),
+          ],
+    sessions: [...request.deleted, ...named.map((one) => one.sessionId)],
   });
-  const held = read.get(kept);
-  const heldOf = (sessionId: string): string[] => held?.get(sessionId) ?? [];
+  const heldOf = (sessionId: string): string[] =>
+    read.get(kept)?.index.get(sessionId) ?? [];
   const failed: ConversationsKept["failed"] = [];
   /** `work` on session `sessionId`'s files; false, and said, when it fails. */
   const done = (
@@ -492,7 +539,7 @@ export const keepConversations = async (
       done(one.sessionId, () =>
         keep(
           one,
-          read.get(sessionConfigDir(one))?.get(one.sessionId) ?? [],
+          read.get(sessionConfigDir(one))?.index.get(one.sessionId) ?? [],
           heldOf(one.sessionId)
         )
       ),
@@ -504,7 +551,12 @@ export const keepConversations = async (
     [
       ...over.map((one) => ({
         sessionId: one.sessionId,
-        work: () => release(one, heldOf(one.sessionId)),
+        work: () =>
+          release(
+            one,
+            heldOf(one.sessionId),
+            read.get(sessionConfigDir(one))?.unread
+          ),
       })),
       ...deleted.map((sessionId) => ({
         sessionId,
@@ -519,6 +571,7 @@ export const keepConversations = async (
     AT_ONCE
   );
   return {
+    ...lookedFor(request, read),
     failed,
     kept: stay.filter(Boolean).length,
     released: gone.filter(Boolean).length,

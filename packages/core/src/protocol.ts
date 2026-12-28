@@ -1158,9 +1158,7 @@ export const AGENT_BUSY = "agentBusy";
  *   remains, it is not gone yet.
  * - `stopped` — deliberate: the operator (or a `stop` call) ended it, and its
  *   machine confirmed the process gone.
- * - `error` — an actual failure. `lastError` is required here, and this is
- *   where {@link RESTART_LOST} still lands (`lastErrorKind` `restart-lost`): a
- *   restart with nothing to resume from is a real loss, not a nap.
+ * - `error` — an actual failure. `lastError` is required here.
  * - `unknown` — the machine that owns this row can't currently be reached, so
  *   the hub can't say which of the above is true.
  * - `discarded` — a spin-off torn down on purpose; gone for good.

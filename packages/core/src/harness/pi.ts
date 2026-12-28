@@ -159,7 +159,6 @@ export const PI = {
   custody: "keeper",
   procIdPrefix: "pi:",
   listsAllConversations: true,
-  catalogProvesGone: false,
   readsStoredContext: false,
   readsThroughCli: false,
   sessionControls: [

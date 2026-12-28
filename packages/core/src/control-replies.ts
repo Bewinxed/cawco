@@ -745,7 +745,9 @@ const CONTROLS = {
   [CONTROL_KEEP_CONVERSATIONS]: reply<ConversationsKept>(
     z.object({
       failed: z.array(z.object({ error: z.string(), sessionId: z.string() })),
+      found: z.array(z.string()).optional(),
       kept: z.number(),
+      lost: z.array(z.string()).optional(),
       released: z.number(),
     })
   ),

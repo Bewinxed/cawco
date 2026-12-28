@@ -1,7 +1,6 @@
 /** What a machine's return does, one step each, listed in order by machineReturnStepsOf. */
 
 import { traitsOf } from "@cawco/core/harness/traits";
-import { CONVERSATION_GONE } from "@cawco/core/words/session-ends";
 import { Effect } from "effect";
 import { TURN_UNRECORDED } from "../db/sends";
 import type { HubContext } from "../hub-context";
@@ -31,7 +30,6 @@ export type MachineReturnContext = Pick<
   | "browsers"
   | "claudeSessionsOn"
   | "continuationsWhole"
-  | "conversationLost"
   | "db"
   | "decideCustody"
   | "delegateWaits"
@@ -348,16 +346,18 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       registrationCustody,
       "register"
     );
-    const { lost, settled } = ctx.db.settleInstances(
+    const settled = ctx.db.settleInstances(
       message.machineId,
       agentFrame.instances,
       [
         ...heldProcesses(registrationCustody),
         ...ctx.launchingOn(message.machineId),
       ],
-      agentFrame.resumable,
       agentFrame.resumableAt
     );
+    // Each conversation its catalogs name is there: a session marked as
+    // having none starts on it again.
+    ctx.keptConversations.seen(message.machineId, agentFrame.resumable ?? []);
     // What this machine runs is built now, so opening any of it is
     // a page off what is built rather than a read of its machine;
     // what an agent on another commit read is read again.
@@ -389,13 +389,13 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     const heldOpencode = custody.state === "available" && custody.opencode;
     // Whose process outlived the agent: a child sessiond kept alive,
     // or the one opencode server, which keeps every session it holds.
-    const outlived = ({ row }: (typeof settled)[number]): boolean =>
+    const outlived = (row: (typeof settled)[number]): boolean =>
       heldIds.has(row.id) ||
       (heldOpencode &&
         traitsOf(row.harness).custody === "server" &&
         row.sessionId !== null);
     const registeredAt = Date.now();
-    for (const orphan of settled) {
+    for (const row of settled) {
       // A process that outlived the agent holds what reached it and
       // has not been read, and nothing else: whatever the agent that
       // went away had not handed it yet went with that agent, and is
@@ -405,24 +405,24 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       // reading is not framed again. One whose process is gone runs
       // again on its conversation, restored now or woken later, and
       // is owed what its process never read.
-      const kept = custody.state === "unavailable" || outlived(orphan);
+      const kept = custody.state === "unavailable" || outlived(row);
       if (kept) {
-        ctx.forgetPending(orphan.row.id, UNREAD.ended, true);
+        ctx.forgetPending(row.id, UNREAD.ended, true);
       } else {
-        ctx.losePending(orphan.row.id, orphan.resumes);
+        ctx.losePending(row.id, true);
       }
       if (kept) {
-        ctx.inCustody.set(orphan.row.id, {
+        ctx.inCustody.set(row.id, {
           machineId: message.machineId,
           since: registeredAt,
-          told: traitsOf(orphan.row.harness).custody === "server",
+          told: traitsOf(row.harness).custody === "server",
         });
-        ctx.decideCustody(orphan.row.id);
+        ctx.decideCustody(row.id);
       } else {
         // Its process is gone, so its delegates' asks are the person's. One
         // whose process runs on (`kept`) reads them still: made the
         // person's here, each of them was pushed at every such restart.
-        ctx.escalateRoutedAsks(orphan.row.id);
+        ctx.escalateRoutedAsks(row.id);
       }
     }
     Object.assign(ret, {
@@ -430,7 +430,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
       settled,
       heldIds,
       heldOpencode,
-      lost,
       outlived,
       returningRemoved,
     });
@@ -508,7 +507,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // (sixteen of them, 2026-10-04). Whatever sessiond holds that a
     // row here could run again is named in this register's
     // restores; whatever custody cannot attach is listed by the agent.
-    const justSettled = new Set(settled.map(({ row }) => row.id));
+    const justSettled = new Set(settled.map((row) => row.id));
     const listedLive = new Set(agentFrame.instances);
     const filedAway = ctx.db
       .ownedByIds(message.machineId, [...heldIds])
@@ -520,10 +519,9 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
           !justSettled.has(row.id) &&
           !listedLive.has(row.id) &&
           (row.status === "sleeping" || row.status === "error")
-      )
-      .map((row) => ({ row, resumes: true }));
+      );
     const held = [...settled.filter(outlived), ...filedAway];
-    const heldRows = new Set(held.map(({ row }) => row.id));
+    const heldRows = new Set(held.map((row) => row.id));
     // Only a turn the restart cut starts a process again, to hand
     // that turn back once (`resumeCutTurn`): a session between
     // turns, its process gone, is filed asleep and stays so until
@@ -532,23 +530,21 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // whatever it was doing.
     const fresh = settled
       .filter(() => custody.state === "available")
-      .filter(({ row }) => !heldRows.has(row.id))
-      .filter((orphan) => orphan.resumes && orphan.row.sessionId)
+      .filter((row) => !heldRows.has(row.id) && row.sessionId)
       .filter(
-        ({ row }) =>
-          row.turnOpenAt !== null && row.turnOpenAt !== TURN_UNRECORDED
+        (row) => row.turnOpenAt !== null && row.turnOpenAt !== TURN_UNRECORDED
       )
       // `row` is the pre-settle snapshot, so this reads when the session
       // last moved, not when the settle just now touched it.
-      .sort((a, b) => b.row.updatedAt.getTime() - a.row.updatedAt.getTime())
-      .filter((orphan) => orphan.row.updatedAt.getTime() >= cutoff)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .filter((row) => row.updatedAt.getTime() >= cutoff)
       .slice(0, RESTORE_MAX);
     // A summariser is never brought back: a continuation that still
     // needs one reads it or replaces it itself (advanceContinuation,
     // below). One still running that no unsettled continuation
     // names is nobody's, and is stopped.
     const revivable = [...held, ...fresh].filter(
-      ({ row }) =>
+      (row) =>
         !row.endIntent &&
         row.kind !== "summariser" &&
         !returningRemoved.has(row.id)
@@ -578,14 +574,14 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     await nextTurn();
     await ctx.readLaunchDirs(message.machineId);
     let restoreBatch = 0;
-    for (const orphan of revivable) {
-      ctx.restore(ws, orphan.row, heldRows.has(orphan.row.id));
+    for (const row of revivable) {
+      ctx.restore(ws, row, heldRows.has(row.id));
       restoreBatch += 1;
       if (restoreBatch % 8 === 0) {
         await nextTurn();
       }
     }
-    const restoredIds = new Set(revivable.map(({ row }) => row.id));
+    const restoredIds = new Set(revivable.map((row) => row.id));
     const named = new Set(
       ctx.db
         .continuationSlips()
@@ -667,7 +663,7 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     // {@link reattachable} for why the restores have to be in it.
     const reattaching = reattachable(
       agentFrame.instances,
-      revivable.map((orphan) => orphan.row.id)
+      revivable.map((row) => row.id)
     );
     ctx.freshAccountReports(message.machineId);
     // Whether this connection's workspaces reach the hub's preview
@@ -836,20 +832,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     ctx.keptConversations.connected(message.machineId);
   };
 
-  const lostSettled = async (ret: MachineReturn): Promise<void> => {
-    // Nothing runs these again, so what waits on them ends now: an open
-    // question goes before anyone writes an answer that can reach nobody.
-    // Every delegate whose conversation Claude Code cleaned up since the last
-    // register is among them, so the loop has a turn between a few.
-    for (const [at, id] of ret.lost.entries()) {
-      ctx.conversationLost(id, CONVERSATION_GONE);
-      ctx.escalateRoutedAsks(id);
-      if (at % 8 === 7) {
-        await nextTurn();
-      }
-    }
-  };
-
   const feedbackSignInRead = (ret: MachineReturn): void => {
     const { message } = ret;
     // Whether it signs in to GitHub, which files agents' usability
@@ -900,7 +882,6 @@ export const machineReturnStepsOf = (ctx: MachineReturnContext) => {
     summarisersEnded,
     reconciled,
     windowEnded,
-    lostSettled,
     movesTakenUp,
     cutTurnsResumed,
     delegateWaitsAsked,

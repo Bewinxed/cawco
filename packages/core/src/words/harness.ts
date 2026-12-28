@@ -45,6 +45,9 @@ export const harnessWords = {
   /** One that ended on its own with `code`, in the last of what it said on stderr. */
   claudeExited: (code: number, said: string) =>
     `Claude Code stopped on its own (exit ${code}) and said “${said}”. A message to it starts it again.`,
+  /** A start whose conversation could not be looked for: Claude Code's folder, or its disk, did not read (`why`, the machine's words). */
+  claudeStoreUnread: (why: string) =>
+    `Claude Code's conversations can't be read on this computer (${why}), so this session didn't start. What you sent waits for its next start.`,
   /** One that ended with `code` because it found no rewind where CawCo wrote it (agent claude-rewind.ts `rewoundEnd`): it would have read the whole conversation. */
   claudeRewindUnread: (code: number) =>
     `Claude Code couldn't go back to where you rewound this session (exit ${code}). Nothing was sent, and the removed turns stay out. To go on, fork the session.`,

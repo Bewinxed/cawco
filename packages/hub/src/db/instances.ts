@@ -8,6 +8,7 @@ import {
   startsAny,
 } from "@cawco/core/delegate-types";
 import type { HubEnvelope } from "@cawco/core/envelopes";
+import { CLAUDE } from "@cawco/core/harness/claude";
 import {
   EFFORT_NONE,
   type EffortLevel,
@@ -27,10 +28,7 @@ import type {
 import type { ForkStart, LastErrorKind } from "@cawco/core/relaunch";
 import { DAY_MS } from "@cawco/core/time";
 import { resolveSessionTitle } from "@cawco/core/title";
-import {
-  CONVERSATION_GONE,
-  RESTART_LOST,
-} from "@cawco/core/words/session-ends";
+import { CONVERSATION_GONE } from "@cawco/core/words/session-ends";
 import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import {
   type AnyColumn,
@@ -43,6 +41,7 @@ import {
   isNotNull,
   isNull,
   ne,
+  not,
   notInArray,
   or,
   type SQL,
@@ -88,11 +87,6 @@ import type { Tx } from "./tx";
 
 /** The harnesses a removed machine's sessions can be recovered from: those in a server that outlives the agent. */
 const SERVER_HARNESSES = harnessesWith((traits) => traits.custody === "server");
-
-/** The harnesses whose stored conversation, missing from a machine's catalog, is gone. */
-const CATALOG_PROVES_GONE_HARNESSES = harnessesWith(
-  (traits) => traits.catalogProvesGone
-);
 
 /** The harnesses whose conversations live in an account's directory. */
 const ACCOUNT_DIR_HARNESSES = harnessesWith((traits) => traits.accountDir);
@@ -223,16 +217,6 @@ export type BoardInstanceRow = PublicInstanceRow & {
 
 /** A session's whole row ({@link PublicInstanceRow}'s hub-private columns too). */
 type OwnedInstanceRow = StoredInstanceRow;
-
-/**
- * A session the returning daemon no longer carries. `resumes` is the whole
- * question: the SDK still has its conversation, so the process can be started
- * again on top of it rather than the work being lost with the restart.
- */
-interface SettledInstance {
-  resumes: boolean;
-  row: StoredInstanceRow;
-}
 
 /** How long a session that stopped moving stays in the listings the rails read. */
 const STALE_AFTER_MS = DAY_MS;
@@ -747,6 +731,16 @@ export interface InstancesDb {
   readonly clearEndConfirmation: (id: string) => void;
   /** A receipt for the current row's decision; deletes are finalized here. */
   readonly confirmInstanceEnd: (id: string, reason?: string) => void;
+  /** Those of `machineId`'s sessions marked gone whose conversation, or the one a fork starts from, is among `sessionIds`, which it has: asleep again, unmarked. Their ids. */
+  readonly conversationsBack: (
+    machineId: string,
+    sessionIds: readonly string[]
+  ) => string[];
+  /** Those of `machineId`'s Claude sessions at rest whose conversation is among `sessionIds`, which it has no more: marked gone. One nobody wrote in never had one stored, and starts afresh. Their ids, but for those marked already. */
+  readonly conversationsGone: (
+    machineId: string,
+    sessionIds: readonly string[]
+  ) => string[];
   /**
    * A machine's catalog's word on when each stored conversation last changed,
    * written onto its rows that are not live, but for those whose newest send
@@ -1100,21 +1094,6 @@ export interface InstancesDb {
   readonly owedSpawns: (
     machineId: string
   ) => { envelope: HubEnvelope<"spawn">; id: string }[];
-  /**
-   * The returning daemon's word on its machine: `liveIds` are the sessions it
-   * still carries, `resumable` the SDK sessions it could pick back up. A daemon
-   * that could not read its catalog names none, and every row it left behind
-   * keeps the benefit of the doubt.
-   */
-  /**
-   * Returns what it settled, so the caller can drop their parked questions —
-   * and, for the ones whose conversation survived and are recent enough to be
-   * worth reviving, put them back (the horizon and cap live in `server.ts`;
-   * this writes every orphan to its resting state and lets the caller choose
-   * which of them to restart). The rows come back as they were *before* the
-   * settle, so `updatedAt` on them still says when the session last moved
-   * rather than when this bookkeeping ran.
-   */
   /** Keeps a start the machine could not be sent yet, on the row already written for it. */
   readonly oweSpawn: (
     id: string,
@@ -1264,28 +1243,33 @@ export interface InstancesDb {
    * it again (`null`): schema.ts `personStoppedAt`.
    */
   readonly setPersonStopped: (id: string, at: number | null) => void;
+  /**
+   * The returning daemon's word on its machine: `liveIds` are the sessions
+   * it still carries. Answers the rows it settled, so the caller can drop
+   * their parked questions, and put back those recent enough to be worth
+   * reviving (the horizon and cap live in `server.ts`; this writes every
+   * orphan to its resting state and lets the caller choose which of them to
+   * restart). The rows come back as they were *before* the settle, so
+   * `updatedAt` on them still says when the session last moved rather than
+   * when this bookkeeping ran.
+   */
   readonly settleInstances: (
     machineId: string,
     liveIds: string[],
     /**
      * The processes sessiond still holds for the machine. One its daemon has
      * not attached yet is alive, with an attach on its way: it is filed
-     * `starting`, never asleep and never lost with its conversation.
+     * `starting`, never asleep.
      */
     heldIds: string[],
-    resumable?: string[],
     /**
-     * When each of those conversations last changed, ms epoch by session id.
-     * Written onto every non-live row it names, because it is the only source
-     * in the fleet that knows when a sleeping session last *moved* rather than
-     * when the hub last wrote something down about it.
+     * When each of its stored conversations last changed, ms epoch by session
+     * id. Written onto every non-live row it names, because it is the only
+     * source in the fleet that knows when a sleeping session last *moved*
+     * rather than when the hub last wrote something down about it.
      */
     resumableAt?: Record<string, number>
-  ) => {
-    /** The sessions found now to have no conversation left on the machine: nothing runs them again, so what waits on them is over. */
-    lost: string[];
-    settled: SettledInstance[];
-  };
+  ) => StoredInstanceRow[];
   /** Files a row's launch directory as read: `cwd` when its conversation named one, else unknown. */
   readonly settleLaunchDir: (id: string, cwd?: MachinePath) => void;
   /**
@@ -3191,6 +3175,77 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .where(and(eq(instances.id, id), isNotNull(instances.owedSpawn)))
         .returning({ id: instances.id })
         .all().length > 0,
+    conversationsBack: (machineId, sessionIds) => {
+      if (!isReadonlyArrayNonEmpty(sessionIds)) {
+        return [];
+      }
+      // Found by the conversations' own ids, never off the thousands of rows
+      // a machine has in `error`: a few are named at each write of a transcript.
+      const on = [
+        ...db
+          .select({ id: instances.id })
+          .from(instances)
+          .where(inArray(instances.sessionId, sessionIds))
+          .all(),
+        // A fork with none of its own yet, whose origin's was gone.
+        ...db
+          .select({ id: instances.id })
+          .from(instanceForkStart)
+          .innerJoin(instances, eq(instances.id, instanceForkStart.instanceId))
+          .where(
+            and(
+              inArray(instanceForkStart.sessionKey, sessionIds),
+              isNull(instances.sessionId)
+            )
+          )
+          .all(),
+      ].map((row) => row.id);
+      return isReadonlyArrayNonEmpty(on)
+        ? db
+            .update(instances)
+            .set({ status: "sleeping", lastError: null, lastErrorKind: null })
+            .where(
+              and(
+                inArray(instances.id, on),
+                eq(instances.machineId, machineId),
+                eq(instances.status, "error"),
+                eq(instances.lastErrorKind, "conversation-gone")
+              )
+            )
+            .returning({ id: instances.id })
+            .all()
+            .map((row) => row.id)
+        : [];
+    },
+    conversationsGone: (machineId, sessionIds) =>
+      isReadonlyArrayNonEmpty(sessionIds)
+        ? db
+            .update(instances)
+            .set({
+              status: "error",
+              lastError: CONVERSATION_GONE,
+              lastErrorKind: "conversation-gone",
+            })
+            .where(
+              and(
+                eq(instances.machineId, machineId),
+                eq(instances.machineRemoved, false),
+                eq(instances.harness, CLAUDE.kind),
+                inArray(instances.status, ["sleeping", "error"]),
+                isNull(instances.endIntent),
+                isNull(instances.owedSpawn),
+                or(
+                  isNull(instances.lastErrorKind),
+                  ne(instances.lastErrorKind, "conversation-gone")
+                ),
+                not(unwrittenColumn),
+                inArray(instances.sessionId, sessionIds)
+              )
+            )
+            .returning({ id: instances.id })
+            .all()
+            .map((row) => row.id)
+        : [],
     reconcileInstances: (machineId, liveIds) => {
       db.update(instances)
         .set({ status: "unknown" })
@@ -3206,44 +3261,10 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         .run();
     },
     // The daemon is back and authoritative: a session it no longer carries has
-    // no process any more — settled so it stays on the board instead of
-    // ghosting, and separated at the source into the ones that can come back
-    // and the ones whose transcript went with the process.
-    settleInstances: (machineId, liveIds, heldIds, resumable, resumableAt) => {
-      const alive = [...new Set([...liveIds, ...heldIds])];
-      let lost: string[] = [];
-      if (resumable && isReadonlyArrayNonEmpty(CATALOG_PROVES_GONE_HARNESSES)) {
-        // The authoritative catalog says which Claude conversations still exist.
-        // A previously failed resume is checked too, without launching it again.
-        // A process still running is not a conversation gone, catalogued or not.
-        const gone = and(
-          eq(instances.machineId, machineId),
-          eq(instances.machineRemoved, false),
-          inArray(instances.harness, CATALOG_PROVES_GONE_HARNESSES),
-          isNotNull(instances.sessionId),
-          notInArray(instances.status, ["stopping", "stopped", "discarded"]),
-          alive.length ? notInArray(instances.id, alive) : undefined,
-          resumable.length
-            ? notInArray(instances.sessionId, resumable)
-            : undefined
-        );
-        lost = db
-          .select({ id: instances.id, kind: instances.lastErrorKind })
-          .from(instances)
-          .where(gone)
-          .all()
-          .flatMap(({ id, kind }) =>
-            kind === "conversation-gone" ? [] : [id]
-          );
-        db.update(instances)
-          .set({
-            status: "error",
-            lastError: CONVERSATION_GONE,
-            lastErrorKind: "conversation-gone",
-          })
-          .where(gone)
-          .run();
-      }
+    // no process any more, and is settled so it stays on the board instead of
+    // ghosting. Whether its conversation is still there no listing says
+    // (kept-conversations.ts): one that is not says so as it starts.
+    settleInstances: (machineId, liveIds, heldIds, resumableAt) => {
       // First, the ones it *does* carry. A dropped socket marks every session on
       // the machine `unknown` (see `reconcileInstances`), because from the hub's
       // side a daemon that vanished tells you nothing about the processes it
@@ -3280,56 +3301,29 @@ export const instancesDb = (core: DbCore): InstancesDb => {
         liveIds
       );
 
-      const catalog = resumable && new Set(resumable);
       const held = new Set(heldIds);
-      const settled = orphans.map((row) => {
+      for (const row of orphans) {
         // Its process outlived the daemon that let go of it, and the attach
         // the caller sends next is how it comes back (`restore`). A process
         // is no nap: filed asleep, the asks its attach replays were refused
         // at admission, and its CLI waited on a question nobody was shown.
-        if (held.has(row.id)) {
-          db.update(instances)
-            .set(promotedTo("starting"))
-            .where(eq(instances.id, row.id))
-            .run();
-          return { row, resumes: true };
-        }
-        // One that never named a conversation comes back fresh under its id
-        // (core `relaunchOf`): nothing of it is lost — a continuation in
-        // place is one, until its new conversation's first `init`.
-        const resumes =
-          !catalog ||
-          row.sessionId === null ||
-          !traitsOf(row.harness).listsAllConversations ||
-          catalog.has(row.sessionId);
-        // OpenCode's listing is a directory/project-filtered catalog, not a
-        // proof of absence. Only recovery's keyed session.get can decide that
-        // a recorded conversation is gone; a hub restart cannot infer it here.
-        // A session that lost its process but kept its conversation is not
-        // broken — it is asleep. It used to land in `error` carrying a marker
-        // string that said so in prose, which made every rail draw a red row
-        // for a restart nobody needed to hear about, and made a real failure
-        // indistinguishable from a nap. `sleeping` is the honest value, and it
-        // carries no `lastError` because nothing went wrong.
+        // Any other is asleep, not broken: a red row for a restart nobody
+        // needed to hear about made a real failure indistinguishable from a
+        // nap. It carries no `lastError` because nothing went wrong.
         db.update(instances)
           .set(
-            resumes
-              ? { status: "sleeping", lastError: null, lastErrorKind: null }
-              : {
-                  status: "error",
-                  lastError: RESTART_LOST,
-                  lastErrorKind: "restart-lost",
-                }
+            held.has(row.id)
+              ? promotedTo("starting")
+              : { status: "sleeping", lastError: null, lastErrorKind: null }
           )
           .where(eq(instances.id, row.id))
           .run();
-        return { row, resumes };
-      });
+      }
 
       // Last, the truth about when each of these sessions actually moved.
       dateStoredSessions(machineId, liveIds, resumableAt);
 
-      return { lost, settled };
+      return orphans;
     },
     // Every 15 seconds, the machine says what it is actually carrying. This is
     // the only place `running` is minted from evidence rather than intent.

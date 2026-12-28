@@ -1,5 +1,6 @@
 import { harnessesWith, traitsOf } from "@cawco/core/harness/traits";
 import type { PaneHolds, SessionAttachments } from "@cawco/core/protocol";
+import { relaunchOf } from "@cawco/core/relaunch";
 import { CONTROL_FOLDER_CHANGED } from "@cawco/core/session/controls";
 import type { TranscriptPage } from "@cawco/core/transcript-types";
 import { isHubParent } from "@cawco/core/triggers";
@@ -134,7 +135,9 @@ export const instanceEditRoutes = (
     if (row && now !== id) {
       return { continuedTo: { instanceId: row.id, title: sessionName(row) } };
     }
-    return row?.lastErrorKind === "conversation-gone"
+    // One nobody wrote in starts afresh, whatever it is marked.
+    return row?.lastErrorKind === "conversation-gone" &&
+      relaunchOf(row).kind === "refused"
       ? { conversationGone: true }
       : {};
   };
