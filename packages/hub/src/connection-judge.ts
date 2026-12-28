@@ -116,7 +116,7 @@ export const judgesConnectionCall = ({
   const askedOf = async (
     connection: ConnectionView,
     forge: ForgeId | "other",
-    tool: string,
+    { inputSchema, name: tool }: Tool,
     input: Record<string, unknown>
   ): Promise<ForgeToolCall | "nothing" | { why: string }> => {
     if (forge === "other") {
@@ -132,7 +132,13 @@ export const judgesConnectionCall = ({
     const origin = await addressOf(forge, connection);
     return origin === undefined
       ? { why: forgeCallWords.unknownHost }
-      : { forge, input, origin, tool };
+      : {
+          forge,
+          input,
+          origin,
+          takes: Object.keys(inputSchema.properties ?? {}),
+          tool,
+        };
   };
 
   /** What the machine says of `call`, or why it said nothing of it. */
@@ -173,7 +179,7 @@ export const judgesConnectionCall = ({
     }
     const forge =
       connectionForge(connection) ?? (isForges(tool) ? "other" : undefined);
-    const asked = forge && (await askedOf(connection, forge, tool.name, input));
+    const asked = forge && (await askedOf(connection, forge, tool, input));
     if (asked === undefined || asked === "nothing") {
       return { input };
     }

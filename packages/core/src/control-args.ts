@@ -832,6 +832,7 @@ const SCHEMAS = {
       forge: picklist(FORGE_IDS),
       input: record(string(), unknown()),
       origin: text,
+      takes: texts,
       tool: text,
     }),
   ]),

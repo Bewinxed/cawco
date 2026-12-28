@@ -24,6 +24,12 @@ export class MergesLater extends Schema.TaggedError<MergesLater>()(
   { now: Schema.String }
 ) {}
 
+/** A pull request merged by a call that can't name the commit it merges, and that isn't known to be the repository's own: what is judged may not be what is merged. */
+class MergesUnheld extends Schema.TaggedError<MergesUnheld>()(
+  "MergesUnheld",
+  {}
+) {}
+
 export type Fields = Record<string, unknown>;
 
 /** A file a call writes into the commit it makes, its content in Base64; one with none is taken away. */
@@ -52,7 +58,7 @@ export interface Put {
 /** What a call puts on branches; none, or why it can't be told. */
 export type Puts = Effect.Effect<
   readonly Put[],
-  MergesLater | Unrecognized | Untold
+  MergesLater | MergesUnheld | Unrecognized | Untold
 >;
 
 /** A call that may put commits on a branch. */
@@ -64,8 +70,12 @@ export interface Call {
   puts: Puts;
 }
 
-/** What a connection's tool puts on branches of the forge at `origin`, by its arguments. */
-export type ToolPuts = (fields: Fields, origin: string) => Puts;
+/** What a connection's tool puts on branches, by its arguments: of the forge at `origin`, where the tool `takes` these fields, as its server lists it. */
+export type ToolPuts = (
+  fields: Fields,
+  origin: string,
+  takes: ReadonlySet<string>
+) => Puts;
 
 /** Field `name` of a call as the text it must be. */
 export const textIn = (
@@ -119,6 +129,17 @@ export const inBase64 = (text: string): string =>
 export const putAt = (repo: string, at: Effect.Effect<string, Untold>): Puts =>
   at.pipe(Effect.map((rev) => [{ at: rev, repo }]));
 
+/** Whether pull or merge request `number` of `repo` on `forge` at `origin` brings a branch of that repository itself; not where that can't be known. */
+export const isOwnPull = (
+  forge: "gitea" | "gitlab",
+  origin: string,
+  repo: string,
+  number: number
+): Effect.Effect<boolean> =>
+  Effect.promise(async () =>
+    Boolean(await pullIsOwn(forge, origin, repo, number).catch(() => false))
+  );
+
 /** Fails unless pull or merge request `number` of `repo` on `forge` at `origin` brings a branch of that repository itself, whose every push is judged: only such a one may merge later than `now`, the call that merges it at once. */
 export const mergesOwnLater = (
   forge: "gitea" | "gitlab",
@@ -127,13 +148,31 @@ export const mergesOwnLater = (
   number: number,
   now: string
 ): Effect.Effect<void, MergesLater> =>
-  Effect.promise(() =>
-    pullIsOwn(forge, origin, repo, number).catch(() => undefined)
-  ).pipe(
+  isOwnPull(forge, origin, repo, number).pipe(
     Effect.flatMap((isOwn) =>
       isOwn ? Effect.void : Effect.fail(new MergesLater({ now }))
     )
   );
+
+/** A merge at once of the pull request whose head is `at` in `repo`: held to a commit by the call's field `heldBy`, or, where it has none, only of one that `isOwn`, whose every push is judged. */
+export const mergesNow = (
+  fields: Fields,
+  repo: string,
+  at: string,
+  heldBy: string | undefined,
+  isOwn: Effect.Effect<boolean>
+): Puts =>
+  heldBy === undefined
+    ? isOwn.pipe(
+        Effect.flatMap((own) =>
+          own ? Effect.succeed([{ at, repo }]) : Effect.fail(new MergesUnheld())
+        )
+      )
+    : maybeTextIn(fields, heldBy).pipe(
+        Effect.map((given) => [
+          given === undefined ? { at, heldBy, repo } : { at: given, repo },
+        ])
+      );
 
 /** The put of a commit of `edits` at `at` in `repo`: a call that names no file writes none this can tell. */
 export const putEdits = (

@@ -244,6 +244,7 @@ const refusalOf = Effect.fnUntraced(function* (
       Effect.catchTags({
         MergesLater: ({ now }) =>
           Effect.succeed(forgeCallWords.mergesLater(now)),
+        MergesUnheld: () => Effect.succeed(forgeCallWords.mergesUnheld),
         Rejected: ({ message }) =>
           Effect.succeed(forgeCallWords.unknown(message)),
         Unrecognized: () => Effect.succeed(forgeCallWords.unrecognized),
@@ -378,7 +379,7 @@ const unrecognized: ToolPuts = () => Effect.fail(new Unrecognized());
 /** A call of a connection's tool by a session of `workspace`, judged before the hub makes it. */
 export const judgedTool = (
   workspace: WorkspaceRef,
-  { forge, input, origin, tool }: ForgeToolCall
+  { forge, input, origin, takes, tool }: ForgeToolCall
 ): Promise<ForgeToolVerdict> =>
   runPromise(
     Effect.gen(function* () {
@@ -401,7 +402,7 @@ export const judgedTool = (
         forge === "github"
           ? looksAtGitHub(workspace, reads, origin)
           : looksWithGit(workspace, origin),
-        [toolCall(tool, input, puts(input, origin), held)]
+        [toolCall(tool, input, puts(input, origin, new Set(takes)), held)]
       );
       return why === undefined
         ? { held, kind: "sent" as const }

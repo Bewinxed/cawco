@@ -43,6 +43,9 @@ export const forgeCallWords = {
   /** The machine that judges it runs a CawCo from before it could. */
   olderMachine: (machine: string) =>
     `the commits it makes are judged on this session's machine, and CawCo on ${machine} is too old to. Update it there, or ${PUSH_IT}`,
+  /** A merge at once, on a server that takes no commit to hold it to, of a pull request that isn't known to be a branch of the repository itself. */
+  mergesUnheld:
+    "this connection's server can't be told to merge only the commit that is judged, and this pull request comes, or may come, from another repository, where it can still be changed. The person can merge it, or merge its branch in the clone and `git push` that",
   /** `to`: the forge, as a sentence names it. */
   refused: (call: string, to: string, why: string) =>
     `cawco: ${call} was not sent to ${to}: ${why}`,

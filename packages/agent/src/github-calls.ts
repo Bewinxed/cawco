@@ -33,6 +33,7 @@ import {
   listIn,
   MergesLater,
   maybeTextIn,
+  mergesNow,
   numberIn,
   type Put,
   type Puts,
@@ -47,25 +48,22 @@ import {
 import { QUIET_MUTATIONS } from "./github-quiet-mutations";
 import { type GitHubReads, type Pull, repoPath } from "./github-reads";
 
-/** A merge of `pull`, which field `name` holds to a head. */
-const mergeOf = (pull: Pull, fields: Fields, name: string): Puts =>
-  maybeTextIn(fields, name).pipe(
-    Effect.map((given) => [
-      given === undefined
-        ? { at: pull.head, heldBy: name, repo: pull.repo }
-        : { at: given, repo: pull.repo },
-    ])
-  );
+/** A merge of `pull`, which field `heldBy` of the call holds to a head, where it takes one. */
+const mergeOf = (
+  { head, isOwn, repo }: Pull,
+  fields: Fields,
+  heldBy: string | undefined
+): Puts => mergesNow(fields, repo, head, heldBy, Effect.succeed(isOwn));
 
 /** {@link mergeOf} for a merge that GitHub makes later, once `pull` may merge: only of a branch of the repository itself, whose every push is judged. `now` is the call that merges it at once. */
 const laterMergeOf = (
   pull: Pull,
   fields: Fields,
-  name: string,
+  heldBy: string | undefined,
   now: string
 ): Puts =>
   pull.isOwn
-    ? mergeOf(pull, fields, name)
+    ? mergeOf(pull, fields, heldBy)
     : Effect.fail(new MergesLater({ now }));
 
 /** What a REST call on `repo` puts there, by its fields. */
@@ -630,8 +628,22 @@ const pushesFiles: RestPuts = Effect.fnUntraced(
   }
 );
 
+/** The field that holds a tool's merge to a commit, of those it `takes`; an older server's takes none. */
+const heldIn = (takes: ReadonlySet<string>): string | undefined =>
+  ["expectedHeadSha", "expected_head_sha"].find((name) => takes.has(name));
+
 /** What each tool of GitHub's MCP server that puts commits on a branch puts there, by its arguments. */
-const TOOLS: Readonly<Record<CommittingTool<"github">, RestPuts>> = {
+const TOOLS: Readonly<
+  Record<
+    CommittingTool<"github">,
+    (
+      reads: GitHubReads,
+      repo: string,
+      fields: Fields,
+      takes: ReadonlySet<string>
+    ) => Puts
+  >
+> = {
   create_branch: (_reads, repo, fields) =>
     maybeTextIn(fields, "from_branch").pipe(Effect.map((at) => [{ at, repo }])),
   create_or_update_file: (reads, repo, fields) =>
@@ -647,15 +659,15 @@ const TOOLS: Readonly<Record<CommittingTool<"github">, RestPuts>> = {
     textIn(fields, "path").pipe(
       Effect.flatMap((path) => writesFile(path, true)(reads, repo, fields))
     ),
-  enable_pull_request_auto_merge: (reads, repo, fields) =>
+  enable_pull_request_auto_merge: (reads, repo, fields, takes) =>
     numbered(reads, repo, fields, "pull_number").pipe(
       Effect.flatMap((pull) =>
-        laterMergeOf(pull, fields, "expected_head_sha", "`merge_pull_request`")
+        laterMergeOf(pull, fields, heldIn(takes), "`merge_pull_request`")
       )
     ),
-  merge_pull_request: (reads, repo, fields) =>
+  merge_pull_request: (reads, repo, fields, takes) =>
     numbered(reads, repo, fields, "pullNumber").pipe(
-      Effect.flatMap((pull) => mergeOf(pull, fields, "expectedHeadSha"))
+      Effect.flatMap((pull) => mergeOf(pull, fields, heldIn(takes)))
     ),
   push_files: pushesFiles,
   update_pull_request_branch: (reads, repo, fields) =>
@@ -667,9 +679,14 @@ const TOOLS: Readonly<Record<CommittingTool<"github">, RestPuts>> = {
 /** What `tool` puts there, asking GitHub with `reads`. */
 export const githubTool =
   (reads: GitHubReads, tool: CommittingTool<"github">): ToolPuts =>
-  (fields) =>
+  (fields, _origin, takes) =>
     Effect.gen(function* () {
       const owner = yield* textIn(fields, "owner");
       const repo = yield* textIn(fields, "repo");
-      return yield* TOOLS[tool](reads, repoPath(`${owner}/${repo}`), fields);
+      return yield* TOOLS[tool](
+        reads,
+        repoPath(`${owner}/${repo}`),
+        fields,
+        takes
+      );
     });

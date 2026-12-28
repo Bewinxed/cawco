@@ -11,8 +11,10 @@ import {
   type Fields,
   fieldsIn,
   inBase64,
+  isOwnPull,
   listIn,
   maybeTextIn,
+  mergesNow,
   mergesOwnLater,
   numberIn,
   putEdits,
@@ -85,8 +87,11 @@ const putsNamed =
       return [{ at, repo: yield* repoOf(fields) }];
     });
 
+/** The field that holds a merge to a commit. */
+const HEAD = "head_commit_id";
+
 /** A pull request merged or put in the merge queue, held to its head, and later only where it is the repository's own; its branch brought up to the one it goes to is Gitea's to make. */
-const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
+const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin, takes) {
   const number = yield* numberIn(
     { pull_number: oneOf(fields, ["pull_number", "index"]) },
     "pull_number"
@@ -96,7 +101,6 @@ const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
       why: "Gitea makes the commit that updates a pull request's branch itself",
     });
   }
-  const given = yield* maybeTextIn(fields, "head_commit_id");
   const repo = yield* repoOf(fields);
   if (fields.method === "enqueue" || fields.merge_when_checks_succeed) {
     yield* mergesOwnLater(
@@ -107,16 +111,23 @@ const pullPuts: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
       "a merge without `merge_when_checks_succeed`"
     );
   }
-  return [
-    given === undefined
-      ? { at: `refs/pull/${number}/head`, heldBy: "head_commit_id", repo }
-      : { at: given, repo },
-  ];
+  return yield* mergesNow(
+    fields,
+    repo,
+    `refs/pull/${number}/head`,
+    // forgejo-mcp and early gitea-mcp releases take none.
+    takes.has(HEAD) ? HEAD : undefined,
+    isOwnPull("gitea", origin, repo, number)
+  );
 });
 
 /** The branch that a change of a repository's settings makes the default one, if it does. */
-const putsDefault: ToolPuts = (fields) =>
-  putsNamed("default_branch")({ ...fields, ...fieldsIn(fields.options) }, "");
+const putsDefault: ToolPuts = (fields, origin, takes) =>
+  putsNamed("default_branch")(
+    { ...fields, ...fieldsIn(fields.options) },
+    origin,
+    takes
+  );
 
 // A release's tag is made at its target where it isn't there yet.
 const putsRelease = putsNamed("target", "target_commitish");
@@ -124,10 +135,11 @@ const putsRelease = putsNamed("target", "target_commitish");
 /** What each puts there. */
 export const GITEA_TOOLS: Readonly<Record<CommittingTool<"gitea">, ToolPuts>> =
   {
-    branch_write: (fields, origin) =>
+    branch_write: (fields, origin, takes) =>
       putsNamed(fields.method === "rename" ? "branch" : "old_branch")(
         fields,
-        origin
+        origin,
+        takes
       ),
     change_files: writesFiles(),
     create_branch: putsNamed("old_branch"),

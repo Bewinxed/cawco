@@ -445,6 +445,8 @@ export interface ForgeToolCall {
   forge: ForgeId;
   input: Record<string, unknown>;
   origin: string;
+  /** The fields the tool takes, as its server lists it: any other in `input` is nothing to it. */
+  takes: string[];
   tool: string;
 }
 
