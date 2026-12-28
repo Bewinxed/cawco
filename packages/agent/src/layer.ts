@@ -419,13 +419,38 @@ export const removalBegun = async (
   return removing && !stands ? cut : undefined;
 };
 
-/** Writes workspace `id`'s layer record, with the files its landings left in F among those it `had` ({@link HISTORY.had}). */
+/**
+ * Writes workspace `id`'s layer record, with the files its landings left in F
+ * among those it `had` ({@link HISTORY.had}), and no folder `landed` as gone
+ * that a landing put something in since: else the delegate deleting it once
+ * more is no change ({@link changeSetOf}), and to an agent of 0.1.24 nothing
+ * was ever in it, whatever `had` says (its layer.ts `stoodThere`).
+ */
 export const writeLayer = (id: string, layer: Layer): Promise<void> => {
-  const { had = [], placed = {} } = layer;
-  const files = Object.entries(placed).flatMap(([path, version]) =>
-    version === GONE || folderModeOf(version) !== undefined ? [] : [path]
+  const { had = [], landed, placed = {} } = layer;
+  const there = Object.entries(placed).filter(
+    ([, version]) => version !== GONE
   );
-  const record: Layer = { ...layer, had: [...new Set([...had, ...files])] };
+  const files = there.flatMap(([path, version]) =>
+    folderModeOf(version) === undefined ? [path] : []
+  );
+  const standing = new Set<string>();
+  for (const [path] of there) {
+    for (let at = path; at && !standing.has(at); at = folderOf(at)) {
+      standing.add(at);
+    }
+  }
+  const record: Layer = {
+    ...layer,
+    had: [...new Set([...had, ...files])],
+    landed:
+      landed &&
+      Object.fromEntries(
+        Object.entries(landed).filter(
+          ([path, version]) => version !== GONE || !standing.has(path)
+        )
+      ),
+  };
   return writeStateFile(layerFile(id), `${JSON.stringify(record, null, 2)}\n`);
 };
 
