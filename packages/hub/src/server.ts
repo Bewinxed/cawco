@@ -331,7 +331,7 @@ import {
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { quote } from "@cawco/providers/quote";
-import { Cache, Context, Effect, Exit, Schedule } from "effect";
+import { Cache, Context, Effect, Exit, Result, Schedule } from "effect";
 import { Elysia, ElysiaStatus, problem } from "elysia";
 import { problemResponse } from "elysia/error";
 import { websocket } from "elysia/websocket";
@@ -13272,6 +13272,43 @@ export const createServer = (
     approvalNotIn: (said) => push.approvalNotIn(said),
     approvalIn: (id) => notifications.clear([askCollapseId(id)], "settled"),
     pulls: (itemId, at) => linkedResults.pulls(itemId, at),
+    pull: (url, machineId) => linkedResults.pull(url, machineId),
+    // The hub's own, through the one write door a landing's goes through.
+    openPull: async ({
+      base,
+      body,
+      head,
+      machineId,
+      projectId,
+      remote,
+      title,
+    }) => {
+      const outcome = await lifetime.run(
+        Effect.result(
+          writeDoor.post({
+            by: "hub",
+            target: { machine: machineId, repo: remote },
+            op: { op: "change-request.open", base, head, title, body },
+            projectId,
+          })
+        )
+      );
+      const url = Result.isSuccess(outcome)
+        ? outcome.success.item?.url
+        : undefined;
+      if (url) {
+        return { url };
+      }
+      return Result.isFailure(outcome)
+        ? {
+            refused: outcome.failure.reason === "unanswered" ? "unsure" : "no",
+            words: outcome.failure.words,
+          }
+        : {
+            refused: "no",
+            words: "the forge returned no pull or merge request.",
+          };
+    },
   });
   // The task store's hold is words: a task or folder the design system could
   // not read holds the approval in the problem's own words.

@@ -6288,8 +6288,8 @@ export const designChecks = sqliteTable(
  * (design-system.ts): the call's files as it made them, applied through
  * `design_write` on Approve, at the place it was proposed, or on the default
  * branch once the work item whose clone that was has ended. Deleted once
- * denied, closed, or on the default branch: one approved into a clone stays
- * (`approvedIn`) until its change is there.
+ * denied, closed, or on the default branch: one approved stays
+ * (`approvedAt`) until its change is there.
  */
 export const designProposals = sqliteTable("design_proposals", {
   id: text("id").primaryKey(),
@@ -6321,9 +6321,14 @@ export const designProposals = sqliteTable("design_proposals", {
   /** The `design_write` call that made it: where its card is drawn in the session. */
   toolUseId: text("tool_use_id"),
   /**
-   * The work item whose clone the person's approval was committed in, its
-   * change not known to be on the default branch yet. Null while it waits on
-   * the person. No reference: the approval outlives the item's row.
+   * When the person approved it, its change not known to be on the default
+   * branch yet. Null while it waits on the person.
+   */
+  approvedAt: timestamp("approved_at"),
+  /**
+   * The work item whose clone the person's approval was committed in. Null
+   * for one approved anywhere else: once its work ended, or where no clone
+   * was. No reference: the approval outlives the item's row.
    */
   approvedIn: text("approved_in"),
   /**
@@ -6334,6 +6339,12 @@ export const designProposals = sqliteTable("design_proposals", {
   approvedRepository: text("approved_repository"),
   /** When the person was told that the change they approved could not be put on the default branch: said once. Null: it was not. */
   refusedAt: timestamp("refused_at"),
+  /**
+   * The pull or merge request the hub opened to carry the approved change,
+   * where the project lands by one and no work's own carries it. Null: none
+   * opened.
+   */
+  pullUrl: text("pull_url"),
   createdAt: timestamp("created_at").notNull(),
 });
 

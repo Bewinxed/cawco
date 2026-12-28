@@ -151,6 +151,27 @@ export const askWords = {
     "The project only takes changes through review. CawCo keeps trying, and you can make the change yourself.",
   approvalNoCheckout:
     "No machine has a copy of the project now. CawCo writes it once one does.",
+  approvalPullRefused:
+    "The project only takes changes through review, and no machine could open a pull request for it. CawCo keeps trying; sign in to the project's forge on one of them, or make the change yourself.",
+  /**
+   * A design change the person approved that went through a pull request
+   * CawCo opened (`url`), where the project takes changes by one: its title
+   * and body, then, once the review closed it unmerged, its why (its caller
+   * ends the sentence), what its proposer reads, its line in the transcript
+   * and the notification the person who approved it gets, naming the change
+   * (`what`, its proposer's one line).
+   */
+  approvalPullTitle: (what: string) => `Design system: ${what}`,
+  approvalPullBody: (what: string, files: readonly string[]) =>
+    `${what}.\n\nAn agent proposed this change to the design system and the person approved it in CawCo. The project takes changes by pull request, so CawCo opened this one to carry it.\n\nChanges: ${files.join(", ")}`,
+  approvalPullClosed: (url: string) =>
+    `the person approved it, but the pull request CawCo opened for it, ${url}, was closed without merging. The approved change was dropped`,
+  approvalPullClosedTold: (id: string, url: string) =>
+    `Your design proposal ${id} is closed: the person approved your change, but the pull request CawCo opened for it, ${url}, was closed without merging, so it was dropped. If the change is still wanted, propose it again.`,
+  approvalPullClosedLine:
+    "Approved change dropped: its pull request was closed",
+  approvalPullClosedNotice: (what: string) =>
+    `“${what}” was approved, then dropped: its pull request was closed without merging.`,
   /**
    * A design change the person approved whose pull request was merged with
    * the file saying something else: what the review merged stands. Its why

@@ -7,13 +7,12 @@ export type DesignProposalRow = typeof designProposals.$inferSelect;
 
 /** Design checks (design-verify.ts) and design proposals (design-system.ts). */
 export interface DesignChecksDb {
-  /** Each proposal approved into a clone, its change owed to the default branch still. */
+  /** Each proposal the person approved, its change owed to the default branch still. */
   readonly approvals: () => DesignProposalRow[];
-  /** A proposal's approval was committed in work item `itemId`'s clone, cut from `repository`. */
+  /** The person approved a proposal at `at`: committed in work item `itemId`'s clone (null for none), cut from `repository`. */
   readonly approveProposal: (
     id: string,
-    itemId: string,
-    repository: string | null
+    approved: { at: Date; itemId: string | null; repository: string | null }
   ) => void;
   /** Every check a verifier works on now. */
   readonly checking: () => DesignCheckRow[];
@@ -31,6 +30,8 @@ export interface DesignChecksDb {
   /** Each proposal waiting on the person. */
   readonly proposals: () => DesignProposalRow[];
   readonly propose: (row: DesignProposalRow) => void;
+  /** The hub opened `url` to carry an approved proposal: what told the person it couldn't goes. */
+  readonly pullOpened: (id: string, url: string) => void;
   readonly set: (
     id: string,
     change: Partial<Omit<DesignCheckRow, "id">>
@@ -69,19 +70,23 @@ export const designChecksDb = (db: BunSQLiteDatabase): DesignChecksDb => ({
     db
       .select()
       .from(designProposals)
-      .where(isNull(designProposals.approvedIn))
+      .where(isNull(designProposals.approvedAt))
       .orderBy(designProposals.createdAt)
       .all(),
   approvals: () =>
     db
       .select()
       .from(designProposals)
-      .where(isNotNull(designProposals.approvedIn))
+      .where(isNotNull(designProposals.approvedAt))
       .orderBy(designProposals.createdAt)
       .all(),
-  approveProposal: (id, itemId, repository) => {
+  approveProposal: (id, { at, itemId, repository }) => {
     db.update(designProposals)
-      .set({ approvedIn: itemId, approvedRepository: repository })
+      .set({
+        approvedAt: at,
+        approvedIn: itemId,
+        approvedRepository: repository,
+      })
       .where(eq(designProposals.id, id))
       .run();
   },
@@ -91,6 +96,12 @@ export const designChecksDb = (db: BunSQLiteDatabase): DesignChecksDb => ({
   markRefused: (id, at) => {
     db.update(designProposals)
       .set({ refusedAt: at })
+      .where(eq(designProposals.id, id))
+      .run();
+  },
+  pullOpened: (id, url) => {
+    db.update(designProposals)
+      .set({ pullUrl: url, refusedAt: null })
       .where(eq(designProposals.id, id))
       .run();
   },

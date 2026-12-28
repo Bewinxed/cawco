@@ -1810,6 +1810,31 @@ public enum Words {
 
         public static let approvalNoCheckout = "No machine has a copy of the project now. CawCo writes it once one does."
 
+        public static let approvalPullRefused = "The project only takes changes through review, and no machine could open a pull request for it. CawCo keeps trying; sign in to the project's forge on one of them, or make the change yourself."
+
+        /// A design change the person approved that went through a pull request CawCo opened (`url`), where the project takes changes by one: its title and body, then, once the review closed it unmerged, its why (its caller ends the sentence), what its proposer reads, its line in the transcript and the notification the person who approved it gets, naming the change (`what`, its proposer's one line).
+        public static func approvalPullTitle(what: String) -> String {
+            "Design system: \(what)"
+        }
+
+        public static func approvalPullBody(what: String, files: [String]) -> String {
+            "\(what).\n\nAn agent proposed this change to the design system and the person approved it in CawCo. The project takes changes by pull request, so CawCo opened this one to carry it.\n\nChanges: \(files.joined(separator: ", "))"
+        }
+
+        public static func approvalPullClosed(url: String) -> String {
+            "the person approved it, but the pull request CawCo opened for it, \(url), was closed without merging. The approved change was dropped"
+        }
+
+        public static func approvalPullClosedTold(id: String, url: String) -> String {
+            "Your design proposal \(id) is closed: the person approved your change, but the pull request CawCo opened for it, \(url), was closed without merging, so it was dropped. If the change is still wanted, propose it again."
+        }
+
+        public static let approvalPullClosedLine = "Approved change dropped: its pull request was closed"
+
+        public static func approvalPullClosedNotice(what: String) -> String {
+            "“\(what)” was approved, then dropped: its pull request was closed without merging."
+        }
+
         /// A design change the person approved whose pull request was merged with the file saying something else: what the review merged stands. Its why (its caller ends the sentence), what its proposer reads, its line in the transcript, and the notification the person who approved it gets, naming the change (`what`, its proposer's one line).
         public static func approvalMergedWithout(path: String) -> String {
             "the person approved it, but the pull request that carried it was merged with \(path) saying something else. The approved change was dropped; what the review merged stands"

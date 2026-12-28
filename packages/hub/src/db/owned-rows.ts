@@ -332,7 +332,7 @@ export const OWNED_ROWS = [
     fold: "move",
     carry: "move",
     drop: "delete",
-    keeps: isNotNull(designProposals.approvedIn),
+    keeps: isNotNull(designProposals.approvedAt),
   },
   // A session of its own takes on what is still open.
   {

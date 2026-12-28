@@ -676,6 +676,20 @@ export const createLinked = (deps: LinkedDeps) => {
     return view;
   });
 
+  /** The pull or merge request at `url` as its forge says now, read with machine `machineId`'s sign-in where no project follows it. */
+  const pullNow = (machineId: string, url: string) =>
+    forgeItemView(machineId, { kind: "change-request", url }).pipe(
+      Effect.map(({ forge, problem, state }): PullNow => {
+        const over = state === "merged" || state === "closed";
+        return {
+          head: pullHead(forge, url),
+          problem,
+          state: over || state === null ? state : "open",
+          url,
+        };
+      })
+    );
+
   /** The pull and merge requests of the repository `remote` that item `item`'s work may go through: its landing's, those its report named and those its session opened; read with machine `machineId`'s sign-in where no project follows them. */
   const pullsNow = (
     item: WorkItemRow,
@@ -687,19 +701,7 @@ export const createLinked = (deps: LinkedDeps) => {
       ),
       ...deps.ownedPulls(item.instanceId),
     ].filter((url) => url === item.prUrl || pullOf(remote, url));
-    return Effect.forEach([...new Set(urls)], (url) =>
-      forgeItemView(machineId, { kind: "change-request", url }).pipe(
-        Effect.map(({ forge, problem, state }): PullNow => {
-          const over = state === "merged" || state === "closed";
-          return {
-            head: pullHead(forge, url),
-            problem,
-            state: over || state === null ? state : "open",
-            url,
-          };
-        })
-      )
-    );
+    return Effect.forEach([...new Set(urls)], (url) => pullNow(machineId, url));
   };
 
   /** One link a report named. */
@@ -853,6 +855,9 @@ export const createLinked = (deps: LinkedDeps) => {
       const item = deps.workItem(id);
       return item ? deps.lifetime.run(pullsNow(item, at)) : Promise.resolve([]);
     },
+    /** The request at `url`, as its forge says now ({@link pullNow}). */
+    pull: (url: string, machineId: string): Promise<PullNow> =>
+      deps.lifetime.run(pullNow(machineId, url)),
     /** The mirror moved (a poll or a webhook): each watched item read again. */
     mirrorMoved: (): Promise<void> => deps.lifetime.run(rereadAll),
     /** The minute's pass (server.ts): each watched item read again; with no page connected, none is watched. */
