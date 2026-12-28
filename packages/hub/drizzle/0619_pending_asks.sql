@@ -1,0 +1,1 @@
+CREATE INDEX `delegate_events_pending` ON `delegate_events` (`instance_id`) WHERE "delegate_events"."status" = 'pending';

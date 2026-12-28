@@ -2947,6 +2947,10 @@ export const delegateEvents = sqliteTable(
     index("delegate_events_parent").on(table.parentInstanceId),
     // An ask by its request: its answer, its withdrawal, its forward.
     index("delegate_events_request").on(table.requestId),
+    // The asks nobody answered yet, by who asks: a handful of rows.
+    index("delegate_events_pending")
+      .on(table.instanceId)
+      .where(sql`${table.status} = 'pending'`),
   ]
 );
 

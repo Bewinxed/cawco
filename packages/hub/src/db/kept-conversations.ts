@@ -339,24 +339,33 @@ export const keptConversationsDb = (
           )
         )
         .all(),
-    working: () =>
-      new Set(
+    working: () => {
+      const standing = db
+        .select({ id: workspaces.id })
+        .from(workspaces)
+        .where(ne(workspaces.state, "archived"))
+        .all()
+        .map((row) => row.id);
+      return new Set(
         [
           ...db
             .select({ id: workItems.instanceId })
             .from(workItems)
             .where(inArray(workItems.state, ["starting", "running"]))
             .all(),
+          ...(isReadonlyArrayNonEmpty(standing)
+            ? db
+                .select({ id: workItems.instanceId })
+                .from(workItems)
+                .where(inArray(workItems.workspaceId, standing))
+                .all()
+            : []),
+          // In the order of the index that holds the pending ones alone.
           ...db
-            .select({ id: workItems.instanceId })
-            .from(workspaces)
-            .innerJoin(workItems, eq(workItems.workspaceId, workspaces.id))
-            .where(ne(workspaces.state, "archived"))
-            .all(),
-          ...db
-            .selectDistinct({ id: sentMessages.instanceId })
+            .select({ id: sentMessages.instanceId })
             .from(sentMessages)
             .where(eq(sentMessages.state, "pending"))
+            .orderBy(sentMessages.acceptedAt)
             .all(),
           ...db
             .selectDistinct({ id: sessionPlanSteps.instanceId })
@@ -364,6 +373,7 @@ export const keptConversationsDb = (
             .where(and(isNotNull(sessionPlanSteps.waitsOn), stepOpen))
             .all(),
         ].map((row) => row.id)
-      ),
+      );
+    },
   };
 };

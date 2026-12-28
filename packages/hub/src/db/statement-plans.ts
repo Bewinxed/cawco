@@ -85,6 +85,7 @@ const QUEUES: ReadonlySet<string> = new Set([
   "artifacts_answers_to_send",
   "artifacts_marks_to_deliver",
   "artifacts_may_wait",
+  "delegate_events_pending",
   "inbound_events_unprocessed",
   "instances_ends_owed",
   "instances_spawn_owed",
