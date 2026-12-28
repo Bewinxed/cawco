@@ -338,7 +338,7 @@ type CopyBroken = ReturnType<
 /** How long a workspace seen to stand is taken to: while a message kept for that look goes on to its session. */
 const SEEN_STANDING_MS = 10_000;
 
-/** How long ago workspace `workspace` was first made, ms: when its work began, for a machine that has no record of that (core `FolderRemake` `agoMs`). */
+/** How long ago the hub asked for workspace `workspace`, ms: when its work began, for a machine that has no record of that (core `FolderRemake` `agoMs`). */
 export const madeAgo = ({ createdAt }: WorkspaceRow): number =>
   Math.max(0, Date.now() - createdAt.getTime());
 
@@ -5217,6 +5217,7 @@ export const createWorkspaces = ({
         tmp: checkout.tmp,
         state: "active",
         createdByInstanceId: createdBy,
+        createdAt: new Date(started),
       });
     } catch (error) {
       throw thrownAgain(

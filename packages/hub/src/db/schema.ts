@@ -2270,6 +2270,12 @@ export const workspaces = sqliteTable(
      * settle of it goes through.
      */
     settleToldAt: timestamp("settle_told_at"),
+    /**
+     * When the hub asked its machine to make it, before the machine began
+     * (workspaces.ts `madeAgo`): what someone changes in its folder from then
+     * on is no start of its work. A row of a hub before 2026-12-28 has when
+     * the machine answered.
+     */
     createdAt: stampedNow("created_at"),
   },
   (table) => [index("workspaces_cut_from").on(table.cutFromWorkspace)]

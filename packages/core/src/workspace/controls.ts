@@ -76,8 +76,8 @@ export interface WorkspaceCut {
  */
 export interface FolderRemake {
   /**
-   * How long ago the workspace was first made, ms, as the hub has it: when its
-   * work began, for a carry that says nothing of that (one of a build before
+   * How long ago the hub first asked for the workspace, ms: when its work
+   * began, for a carry that says nothing of that (one of a build before
    * 2026-12-25). An age, so the hub's clock and the machine's need not agree.
    */
   agoMs?: number;
@@ -405,8 +405,8 @@ export const CONTROL_WORKSPACE_CHANGES = "workspaceChanges";
  * last answer to it the hub has stored what it says of, null for none:
  * whatever landed since is said again, so an answer lost with the hub or the
  * agent is not lost. A fourth, `sends`, is true of a hub that sends its
- * delegate the words of `unread`; a fifth, how long ago the workspace was
- * first made ({@link FolderRemake} `agoMs`), for one made again with no word
+ * delegate the words of `unread`; a fifth, how long ago the hub first asked
+ * for the workspace ({@link FolderRemake} `agoMs`), for one made again with no word
  * of when its work began. Answers {@link WorkspaceLanded}.
  */
 export const CONTROL_WORKSPACE_LAND = "workspaceLand";
