@@ -206,6 +206,7 @@ import type { SessionWorkplace } from "@cawco/core/workspace/controls";
 import {
   CONTROL_WORKSPACE_WORK_END,
   CutCommitGone,
+  CutNever,
   type OwnFolderPointed,
   type OwnFolderRetire,
   type OwnFolderRetired,
@@ -726,6 +727,7 @@ const refusalOf = (error: unknown, message: string): ControlRefusal => {
     message,
     ...(error instanceof PreviewStartDown ? { down: error.down } : {}),
     ...(error instanceof PlaceAway ? { away: true } : {}),
+    ...(error instanceof CutNever ? { final: true } : {}),
   };
 };
 

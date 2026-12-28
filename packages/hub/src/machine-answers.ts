@@ -141,14 +141,21 @@ export const CUT_COMMIT_GONE = "workspace-commit-gone";
 /** The code of a machine's refusal of a call for a folder that is not there now, as when its disk is away (core frames.ts `ControlRefusal` `away`). */
 export const PLACE_AWAY = "machine-place-away";
 
+/** The code of a machine's refusal to cut a workspace for what waiting never changes (core frames.ts `ControlRefusal` `final`). */
+export const CUT_REFUSED = "workspace-cut-refused";
+
 /** The code of `refusal` as a problem of the hub's says it (server.ts `callMachine`): its kind where a step decides by it, else that the call failed. */
 export const refusalCode = (refusal: ControlRefusal | undefined): string => {
   if (refusal?.kind === "commit-gone") {
     return CUT_COMMIT_GONE;
   }
-  return refusal?.kind === "unknown" && refusal.away
-    ? PLACE_AWAY
-    : "machine-call-failed";
+  if (refusal?.kind !== "unknown") {
+    return "machine-call-failed";
+  }
+  if (refusal.final) {
+    return CUT_REFUSED;
+  }
+  return refusal.away ? PLACE_AWAY : "machine-call-failed";
 };
 
 /**

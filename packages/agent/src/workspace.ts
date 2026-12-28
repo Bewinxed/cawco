@@ -114,6 +114,7 @@ import {
   type CONTROL_WORKSPACE_CREATE,
   type CONTROL_WORKSPACE_LAND,
   CutCommitGone,
+  CutNever,
   holdsNothing,
 } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
@@ -335,6 +336,7 @@ import {
 } from "./secret-files";
 import { ranIn } from "./seen-folders";
 import { errorText } from "./session-log";
+import { hostGitProblem } from "./session-made";
 import { keeperChildren } from "./sessiond-client";
 import { noRepositoryAt, straysIn } from "./stand-ins";
 import { copyAway, PlaceAway, placeAway, refuseAwayAt } from "./start-folder";
@@ -342,7 +344,12 @@ import { isUnspoken } from "./text-names";
 import { mocksChanged } from "./ui-mocks";
 import { otherAt, ownerAt } from "./whose-folder";
 import { cutting, isBeingCut } from "./workspace-cuts";
-import { type MadeBy, madeBy, workspaceRefs } from "./workspace-records";
+import {
+  cloneHolding,
+  type MadeBy,
+  madeBy,
+  workspaceRefs,
+} from "./workspace-records";
 
 const SYMREF = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
@@ -491,8 +498,11 @@ const holdingSource = async <T>(
 
 /** The URL `origin` has in the repository at `root`; undefined where it names none, or is no repository. */
 const originAt = async (root: string): Promise<string | undefined> => {
-  const ran = await hostGit(root, ["remote", "get-url", "origin"]);
-  return ran.exitCode === 0 ? ran.text().trim() : undefined;
+  // Refused by its config, it names none that counts.
+  const ran = await hostGit(root, ["remote", "get-url", "origin"]).catch(
+    () => undefined
+  );
+  return ran?.exitCode === 0 ? ran.text().trim() : undefined;
 };
 
 /**
@@ -520,7 +530,7 @@ const sessionHubRepo = async (
 ): Promise<string> => {
   const root = await rootCommitOf(repoRoot);
   if (!root) {
-    throw new Error(
+    throw new CutNever(
       `${repoRoot} has no commit yet, so no workspace is cut from it: commit there, then ask again.`
     );
   }
@@ -528,6 +538,10 @@ const sessionHubRepo = async (
 };
 
 const WEB_URL = /^https?:\/\//iu;
+
+/** How git says that a repository on the web is not there for whoever asks with no login: it wants one, or answers as though there were none (remote-curl.c, http.c). A server that does not answer, or fails, is another matter. */
+const NOT_OPEN =
+  /Authentication failed for|could not read Username for|repository '[^']*' not found|returned error: 40[134]\b/u;
 
 /** Whether a workspace may be cut from `origin`, which only the session that made `repoRoot` named: one on the web, read as anyone reads it (git/hub-remote.ts `originGitEnv`), or the hub's own for it. */
 const mayRead = async (
@@ -586,7 +600,7 @@ const readySource = (
       );
     }
     if (foreign && !(await mayRead(origin, repoRoot, projectId))) {
-      throw new Error(
+      throw new CutNever(
         `${repoRoot} is a repository that a session made or cloned, and its origin ${origin} is no address on the web that anyone may read, so no workspace is cut from it. Give it an https:// origin, or hand its files over as inputs.`
       );
     }
@@ -1201,7 +1215,7 @@ const createNow = async (
   if (found.kind === "folder" && found.isMade) {
     // A view of it would go on showing what that session puts there, the
     // config a harness loads outside any boundary among it.
-    throw new Error(
+    throw new CutNever(
       `${found.folder} is a folder that a session made, and no git repository, so it cannot have a workspace. Hand its files over as inputs, or name a folder of the person's.`
     );
   }
@@ -1248,10 +1262,21 @@ const kindAt = async (dir: string): Promise<Source> => {
   const real = await realFolder(dir);
   const info = await stat(real).catch(unlessGone(undefined));
   if (!info) {
-    throw new PlaceAway(workWords.folderMissing(dir));
+    // A session's scratch goes with it for good. A clone may be cut again, or
+    // its disk be back.
+    const isScratch = (await madeBy(real)) && !(await cloneHolding(real));
+    throw isScratch
+      ? new CutNever(
+          `${dir} is not there any more. A session made it, and it went with that session's files, so no workspace is cut from it.`
+        )
+      : new PlaceAway(workWords.folderMissing(dir));
   }
   if (!info.isDirectory()) {
     throw new Error(`${dir} is not a folder, so it cannot have a workspace`);
+  }
+  const problem = await hostGitProblem(real);
+  if (problem && !isConfigUnread(problem)) {
+    throw new CutNever(`${dir} cannot have a workspace: ${problem}`);
   }
   const top = await repoTop(real);
   const folder = top ?? real;
@@ -1370,7 +1395,14 @@ const cutClone = async (
       plain,
       gitLive(poolGitEnv(remoteEnv)),
       known
-    );
+    ).catch((error: Error) => {
+      throw foreign && !hub && NOT_OPEN.test(error.message)
+        ? new CutNever(
+            `${repoRoot} is a repository that a session made or cloned, so its origin ${pooled.origin} is read as anyone reads it, with none of this machine's logins, and it does not open to everyone: ${error.message}. Name a checkout of the person's own to work on it.`,
+            { cause: error }
+          )
+        : error;
+    });
     if (carried) {
       // Until each file in it has the permissions its delegate gave it.
       await chmod(path, 0o700);

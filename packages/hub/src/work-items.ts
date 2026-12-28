@@ -3286,13 +3286,17 @@ export const createWorkItems = ({
   /** Why the workspace of each queued delegate whose files are free can't be made yet, by its queued id. */
   const uncutWhy = new Map<string, string>();
 
-  /** Whether queued delegate `queued`, whose start threw `error`, stays queued as its workspace isn't made yet: its chip says why, its parent hears it once, and it is tried again. */
+  /** Whether queued delegate `queued`, whose start threw `error`, stays queued as its workspace isn't made yet, and may be (workspaces.ts `cutStop`): its chip says why, its parent hears it once, and it is tried again. */
   const waitsForCut = (
     queued: QueuedWorkItemRow,
     parent: InstanceRow,
     error: unknown
   ): boolean => {
-    if (!(error instanceof Error && cutFailures.has(error))) {
+    const stop = cutStop(error);
+    if (
+      !(error instanceof Error && cutFailures.has(error)) ||
+      stop === "never"
+    ) {
       return false;
     }
     const why = error.message;
@@ -3302,7 +3306,7 @@ export const createWorkItems = ({
     if (isNew) {
       tell(parent, workWords.queuedCutWaits(queued.title, why));
     }
-    cutTries.notYet(queued.id, cutStop(error) === "away", drainSoon);
+    cutTries.notYet(queued.id, stop === "away", drainSoon);
     return true;
   };
 

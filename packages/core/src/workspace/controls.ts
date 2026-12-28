@@ -85,6 +85,16 @@ export interface FolderRemake {
 }
 
 /**
+ * THE ONE MARK OF A CUT REFUSED FOR GOOD: waiting changes nothing of why, only
+ * whoever asked can, by asking for something else or by putting it right and
+ * asking again. The agent says so typed (core frames.ts `ControlRefusal`
+ * `final`), and the hub asks for the cut no more (hub workspaces.ts `cutStop`):
+ * what waited for it fails, in these words. Any other error of a cut is taken
+ * for one that passes.
+ */
+export class CutNever extends Error {}
+
+/**
  * A cut again ({@link WorkspaceCut}) refused because the commit its clone was
  * on when it retired is neither in its carry nor on its machine nor on
  * `origin`: one that retired before its commits were kept, whose branch is
@@ -94,7 +104,7 @@ export interface FolderRemake {
  * tells the person why a design served from it can't come back (hub
  * workspaces.ts `revive`).
  */
-export class CutCommitGone extends Error {}
+export class CutCommitGone extends CutNever {}
 
 /**
  * Makes a project's place a git repository on its machine when it is not one

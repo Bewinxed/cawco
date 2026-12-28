@@ -623,6 +623,8 @@ export type ControlRefusal =
       away?: true;
       /** The agent ended while it ran the request, and it was not run again: `asked` to, by a restart or an update, or by `itself`, which the request may have caused. Absent from an earlier agent. */
       agentEnded?: "asked" | "itself";
+      /** A workspace's cut refused for what waiting never changes (core workspace/controls.ts `CutNever`): it is not asked again by itself. Absent from an earlier agent, whose every refusal is taken for one that passes. */
+      final?: true;
       /** A preview's start the machine refused: the hop that is down (core preview/protocol.ts `PreviewStartDown`). A daemon from before it said one says it in its words alone (preview proxy.ts `startRefused`). */
       down?: PreviewDown;
     };

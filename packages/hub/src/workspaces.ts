@@ -56,6 +56,7 @@ import {
   CONTROL_WORKSPACE_ORIGIN,
   CONTROL_WORKSPACE_OUTPUTS,
   CONTROL_WORKSPACE_WORK_END,
+  CutNever,
   type FolderRemake,
   type FoundFolder,
   holdsNothing,
@@ -99,6 +100,7 @@ import type { MachineCall } from "./machine-answers";
 import {
   COMMIT_UNCARRIED,
   CUT_COMMIT_GONE,
+  CUT_REFUSED,
   cutOffBy,
   MACHINE_DISCONNECTED,
   MALFORMED_REPLY,
@@ -275,14 +277,12 @@ const machineRefused = (error: unknown): boolean =>
   error.problem.response.code !== MALFORMED_REPLY &&
   cutOffBy(error) === undefined;
 
-/** Why a workspace is not cut again whose record says no place to cut it at ({@link createWorkspaces} `recut`). */
-class NotCutAgain extends Error {}
-
 /**
  * What a cut that was not made leads to ({@link cutStop}):
  *
- * - `never`: what it needs to come back is nowhere, so nothing brings it back,
- *   and what was kept for it fails;
+ * - `never`: waiting changes nothing of why (core workspace/controls.ts
+ *   `CutNever`, thrown here or by its machine): what it needs to come back is
+ *   nowhere, or what it was asked of is refused. What was kept for it fails;
  * - `cut-off`: its machine is away, silent, paused or restarting, which every
  *   surface says already: asked again once it is back;
  * - `away`: a folder it needs is not there now, as when its disk is away;
@@ -295,10 +295,10 @@ export type CutStop = "away" | "cut-off" | "never" | "waits";
 /**
  * THE ONE JUDGEMENT OF A CUT THAT WAS NOT MADE, asked by whoever asked for the
  * cut (a message kept for it, a retry, a queued delegate, a design opened):
- * only what is known never to come back is final.
+ * only what is marked final is.
  */
 export const cutStop = (error: unknown): CutStop => {
-  if (error instanceof NotCutAgain) {
+  if (error instanceof CutNever) {
     return "never";
   }
   if (!(error instanceof MachineProblem)) {
@@ -311,6 +311,7 @@ export const cutStop = (error: unknown): CutStop => {
   }
   switch (error.problem.response.code) {
     case CUT_COMMIT_GONE:
+    case CUT_REFUSED:
       return "never";
     case PLACE_AWAY:
       return "away";
@@ -4670,7 +4671,7 @@ export const createWorkspaces = ({
       workspaceOf(workspace).kind !== "folderOverlay"
     ) {
       return Promise.reject(
-        new NotCutAgain(
+        new CutNever(
           `workspace ${shortId(workspace.id)}: ${archivedWords(workspace)}`
         )
       );
@@ -4854,7 +4855,7 @@ export const createWorkspaces = ({
         return { kind: "offline" };
       }
       const head = headOf(workspace);
-      if (cutStop(error) === "never" && head) {
+      if (said.response.code === CUT_COMMIT_GONE && head) {
         return { kind: "commit", branch: head.branch };
       }
       return { kind: "refused", why: said.response.detail };
