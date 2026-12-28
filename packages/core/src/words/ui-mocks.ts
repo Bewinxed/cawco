@@ -79,6 +79,21 @@ export const uiMocksWords = {
   /** To a session whose folder could not be given its project's story files. */
   without: (why: string) =>
     `This project keeps its story files outside git, in \`.cawco/ui-mocks\`, and CawCo could not put them in your folder (${why}), so write or change none until it has: it tries again each time you open a design with artifact_create.`,
+  /** To a session whose folder is a repository nothing names, `origin` as its git has it: it was given no story files, or the `changed` ones it was given before have nowhere to go. */
+  unnamed: (origin: string, changed: number) =>
+    `CawCo ${
+      changed > 0
+        ? `can't keep the ${count(changed)} changed here`
+        : "put no story files in your folder"
+    }, because it can't tell which repository this is: ${
+      origin
+        ? `its \`origin\` (${origin}) names no git host`
+        : "it has no `origin`"
+    }, and no folder of the project that CawCo can read now settles it. It can once one of them has this repository's address as its \`origin\`.${
+      changed > 0
+        ? ""
+        : " Until then write or change none here, if the project keeps them outside git."
+    }`,
   /** Why, where its machine's agent is from before it could. */
   olderHere:
     "this machine runs an older CawCo, which the person has to update first",

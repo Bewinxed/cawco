@@ -3,8 +3,9 @@
  * folder on the hub and the trees they are worked on in. In the folder they
  * are ordinary files, `ui-mocks/<repository>/<toolchain root>/…`, the
  * repository by the name its project links it by (projects.ts
- * `normaliseRemote`); a project whose folder has none is asked nothing and
- * written nothing.
+ * `normaliseRemote`), which a clone whose own `origin` is a path has from
+ * the project's folders of the same repository; a project whose folder has
+ * none is asked nothing and written nothing.
  *
  * They travel one way each: handed to a tree as inputs are
  * (handed-inputs.ts `sendHeld`) and put in place by a command in it, in its
@@ -60,7 +61,7 @@ import {
   folderTreeAt,
   storedProjectRoot,
 } from "./project-folder";
-import { normaliseRemote } from "./projects";
+import { normaliseRemote, readCheckout } from "./projects";
 import { type AnyProblem, isProblem } from "./refusal";
 import { sendHeld } from "./send-held";
 import { isMarked, meeting, same } from "./ui-mocks-merge";
@@ -219,6 +220,27 @@ class OlderAgent extends Error {
   override name = "OlderAgent";
 }
 
+/** Nothing says which repository a tree is, so which of the project's story files are its own: in the words for why. `given`, whether it was given some before; `changed`, how many of those it changed since. */
+class Unnamed extends Error {
+  override name = "Unnamed";
+  readonly changed: number;
+  readonly given: boolean;
+  constructor(look: UiMocksLook) {
+    const given = look.record !== null;
+    const changed = given ? mockChanges(look).length : 0;
+    super(uiMocksWords.unnamed(look.origin, changed));
+    this.changed = changed;
+    this.given = given;
+  }
+}
+
+/** Undefined for a tree of no name with nothing for the folder: it changed none it was given. Any other failure thrown. */
+const unlessUnnamed = (error: unknown): undefined => {
+  if (!(error instanceof Unnamed) || error.changed > 0) {
+    throw error;
+  }
+};
+
 /** Undefined where the checkout's machine can't take the files yet; any other failure thrown. */
 const unlessOlder = (error: unknown): undefined => {
   if (!(error instanceof OlderAgent)) {
@@ -236,10 +258,11 @@ interface UiMocksDeps {
     timeoutMs?: number,
     workspace?: WorkspaceRef
   ) => Promise<CommandResult>;
-  readonly db: Pick<DbShape, "updateWorkspace">;
+  readonly db: Pick<DbShape, "project" | "updateWorkspace">;
+  readonly online: (machineId: string) => boolean;
 }
 
-export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
+export const createUiMocks = ({ call, command, db, online }: UiMocksDeps) => {
   /** One at a time in a tree: a stage's start and its session's are asked for together. */
   const trees = makeKeyedLock();
   const inTurn = <T>(tree: MocksTree, work: () => Promise<T>): Promise<T> =>
@@ -302,9 +325,9 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     }
   };
 
-  /** What `cmd` printed in `tree`; thrown in its words when it failed. */
-  const printed = async (tree: MocksTree, cmd: string): Promise<string> => {
-    const ran = await (tree.run
+  /** `cmd` run in `tree`. */
+  const runIn = (tree: MocksTree, cmd: string): Promise<CommandResult> =>
+    tree.run
       ? tree.run(cmd)
       : command(
           tree.machineId,
@@ -312,7 +335,11 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
           `${SAFE_GIT_SHELL}${cmd}`,
           undefined,
           "id" in tree.place ? tree.place : undefined
-        ));
+        );
+
+  /** What `cmd` printed in `tree`; thrown in its words when it failed. */
+  const printed = async (tree: MocksTree, cmd: string): Promise<string> => {
+    const ran = await runIn(tree, cmd);
     if (ran.exitCode === MOVED) {
       throw new Error(uiMocksWords.moved(tree.path));
     }
@@ -324,7 +351,42 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     return ran.stdout;
   };
 
-  /** `tree` as it stands; undefined where the project's folder has none for its repository, and the tree was given none. */
+  /**
+   * The name of the repository `tree` is: its `origin`'s, else, for one that
+   * names no host (a path, `file://`), the one name the project's folders of
+   * the same repository have, known by its root commit as every clone of it
+   * is (core hub-repo.ts). Undefined where none of those that can be read
+   * has a name, or two differ (a fork beside its upstream).
+   */
+  const repositoryOf = async (
+    tree: MocksTree,
+    projectId: string,
+    origin: string
+  ): Promise<string | undefined> => {
+    const own = normaliseRemote(origin);
+    if (own) {
+      return own;
+    }
+    const { root } = await readCheckout(
+      (_machineId, _cwd, cmd) => runIn(tree, cmd),
+      tree.machineId,
+      tree.path
+    );
+    const folders = root
+      ? (db.project(projectId)?.places ?? []).filter(
+          (one) => one.root === root && online(one.machineId)
+        )
+      : [];
+    const read = await Promise.all(
+      folders.map((one) => readCheckout(command, one.machineId, one.path))
+    );
+    const [name, ...others] = new Set(
+      read.flatMap(({ remote }) => remote ?? [])
+    );
+    return others.length > 0 ? undefined : name;
+  };
+
+  /** `tree` as it stands; thrown where nothing names its repository ({@link Unnamed}); undefined where the project's folder has none for its repository, and the tree was given none. */
   const read = async (tree: MocksTree): Promise<Read | undefined> => {
     const { projectId } = tree;
     if (projectId === null) {
@@ -332,9 +394,12 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     }
     const said = await printed(tree, UI_MOCKS_LOOK);
     const look = readLook(said);
-    const repository = look && normaliseRemote(look.origin);
-    if (!repository) {
+    if (!look) {
       return;
+    }
+    const repository = await repositoryOf(tree, projectId, look.origin);
+    if (!repository) {
+      throw new Unnamed(look);
     }
     const dir = `${UI_MOCKS}/${repository}`;
     const gone = !existsSync(join(storedProjectRoot({ id: projectId }), dir));
@@ -354,7 +419,7 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
 
   /** `tree` as it stands with changes for the folder; undefined for none, and thrown where that folder is no more. */
   const changedOf = async (tree: MocksTree): Promise<Read | undefined> => {
-    const from = await read(tree);
+    const from = await read(tree).catch(unlessUnnamed);
     if (!from || from.changes.length === 0) {
       return;
     }
@@ -740,13 +805,13 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
 
     /** Each file `tree` changed since it was given them. */
     changed: async (tree: MocksTree): Promise<MockChange[]> =>
-      (await read(tree))?.changes ?? [],
+      (await read(tree).catch(unlessUnnamed))?.changes ?? [],
 
-    /** `tree` given the folder's newest files when it has none or changed none; thrown where it could not be. */
+    /** `tree` given the folder's newest files when it has none or changed none; thrown where it could not be, but for one of no name, whose session hears it as it starts (`offer`). */
     give: async (tree: MocksTree): Promise<void> => {
       const failed = await giving(tree);
       if (failed) {
-        throw failed.error;
+        unlessUnnamed(failed.error);
       }
     },
 
@@ -763,6 +828,9 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
       if (error instanceof OlderAgent) {
         return had ? undefined : uiMocksWords.without(uiMocksWords.olderHere);
       }
+      if (error instanceof Unnamed) {
+        return error.given ? undefined : error.message;
+      }
       const why = error instanceof Error ? error.message : String(error);
       console.warn(`[ui-mocks] ${tree.path}: not given the newest: ${why}`);
       return had ? undefined : uiMocksWords.without(why);
@@ -771,7 +839,9 @@ export const createUiMocks = ({ call, command, db }: UiMocksDeps) => {
     /** `tree` given the files `source` holds as they stand there, its own changes among them, and what they were made from; whether that has any. */
     copy: (tree: MocksTree, source: MocksTree): Promise<boolean> =>
       inTurn(tree, async () => {
-        const [from, to] = await Promise.all([read(source), read(tree)]);
+        const [from, to] = await Promise.all(
+          [source, tree].map((one) => read(one).catch(unlessUnnamed))
+        );
         if (!(from && to && (from.look.record || from.look.files.size > 0))) {
           return false;
         }

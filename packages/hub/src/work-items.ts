@@ -6113,7 +6113,7 @@ export const createWorkItems = ({
       )
     );
 
-  const uiMocks = createUiMocks({ call, command, db });
+  const uiMocks = createUiMocks({ call, command, db, online });
   const workspaces = createWorkspaces({
     ...forWorkspaces,
     call,
