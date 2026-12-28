@@ -50,16 +50,15 @@
   /** The list's card, which the thread stands beside. */
   let list = $state<HTMLElement | null>(null);
 
-  /** The key going round was answered already, nearer the focus: a menu in the conversation, a field's own Escape. */
-  let answered = false;
   /** Escape shut the card from inside it: the focus it held goes to Comments. */
   let fromInside = false;
 
   /**
    * Neither card takes the focus as it opens, nor gives it back unless
    * Escape shut it round the focus. bits-ui's layer claims every Escape
-   * while a card stands, `ignore` too: it prevents the key and does nothing,
-   * so the pane never heard it. It is answered here instead.
+   * while a card stands, `ignore` too, so the pane never hears it: it is
+   * answered here instead. One answered nearer the focus (a menu in the
+   * conversation, a field's own Escape) never comes here.
    */
   const stays = {
     interactOutsideBehavior: "ignore",
@@ -71,22 +70,13 @@
     },
     onEscapeKeydown: (event: KeyboardEvent) => {
       event.preventDefault();
-      if (!answered) {
-        fromInside = !!list?.contains(document.activeElement);
-        onescape();
-        fromInside &&= !open;
-      }
+      fromInside = !!list?.contains(document.activeElement);
+      onescape();
+      fromInside &&= !open;
     },
     onOpenAutoFocus: (event: Event) => event.preventDefault(),
   } as const;
 </script>
-
-<!-- Heard before the cards' own layers, which listen here from their opening on. -->
-<svelte:document
-  onkeydown={(event) => {
-    answered = event.defaultPrevented;
-  }}
-/>
 
 <Popover.Root {onOpenChange} {open}>
   <Popover.Trigger>
