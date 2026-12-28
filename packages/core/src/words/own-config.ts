@@ -54,7 +54,7 @@ export const forgeCallWords = {
     `this machine can't tell whether its commits change config that a coding agent loads outside any boundary: ${why}. Try again, or ${PUSH_IT}`,
   /** A tool that writes, on a forge that CawCo has no table of (core forge-tools.ts). */
   unknownForge: `CawCo doesn't know this forge, so it can't tell what its tools put on a branch, and a workspace's session only reads with them. To change files there, ${PUSH_IT}`,
-  /** A connection that doesn't say which address its forge is at: a GitHub Enterprise's, or a Gitea's before its server was asked. */
+  /** A connection whose server doesn't say which address its forge is at. */
   unknownHost: `CawCo can't tell which address this connection's forge is at, so it can't judge the commits it makes. To change files there, ${PUSH_IT}`,
   /** A call that writes, on a forge it knows, that is in no table. */
   unrecognized: `CawCo doesn't know this call, so it can't tell whether it puts commits on a branch. To change files, ${PUSH_IT}`,

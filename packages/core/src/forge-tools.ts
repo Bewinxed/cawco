@@ -13,7 +13,7 @@
  * puts there (agent github-calls.ts): no other forge's API is reached from a
  * workspace.
  */
-import type { ForgeId } from "@cawco/providers/provider";
+import { FORGE_IDS, type ForgeId } from "@cawco/providers/provider";
 
 /** What the methods of a tool that has several do. */
 interface Methods {
@@ -179,12 +179,23 @@ export const FORGE_TOOLS = {
       "update_work_item",
     ],
   },
-  /** gitea.com/gitea/gitea-mcp. */
+  /**
+   * gitea.com/gitea/gitea-mcp, the names of its every release, and
+   * codeberg.org/goern/forgejo-mcp: a Forgejo speaks Gitea's API.
+   */
   gitea: {
     commits: {
       branch_write: { commits: ["create", "rename"], nothing: ["delete"] },
+      change_files: "always",
+      create_branch: "always",
+      create_file: "always",
       create_or_update_file: "always",
+      create_release: "always",
+      create_tag: "always",
       delete_file: "always",
+      edit_release: "always",
+      edit_repo: "always",
+      merge_pull_request: "always",
       pull_request_write: {
         commits: ["enqueue", "merge", "update_branch"],
         nothing: [
@@ -201,6 +212,7 @@ export const FORGE_TOOLS = {
         commits: ["create", "update"],
         nothing: ["delete", "delete_asset", "upload_asset"],
       },
+      rename_branch: "always",
       repo_write: {
         commits: ["update"],
         nothing: [
@@ -213,20 +225,137 @@ export const FORGE_TOOLS = {
         ],
       },
       tag_write: { commits: ["create"], nothing: ["delete"] },
+      update_file: "always",
     },
     nothing: [
       "actions_config_write",
       "actions_run_write",
+      "add_issue_dependency",
+      "add_issue_labels",
+      "add_issue_time",
+      "add_repo_topic",
+      "add_team_member",
+      "add_team_repo",
+      "add_tracked_time",
+      "cancel_issue_stopwatch",
+      "cancel_repo_action_run",
+      "cancel_workflow_run",
+      "check_notifications",
+      "check_org_membership",
+      "clear_issue_labels",
       "commit_write",
+      "compare_commits",
+      "create_branch_protection",
+      "create_comment_attachment",
+      "create_commit_status",
+      "create_issue",
+      "create_issue_attachment",
+      "create_issue_comment",
+      "create_milestone",
+      "create_or_update_org_action_secret",
+      "create_or_update_repo_action_secret",
+      "create_org",
+      "create_org_action_variable",
+      "create_org_label",
+      "create_org_team",
       "create_organization",
+      "create_pull_request",
+      "create_pull_request_review",
+      "create_pull_request_reviewer",
+      "create_pull_review",
+      "create_release_attachment",
+      "create_repo",
+      "create_repo_action_variable",
+      "create_repo_hook",
+      "create_repo_label",
+      "create_review_requests",
+      "create_wiki_page",
+      "delete_branch",
+      "delete_branch_protection",
+      "delete_comment_attachment",
+      "delete_issue_attachment",
+      "delete_issue_comment",
+      "delete_issue_time_entry",
+      "delete_milestone",
+      "delete_org",
+      "delete_org_action_secret",
+      "delete_org_action_variable",
+      "delete_org_label",
+      "delete_package",
+      "delete_pull_request_review",
+      "delete_pull_request_reviewer",
+      "delete_pull_review",
+      "delete_release",
+      "delete_release_attachment",
+      "delete_release_by_tag",
+      "delete_repo_action_secret",
+      "delete_repo_action_variable",
+      "delete_repo_hook",
+      "delete_repo_label",
+      "delete_repo_topic",
+      "delete_review_requests",
+      "delete_stopwatch",
+      "delete_tag",
+      "delete_tracked_time",
+      "delete_wiki_page",
+      "delete_workflow_run",
+      "dismiss_pull_request_review",
+      "dismiss_pull_review",
+      "dispatch_repo_action_workflow",
+      "dispatch_workflow",
+      "download_comment_attachment",
+      "download_issue_attachment",
+      "download_release_attachment",
+      "download_repo_action_job_log",
+      "edit_branch_protection",
+      "edit_comment_attachment",
+      "edit_issue",
+      "edit_issue_attachment",
+      "edit_issue_comment",
+      "edit_milestone",
+      "edit_org",
+      "edit_org_label",
+      "edit_pull_request",
+      "edit_release_attachment",
+      "edit_repo_hook",
+      "edit_repo_label",
+      "fork_repo",
+      "issue_state_change",
       "issue_write",
       "label_write",
+      "mark_all_notifications_read",
+      "mark_notification_read",
+      "mark_repo_notifications_read",
       "milestone_write",
       "notification_write",
       "package_write",
       "project_write",
       "pull_request_review_write",
+      "remove_issue_dependency",
+      "remove_issue_label",
+      "remove_issue_labels",
+      "remove_org_member",
+      "remove_team_member",
+      "remove_team_repo",
+      "replace_issue_labels",
+      "rerun_repo_action_run",
+      "reset_issue_time",
+      "set_repo_topics",
+      "start_issue_stopwatch",
+      "start_stopwatch",
+      "stop_issue_stopwatch",
+      "stop_stopwatch",
+      "submit_pull_request_review",
+      "submit_pull_review",
+      "test_repo_hook",
       "timetracking_write",
+      "update_issue",
+      "update_org_action_variable",
+      "update_pull_request",
+      "update_repo_action_variable",
+      "update_wiki_page",
+      "upsert_org_action_secret",
+      "upsert_repo_action_secret",
       "wiki_write",
     ],
     text: [],
@@ -236,6 +365,25 @@ export const FORGE_TOOLS = {
 /** The tools of `F` that put commits on a branch. */
 export type CommittingTool<F extends ForgeId> =
   keyof (typeof FORGE_TOOLS)[F]["commits"] & string;
+
+/** How many of a server's tools have to be those that write commits on one forge, and on no other as many, to say that it speaks that one's API: any two of them are a Bitbucket's too. */
+const FAMILY = 3;
+
+/** The forge whose API a server speaks by the tools it lists; undefined where they are no one forge's. */
+export const forgeSpoken = (tools: readonly string[]): ForgeId | undefined => {
+  const [most, next] = FORGE_IDS.map((forge) => {
+    const { commits, text }: ForgeTools = FORGE_TOOLS[forge];
+    return {
+      count: tools.filter(
+        (tool) => Object.hasOwn(commits, tool) || text.includes(tool)
+      ).length,
+      forge,
+    };
+  }).sort((one, other) => other.count - one.count);
+  return most && most.count >= FAMILY && most.count > (next?.count ?? 0)
+    ? most.forge
+    : undefined;
+};
 
 /** A line that GitLab takes for a quick action that merges, rebases or tags (docs.gitlab.com/user/project/quick_actions). */
 const QUICK_ACTION = /^\s*\/(?:merge|rebase|tag)\b/imu;
@@ -277,6 +425,19 @@ export const toolWrites = (
     return "commits";
   }
   return does.nothing.includes(method) ? "nothing" : "unknown";
+};
+
+/** The forges' own public hosts. */
+const PUBLIC: Readonly<Record<string, string>> = {
+  "gitea.com": "Gitea",
+  "github.com": "GitHub",
+  "gitlab.com": "GitLab",
+};
+
+/** The forge at `origin` as a sentence names it: a public one by its name, any other by its host. */
+export const forgeName = (origin: string): string => {
+  const { host } = new URL(origin);
+  return PUBLIC[host] ?? host;
 };
 
 /** A session's call of a connection's tool, on the forge that answers at `origin` (`https://gitlab.example.com`). */

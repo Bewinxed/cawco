@@ -41,9 +41,11 @@ export class GitHubOctokit extends Octokit {
 /** A client signed in to GitHub: what every GitHub read and write takes. */
 export type GitHubClient = Octokit;
 
-/** Where GitHub's API answers for `host`: api.github.com for github.com, `<host>/api/v3` for a GitHub Enterprise host. */
+/** Where GitHub's API answers for `host`: `api.<host>` for github.com and a GitHub Enterprise with data residency (`<its name>.ghe.com`), `<host>/api/v3` for a GitHub Enterprise Server. */
 export const githubApiOf = (host: string): string =>
-  host === "github.com" ? "https://api.github.com" : `https://${host}/api/v3`;
+  host === "github.com" || host.endsWith(".ghe.com")
+    ? `https://api.${host}`
+    : `https://${host}/api/v3`;
 
 const HTTPS = /^https:/u;
 

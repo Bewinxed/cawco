@@ -45,7 +45,7 @@ import { gitlabPullDetails } from "@cawco/providers/gitlab/details";
 import { gitlabItems } from "@cawco/providers/gitlab/items";
 import {
   gitlabPullIsOwn,
-  gitlabRepositoryId,
+  gitlabRepository,
 } from "@cawco/providers/gitlab/repository";
 import { gitlabWrites } from "@cawco/providers/gitlab/writes";
 import type {
@@ -353,72 +353,115 @@ const PUBLIC_HOSTS: ReadonlyMap<string, ForgeId> = new Map([
   ["gitlab.com", "gitlab"],
 ]);
 
-/** The forge `host` is on and where its API answers, with the host's sign-in there or, on a public host, none; undefined where this machine knows of none. */
+/** Where a forge's API answers, and what it is asked with, if anything. */
+interface Readable {
+  api: string;
+  forge: ForgeId;
+  token?: string;
+}
+
+/** The forge `host` is on, with the host's sign-in there or, on a public host or one `known` to be a forge's, none; undefined where this machine knows of none. */
 const readableOn = async (
-  host: string
-): Promise<{ api: string; forge: ForgeId; token?: string } | undefined> => {
+  host: string,
+  known?: Readable
+): Promise<Readable | undefined> => {
   const found = await forgeOn(host);
   if (typeof found !== "string") {
     const { api, token } = found.signIn;
     return { api, forge: found.forge, token };
   }
   const forge = PUBLIC_HOSTS.get(host);
-  return (
-    forge && {
-      api: forge === "github" ? githubApiOf(host) : `https://${host}`,
-      forge,
-    }
-  );
+  return forge === undefined
+    ? known
+    : {
+        api: forge === "github" ? githubApiOf(host) : `https://${host}`,
+        forge,
+      };
 };
 
-/** `asked` of the forge that the repository at git URL `url` is on; undefined where no forge is known there, or it does not say, which the log says. */
+/** `asked` of the forge at `host`, as {@link readableOn} finds it; undefined where none is, or it does not say, which the log says. */
 const askedOf = async <A>(
-  url: string,
-  asked: (
-    on: { api: string; forge: ForgeId; token?: string },
-    path: string
-  ) => Effect.Effect<A, ProviderFailure>
+  host: string,
+  what: string,
+  asked: (on: Readable) => Effect.Effect<A, ProviderFailure>,
+  known?: Readable
 ): Promise<A | undefined> => {
-  const at = repoAt(url);
-  const on = at && (await readableOn(at.host));
+  const on = await readableOn(host, known);
   if (!on) {
     return;
   }
-  const outcome = await runPromise(Effect.result(asked(on, at.path)));
+  const outcome = await runPromise(Effect.result(asked(on)));
   if (Result.isSuccess(outcome)) {
     return outcome.success;
   }
-  console.warn(
-    `[forge] ${at.host}/${at.path}: ${failureWords(outcome.failure)}`
-  );
+  console.warn(`[forge] ${host}/${what}: ${failureWords(outcome.failure)}`);
 };
 
-const githubReader = ({ api, token }: { api: string; token?: string }) =>
+const githubReader = ({ api, token }: Readable) =>
   token === undefined
     ? githubAnonymousClient(api, "CawCo")
     : githubTokenClient({ api, token, userAgent: "CawCo" });
 
-const gitlabReader = ({ api, token }: { api: string; token?: string }) =>
+const gitlabReader = ({ api, token }: Readable) =>
   gitlabClient({ api, token: token ?? "" });
 
 /** What the forge of the repository at git URL `url` knows it by, whatever it is called there (`github:123`); undefined where that can't be known. */
-export const repositoryId = (url: string): Promise<string | undefined> =>
-  askedOf(url, (on, path) => {
-    const id = {
-      gitea: () => giteaRepositoryId(on, path, CALL_MS),
-      github: () => githubRepositoryId(githubReader(on), path, CALL_MS),
-      gitlab: () => gitlabRepositoryId(gitlabReader(on), path, CALL_MS),
-    }[on.forge]();
-    return id.pipe(Effect.map((one) => `${on.forge}:${one}`));
-  });
+export const repositoryId = async (
+  url: string
+): Promise<string | undefined> => {
+  const at = repoAt(url);
+  return (
+    at &&
+    (await askedOf(at.host, at.path, (on) => {
+      const id = {
+        gitea: () => giteaRepositoryId(on, at.path, CALL_MS),
+        github: () => githubRepositoryId(githubReader(on), at.path, CALL_MS),
+        gitlab: () =>
+          gitlabRepository(gitlabReader(on), at.path, CALL_MS).pipe(
+            Effect.map((project) => project.id)
+          ),
+      }[on.forge]();
+      return id.pipe(Effect.map((one) => `${on.forge}:${one}`));
+    }))
+  );
+};
 
-/** Whether pull or merge request `number` of the GitLab or Gitea repository at `url` brings a branch of that repository itself; undefined where that can't be known. */
+/** The path of the project that the GitLab at `origin` numbers `id`; undefined where it doesn't say. */
+export const gitlabProjectPath = (
+  origin: string,
+  id: string
+): Promise<string | undefined> =>
+  askedOf(
+    new URL(origin).host,
+    `project ${id}`,
+    (on) =>
+      gitlabRepository(gitlabReader(on), id, CALL_MS).pipe(
+        Effect.map(({ path }) => path)
+      ),
+    { api: origin, forge: "gitlab" }
+  );
+
+/** Whether pull or merge request `number` of repository `path` on `forge`, a GitLab or a Gitea at `origin`, brings a branch of that repository itself; undefined where that can't be known. */
 export const pullIsOwn = (
-  url: string,
+  forge: "gitea" | "gitlab",
+  origin: string,
+  path: string,
   number: number
 ): Promise<boolean | undefined> =>
-  askedOf(url, (on, path) =>
-    on.forge === "gitlab"
-      ? gitlabPullIsOwn(gitlabReader(on), path, number, CALL_MS)
-      : giteaPullIsOwn(on, path, number, CALL_MS)
+  askedOf(
+    new URL(origin).host,
+    `${path} ${number}`,
+    (on) =>
+      forge === "gitlab"
+        ? gitlabPullIsOwn(gitlabReader(on), path, number, CALL_MS)
+        : giteaPullIsOwn(on, path, number, CALL_MS),
+    { api: origin, forge }
   );
+
+/** The host's sign-in to the GitHub at `origin`: where its API answers, and the token it is asked with; undefined where gh has none there. */
+export const githubSignIn = async (
+  origin: string
+): Promise<{ api: string; token: string } | undefined> => {
+  const signIn = await githubLogin.signIn(new URL(origin).host);
+  return typeof signIn === "object" ? signIn : undefined;
+};

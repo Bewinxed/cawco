@@ -119,17 +119,31 @@ export const inBase64 = (text: string): string =>
 export const putAt = (repo: string, at: Effect.Effect<string, Untold>): Puts =>
   at.pipe(Effect.map((rev) => [{ at: rev, repo }]));
 
-/** Fails unless pull or merge request `number` of the GitLab or Gitea repository at `url` brings a branch of that repository itself, whose every push is judged: only such a one may merge later than `now`, the call that merges it at once. */
+/** Fails unless pull or merge request `number` of `repo` on `forge` at `origin` brings a branch of that repository itself, whose every push is judged: only such a one may merge later than `now`, the call that merges it at once. */
 export const mergesOwnLater = (
-  url: string,
+  forge: "gitea" | "gitlab",
+  origin: string,
+  repo: string,
   number: number,
   now: string
 ): Effect.Effect<void, MergesLater> =>
-  Effect.promise(() => pullIsOwn(url, number).catch(() => undefined)).pipe(
+  Effect.promise(() =>
+    pullIsOwn(forge, origin, repo, number).catch(() => undefined)
+  ).pipe(
     Effect.flatMap((isOwn) =>
       isOwn ? Effect.void : Effect.fail(new MergesLater({ now }))
     )
   );
+
+/** The put of a commit of `edits` at `at` in `repo`: a call that names no file writes none this can tell. */
+export const putEdits = (
+  repo: string,
+  at: string,
+  edits: readonly Edit[]
+): Puts =>
+  edits.length === 0
+    ? Effect.fail(new Untold({ why: "it names no file" }))
+    : Effect.succeed([{ at, edits, repo }]);
 
 /** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
 export const toolCall = (

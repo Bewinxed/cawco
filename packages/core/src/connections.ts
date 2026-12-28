@@ -5,7 +5,8 @@
  * key: a delegate type (or a project) lists the connections its sessions may
  * use, and the hub calls their tools for them (`conn__<name>__<tool>`).
  */
-import { FORGE_IDS, type ForgeId } from "@cawco/providers/provider";
+import type { ForgeId } from "@cawco/providers/provider";
+import { forgeSpoken } from "./forge-tools";
 import type { RelayProvider } from "./relays";
 
 /**
@@ -80,7 +81,23 @@ const GITHUB_REST_SIGN_INS: ReadonlySet<ConnectionAuth> = new Set([
   "device",
 ]);
 
-const HOST_FLAGS: ReadonlySet<string> = new Set(["-H", "-host", "--host"]);
+/** How a forge's server is told which one it is of: gitea-mcp's, github-mcp-server's and forgejo-mcp's flags, and the variables they and GitLab's read instead (`env GITHUB_HOST=… github-mcp-server`). */
+const HOST_FLAGS: ReadonlySet<string> = new Set([
+  "-H",
+  "-gh-host",
+  "-host",
+  "-url",
+  "--gh-host",
+  "--host",
+  "--url",
+  "FORGEJO_URL",
+  "GITEA_HOST",
+  "GITEA_INSTANCE_URL",
+  "GITHUB_HOST",
+  "GITLAB_API_URL",
+  "GITLAB_HOST",
+  "GITLAB_URL",
+]);
 
 /** A URL as the platform parses it; null for none. */
 const urlOf = (text: string): URL | null => {
@@ -100,21 +117,22 @@ const originOf = (text: string | undefined): string | undefined => {
     : undefined;
 };
 
-/**
- * The origin a command's arguments name: the value of a host flag
- * (gitea-mcp's `-H`, `-host`, `--host`, as `--host <url>` or
- * `--host=<url>`), else the first argument that is an http(s) URL.
- */
-const argsOrigin = (args: readonly string[]): string | undefined => {
-  for (const [at, arg] of args.entries()) {
+/** The values a command's arguments give to {@link HOST_FLAGS}, as `--host <url>` or `--host=<url>`. */
+const hostsNamed = (args: readonly string[]): string[] =>
+  args.flatMap((arg, at) => {
     const equals = arg.indexOf("=");
     const flag = equals < 0 ? arg : arg.slice(0, equals);
-    if (HOST_FLAGS.has(flag)) {
-      return originOf(equals < 0 ? args[at + 1] : arg.slice(equals + 1));
-    }
-  }
-  return args.map(originOf).find((one) => one !== undefined);
-};
+    const value = equals < 0 ? args[at + 1] : arg.slice(equals + 1);
+    return HOST_FLAGS.has(flag) && value ? [value] : [];
+  });
+
+/**
+ * The origin a command's arguments name: the value of a host flag, else the
+ * first argument that is an http(s) URL. An address a server listens at is no
+ * URL.
+ */
+const argsOrigin = (args: readonly string[]): string | undefined =>
+  [...hostsNamed(args), ...args].map(originOf).find((one) => one !== undefined);
 
 /**
  * Where a connection reads its service's API, so a project it names
@@ -168,74 +186,128 @@ export const connectionApi = (
   }
 };
 
-/** What of a connection says whose its server is. */
+/** What of a connection says which API its server speaks. */
 type ServerNamed = Pick<
   ConnectionView,
-  "args" | "command" | "service" | "transport" | "url"
+  "args" | "command" | "service" | "tools" | "transport" | "url"
 >;
 
 /** What a word of a command says of where its program comes from, which is nothing of what it is: a URL, or a repository on GitHub (`npx github:owner/slack-mcp`). */
 const FETCHED_FROM = /^\S*:\/\/\S*$|^github:/u;
 
-/** What a connection says of whose its server is: its service, its URL's host, its command's words. */
-const serverWords = ({ args, command, service, url }: ServerNamed): string =>
+/** The forges that speak each API, by name: a Forgejo, Codeberg's among them, speaks Gitea's. GitHub's and GitLab's are theirs wherever they are hosted. */
+const SPEAKERS: readonly (readonly [ForgeId | "other", RegExp])[] = [
+  ["gitea", /gitea|forgejo|codeberg/iu],
+  ["gitlab", /gitlab/iu],
+  ["github", /github|\bghe\b/iu],
+  // Those CawCo has no provider of, and git itself.
   [
-    service,
-    urlOf(url ?? "")?.hostname,
-    ...[command, ...(args ?? [])].filter(
-      (word) => word && !FETCHED_FROM.test(word)
-    ),
-  ]
-    .filter(Boolean)
-    .join(" ");
+    "other",
+    /azure.?devops|dev\.azure|visualstudio|bitbucket|codecommit|gerrit|gitee\b|gogs|sourcehut|\bsr\.ht\b|\bgit\b/iu,
+  ],
+];
 
-/** A forge that has no provider here, or git itself, as a server is named for it. */
-const OTHER_FORGES =
-  /azure.?devops|dev\.azure|visualstudio|bitbucket|codeberg|codecommit|forgejo|gerrit|gitee\b|gogs|sourcehut|\bsr\.ht\b|\bgit\b/iu;
+const speakerIn = (words: string): ForgeId | "other" | undefined =>
+  SPEAKERS.find(([, named]) => named.test(words))?.[0];
 
 /**
- * The forge whose server a connection is, by what it is named, however it
- * signs in: one CawCo has a provider of; `other` for one it has none of;
- * undefined for a connection named for none.
+ * The forge whose API a connection's server speaks, wherever it is hosted and
+ * however it signs in: by its service as it was declared, else by its
+ * server's own name, else by the family its tools are of (forge-tools.ts
+ * {@link forgeSpoken}). `other` for a forge that CawCo has no provider of;
+ * undefined for a connection of none.
  */
-export const connectionForge = (
-  connection: ServerNamed
-): ForgeId | "other" | undefined => {
-  const words = serverWords(connection);
-  return (
-    FORGE_IDS.find((forge) => words.toLowerCase().includes(forge)) ??
-    (OTHER_FORGES.test(words) ? "other" : undefined)
-  );
-};
+export const connectionForge = ({
+  args,
+  command,
+  service,
+  tools,
+  url,
+}: ServerNamed): ForgeId | "other" | undefined =>
+  speakerIn(service) ??
+  speakerIn(
+    [
+      urlOf(url ?? "")?.hostname,
+      ...[command, ...(args ?? [])].filter(
+        (word) => word && !FETCHED_FROM.test(word)
+      ),
+    ].join(" ")
+  ) ??
+  forgeSpoken(tools ?? []);
 
 const GITLAB_MCP_PATH = /\/api\/v4\/mcp\/?$/u;
-/** The hosts of GitHub's own MCP server (`api.githubcopilot.com`) and of github.com. */
+/** The hosts of GitHub's own MCP server: `api.githubcopilot.com`, and for a GitHub Enterprise with data residency `copilot-api.<its name>.ghe.com`. */
 const GITHUB_HOSTS = /(?:^|\.)github(?:copilot)?\.com$/u;
-/** How github-mcp-server is told of a GitHub Enterprise. */
-const GITHUB_HOST_FLAG = /^--?gh-host\b/u;
+const GHE_COM = /^(?:copilot-api\.)?([^.]+\.ghe\.com)$/u;
+
+const CODEBERG = /codeberg/iu;
+const FORGEJO = /forgejo/iu;
+
+/** The public forge a command's server is of where it is told of none; a Forgejo's server has none of its own. */
+const publicForge = (forge: ForgeId, words: string): string | undefined => {
+  switch (forge) {
+    case "github":
+      return "https://github.com";
+    case "gitlab":
+      return "https://gitlab.com";
+    case "gitea":
+      if (CODEBERG.test(words)) {
+        return "https://codeberg.org";
+      }
+      return FORGEJO.test(words) ? undefined : "https://gitea.com";
+  }
+};
+
+/** The address a command's server is told of ({@link HOST_FLAGS}); one that is named and has no value here is nobody's to say. */
+const commandAddress = (
+  forge: ForgeId,
+  { args = [], command = "", service }: ServerNamed
+): string | undefined => {
+  // A proxy to the server that a GitLab serves names it by its whole URL.
+  const served = args.find((arg) => GITLAB_MCP_PATH.test(arg));
+  if (forge === "gitlab" && served) {
+    return served.replace(GITLAB_MCP_PATH, "");
+  }
+  const named = argsOrigin(args);
+  // github-mcp-server takes a host with no scheme.
+  const [host] = forge === "github" ? hostsNamed(args) : [];
+  if (named !== undefined || host !== undefined) {
+    return named ?? originOf(`https://${host}`);
+  }
+  return args.some((arg) => HOST_FLAGS.has(arg))
+    ? undefined
+    : publicForge(forge, [service, command, ...args].join(" "));
+};
 
 /**
- * The address of the GitHub or GitLab a connection's server is of. GitLab
- * serves its MCP server itself, under its own address
- * (`https://<host>/api/v4/mcp`); a command names a GitLab by a URL argument,
- * else it is gitlab.com. Undefined for a server that may be of another GitHub
- * than github.com, which nothing it holds says.
+ * The address of the forge a connection's server is of, as what it holds says:
+ * the one that serves it, or what its command is told. Undefined for a server
+ * someone runs at a URL of its own, which has to be asked (hub
+ * connection-judge.ts).
  */
 export const forgeAddress = (
-  forge: "github" | "gitlab",
-  { args = [], transport, url }: ServerNamed
+  forge: ForgeId,
+  connection: ServerNamed
 ): string | undefined => {
-  const isCommand = transport === "stdio";
-  if (forge === "gitlab") {
-    return (
-      (isCommand ? argsOrigin(args) : url?.replace(GITLAB_MCP_PATH, "")) ??
-      "https://gitlab.com"
-    );
+  const { transport, url = "" } = connection;
+  if (transport === "stdio") {
+    return commandAddress(forge, connection);
   }
-  const isGitHubs = isCommand
-    ? !args.some((arg) => GITHUB_HOST_FLAG.test(arg))
-    : GITHUB_HOSTS.test(urlOf(url ?? "")?.hostname ?? "");
-  return isGitHubs ? "https://github.com" : undefined;
+  const host = urlOf(url)?.hostname ?? "";
+  switch (forge) {
+    case "gitlab":
+      return GITLAB_MCP_PATH.test(url)
+        ? url.replace(GITLAB_MCP_PATH, "")
+        : undefined;
+    case "github": {
+      const enterprise = GHE_COM.exec(host)?.[1];
+      return GITHUB_HOSTS.test(host)
+        ? "https://github.com"
+        : enterprise && `https://${enterprise}`;
+    }
+    case "gitea":
+      return;
+  }
 };
 
 /** The services an `app` connection is built for. */

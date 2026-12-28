@@ -20,6 +20,7 @@ import {
   connectionApi,
 } from "@cawco/core/connections";
 import { nameHosts } from "@cawco/providers/registry";
+import { z } from "zod";
 
 /** A forge a connection reads: its provider, its host as its URLs write it (port and all), and the origin its API answers at. */
 export interface Forge {
@@ -44,6 +45,43 @@ export const learnHost = (name: string, origin: string | undefined): void => {
     return;
   }
   learned.set(name, origin);
+};
+
+/** The last name of a path, a slash after it or not. */
+const LAST_NAME = /\/[^/]*\/?$/u;
+
+/** The tools that say whom a forge's server is signed in as: GitHub's and gitea-mcp's, and that of earlier ones and forgejo-mcp. */
+export const WHO_TOOLS = ["get_me", "get_my_user_info"] as const;
+
+/** What such a tool answered: the page of the person it is signed in as, by GitHub's name for it and by the others'; under `Result` in some. */
+const WhoShape = z.object({
+  html_url: z.string().optional(),
+  profile_url: z.string().optional(),
+});
+const WhoAnswer = z.union([
+  z.object({ Result: WhoShape }).transform(({ Result }) => Result),
+  WhoShape,
+]);
+
+/** The address of the forge that an answer of {@link WHO_TOOLS} is from: what their page there stands at, a path of the forge's own included. Undefined where it names none. */
+export const servedAddress = (answer: {
+  content: readonly ({ text: string; type: "text" } | { type: string })[];
+}): string | undefined => {
+  const text = answer.content
+    .map((part) => ("text" in part && part.type === "text" ? part.text : ""))
+    .join("");
+  let said: unknown;
+  try {
+    said = JSON.parse(text);
+  } catch {
+    // No JSON: it names no forge.
+    return;
+  }
+  const { data } = WhoAnswer.safeParse(said);
+  const page = URL.parse(data?.html_url ?? data?.profile_url ?? "");
+  return (
+    page?.origin && `${page.origin}${page.pathname.replace(LAST_NAME, "")}`
+  );
 };
 
 /** Whether a connection's forge is its server's to say. */

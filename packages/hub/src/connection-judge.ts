@@ -22,17 +22,18 @@ import {
 } from "@cawco/core/forge-tools";
 import type { InstanceRow } from "@cawco/core/protocol";
 import { unknownControlWords } from "@cawco/core/session/controls";
-import { externalItemWords } from "@cawco/core/words/external-items";
 import { forgeCallWords } from "@cawco/core/words/own-config";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import type { ForgeId } from "@cawco/providers/provider";
-import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import { readsOnly } from "./connection-writes";
-import { forgeOf } from "./forge-hosts";
+import { servedAddress, WHO_TOOLS } from "./forge-hosts";
 import type { ControlAnswer, Unanswered } from "./machine-answers";
 
 interface ConnectionJudgeDeps {
+  /** What `tool` of connection `name`, which only reads and takes nothing, answers. */
+  ask: (name: string, tool: string) => Promise<CallToolResult>;
   /** The call judged on `machineId`. */
   judge: (
     machineId: string,
@@ -56,7 +57,7 @@ const wordsOf = (name: string): string[] =>
     .filter(Boolean);
 
 const READING =
-  /^(?:compare|count|describe|diff|download|fetch|find|get|list|read|search|show|view)$/u;
+  /^(?:check|compare|count|describe|diff|download|fetch|find|get|list|read|search|show|view)$/u;
 
 /** Whether a tool reads: as its server says of it, or, of one that says neither, as its name begins, a word for its service aside (`bitbucket_get_file`). */
 const reads = (tool: Tool): boolean =>
@@ -89,39 +90,51 @@ const isForges = ({ inputSchema, name }: Tool): boolean => {
 /** What {@link judgesConnectionCall} says of a call: made with `input`, or `refused`, in the words its session reads. */
 type Judged = { input: Record<string, unknown> } | { refused: string };
 
-/** A write by its forge: what the machine is to judge, `nothing` to judge, or why it does not go. */
-const askedOf = (
-  connection: ConnectionView,
-  forge: ForgeId | "other",
-  tool: string,
-  input: Record<string, unknown>
-): ForgeToolCall | "nothing" | { why: string } => {
-  if (forge === "other") {
-    return { why: forgeCallWords.unknownForge };
-  }
-  const writes = toolWrites(forge, tool, input);
-  if (writes === "nothing") {
-    return writes;
-  }
-  if (writes === "unknown") {
-    return { why: forgeCallWords.unrecognized };
-  }
-  const origin =
-    forge === "gitea"
-      ? forgeOf({ ...connection, service: forge })?.origin
-      : forgeAddress(forge, connection);
-  return origin === undefined
-    ? { why: forgeCallWords.unknownHost }
-    : { forge, input, origin, tool };
-};
-
 /** `session`'s call of `tool` with `input` on `connection`, judged where it puts commits on a branch, or may. */
 export const judgesConnectionCall = ({
+  ask,
   judge,
   machineName,
   silentWords,
   workspaceOf,
 }: ConnectionJudgeDeps) => {
+  /** The address of the forge `connection` is of, asked of its server where nothing it holds says; undefined where that says none either. */
+  const addressOf = async (
+    forge: ForgeId,
+    connection: ConnectionView
+  ): Promise<string | undefined> => {
+    const held = forgeAddress(forge, connection);
+    const who = WHO_TOOLS.find((one) => connection.tools?.includes(one));
+    if (held !== undefined || who === undefined) {
+      return held;
+    }
+    const answer = await ask(connection.name, who).catch(() => undefined);
+    return answer && !answer.isError ? servedAddress(answer) : undefined;
+  };
+
+  /** A write by its forge: what the machine is to judge, `nothing` to judge, or why it does not go. */
+  const askedOf = async (
+    connection: ConnectionView,
+    forge: ForgeId | "other",
+    tool: string,
+    input: Record<string, unknown>
+  ): Promise<ForgeToolCall | "nothing" | { why: string }> => {
+    if (forge === "other") {
+      return { why: forgeCallWords.unknownForge };
+    }
+    const writes = toolWrites(forge, tool, input);
+    if (writes === "nothing") {
+      return writes;
+    }
+    if (writes === "unknown") {
+      return { why: forgeCallWords.unrecognized };
+    }
+    const origin = await addressOf(forge, connection);
+    return origin === undefined
+      ? { why: forgeCallWords.unknownHost }
+      : { forge, input, origin, tool };
+  };
+
   /** What the machine says of `call`, or why it said nothing of it. */
   const judgedOn = async (
     machineId: string,
@@ -160,7 +173,7 @@ export const judgesConnectionCall = ({
     }
     const forge =
       connectionForge(connection) ?? (isForges(tool) ? "other" : undefined);
-    const asked = forge && askedOf(connection, forge, tool.name, input);
+    const asked = forge && (await askedOf(connection, forge, tool.name, input));
     if (asked === undefined || asked === "nothing") {
       return { input };
     }
@@ -178,9 +191,7 @@ export const judgesConnectionCall = ({
           ? verdict.why
           : forgeCallWords.refused(
               `\`${tool.name}\``,
-              forge === undefined || forge === "other"
-                ? connection.service
-                : externalItemWords.source[forge],
+              connection.service,
               verdict.why
             ),
     };

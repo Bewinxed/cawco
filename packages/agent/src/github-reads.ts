@@ -11,7 +11,6 @@ import { gitDoorWords } from "@cawco/core/words/git-door";
 import { answerOf } from "@cawco/providers/github/answer";
 import {
   type GitHubClient,
-  githubApiOf,
   githubTokenClient,
 } from "@cawco/providers/github/client";
 import { Effect, Predicate, Schema } from "effect";
@@ -109,18 +108,14 @@ const NO_COMMIT: ReadonlySet<number | undefined> = new Set([404, 409, 422]);
 /** How many links' texts one query asks for. */
 const LINKS_AT_ONCE = 100;
 
-/** The {@link GitHubReads} made with the host's `token`. */
-export const readsOf = (token: string | undefined) => {
+/** The {@link GitHubReads} made with the host's sign-in to a GitHub, github.com or an Enterprise. */
+export const readsOf = (signIn: { api: string; token: string } | undefined) => {
   /** Made when something is first asked: a call may need nothing of GitHub. */
   const signedIn = (): GitHubClient => {
-    if (token === undefined) {
-      throw new Error("this machine's gh is not signed in to GitHub");
+    if (signIn === undefined) {
+      throw new Error("this machine's gh is not signed in there");
     }
-    return githubTokenClient({
-      api: githubApiOf("github.com"),
-      token,
-      userAgent: "CawCo",
-    });
+    return githubTokenClient({ ...signIn, userAgent: "CawCo" });
   };
   const ask = (path: string, accept?: string) =>
     fromPromise(async (signal) =>

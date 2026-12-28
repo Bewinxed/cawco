@@ -20,6 +20,7 @@ import {
   FORGE_TOOLS,
   type ForgeToolCall,
   type ForgeToolVerdict,
+  forgeName,
   toolWrites,
 } from "@cawco/core/forge-tools";
 import { wasTakenOut } from "@cawco/core/rewritten-history";
@@ -27,6 +28,7 @@ import { externalItemWords } from "@cawco/core/words/external-items";
 import { gitDoorWords } from "@cawco/core/words/git-door";
 import { forgeCallWords, ownConfigWords } from "@cawco/core/words/own-config";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
+import { githubApiOf } from "@cawco/providers/github/client";
 import type { ForgeId } from "@cawco/providers/provider";
 import { Effect, Predicate } from "effect";
 import { runPromise } from "./daemon-runtime";
@@ -40,6 +42,7 @@ import {
   Unrecognized,
   Untold,
 } from "./forge-calls";
+import { githubSignIn } from "./forges/forge";
 import { GITEA_TOOLS } from "./gitea-calls";
 import {
   type Asked,
@@ -50,7 +53,6 @@ import {
 } from "./github-calls";
 import { type GitHubReads, OBJECT_ID, readsOf } from "./github-reads";
 import { GITLAB_TOOLS, quickAction } from "./gitlab-calls";
-import { hostGhToken } from "./host-gh";
 import { type ConfigRule, configRule, idOf } from "./own-config";
 import { fromPromise, type Rejected } from "./rejected";
 import { originRepo, otherRepo, type RepoCommits } from "./repo-commits";
@@ -124,14 +126,14 @@ const standingIn = Effect.fnUntraced(function* (
   } satisfies Standing;
 });
 
-/** GitHub's: `workspace`'s own origin in its pool, any other through the API. */
+/** Those of the GitHub at `origin`: `workspace`'s own origin in its pool, any other through the API. */
 const looksAtGitHub =
-  (workspace: WorkspaceRef, reads: GitHubReads): Looks =>
+  (workspace: WorkspaceRef, reads: GitHubReads, origin: string): Looks =>
   (put) =>
     Effect.gen(function* () {
       const name = put.repo.slice("repos/".length);
       const own = yield* fromPromise(() =>
-        originRepo(workspace, `https://github.com/${name}`)
+        originRepo(workspace, `${origin}/${name}`)
       );
       return own
         ? {
@@ -230,9 +232,9 @@ const refusedCall = Effect.fnUntraced(function* (
   }
 });
 
-/** Why one of `calls` to `forge` does not go by `rule`, in the words its session reads; undefined where all may, held then to the commits they were judged by. */
+/** Why one of `calls` to the forge called `to` does not go by `rule`, in the words its session reads; undefined where all may, held then to the commits they were judged by. */
 const refusalOf = Effect.fnUntraced(function* (
-  forge: ForgeId,
+  to: string,
   rule: ConfigRule,
   looks: Looks,
   calls: readonly Call[]
@@ -250,11 +252,7 @@ const refusalOf = Effect.fnUntraced(function* (
       })
     );
     if (why !== undefined) {
-      return forgeCallWords.refused(
-        call.name,
-        externalItemWords.source[forge],
-        why
-      );
+      return forgeCallWords.refused(call.name, to, why);
     }
   }
 });
@@ -323,7 +321,7 @@ export const judgedWrite = Effect.fnUntraced(function* (
   write: Write
 ) {
   const name = `\`${write.method} ${write.url.pathname}\``;
-  const reads = readsOf(token);
+  const reads = readsOf({ api: githubApiOf("github.com"), token });
   const asking = askedOf(reads, name, write);
   const rule =
     asking === "nothing"
@@ -344,9 +342,9 @@ export const judgedWrite = Effect.fnUntraced(function* (
     } satisfies Judged;
   }
   const why = yield* refusalOf(
-    "github",
+    externalItemWords.source.github,
     rule,
-    looksAtGitHub(workspace, reads),
+    looksAtGitHub(workspace, reads, "https://github.com"),
     asked.calls
   );
   return why === undefined
@@ -391,15 +389,17 @@ export const judgedTool = (
         return { held, kind: "sent" as const };
       }
       const reads = readsOf(
-        forge === "github" ? yield* fromPromise(hostGhToken) : undefined
+        forge === "github"
+          ? yield* fromPromise(() => githubSignIn(origin))
+          : undefined
       );
       const puts =
         writes === "unknown" ? unrecognized : toolPuts(forge, tool, reads);
       const why = yield* refusalOf(
-        forge,
+        forgeName(origin),
         rule,
         forge === "github"
-          ? looksAtGitHub(workspace, reads)
+          ? looksAtGitHub(workspace, reads, origin)
           : looksWithGit(workspace, origin),
         [toolCall(tool, input, puts(input, origin), held)]
       );

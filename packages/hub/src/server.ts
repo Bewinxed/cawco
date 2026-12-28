@@ -12675,6 +12675,7 @@ export const createServer = (
       }
     },
     judged: judgesConnectionCall({
+      ask: (name, tool) => connections.callConnection(name, tool, {}),
       judge: (machineId, workspace, call) =>
         hubRead(
           machineId,

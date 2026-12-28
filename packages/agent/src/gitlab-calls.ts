@@ -14,12 +14,14 @@ import {
   mergesOwnLater,
   numberIn,
   putAt,
+  putEdits,
   type ToolPuts,
   textIn,
   treePath,
   UNGIVEN,
   Untold,
 } from "./forge-calls";
+import { gitlabProjectPath } from "./forges/forge";
 
 const DOT_GIT = /\.git$/u;
 const SLASHES_AROUND = /^\/+|\/+$/gu;
@@ -27,16 +29,23 @@ const SLASHES_AROUND = /^\/+|\/+$/gu;
 const PROJECT_END = /\/-\/|[?#]/u;
 const NUMBER = /^\d+$/u;
 
-/** The project a call names, as `<group>/<name>`: by its URL or a URL of something in it, else by its path. */
+/** The project a call names, as `<group>/<name>`: by its URL or a URL of something in it, else by its path, which GitLab is asked for a project given by its number. */
 const projectOf = Effect.fnUntraced(function* (fields: Fields, origin: string) {
   const url = yield* maybeTextIn(fields, "url");
   if (url === undefined) {
     const id = String(fields.project_id ?? "");
-    return NUMBER.test(id)
-      ? yield* new Untold({
-          why: `it names its project by the number ${id}, which only GitLab can read: name it by its path, like group/project`,
-        })
-      : yield* textIn(fields, "project_id");
+    if (!NUMBER.test(id)) {
+      return yield* textIn(fields, "project_id");
+    }
+    const path = yield* Effect.promise(() =>
+      gitlabProjectPath(origin, id).catch(() => undefined)
+    );
+    return (
+      path ??
+      (yield* new Untold({
+        why: `it names its project by the number ${id}, and ${origin} did not say which that is: name it by its path, like group/project`,
+      }))
+    );
   }
   if (!url.startsWith(`${origin}/`)) {
     return yield* new Untold({ why: `${url} is not on ${origin}` });
@@ -94,7 +103,7 @@ const addsCommit: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
   for (const action of listIn(fields.actions)) {
     edits.push(...(yield* actionEdits(action)));
   }
-  return [{ at, edits, repo }];
+  return yield* putEdits(repo, at, edits);
 });
 
 /** The commit or branch that field `name` names put on a branch. */
@@ -120,7 +129,9 @@ const mergesRequest: ToolPuts = Effect.fnUntraced(function* (fields, origin) {
       "merge_request_iid"
     );
     yield* mergesOwnLater(
-      `${origin}/${repo}`,
+      "gitlab",
+      origin,
+      repo,
       number,
       "`accept_merge_request` without `strategy`"
     );

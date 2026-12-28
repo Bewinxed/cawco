@@ -37,6 +37,7 @@ import {
   type Put,
   type Puts,
   putAt,
+  putEdits,
   type ToolPuts,
   textIn,
   treePath,
@@ -625,7 +626,7 @@ const pushesFiles: RestPuts = Effect.fnUntraced(
         path: treePath(yield* textIn(one, "path")),
       });
     }
-    return [{ at: yield* textIn(fields, "branch"), edits, repo }];
+    return yield* putEdits(repo, yield* textIn(fields, "branch"), edits);
   }
 );
 

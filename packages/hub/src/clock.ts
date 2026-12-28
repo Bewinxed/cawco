@@ -106,6 +106,7 @@ import {
   learnHost,
   nameConnectionHosts,
   sameForge,
+  servedAddress,
   servedByServer,
   unlearned,
 } from "./forge-hosts";
@@ -205,30 +206,6 @@ const OWN_FORGES: readonly Pick<Forge, "host" | "provider">[] = [
   { provider: "gitlab", host: "gitlab.com" },
   { provider: "gitea", host: "gitea.com" },
 ];
-
-/** The origin of the Gitea a gitea-mcp's `get_me` answer is on: its user's `html_url`'s; undefined when it names none. */
-const servedOrigin = (answer: {
-  content: readonly ({ text: string; type: "text" } | { type: string })[];
-}): string | undefined => {
-  const text = answer.content
-    .map((part) => ("text" in part && part.type === "text" ? part.text : ""))
-    .join("");
-  let said: unknown;
-  try {
-    said = JSON.parse(text);
-  } catch {
-    // No JSON: it names no Gitea.
-    return;
-  }
-  const url =
-    typeof said === "object" &&
-    said !== null &&
-    "html_url" in said &&
-    typeof said.html_url === "string"
-      ? said.html_url
-      : "";
-  return URL.parse(url)?.origin;
-};
 
 /** A GitLab's or Gitea's watch: polled per project and forge, as GitHub is per project. */
 const isForgeWatch = (
@@ -1177,7 +1154,8 @@ export const createClock = ({
     ).pipe(
       Effect.flatMap((answer) =>
         Effect.sync(() => {
-          const origin = answer.isError ? undefined : servedOrigin(answer);
+          const address = answer.isError ? undefined : servedAddress(answer);
+          const origin = address && URL.parse(address)?.origin;
           learnHost(connection, origin);
           console.log(
             origin
