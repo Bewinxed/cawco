@@ -1878,20 +1878,22 @@
                 <span class="type-label min-w-0 shrink grow basis-56 text-tx"
                   >{viewsWords.drafted(viewLabel(view.name))}</span
                 >
-                <ActRow
-                  likely={{
-                    label: viewsWords.keep,
-                    onclick: () => keep(view.name),
-                    pending: keeping === view.name,
-                    pendingLabel: viewsWords.keeping,
-                  }}
-                  other={{
-                    label: viewsWords.discard,
-                    onclick: () => discard(view.name),
-                    pending: discarding === view.name,
-                    pendingLabel: viewsWords.discarding,
-                  }}
-                />
+                <div class="ms-auto">
+                  <ActRow
+                    likely={{
+                      label: viewsWords.keep,
+                      onclick: () => keep(view.name),
+                      pending: keeping === view.name,
+                      pendingLabel: viewsWords.keeping,
+                    }}
+                    other={{
+                      label: viewsWords.discard,
+                      onclick: () => discard(view.name),
+                      pending: discarding === view.name,
+                      pendingLabel: viewsWords.discarding,
+                    }}
+                  />
+                </div>
               </div>
               {const fault = $derived(viewFaultOf(view.name))}
               <!-- In the bar's own inset, under its words. -->
