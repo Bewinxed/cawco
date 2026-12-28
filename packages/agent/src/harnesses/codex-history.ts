@@ -23,6 +23,7 @@ import { withoutSkillMarkers } from "@cawco/core/skill-words";
 import { writeStateFile } from "@cawco/core/state-file";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { nativeEnv } from "../codex-native";
+import { folderUnread, provenAbsent, type Unread } from "../conversation-store";
 import { toolPath } from "../tools";
 import { CAWCO_FEATURES, codexToRead, linkFleetSkills } from "./codex-home";
 import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
@@ -517,8 +518,28 @@ export const renameCodexThread = (
 /** A stored thread deleted, with the subagents it spawned (`thread/delete`). */
 export const deleteCodexThread = (threadId: string): Promise<void> =>
   inStore(async (peer) => {
-    await peer.request("thread/delete", { threadId });
+    try {
+      await peer.request("thread/delete", { threadId });
+    } catch (error) {
+      if (!noRollout(error)) {
+        throw error;
+      }
+      provenAbsent("codex", await codexStoreUnread());
+    }
   });
+
+/** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume`, `thread/fork` and `thread/delete`): the same words when its folder of threads leads to a disk that is away. */
+const NO_ROLLOUT = "no rollout found";
+
+/** Whether `error` is Codex's word that its store holds no file of a thread ({@link NO_ROLLOUT}). */
+export const noRollout = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes(NO_ROLLOUT);
+
+/** Why Codex's store can't say a thread is not in it (conversation-store.ts): its threads' files, by year, month and day. */
+const codexStoreUnread = (): Promise<Unread> =>
+  folderUnread(join(codexStoreDir(), "sessions"), 3, (name) =>
+    name.startsWith("rollout-")
+  );
 
 /** A tag kept on a stored thread, as a thread attachment of CawCo's (C-i). */
 export const tagCodexThread = (

@@ -25,7 +25,6 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  deleteSession,
   getSessionInfo,
   type HookInput,
   listSessions,
@@ -276,13 +275,9 @@ import {
 import { onPolicyWritten } from "../boundary/policy-news";
 import type { Boundary } from "../boundary/state";
 import { indexedListing, listingRead, watchCatalogDir } from "../catalog-index";
-import {
-  conversationMissing,
-  transcriptIn,
-  withSession,
-} from "../claude-entries";
+import { conversationMissing, transcriptIn } from "../claude-entries";
 import { CLAUDE_QUIET_ENV } from "../claude-env";
-import { dropKept, keepConversations } from "../claude-kept";
+import { deleteConversation, keepConversations } from "../claude-kept";
 import {
   refuseCredentialOnArgv,
   removeLaunchFile,
@@ -7525,12 +7520,12 @@ class ClaudeHarness implements Harness<"claude"> {
     await tagSession(sessionKey, tag, { sessionStore: transcriptStore(file) });
   }
 
-  async deleteSession(sessionKey: string, dir?: string): Promise<void> {
-    await withSession(sessionKey, async () => {
-      const file = await requireSessionFile(sessionKey, dir);
-      await deleteSession(sessionKey, { sessionStore: transcriptStore(file) });
-      await dropKept(sessionKey);
-    });
+  deleteSession(
+    sessionKey: string,
+    _dir?: string,
+    accountId?: string | null
+  ): Promise<void> {
+    return deleteConversation(sessionKey, accountId);
   }
 
   /** The machine-scoped controls Claude's harness answers: its account dirs', its fleet files' and its stored sessions'. */

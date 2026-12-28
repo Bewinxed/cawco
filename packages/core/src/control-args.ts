@@ -423,7 +423,7 @@ const SCHEMAS = {
   ]),
   renameSession: tuple([text, text, optional(CatalogDir)]),
   tagSession: tuple([text, nullable(text), optional(CatalogDir)]),
-  deleteSession: tuple([text, optional(CatalogDir)]),
+  deleteSession: tuple([text, optional(CatalogDir), maybe(text)]),
   readSessionContext: tuple([text, maybe(text)]),
   searchTranscripts: tuple([
     text,

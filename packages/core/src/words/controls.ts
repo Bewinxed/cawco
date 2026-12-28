@@ -14,6 +14,11 @@ export const controlWords = {
   /** A `control` envelope whose payload is no control. */
   payloadRefused: (why: string) =>
     `A control was refused before it ran: its payload is not a control (${why}). Nothing ran.`,
+  /** A machine whose store of harness `name`'s conversations did not read (`why`, the machine's words), so one of them can't be found, nor said to be gone. */
+  storeUnread: (name: string, why: string): string =>
+    `${name}'s ${controlWords.storeUnreadIs}: ${why}`,
+  /** What {@link controlWords.storeUnread} says whatever the harness. */
+  storeUnreadIs: "stored conversations can't be read",
   /** A machine's answer that is not the call's reply, as the person reads it: what didn't happen, and the way on. */
   replyUnread: (machine: string) =>
     `${machine}'s answer came back incomplete, so nothing changed. Try again.`,

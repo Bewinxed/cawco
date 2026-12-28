@@ -688,6 +688,10 @@ export const unknownControlWords = (method: string): string =>
 export const knowsNotControl = (error: unknown, method: string): boolean =>
   error instanceof Error && error.message.includes(unknownControlWords(method));
 
+/** Whether `error` is a machine's answer that its store of conversations can't be read now ({@link controlWords} `storeUnread`): what was asked of one waits until it can. */
+export const saysStoreUnread = (error: unknown): boolean =>
+  error instanceof Error && error.message.includes(controlWords.storeUnreadIs);
+
 /**
  * Whether `error` is a machine's answer that the arguments `method` came with
  * are not its own, so nothing ran ({@link controlWords} `argumentsRefused`):

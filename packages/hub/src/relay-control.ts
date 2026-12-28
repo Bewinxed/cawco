@@ -761,7 +761,13 @@ export const createRelayControl = (ctx: RelayControlContext) => {
       }
       // The person purges the session: an agent's find no longer answers
       // with it.
-      ctx.db.find.purge(message.machineId, [deleted]);
+      ctx.db.find.purge(message.machineId, [
+        deleted,
+        // And the ones it went on from, which go with it.
+        ...rows.flatMap((row) =>
+          ctx.db.keptConversations.ofSession(row.id).map((one) => one.sessionId)
+        ),
+      ]);
       if (rows.length > 0) {
         for (const row of rows) {
           ctx.endSession(row.id, "delete-transcript", { kind: "person" });

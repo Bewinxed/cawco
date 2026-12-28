@@ -61,6 +61,7 @@ import type { StandingGrant } from "@cawco/core/standing-grants";
 import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import type { leakWords } from "@cawco/core/words/leaks";
 import { Schema } from "effect";
+import type { StoreUnread } from "./conversation-store";
 import type { FleetPart } from "./fleet-parts";
 import type { TreeTop } from "./folder-tree";
 import type { HarnessCli } from "./harness-cli";
@@ -825,7 +826,19 @@ export interface Harness<K extends HarnessKind = HarnessKind> {
   readonly cli: HarnessCli;
   /** How it holds a session that outlives the agent ({@link HarnessTraits.custody}, which the table states and this type holds it to). */
   readonly custody: CustodyOf<K>;
-  deleteSession: (sessionKey: string, dir?: string) => Promise<void>;
+  /**
+   * Every file the harness keeps of a stored conversation deleted, found by
+   * the conversation's own id, never by what a listing says of it. Done too
+   * for one its store has none of; throws {@link StoreUnread} while that
+   * store can't be read, so the caller asks again. `accountId`: the account
+   * it is stored for, null for the machine's own; absent when the caller
+   * can't say.
+   */
+  deleteSession: (
+    sessionKey: string,
+    dir?: string,
+    accountId?: string | null
+  ) => Promise<void>;
   /** What this machine can do with the harness — install, version, auth. */
   detect: () => Promise<MachineHarnessReport>;
   /** Its `detect` starts nothing, so a tool move re-reads it unasked (daemon.ts `reportTools`). */

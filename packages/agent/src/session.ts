@@ -239,6 +239,7 @@ import {
   type MachineControls,
   workspaceLaneOf,
 } from "./control-lanes";
+import { StoreUnread } from "./conversation-store";
 import { DaemonLinks } from "./daemon-links";
 import { every, runPromise, runSync } from "./daemon-runtime";
 import { reportDamaged } from "./damaged-records";
@@ -1612,6 +1613,8 @@ export class SessionSupervisor {
   /** What a deleted transcript's words are forgotten by: the transcript index (daemon.ts). */
   #transcriptDeleted: (sessionId: string) => Promise<void> = () =>
     Promise.resolve();
+  /** The conversations deleted here since the agent started, by session id. */
+  readonly #deleted = new Set<string>();
 
   /** Tells the transcript index each transcript this machine deletes, so a purge leaves no words behind. */
   onTranscriptDeleted(forget: (sessionId: string) => Promise<void>): void {
@@ -6454,8 +6457,17 @@ export class SessionSupervisor {
       await adapter.tagSession(key, tag, dirOf(dir));
       this.#spinOffs.closeTagging(key);
     },
-    [DELETE_SESSION]: async (adapter, key, dir) => {
-      await adapter.deleteSession(key, dirOf(dir));
+    [DELETE_SESSION]: async (adapter, key, dir, accountId) => {
+      try {
+        await adapter.deleteSession(key, dirOf(dir), accountId);
+      } catch (error) {
+        // Asked again of one deleted here, its answer late: a store with
+        // nothing left in it can't say that it is not there.
+        if (!(error instanceof StoreUnread && this.#deleted.has(key))) {
+          throw error;
+        }
+      }
+      this.#deleted.add(key);
       await this.#transcriptDeleted(key);
     },
     // Answered whole, with the harnesses it left out ({@link #control}).

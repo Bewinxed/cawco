@@ -142,6 +142,7 @@ import {
   codexCommandsOf,
   codexSkills,
   endsCompacted,
+  noRollout,
   runningCalls,
   turnHolding,
 } from "./codex-history";
@@ -641,17 +642,12 @@ const refusalOf = (
 /** The stored thread a session starts on, and where in it. */
 type Resume = NonNullable<SpawnPayload["resume"]>;
 
-/** How Codex refuses a thread its store holds no file of (Codex 0.180.0, `thread/resume` and `thread/fork`). */
-const NO_ROLLOUT = "no rollout found";
-
 /** How Codex refuses a message while it compacts, a turn none joins (0.180.0, `turn/start`). */
 const NOT_JOINED = "ActiveTurnNotSteerable";
 
 /** `error`, or the conversation gone when that is what Codex says (core relaunch.ts `conversationGone`). */
 const goneThread = (error: unknown): never => {
-  throw error instanceof Error && error.message.includes(NO_ROLLOUT)
-    ? conversationGone()
-    : error;
+  throw noRollout(error) ? conversationGone() : error;
 };
 
 /** Why CawCo ends a session's commands itself: it was interrupted, or its work item ended. */

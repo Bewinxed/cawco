@@ -66,11 +66,12 @@ import type {
 import { DAY_MS } from "@cawco/core/time";
 import { listingRead } from "./catalog-index";
 import {
-  type DirRead,
   indexConfigDir,
+  type StoredRead,
   transcriptIn,
   withSession,
 } from "./claude-entries";
+import { provenAbsent } from "./conversation-store";
 import { removeTree } from "./remove-tree";
 import { storeWork } from "./stores/client";
 
@@ -384,6 +385,59 @@ const letGo = async (entries: readonly string[]): Promise<void> => {
 export const dropKept = async (sessionId: string): Promise<void> =>
   letGo(await keptOf(sessionId));
 
+/** Every file config dir `dir` holds of conversation `sessionId` deleted, as it was `read`. */
+const deleteIn = async (
+  dir: string,
+  sessionId: string,
+  { index, stored }: StoredRead
+): Promise<void> => {
+  for (const entry of index.get(sessionId) ?? []) {
+    await removeTree(join(dir, entry));
+  }
+  // One in a project folder that is a link is none of the entries.
+  const linked = stored.has(sessionId)
+    ? await transcriptIn(dir, sessionId)
+    : null;
+  if (linked) {
+    await removeTree(join(dirname(linked), sessionId));
+    await removeTree(linked);
+  }
+};
+
+/**
+ * Conversation `sessionId` deleted, as the person asked: every file of it in
+ * every config dir here, and what is kept of it, so nothing brings it back.
+ * `accountId`: the account whose dir it is in. Found in no dir, it is done
+ * once that dir could have shown it, and waits while it can't
+ * (conversation-store.ts).
+ */
+export const deleteConversation = (
+  sessionId: string,
+  accountId: string | null | undefined
+): Promise<void> =>
+  withSession(sessionId, async () => {
+    const own =
+      accountId === undefined ? undefined : sessionConfigDir({ accountId });
+    const dirs = new Set([...claudeConfigDirs(), ...(own ? [own] : [])]);
+    const read = await storeWork("claude.entries", {
+      dirs: [...dirs],
+      sessions: [sessionId],
+    });
+    for (const [dir, one] of read) {
+      await deleteIn(dir, sessionId, one);
+    }
+    await dropKept(sessionId);
+    const looks = [...read];
+    if (!looks.some(([, { stored }]) => stored.has(sessionId))) {
+      provenAbsent(
+        "claude",
+        looks
+          .map(([dir, { failed, unread }]) => (dir === own ? unread : failed))
+          .find((why) => why !== undefined)
+      );
+    }
+  });
+
 /** Session `one`, whose work is over, given back to Claude Code's clean-up: put back whole where a sweep took something, and only then let go of. Nothing where its dir was not read whole (`unread`): what is put into the folder of a disk that is away is not where it belongs. */
 const release = async (
   one: StoredConversation,
@@ -471,7 +525,7 @@ const AT_ONCE = 8;
  */
 const lookedFor = (
   { keep: stay, over }: KeepConversationsRequest,
-  read: ReadonlyMap<string, DirRead>
+  read: ReadonlyMap<string, StoredRead>
 ): { found: string[]; lost: string[] } => {
   const dirs = [...read.values()];
   const readable = dirs.every((dir) => dir.failed === undefined);

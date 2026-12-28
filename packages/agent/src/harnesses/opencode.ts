@@ -171,6 +171,7 @@ import { CHROME_DEVTOOLS } from "../browser/door";
 import { textOf } from "../byte-names";
 import { toolVersion } from "../capabilities";
 import { dropExcluded, excludedIn, gitIn } from "../checkout-exclude";
+import { holdsNone, provenAbsent, type Unread } from "../conversation-store";
 import {
   every,
   later,
@@ -1513,6 +1514,28 @@ const sessionsOnMachine = async (
   }
 };
 
+/** Whether `error` is a server's word that it holds no session `sessionKey`, and no OpenCode database on the machine holds it either. */
+const isMissing = async (
+  sessionKey: string,
+  error: unknown
+): Promise<boolean> =>
+  notFound(error) && (await sessionsOnMachine({ id: sessionKey })).length === 0;
+
+/** Why the database session `sessionKey`'s server keeps can't say the session is not in it (conversation-store.ts): a server started while its disk was away made it anew, with none in it. */
+const opencodeStoreUnread = async (sessionKey: string): Promise<Unread> => {
+  const { account, view } = homeParts((await readHomes())[sessionKey] ?? "");
+  let home = opencodeDataDir();
+  if (view !== undefined) {
+    home = join(opencodeViewHome(view, account), "opencode");
+  } else if (account !== undefined) {
+    home = join(opencodeAccountHome(account), "opencode");
+  }
+  const database = join(home, "opencode.db");
+  return (await storeWork("opencode.holdsAny", database))
+    ? undefined
+    : holdsNone(database);
+};
+
 /**
  * Why a resume, a fork or a send of `sessionKey` failed, from the error its server
  * answered. A server that holds no such session (`notFound`), when no
@@ -1528,7 +1551,7 @@ const missingSession = async (
   error: unknown,
   what: string
 ): Promise<Error> =>
-  notFound(error) && (await sessionsOnMachine({ id: sessionKey })).length === 0
+  (await isMissing(sessionKey, error))
     ? conversationGone()
     : new Error(`${what}: ${errorText(error)}`, { cause: error });
 
@@ -8550,11 +8573,15 @@ class OpencodeHarness implements Harness<"opencode"> {
       );
     }
     assertOpencodeKey(sessionKey, "deleteSession");
-    await (
-      await this.#homeClient(sessionKey)
-    ).session.remove({
-      sessionID: sessionKey,
-    });
+    const client = await this.#homeClient(sessionKey);
+    try {
+      await client.session.remove({ sessionID: sessionKey });
+    } catch (error) {
+      if (!(await isMissing(sessionKey, error))) {
+        throw error;
+      }
+      provenAbsent("opencode", await opencodeStoreUnread(sessionKey));
+    }
     forgetBackground(sessionKey);
     await forgetCopies(sessionKey);
   }

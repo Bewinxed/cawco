@@ -81,6 +81,12 @@ import {
   type Skill,
 } from "@earendil-works/pi-coding-agent";
 import {
+  folderUnread,
+  isFolder,
+  provenAbsent,
+  type Unread,
+} from "../conversation-store";
+import {
   heldSkills,
   memoryState,
   pluginDirsAt,
@@ -1068,7 +1074,7 @@ export async function piSessionPath(
     unlessGone<Dirent[]>([])
   );
   for (const folder of folders) {
-    const there = folder.isDirectory()
+    const there = (await isFolder(root, folder))
       ? await sessionFileIn(join(root, folder.name), sessionKey)
       : undefined;
     if (there) {
@@ -1076,6 +1082,12 @@ export async function piSessionPath(
     }
   }
 }
+
+/** Why pi's store can't say a conversation is not in it (conversation-store.ts): its folder of session files, one folder down each. */
+const piStoreUnread = (): Promise<Unread> =>
+  folderUnread(join(piAgentDir(), "sessions"), 1, (name) =>
+    name.endsWith(".jsonl")
+  );
 
 /**
  * Session `sessionKey`'s file, filed in the folder pi keeps sessions for
@@ -1548,7 +1560,9 @@ export class PiProfile {
     const path = await piSessionPath(sessionKey, dir);
     if (path) {
       await rm(path, { force: true });
+      return;
     }
+    provenAbsent("pi", await piStoreUnread());
   }
   dispose(): Promise<void> {
     servicesPromise = null;

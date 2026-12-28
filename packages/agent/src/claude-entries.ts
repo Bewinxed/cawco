@@ -18,6 +18,7 @@ import {
 } from "@cawco/core/paths/claude";
 import { conversationGone, KindedError } from "@cawco/core/relaunch";
 import { harnessWords } from "@cawco/core/words/harness";
+import { holdsNone } from "./conversation-store";
 import { runPromise } from "./daemon-runtime";
 import { fromPromise } from "./rejected";
 
@@ -102,7 +103,7 @@ const rootEntryOwner = (
 };
 
 /** One config dir as one pass over it read it. */
-export interface DirRead {
+interface DirRead {
   /** The first look in it that failed, for any reason but nothing being there. */
   failed?: unknown;
   index: SessionIndex;
@@ -164,7 +165,7 @@ const readProjects = async (
     }
   }
   if (read.stored.size === 0) {
-    read.unread ??= `${projects} holds no conversations`;
+    read.unread ??= holdsNone(projects);
   }
 };
 
@@ -203,13 +204,18 @@ export const indexConfigDir = async (
   return index;
 };
 
+/** A {@link DirRead} as the stores thread answers it, its failure in words. */
+export interface StoredRead extends DirRead {
+  failed?: string;
+}
+
 /** Each of `dirs` as it was read, of `sessions` alone, each in one pass. Run on the stores thread (stores/ops.ts `claude.entries`): a machine's dirs hold thousands of project folders. */
 export const readForSessions = async (ask: {
   dirs: readonly string[];
   sessions: readonly string[];
-}): Promise<Map<string, DirRead>> => {
+}): Promise<Map<string, StoredRead>> => {
   const asked = new Set(ask.sessions);
-  const found = new Map<string, DirRead>();
+  const found = new Map<string, StoredRead>();
   for (const dir of ask.dirs) {
     const { failed, index, stored, unread } = await readConfigDir(dir);
     found.set(dir, {

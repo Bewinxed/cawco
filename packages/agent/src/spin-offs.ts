@@ -8,6 +8,7 @@
 import { detach } from "@cawco/core/detach";
 import type { HarnessKind } from "@cawco/core/harness/kinds";
 import { CAWCO_SCRATCH_TAG } from "@cawco/core/scratch-tag";
+import { StoreUnread } from "./conversation-store";
 import type { Harness } from "./harness";
 import { harness as harnessOf } from "./harnesses";
 import { gaugeTables } from "./memory";
@@ -79,9 +80,16 @@ export class SpinOffs {
       return;
     }
     const adapter = harnessOf(spinOff.harness);
-    if (await adapter?.getSessionInfo(spinOff.sessionId, spinOff.dir)) {
+    try {
       await adapter?.deleteSession(spinOff.sessionId, spinOff.dir);
       await this.#host.transcriptDeleted(spinOff.sessionId);
+    } catch (error) {
+      // One discarded before its first message may be in no store yet, and an
+      // empty store can't say so: its harness cleans up what it does hold.
+      if (!(error instanceof StoreUnread)) {
+        throw error;
+      }
+      console.warn(`[spin-offs] ${instanceId}: ${error.message}`);
     }
     this.#running.delete(instanceId);
   }

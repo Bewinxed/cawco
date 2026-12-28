@@ -5,9 +5,11 @@
  * once.
  */
 import { CLAUDE } from "@cawco/core/harness/claude";
+import type { HarnessKind } from "@cawco/core/harness/kinds";
 import type { InstanceStatus } from "@cawco/core/protocol";
-import { and, eq, isNotNull, isNull, ne, notInArray, or } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, not, or } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
+import { isReadonlyArrayNonEmpty } from "effect/Array";
 import { inArray } from "./in-array";
 import {
   instanceConversations,
@@ -34,7 +36,17 @@ export interface SessionConversation {
   workItemId: string | null;
 }
 
+/** A conversation a session's deletion takes, and where it is stored. */
+export interface OwnConversation {
+  /** The account it is stored for; null: the machine's own. */
+  accountId: string | null;
+  harness: HarnessKind;
+  sessionId: string;
+}
+
 export interface KeptConversationsDb {
+  /** Every conversation of session `instanceId`, the ones it went on from too, that no other session still has: one being deleted itself has none. */
+  readonly ofSession: (instanceId: string) => OwnConversation[];
   /** Every Claude conversation of the sessions on `machineId`, however long ago each ran, but of one being deleted: its deletion takes it. */
   readonly on: (machineId: string) => SessionConversation[];
   /** The conversations on `machineId` the person deleted. */
@@ -52,16 +64,77 @@ export const keptConversationsDb = (
     status: instances.status,
     workItemId: instances.workItemId,
   };
+  const deleting = inArray(instances.endIntent, [
+    "delete",
+    "delete-transcript",
+  ]);
   const standsOn = (machineId: string) =>
     and(
       eq(instances.machineId, machineId),
       eq(instances.machineRemoved, false),
-      or(
-        isNull(instances.endIntent),
-        notInArray(instances.endIntent, ["delete", "delete-transcript"])
-      )
+      or(isNull(instances.endIntent), not(deleting))
     );
+  /** Of the conversations `keys`, those a session other than `instanceId`, not being deleted itself, runs or went on from. */
+  const heldElsewhere = (
+    instanceId: string,
+    keys: readonly string[]
+  ): Set<string> => {
+    if (!isReadonlyArrayNonEmpty(keys)) {
+      return new Set();
+    }
+    const stays = and(
+      ne(instances.id, instanceId),
+      or(isNull(instances.endIntent), not(deleting))
+    );
+    return new Set(
+      [
+        ...db
+          .select({ sessionId: instances.sessionId })
+          .from(instances)
+          .where(and(inArray(instances.sessionId, keys), stays))
+          .all(),
+        ...db
+          .select({ sessionId: instanceConversations.sessionId })
+          .from(instanceConversations)
+          .innerJoin(
+            instances,
+            eq(instances.id, instanceConversations.instanceId)
+          )
+          .where(and(inArray(instanceConversations.sessionId, keys), stays))
+          .all(),
+      ].flatMap(({ sessionId }) => sessionId ?? [])
+    );
+  };
   return {
+    ofSession: (instanceId) => {
+      const all = [
+        ...db
+          .select({
+            accountId: instances.accountId,
+            harness: instances.harness,
+            sessionId: instances.sessionId,
+          })
+          .from(instances)
+          .where(eq(instances.id, instanceId))
+          .all(),
+        ...db
+          .select({
+            accountId: instanceConversations.accountId,
+            harness: instanceConversations.harness,
+            sessionId: instanceConversations.sessionId,
+          })
+          .from(instanceConversations)
+          .where(eq(instanceConversations.instanceId, instanceId))
+          .all(),
+      ].flatMap(({ sessionId, ...one }) =>
+        sessionId === null ? [] : [{ ...one, sessionId }]
+      );
+      const held = heldElsewhere(
+        instanceId,
+        all.map((one) => one.sessionId)
+      );
+      return all.filter((one) => !held.has(one.sessionId));
+    },
     on: (machineId) => [
       ...db
         .select({

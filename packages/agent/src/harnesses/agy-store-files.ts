@@ -34,6 +34,7 @@ import {
 } from "@cawco/core/paths/harnesses";
 import { writeStateFile } from "@cawco/core/state-file";
 import { Option, Schema, Semaphore } from "effect";
+import { folderUnread, type Unread } from "../conversation-store";
 import { agyCarryFile } from "./agy-carry";
 import { allAgyNotes, removeAgyNote } from "./agy-notes";
 import { LENGTH_DELIMITED, wireField, wireFields } from "./proto-wire";
@@ -320,6 +321,12 @@ export const unkeepAgyDeleted = async (
  */
 export const conversationDatabase = (store: AgyStore, id: string): string =>
   join(store.dir, "conversations", `${id}.db`);
+
+/** Why store `store` can't say a conversation is not in it (conversation-store.ts): its databases, one a conversation. */
+export const agyStoreUnread = (store: AgyStore): Promise<Unread> =>
+  folderUnread(join(store.dir, "conversations"), 0, (name) =>
+    name.endsWith(".db")
+  );
 
 /**
  * Every file agy, and CawCo beside it, keeps of conversation `id` in store

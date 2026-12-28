@@ -35,6 +35,7 @@ import type { TranscriptWindow, WindowAsk } from "@cawco/core/transcript-types";
 import { agyWords } from "@cawco/core/words/agy";
 import { beforeAccountGoes } from "../accounts";
 import { toolVersion } from "../capabilities";
+import { provenAbsent } from "../conversation-store";
 import { sessionFleetDenials, sessionFleetInstead } from "../denied-tools";
 import type { FleetPart } from "../fleet-parts";
 import {
@@ -67,7 +68,7 @@ import {
   bringAgyConversation,
   keepAgyConversations,
 } from "./agy-move";
-import { changeAgyPersonNote } from "./agy-notes";
+import { changeAgyPersonNote, readAgyNote } from "./agy-notes";
 import {
   adoptAgy,
   agyDenials,
@@ -83,7 +84,13 @@ import {
   findAgyConversation,
   listAgyConversations,
 } from "./agy-store";
-import { agyAccountIds, deleteAgyConversation } from "./agy-store-files";
+import {
+  accountStore,
+  agyAccountIds,
+  agyStoreUnread,
+  deleteAgyConversation,
+  ownStore,
+} from "./agy-store-files";
 import { FULL_CAPABILITIES } from "./capabilities";
 import { hostLastEnd } from "./host-line";
 import { keeperCustody, liveChild } from "./keeper-custody";
@@ -350,9 +357,18 @@ class AgyHarness implements Harness<"agy"> {
    * (agy-store-files.ts). One in agy's own home is the person's, which CawCo
    * never writes; one no store holds is gone already.
    */
-  async deleteSession(sessionKey: string): Promise<void> {
+  async deleteSession(
+    sessionKey: string,
+    _dir?: string,
+    accountId?: string | null
+  ): Promise<void> {
     const store = await findAgyConversation(sessionKey);
     if (!store) {
+      const named = accountId ?? (await readAgyNote(sessionKey)).accountId;
+      provenAbsent(
+        "agy",
+        await agyStoreUnread(named ? accountStore(named) : ownStore())
+      );
       return;
     }
     if (!store.accountId) {

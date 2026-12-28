@@ -194,7 +194,6 @@ import {
   CONTROL_COMMIT_MAKERS,
   CONTROL_FOLDER_FILES,
   CONTROL_FOLDER_WORK,
-  CONTROL_GET_SESSION_INFO,
   CONTROL_INTERRUPT,
   CONTROL_LIST_SESSIONS,
   CONTROL_MCP_FLEET_HEAL,
@@ -203,6 +202,7 @@ import {
   CONTROL_SET_PERMISSION_MODE,
   CONTROL_TRANSCRIPT_TURNS,
   DELETE_SESSION,
+  saysStoreUnread,
 } from "@cawco/core/session/controls";
 import { ORCHESTRATE } from "@cawco/core/session-control";
 import type {
@@ -7036,37 +7036,6 @@ export const createServer = (
       }
     }
   };
-  /** A session's stored transcript, as its machine looks it up. */
-  const lookupTranscript = (row: {
-    cwd: string;
-    harness: HarnessKind;
-    machineId: string;
-    sessionId: string;
-  }) =>
-    hubRead(
-      row.machineId,
-      CONTROL_GET_SESSION_INFO,
-      [row.sessionId, row.cwd],
-      "a transcript's lookup",
-      row.harness
-    );
-  /**
-   * Whether a transcript whose deletion did not say it went is gone after
-   * all: only a lookup the machine answered "none" says so.
-   */
-  const transcriptGone = async (
-    row: Parameters<typeof lookupTranscript>[0]
-  ): Promise<boolean> => {
-    const after = await lookupTranscript(row);
-    switch (after.kind) {
-      case "unanswered":
-        return false;
-      case "answered":
-        return after.value.ok && !after.value.result;
-      default:
-        throw unreachable(after);
-    }
-  };
   /**
    * The session `instanceId` goes on as, when its continuation runs on
    * `machineId` too and has not ended: what it left running there is that
@@ -7243,71 +7212,68 @@ export const createServer = (
     // stands (a hub restart drops notices of ended sessions, and the next
     // failure says it again); it goes when the deletion lands.
     deleteFailing: (row, error, attempts) => {
-      if (db.watchNotices().some((notice) => notice.instanceId === row.id)) {
-        return;
-      }
-      watchPort
-        .now()
-        ?.tellYou(
-          row,
-          harnessRefusedWords.notDeletedTitle,
-          harnessRefusedWords.notDeleted(
-            harnessSpec(row.harness).name,
-            machineName(row.machineId),
-            attempts,
-            error
-          )
+      const machine = machineName(row.machineId);
+      const [title, body] = saysStoreUnread(error)
+        ? [
+            harnessRefusedWords.deleteWaitsTitle,
+            harnessRefusedWords.deleteWaits(machine, error.message),
+          ]
+        : [
+            harnessRefusedWords.notDeletedTitle,
+            harnessRefusedWords.notDeleted(
+              harnessSpec(row.harness).name,
+              machine,
+              attempts,
+              error.message
+            ),
+          ];
+      const told = db
+        .watchNotices()
+        .some(
+          (notice) =>
+            notice.instanceId === row.id &&
+            `${notice.title}\n${notice.body}`.includes(title)
         );
+      if (!told) {
+        watchPort.now()?.tellYou(row, title, body);
+      }
     },
     deleteDone: (id) => watchPort.now()?.untell(id),
     deleteBegun: (id) => forgetConversation(id),
+    // Each conversation of it asked of its machine by its own id, whatever a
+    // listing says of it: its harness deletes every file it has of it, or
+    // throws why it can't yet, and it is asked again (session-lifecycle.ts).
     deleteTranscript: async (row) => {
-      const { sessionId } = row;
-      if (!sessionId) {
-        return true;
-      }
-      const stored = { ...row, sessionId };
-      const info = await lookupTranscript(stored);
-      switch (info.kind) {
-        case "unanswered":
-          throw new Error(
-            `Transcript lookup got no answer: ${silentWords(row.machineId, info)}.`
-          );
-        case "answered":
-          if (!info.value.ok) {
-            throw new Error(info.value.error ?? "Transcript lookup failed.");
+      for (const one of db.keptConversations.ofSession(row.id)) {
+        const result = await callAgent(
+          row.machineId,
+          DELETE_SESSION,
+          [one.sessionId, row.cwd, one.accountId],
+          one.harness
+        );
+        switch (result.kind) {
+          case "unanswered":
+            throw new Error(
+              `Transcript deletion got no answer: ${silentWords(row.machineId, result)}.`
+            );
+          case "answered": {
+            if (result.value.ok) {
+              break;
+            }
+            const failed = new Error(
+              result.value.error ?? "Transcript deletion failed."
+            );
+            // Nobody wrote in it, so its harness never stored it: a store
+            // with nothing in it can't say so, and nothing waits on that.
+            if (relaunchOf(row).kind === "fresh" && saysStoreUnread(failed)) {
+              break;
+            }
+            throw failed;
           }
-          break;
-        default:
-          throw unreachable(info);
+          default:
+            throw unreachable(result);
+        }
       }
-      if (!info.value.result) {
-        return true;
-      }
-      const result = await callAgent(
-        row.machineId,
-        DELETE_SESSION,
-        [sessionId, row.cwd],
-        row.harness
-      );
-      let failed: string;
-      switch (result.kind) {
-        case "unanswered":
-          failed = `Transcript deletion got no answer: ${silentWords(row.machineId, result)}.`;
-          break;
-        case "answered":
-          if (result.value.ok) {
-            return true;
-          }
-          failed = result.value.error ?? "Transcript deletion failed.";
-          break;
-        default:
-          throw unreachable(result);
-      }
-      if (await transcriptGone(stored)) {
-        return true;
-      }
-      throw new Error(failed);
     },
     refresh: (machineId) => {
       if (refreshingCustody.has(machineId) || !registry.agent(machineId)) {

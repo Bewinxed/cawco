@@ -360,7 +360,9 @@ interface ControlTable {
     ],
     ProviderSigninResult
   >;
-  deleteSession: Unread<[sessionKey: string, dir?: CatalogDir]>;
+  deleteSession: Unread<
+    [sessionKey: string, dir?: CatalogDir, accountId?: string | null]
+  >;
   fleetDelta: Entry<[delta: FleetDelta], FleetAck>;
   fleetMcpChanged: Entry<[changes: FleetMcpChange[]], FleetMcpTakeAnswer>;
   fleetMcpHeal: Entry<[names?: string[] | null], FleetMcpTakeAnswer>;

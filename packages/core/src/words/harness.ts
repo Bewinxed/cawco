@@ -196,6 +196,11 @@ export const harnessRefusedWords = {
   /** Its body: where, how often, the machine's last words, and that CawCo goes on trying. */
   notDeleted: (name: string, machine: string, tries: number, said: string) =>
     `${name} on ${machine} didn't delete this conversation's stored transcript in ${tries} tries. The last said: ${said}${SENTENCE_END.test(said) ? "" : "."} It is retried every few minutes.`,
+  /** Needs you's notice for a deletion that waits as the conversation's files can't be read now: its title. */
+  deleteWaitsTitle: "A conversation isn't deleted yet",
+  /** Its body: where, why in the machine's words, and that it is done by itself. */
+  deleteWaits: (machine: string, said: string) =>
+    `On ${machine}, ${said}${SENTENCE_END.test(said) ? "" : "."} The conversation is deleted as soon as they can be.`,
   unread: (name: string, machine: string) =>
     `This conversation is kept by ${name} on ${machine}, and CawCo reads it only through a copy of ${name} it runs, so it shows here once CawCo runs ${name} there.`,
   /**

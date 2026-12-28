@@ -283,6 +283,16 @@ export const signInsInUse = (): Promise<SignInRow[]> =>
 
 /** Every read the loop may ask of OpenCode's databases, by name. */
 export const opencodeReads = {
+  /** Whether the database at `path` holds any session. */
+  holdsAny: (path: string): Promise<boolean> =>
+    readDbOrFail<boolean>(
+      path,
+      false,
+      (db) =>
+        holdsSessions(db) &&
+        db.query("SELECT 1 FROM session_v2 LIMIT 1").get() !== null
+    ),
+
   /**
    * OpenCode's own sign-ins as their rows stand: each one's id and when it
    * last changed (a sign-in, a refresh, a switch, a removal all move it),

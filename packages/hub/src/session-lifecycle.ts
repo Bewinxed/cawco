@@ -8,6 +8,7 @@ import {
   type SessionEndIntent,
   type StopPayload,
 } from "@cawco/core/protocol";
+import { saysStoreUnread } from "@cawco/core/session/controls";
 import type { DbShape } from "./db";
 
 interface Snapshot {
@@ -33,13 +34,16 @@ export const createSessionLifecycle = (ports: {
   db: DbShape;
   send: (machineId: string, payload: StopPayload) => boolean;
   restore: (row: InstanceRow) => void;
-  deleteTranscript: (row: InstanceRow) => Promise<boolean>;
+  /** Every conversation of `row` deleted on its machine; throws why, while any is not. */
+  deleteTranscript: (row: OwnedRow) => Promise<void>;
   /**
    * A transcript's deletion that has failed {@link DELETE_TOLD_AFTER} times
-   * in a row, with the last failure's words: said to the person (server.ts,
-   * a notice in Needs you), once while it stands.
+   * in a row, or that waits on a disk the machine can't read now (core
+   * `saysStoreUnread`), from its first try, as nothing else says its file is
+   * still there: said to the person (server.ts, a notice in Needs you), once
+   * while it stands.
    */
-  deleteFailing: (row: InstanceRow, error: string, attempts: number) => void;
+  deleteFailing: (row: InstanceRow, error: Error, attempts: number) => void;
   /** That deletion landed: what was said of it goes. */
   deleteDone: (id: string) => void;
   /**
@@ -80,13 +84,9 @@ export const createSessionLifecycle = (ports: {
     deleting.add(row.id);
     ports
       .deleteTranscript(row)
-      .then((done) => {
+      .then(() => {
         const current = ports.db.ownedInstance(row.id, row.machineId);
-        if (!done) {
-          throw new Error("The machine refused to delete the transcript.");
-        }
         if (
-          done &&
           current?.endIntent === "delete-transcript" &&
           current.endConfirmedAt &&
           generation(current) === generation(row)
@@ -96,15 +96,16 @@ export const createSessionLifecycle = (ports: {
           ports.changed(row.machineId, row.id);
         }
       })
-      .catch((error: unknown) => {
-        const words = error instanceof Error ? error.message : String(error);
-        ports.db.noteEndFailure(row.id, words);
+      .catch((failure: unknown) => {
+        const error =
+          failure instanceof Error ? failure : new Error(String(failure));
+        ports.db.noteEndFailure(row.id, error.message);
         // Stored and retried (the row's end intent, its attempts and next
         // try), so a hub restart or a machine away for a day only delays
         // it; past a few tries it is said, as no deletion is quietly owed.
         const attempts = ports.db.ownedInstance(row.id)?.endAttempts ?? 0;
-        if (attempts >= DELETE_TOLD_AFTER) {
-          ports.deleteFailing(row, words, attempts);
+        if (attempts >= DELETE_TOLD_AFTER || saysStoreUnread(error)) {
+          ports.deleteFailing(row, error, attempts);
         }
         ports.changed(row.machineId);
       })
