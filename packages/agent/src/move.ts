@@ -45,15 +45,15 @@ import {
   type MoveSnapshotRequest,
   type MoveSnapshotResult,
 } from "@cawco/core/move";
-import { lastOutput } from "@cawco/core/output-tail";
 import { isSecretFileName } from "@cawco/core/paths/host-policy";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
-import { GIT_LOCALE } from "@cawco/core/safe-git";
+import { type Ran, runCaptured, runLive } from "@cawco/core/run-captured";
+import { GIT_LOCALE, GIT_STALL_RULE } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
 import { shortId } from "@cawco/core/short-id";
 import { writeStateFile } from "@cawco/core/state-file";
 import { HOUR_MS } from "@cawco/core/time";
-import type { Subprocess } from "bun";
+import { unhandled } from "@cawco/core/unhandled";
 import { Effect, Fiber, Schema } from "effect";
 import type { AgentPorts } from "./agent-ports";
 import { runFork, runPromise } from "./daemon-runtime";
@@ -61,6 +61,7 @@ import { holdingRemote, withoutCredential } from "./git/hub-credential";
 import { hubGitEnv, hubRepo, hubRepoOf } from "./git/hub-remote";
 import { keepBothIn } from "./git/keep-both";
 import { LFS_FILTERS } from "./git/lfs";
+import { gitQuietWords } from "./git/run";
 import { configEnv, useHubCredentialHelper } from "./git-credential";
 import { declaredLfs, outsideLfs, STANDING } from "./host-lfs";
 import { madeStanding, recordMade } from "./made-folders";
@@ -155,8 +156,8 @@ class StepFailed extends Schema.TaggedError<StepFailed>()("StepFailed", {
 }
 
 interface Run {
-  cancelled: boolean;
-  children: Set<Subprocess>;
+  /** Aborted by a Cancel: what the step runs ends. */
+  cancel: AbortController;
   promise: Promise<unknown>;
   stage: string;
 }
@@ -214,8 +215,7 @@ const runStep = <T>(
   const start = async (): Promise<T> => {
     const run: Run = {
       stage,
-      cancelled: false,
-      children: new Set(),
+      cancel: new AbortController(),
       promise: Promise.resolve(),
     };
     runs.set(jobId, run);
@@ -223,7 +223,7 @@ const runStep = <T>(
       console.info(`[move] ${job} ${stage}: started`);
       try {
         const result = await work(run);
-        if (run.cancelled) {
+        if (run.cancel.signal.aborted) {
           throw new MoveCancelled();
         }
         answered.set(jobId, { at: Date.now(), result });
@@ -231,7 +231,7 @@ const runStep = <T>(
         return result;
       } catch (error) {
         console.warn(
-          `[move] ${job} ${stage}: ${run.cancelled ? "cancelled" : `failed: ${withoutCredential(error instanceof Error ? error.message : String(error)).replaceAll("\n", " — ")}`}`
+          `[move] ${job} ${stage}: ${run.cancel.signal.aborted ? "cancelled" : `failed: ${withoutCredential(error instanceof Error ? error.message : String(error)).replaceAll("\n", " — ")}`}`
         );
         throw error;
       } finally {
@@ -253,25 +253,10 @@ export const moveCancel = async (
   if (!run) {
     return { stopped: false };
   }
-  run.cancelled = true;
-  for (const child of run.children) {
-    child.kill("SIGTERM");
-  }
-  const late = setTimeout(() => {
-    for (const child of run.children) {
-      child.kill("SIGKILL");
-    }
-  }, 5000);
+  run.cancel.abort();
   await run.promise.catch(() => undefined);
-  clearTimeout(late);
   return { stopped: true, stage: run.stage };
 };
-
-interface Ran {
-  code: number;
-  stderr: string;
-  stdout: string;
-}
 
 const LINE_BREAKS = /[\r\n]+/u;
 
@@ -283,9 +268,12 @@ const lastLine = (text: string): string =>
     .at(-1) ?? "";
 
 /**
- * Runs `argv` in `cwd` as part of `run`: a Cancel kills it. stdout is kept
- * whole (git's answers are small); stderr's tail is kept, and each chunk is
- * handed to `onStderr` as it arrives (git's progress).
+ * Runs `argv`, a git command, in `cwd` as part of `run`, for as long as it
+ * writes or works (core run-captured.ts `runLive`): a Cancel ends it with
+ * everything it started, and so does a quiet spell (a remote that does not
+ * answer), which its stderr then says. `onLine` hears each line it writes
+ * as it comes (git's progress). git-lfs writes its progress too, so a live
+ * transfer of large files is heard.
  */
 const exec = async (
   run: Run | undefined,
@@ -296,58 +284,43 @@ const exec = async (
     discardStdout?: boolean;
     env?: Record<string, string>;
     input?: string;
-    onStderr?: (text: string) => void;
+    onLine?: (text: string) => void;
   }
 ): Promise<Ran> => {
-  if (run?.cancelled) {
+  const cancel = run?.cancel.signal;
+  if (cancel?.aborted) {
     throw new MoveCancelled();
   }
-  // The process is the run's while it lives (a Cancel kills it), and is
-  // killed if reading it fails before it exits.
-  const { code, stdout, stderr } = await runPromise(
-    Effect.acquireUseRelease(
-      Effect.sync(() => {
-        const child = Bun.spawn(argv, {
-          cwd: options.cwd,
-          env: options.env ?? plainEnv(),
-          stdin:
-            options.input === undefined ? "ignore" : new Blob([options.input]),
-          stdout: options.discardStdout ? "ignore" : "pipe",
-          stderr: "pipe",
-        });
-        run?.children.add(child);
-        return child;
-      }),
-      (child) =>
-        Effect.promise(async () => {
-          const decoder = new TextDecoder();
-          let tail = "";
-          const reading = (async () => {
-            for await (const chunk of child.stderr) {
-              const text = decoder.decode(chunk, { stream: true });
-              tail = lastOutput(tail + text);
-              options.onStderr?.(text);
-            }
-          })();
-          const out = child.stdout
-            ? await new Response(child.stdout).text()
-            : "";
-          await reading;
-          return { code: await child.exited, stdout: out, stderr: tail };
-        }),
-      (child) =>
-        Effect.sync(() => {
-          run?.children.delete(child);
-          if (child.exitCode === null) {
-            child.kill("SIGKILL");
-          }
-        })
-    )
-  );
-  if (run?.cancelled) {
+  const ran = await runLive(argv, {
+    cwd: options.cwd,
+    env: {
+      ...(options.env ?? plainEnv()),
+      ...GIT_STALL_RULE,
+      GIT_LFS_FORCE_PROGRESS: "1",
+    },
+    keep: options.discardStdout ? "tail" : "whole",
+    ...(options.input === undefined ? {} : { input: options.input }),
+    ...(options.onLine ? { line: options.onLine } : {}),
+    ...(cancel ? { signal: cancel } : {}),
+  }).catch((error: unknown) => {
+    throw cancel?.aborted ? new MoveCancelled() : error;
+  });
+  if (cancel?.aborted) {
     throw new MoveCancelled();
   }
-  return { code, stdout, stderr };
+  switch (ran.kind) {
+    case "answered":
+      return ran.value;
+    case "unanswered":
+      return {
+        code: 128,
+        signalCode: null,
+        stdout: "",
+        stderr: gitQuietWords(argv[1] ?? "", ran.after),
+      };
+    default:
+      return unhandled("read", ran);
+  }
 };
 
 /** git's stdout, or the step fails with `message` and git's last line. */
@@ -559,10 +532,9 @@ const lfsTracked = async (
   if (paths.length === 0) {
     return new Set();
   }
-  const ran = await exec(
-    undefined,
+  const ran = await runCaptured(
     ["git", ...gitDir, "check-attr", "-z", "--stdin", "filter"],
-    { cwd, input: `${paths.join("\0")}\0` }
+    { cwd, env: plainEnv(), input: `${paths.join("\0")}\0` }
   );
   const parts = entries(ran.stdout);
   const tracked = new Set<string>();
@@ -1180,17 +1152,14 @@ const lfsOf = (cwd: string, commit: string): Promise<MoveLfsResult> =>
  * so a retry removes only this job's partial clone.
  */
 /** git's clone progress as bytes received: "Receiving objects:  42% (3812/9071), 140.00 MiB | …". */
-const receivedBytes = (text: string): number | undefined => {
-  let bytes: number | undefined;
-  for (const line of text.split("\r")) {
-    if (line.includes("Receiving objects")) {
-      const [first] = line.matchAll(PROGRESS_BYTES);
-      if (first) {
-        bytes = Math.round(Number(first[1]) * (UNIT[first[2]] ?? 1));
-      }
-    }
+const receivedBytes = (line: string): number | undefined => {
+  if (!line.includes("Receiving objects")) {
+    return;
   }
-  return bytes;
+  const [first] = line.matchAll(PROGRESS_BYTES);
+  return first
+    ? Math.round(Number(first[1]) * (UNIT[first[2]] ?? 1))
+    : undefined;
 };
 
 /**
@@ -1374,8 +1343,8 @@ const cloneStep = (
               : outsideEnv(request.cloneUrl, request.remoteBasic)),
             GIT_LFS_SKIP_SMUDGE: "1",
           },
-          onStderr: (text) => {
-            received = receivedBytes(text) ?? received;
+          onLine: (line) => {
+            received = receivedBytes(line) ?? received;
             feed.push({
               kind: "move_progress",
               jobId,

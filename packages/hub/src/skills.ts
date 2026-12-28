@@ -406,22 +406,13 @@ export const downloadRepo = (
   const store = join(work, "repo.git");
   // One `git` child per step, run while it lives (core run-captured.ts
   // `runLive`), and ended with its group when it goes quiet or whatever
-  // interrupts the fetch lets it go. A stalled transfer ends itself by
-  // git's own rule over the same quiet spell (`http.lowSpeedTime`).
+  // interrupts the fetch lets it go.
   const git = (step: string, args: string[]) =>
     fetchStep((signal) =>
-      runLive(
-        safeGitArgv([
-          `--git-dir=${store}`,
-          "-c",
-          "http.lowSpeedLimit=1",
-          "-c",
-          `http.lowSpeedTime=${secondsOf(QUIET_MS)}`,
-          step,
-          ...args,
-        ]),
-        { env: { ...process.env, ...SAFE_GIT_ENV }, signal }
-      )
+      runLive(safeGitArgv([`--git-dir=${store}`, step, ...args]), {
+        env: { ...process.env, ...SAFE_GIT_ENV },
+        signal,
+      })
     ).pipe(
       Effect.flatMap((ran) => {
         if (ran.kind === "unanswered") {

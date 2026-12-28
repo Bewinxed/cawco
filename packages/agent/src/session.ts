@@ -255,7 +255,7 @@ import {
 } from "./folder-changes";
 import type { FrameSink } from "./frame-sink";
 import { runFs } from "./fs";
-import { hostGit } from "./git/run";
+import { gitLive, hostGit } from "./git/run";
 import type {
   CarryHost,
   Harness,
@@ -6931,20 +6931,19 @@ async function cloneRepo({
   }
 
   await makeFolder(parent);
-  const cloned = await hostGit(parent, [
+  await gitLive()(
+    parent,
     "clone",
-    // Its progress is no part of why it failed.
-    "--quiet",
     "--single-branch",
     "--",
     repo.trim(),
-    target,
-  ]);
-  if (cloned.exitCode !== 0) {
+    target
+  ).catch((error: unknown) => {
     throw new Error(
-      `Could not clone ${repo}: ${tail(cloned.stderr.toString())}`
+      `Could not clone ${repo}: ${tail(error instanceof Error ? error.message : String(error))}`,
+      { cause: error }
     );
-  }
+  });
   return target;
 }
 

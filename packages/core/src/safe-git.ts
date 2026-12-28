@@ -10,7 +10,8 @@
  *   pager, a repository's own alternates' refs command ({@link
  *   ALTERNATE_REFS}).
  * - {@link SAFE_GIT_ENV} is what git reads before any config: pager, editors,
- *   askpass.
+ *   askpass, and when a transfer that stopped moving ends ({@link
+ *   GIT_STALL_RULE}).
  * - {@link repositoryConfigProblem} holds a repository's own config to the
  *   keys a checkout needs ({@link ALLOWED_KEYS}); a key past them (a filter
  *   or diff driver, a credential helper, `core.sshCommand`, an include) means
@@ -33,7 +34,9 @@
  */
 import "./git-repository-env";
 import { join } from "node:path";
+import { QUIET_MS } from "./bounded";
 import { shellQuote } from "./shell-quote";
+import { secondsOf } from "./time";
 
 /**
  * How git lists the commits a borrowed store's refs name: git's own default
@@ -78,8 +81,22 @@ export const SAFE_GIT_FLAGS: readonly string[] = [
 export const GIT_LOCALE: Readonly<Record<string, string>> = { LC_ALL: "C" };
 
 /**
- * What git reads from its environment before any config, and {@link
- * GIT_LOCALE}. Each program is named bare, found by the OS's own lookup on
+ * git's own stall rule: an http transfer that moves under a byte a second
+ * for the quiet spell ends itself, "Operation too slow"
+ * (git-config(1) `http.lowSpeedLimit`, `http.lowSpeedTime`). It counts from
+ * the connection being up; the wait for that is `runLive`'s to end
+ * (process-identity.ts `treeCpuTimes`). In {@link SAFE_GIT_ENV}, and in
+ * each environment built without it whose git reaches a remote (a move's, a
+ * GitHub push's).
+ */
+export const GIT_STALL_RULE: Readonly<Record<string, string>> = {
+  GIT_HTTP_LOW_SPEED_LIMIT: "1",
+  GIT_HTTP_LOW_SPEED_TIME: String(secondsOf(QUIET_MS)),
+};
+
+/**
+ * What git reads from its environment before any config, {@link
+ * GIT_LOCALE} and {@link GIT_STALL_RULE}. Each program is named bare, found by the OS's own lookup on
  * the PATH git runs with, as `true` is in every OS's; its answer, no
  * password, is the same wherever it is.
  */
@@ -90,6 +107,7 @@ export const SAFE_GIT_ENV: Readonly<Record<string, string>> = {
   GIT_ASKPASS: "true",
   GIT_TERMINAL_PROMPT: "0",
   ...GIT_LOCALE,
+  ...GIT_STALL_RULE,
 };
 
 /**

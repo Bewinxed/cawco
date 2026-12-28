@@ -107,6 +107,7 @@ import {
   urlOrigin,
 } from "./git/lfs";
 import { oldHistoryIn } from "./git/old-history";
+import { gitQuietWords } from "./git/run";
 import { hubOrigins } from "./git-credential";
 import { hostGh } from "./host-gh";
 import {
@@ -507,7 +508,7 @@ const runOnHost = async (
 ): Promise<HostRun> => {
   const run = inCopySync(ref.id, ref.path, safeGitArgv([...args]));
   // @limit external: git's own command words: `git lfs <command>` is two, every other `git <command>` one
-  const what = `git ${args.slice(0, args[0] === "lfs" ? 2 : 1).join(" ")}`;
+  const command = args.slice(0, args[0] === "lfs" ? 2 : 1).join(" ");
   const ran = await runLive(run.argv, {
     cwd: run.cwd,
     env: {
@@ -538,7 +539,7 @@ const runOnHost = async (
       return {
         code: 128,
         out: "",
-        err: `cawco: ${what} wrote nothing and did no work for ${secondsOf(QUIET_MS)} s, so it was stopped, with every process it had started.`,
+        err: `cawco: ${gitQuietWords(command, ran.after)}, so it was stopped, with every process it had started.`,
         silent: true,
       };
     default:

@@ -27,7 +27,9 @@ import { withoutCredential } from "./hub-credential";
  * holds a key past the allowlist, or its alternates file names a store but
  * its recorded object pool: the workspace writes both. A
  * place is a person's own folder, whose config is theirs, and
- * is never refused. `stdin`, text or a file, is fed to git when given.
+ * is never refused. `stdin`, text or a file, is fed to git when given. For
+ * git's local commands: one that reaches a remote is waited on by
+ * {@link gitLive}, which lets a silent one go.
  */
 export const hostGit = async (
   dir: string,
@@ -53,18 +55,6 @@ export const hostGit = async (
     .nothrow();
 };
 
-/** Runs git, answering its stdout; its stderr is the error. */
-const git = async (dir: string, ...args: string[]): Promise<string> => {
-  const run = await hostGit(dir, args);
-  if (run.exitCode !== 0) {
-    throw new Error(`git ${args[0]} failed: ${run.stderr.toString().trim()}`);
-  }
-  return run.text().trim();
-};
-
-/** A git runner: the host's own, or a workspace creation's ({@link gitLive}). */
-type GitRunner = typeof git;
-
 const SYMREF_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
 
 /**
@@ -73,7 +63,7 @@ const SYMREF_HEAD = /^ref: refs\/heads\/(\S+)\tHEAD$/mu;
  * the remote rather than read off a local ref that may never have been set or
  * may have gone stale.
  */
-const remoteDefault = async (dir: string, run: GitRunner): Promise<string> => {
+const remoteDefault = async (dir: string, run: Git): Promise<string> => {
   const remote = await run(dir, "ls-remote", "--symref", "origin", "HEAD");
   const branch = SYMREF_HEAD.exec(remote)?.[1];
   if (!branch) {
@@ -90,7 +80,7 @@ const remoteDefault = async (dir: string, run: GitRunner): Promise<string> => {
  */
 export const fetchDefaultBranch = async (
   dir: string,
-  run: GitRunner = git,
+  run: Git,
   known?: string
 ): Promise<string> => {
   const base = known ?? (await remoteDefault(dir, run));
@@ -135,23 +125,29 @@ export interface CopyRunner {
   run: CopyRun;
 }
 
-/** git's own stall rule for a transfer: one that moves under a byte a second for the quiet spell is let go by git itself ({@link gitLive}). */
-const STALL_FLAGS = [
-  "-c",
-  "http.lowSpeedLimit=1",
-  "-c",
-  `http.lowSpeedTime=${QUIET_MS / 1000}`,
-];
+/** The subcommands that reach a remote, each with the flags it is run with so its transfer is heard as it moves (`ls-remote` has none). */
+const REACHES_REMOTE: ReadonlyMap<string, readonly string[]> = new Map([
+  ["clone", ["--progress"]],
+  ["fetch", ["--progress"]],
+  ["ls-remote", []],
+  ["pull", ["--progress"]],
+  ["push", ["--progress"]],
+]);
 
-/** The subcommands that reach a remote, run with `--progress` so their transfer is heard as it moves. */
-const TRANSFERS = new Set(["clone", "fetch", "pull", "push"]);
+/** What is said of a `git <command>` let go after `after` ms of quiet: that origin does not answer, when it reaches one. */
+export const gitQuietWords = (command: string, after: number): string =>
+  REACHES_REMOTE.has(command)
+    ? gitWaitWords.originSilent(command, secondsOf(after))
+    : gitWaitWords.gitQuiet(command, secondsOf(after));
+
+/** How curl says git's own stall rule ended a transfer (safe-git.ts `GIT_STALL_RULE`; curl lib/speedcheck.c). */
+const STALLED = /Operation too slow\. Less than/u;
 
 /**
  * git on this host as `safe-git.ts` says, its stdout trimmed, for as long
  * as it writes or works (core run-captured.ts `runLive`: each chunk it
  * writes, and its CPU time, are its signs of life); a transfer with
- * `--progress`, so it is heard as it moves, and under git's own stall rule
- * ({@link STALL_FLAGS}). `env` in place of the host's (the hub's
+ * `--progress`, so it is heard as it moves. `env` in place of the host's (the hub's
  * credential, env-only); in a workspace's copy as `access` reaches it
  * (../workspace.ts `accessOf`) when given; `input` its stdin. git's stderr,
  * credential taken out, is the error.
@@ -163,11 +159,8 @@ export const gitLive =
     input?: string
   ): Git =>
   async (root, ...args) => {
-    const [command, ...rest] = args;
-    const heard =
-      command !== undefined && TRANSFERS.has(command)
-        ? [...STALL_FLAGS, command, "--progress", ...rest]
-        : args;
+    const [command = "", ...rest] = args;
+    const heard = [command, ...(REACHES_REMOTE.get(command) ?? []), ...rest];
     const run = access
       ? access.run(root, safeGitArgv(heard))
       : { argv: safeGitArgv(heard), cwd: root };
@@ -183,7 +176,7 @@ export const gitLive =
     });
     if (ran.kind === "unanswered") {
       throw new GitDidNotRun({
-        message: gitWaitWords.gitQuiet(String(command), secondsOf(ran.after)),
+        message: gitQuietWords(command, ran.after),
       });
     }
     const { code, signalCode, stdout, stderr } = ran.value;
@@ -191,6 +184,9 @@ export const gitLive =
       throw new GitDidNotRun({
         message: `git ${command} was ended by ${signalCode}`,
       });
+    }
+    if (code !== 0 && STALLED.test(stderr)) {
+      throw new GitDidNotRun({ message: gitQuietWords(command, QUIET_MS) });
     }
     if (code !== 0) {
       throw new GitExited({

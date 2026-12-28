@@ -346,6 +346,9 @@ export const watchTreeCpu = (
 /** The environment variable a run's stdin text rides to the shell that pipes it in ({@link runLive}). */
 const INPUT_VARIABLE = "CAWCO_RUN_INPUT";
 
+/** Where a line ends: a progress line is ended by the `\r` that draws the next one over it. */
+const LINE_END = /\r\n|\r|\n/u;
+
 /** A stream read to its end, `heard` told of each chunk and `line` of each line as they come, kept whole or as its tail. */
 const readHeard = async (
   stream: ReadableStream<Uint8Array>,
@@ -361,7 +364,7 @@ const readHeard = async (
     if (!line) {
       return;
     }
-    const lines = (partial + text).split("\n");
+    const lines = (partial + text).split(LINE_END);
     partial = lastOutput(lines.pop() ?? "");
     for (const one of lines) {
       line(one);
@@ -390,7 +393,7 @@ const readHeard = async (
  * `input` is what it reads on stdin (none, it reads nothing); `keep`
  * "tail" keeps the last `OUTPUT_TAIL_KEPT` characters of each stream,
  * "whole" (the default) all of it; `line` hears each line of either stream
- * as it comes.
+ * as it comes, a progress line ({@link LINE_END}) as it is drawn over.
  */
 export const runLive = async (
   argv: readonly string[],

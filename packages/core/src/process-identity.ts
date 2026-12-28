@@ -1579,6 +1579,7 @@ export async function cpuTimeUsed(pid: number): Promise<number | undefined> {
 
 /** A process as {@link treeCpuTimes} reads it. */
 interface CpuRow {
+  comm: string;
   cpu: () => number | undefined;
   /** What its children that have ended used, and theirs. */
   ended: () => number | undefined;
@@ -1587,10 +1588,27 @@ interface CpuRow {
   ppid: number;
 }
 
+/** git's http helper, `git-remote-http` or `git-remote-https`, as the kernel names it (Linux keeps 15 characters of a name). */
+const GIT_HTTP_HELPER = "git-remote-http";
+
+/**
+ * Linux: the time `pid` has spent on a CPU, in microseconds, from the
+ * nanoseconds `/proc/<pid>/schedstat` opens with (kernel.org,
+ * scheduler/sched-stats, "/proc/<pid>/schedstat"). Undefined on a kernel
+ * that keeps none.
+ */
+const linuxOnCpu = async (pid: number): Promise<number | undefined> => {
+  const [nanoseconds] = (
+    await readFile(`/proc/${pid}/schedstat`, "utf8").catch(() => "")
+  ).split(" ");
+  return nanoseconds ? Number(nanoseconds) / 1000 : undefined;
+};
+
 /** Every process on the machine with the CPU time it has used. */
 const readCpuRows = async (): Promise<CpuRow[]> => {
   if (process.platform !== "linux") {
     return darwinKinfos().map((info) => ({
+      comm: info.comm,
       pid: info.pid,
       ppid: info.ppid,
       pgid: info.pgid,
@@ -1600,7 +1618,8 @@ const readCpuRows = async (): Promise<CpuRow[]> => {
   }
   const read = await Promise.all(
     (await linuxPids()).map(async (pid): Promise<CpuRow | undefined> => {
-      const fields = (await linuxStat(pid))?.fields;
+      const stat = await linuxStat(pid);
+      const fields = stat?.fields;
       if (fields?.[14] === undefined) {
         return;
       }
@@ -1611,16 +1630,49 @@ const readCpuRows = async (): Promise<CpuRow[]> => {
           ((Number(fields[at]) + Number(fields[at + 1])) * 1_000_000) /
           LINUX_TICKS_PER_SECOND
       );
+      const comm = stat?.comm ?? "";
+      // A slow transfer uses less than a tick in a quiet spell.
+      const onCpu = comm.startsWith(GIT_HTTP_HELPER)
+        ? await linuxOnCpu(pid)
+        : undefined;
       return {
+        comm,
         pid,
         ppid: Number(fields[1]),
         pgid: Number(fields[2]),
-        cpu: () => used,
+        cpu: () => onCpu ?? used,
         ended: () => ended,
       };
     })
   );
   return read.filter((row): row is CpuRow => row !== undefined);
+};
+
+/**
+ * Whether `row` is git's http helper with nothing brought yet: no git runs
+ * beside it to take in a fetch (`index-pack`, `unpack-objects`, a child of
+ * the git that started it) or under it to send a push (`send-pack`). It
+ * polls its connection every 50 ms (git http.c `run_active_slot`), so one
+ * whose server never answers uses about 1 ms of CPU a second for the 300 s
+ * curl gives a connection, which git has no setting for (measured
+ * 2026-12-28, git 2.56.1). That polling is no work. Once a transfer runs, its
+ * CPU time counts at every look, so git's own stall rule is what ends one
+ * that stops (safe-git.ts `GIT_STALL_RULE`).
+ */
+const onlyPolls = (
+  row: CpuRow,
+  children: ReadonlyMap<number, readonly CpuRow[]>
+): boolean => {
+  if (!row.comm.startsWith(GIT_HTTP_HELPER)) {
+    return false;
+  }
+  // git starts `git remote-https`, which starts the helper.
+  const beside = [...children.values()].find((started) =>
+    started.some(({ pid }) => pid === row.ppid)
+  );
+  return ![...(children.get(row.pid) ?? []), ...(beside ?? [])].some(
+    ({ comm, pid }) => comm === "git" && pid !== row.ppid
+  );
 };
 
 /** How long one read of the machine's processes answers every tree asked of it: far inside the beat a tree is watched at (bounded.ts `BEAT_MS`, 15 s). */
@@ -1652,28 +1704,28 @@ const sharedCpuRows = (): Promise<CpuRow[]> => {
  * within the last second ({@link sharedCpuRows}). Empty when none is left.
  * `withEnded` adds to each what its children that have ended used: a command
  * that begins and ends between two looks shows in no other way.
+ *
+ * git's http helper still waiting on its server is left out ({@link onlyPolls}).
  */
 export async function treeCpuTimes(
   leader: number,
   withEnded = false
 ): Promise<Map<number, number>> {
   const rows = await sharedCpuRows();
-  const children = new Map<number, number[]>();
-  for (const row of rows) {
-    children.set(row.ppid, [...(children.get(row.ppid) ?? []), row.pid]);
-  }
+  const children = Map.groupBy(rows, (row) => row.ppid);
   const under = new Set(
     rows.filter((row) => row.pgid === leader).map((row) => row.pid)
   );
   under.add(leader);
   for (const pid of under) {
     for (const child of children.get(pid) ?? []) {
-      under.add(child);
+      under.add(child.pid);
     }
   }
   const times = new Map<number, number>();
   for (const row of rows) {
-    const used = under.has(row.pid) ? row.cpu() : undefined;
+    const used =
+      under.has(row.pid) && !onlyPolls(row, children) ? row.cpu() : undefined;
     if (used !== undefined) {
       times.set(row.pid, used + (withEnded ? (row.ended() ?? 0) : 0));
     }

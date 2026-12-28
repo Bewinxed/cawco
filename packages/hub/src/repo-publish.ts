@@ -27,7 +27,7 @@
 import { boundedRead } from "@cawco/core/effect/bounded";
 import { type HubRepoKey, hubRepoSegment } from "@cawco/core/hub-repo";
 import type { ProjectSettingChange } from "@cawco/core/permission-presentation";
-import { GIT_LOCALE } from "@cawco/core/safe-git";
+import { GIT_LOCALE, GIT_STALL_RULE } from "@cawco/core/safe-git";
 import { shortSha } from "@cawco/core/short-id";
 import { secondsOf } from "@cawco/core/time";
 import { CONTROL_PLACE_PUSH } from "@cawco/core/workspace/controls";
@@ -272,6 +272,7 @@ export const createRepoPublish = ({
                 PATH: startedPath(),
                 HOME: process.env.HOME ?? "/",
                 ...GIT_LOCALE,
+                ...GIT_STALL_RULE,
                 GIT_TERMINAL_PROMPT: "0",
                 GIT_CONFIG_COUNT: "1",
                 GIT_CONFIG_KEY_0: "http.extraHeader",
