@@ -3241,7 +3241,7 @@ const keepStart = async (id: string, layer: Layer): Promise<string> => {
   await dropCarry(id, making);
   try {
     await makeFolder(making, { mode: 0o700 });
-    await keepBegun(id, layer, making, []);
+    await keepBegun(id, layer, making, { changed: [], respelled: [] });
     await writeFile(
       readmeOf(making),
       carryWords.begunReadme(id, layer.folder, new Date().toISOString())
@@ -3535,7 +3535,7 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
         2
       )
     );
-    await keepBegun(id, layer, carry, respelled);
+    await keepBegun(id, layer, carry, { changed, respelled });
     await keepPutBack(id, carry);
     await keepUnread(id, carry);
     // With no file to put back, an older agent puts back nothing.

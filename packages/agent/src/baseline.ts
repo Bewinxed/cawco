@@ -204,8 +204,8 @@ const putAt = async (
   await placeStreamedFile(making, table);
 };
 
-/** The folders being read to their end. */
-const reading = new Set<string>();
+/** The folders being read to their end, each until it is ({@link readOn}). */
+const reading = new Map<string, Promise<void>>();
 
 /** Which file is at `path`: a link made to it moves its ctime alone. */
 const fileAt = async (path: string): Promise<string | undefined> => {
@@ -216,15 +216,33 @@ const fileAt = async (path: string): Promise<string | undefined> => {
 };
 
 /** The table of the folder `folder` made whole for the starts to come, with what nobody else asks of the machine: from the one it has and `begun`, what a start had time for. A start that put another there meanwhile looked at the folder later, so what was read is noted once more by that. */
-const readOn = async (
+const readOn = (
   folder: string,
   left: readonly string[],
-  begun: string
+  begun?: string
 ): Promise<void> => {
-  if (reading.has(folder)) {
-    return;
-  }
-  reading.add(folder);
+  const under =
+    reading.get(folder) ??
+    readThrough(folder, left, begun).finally(() => reading.delete(folder));
+  reading.set(folder, under);
+  return under;
+};
+
+/** The table of the folder `folder`, whole: for what no start waits for. */
+export const wholeTable = async (
+  folder: string,
+  left: readonly string[]
+): Promise<string> => {
+  await makeFolder(tablesDir());
+  await readOn(folder, left);
+  return tableOf(folder);
+};
+
+const readThrough = async (
+  folder: string,
+  left: readonly string[],
+  begun: string | undefined
+): Promise<void> => {
   const table = tableOf(folder);
   const made: string[] = [];
   try {
@@ -236,7 +254,7 @@ const readOn = async (
         passed({
           ask: {
             folder,
-            from: [table, begun, ...made.slice(0, -1)],
+            from: [table, ...(begun ? [begun] : []), ...made.slice(0, -1)],
             into: making,
             left,
             within: null,
@@ -256,7 +274,6 @@ const readOn = async (
         }));
     }
   } finally {
-    reading.delete(folder);
     await Promise.all(made.map((path) => rm(path, { force: true })));
   }
 };

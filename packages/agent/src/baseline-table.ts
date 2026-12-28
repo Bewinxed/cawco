@@ -236,6 +236,26 @@ export class Table {
     return this.#head.count;
   }
 
+  /** The hash of each file's and link's path. */
+  pathsHeld(): BigUint64Array {
+    const words = new BigUint64Array(
+      this.#bytes.buffer,
+      HEAD_BYTES,
+      this.count * ROW_WORDS
+    );
+    const held = new BigUint64Array(this.count);
+    let count = 0;
+    for (let at = 0; at < words.length; at += ROW_WORDS) {
+      const kind =
+        (this.#halves[HEAD_BYTES / 4 + at * 2 + KIND_AT] ?? 0) % KNOWN;
+      if (kind === KIND.file || kind === KIND.link) {
+        held[count] = words[at] ?? 0n;
+        count += 1;
+      }
+    }
+    return held.slice(0, count);
+  }
+
   /** Where this table has the path of the row at `from` of `halves`, by its words of 32 bits. */
   #at(halves: Uint32Array, from: number): number | undefined {
     const [slots, mine] = [this.#slots, this.#halves];

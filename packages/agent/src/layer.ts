@@ -149,7 +149,7 @@ import {
 import { namedAndMore } from "@cawco/providers/names";
 import { Clock, Duration, Effect, Schedule, Schema } from "effect";
 import { z } from "zod";
-import { sameTable, takeBaseline, type Unread } from "./baseline";
+import { sameTable, takeBaseline, type Unread, wholeTable } from "./baseline";
 import { versionInTable } from "./baseline-table";
 import {
   type Bytes,
@@ -174,6 +174,7 @@ import {
 } from "./host-stores";
 import { entryId, folded, keptOut, spelled } from "./kept-out";
 import { type MountAt, mountPointsOf, mountsIn, nsOf } from "./mount-table";
+import { listForOlder, namesFile } from "./older-names";
 import { inItsFolder } from "./own-tree";
 import { versionAt } from "./read-version";
 import { fromPromise, type Rejected } from "./rejected";
@@ -241,6 +242,17 @@ const HISTORY = {
   making: z.array(z.string()).optional(),
   /** What the files that landing is putting there are called until each is whole ({@link stagingName}), and what they take the place of while it is read ({@link asideName}). */
   staging: z.string().optional(),
+  /**
+   * Files the folder had at some time since the work began, for an agent of
+   * 0.1.24 (older-names.ts): those the delegate changed, as its last carry
+   * was written ({@link keepBegun}), and those its landings left there
+   * ({@link writeLayer}). Beside {@link HISTORY.wrote}, which that agent
+   * keeps of its own landings, it is also what that one hands back of what
+   * it drops of this build's record: where only the baseline is left, a path
+   * of either is not known to have been nothing ({@link Scan}).
+   */
+  had: z.array(z.string()).optional(),
+  wrote: z.record(z.string(), z.string()).optional(),
   /** The person's versions its landings replaced, each saved in a carry first, that no report the hub has named yet. */
   kept: z
     .array(z.object({ carry: z.string(), paths: z.array(z.string()) }))
@@ -307,6 +319,8 @@ const LayerSchema = z.object({
   modules: z.enum(["linked", "own"]).optional(),
   /** Overlay: each filesystem's layers. */
   mounts: z.array(LayerMountSchema).optional(),
+  /** Overlay: the list of the files F had as the work began, for an agent of 0.1.24 (older-names.ts). */
+  names: z.string().optional(),
   /** Where the delegate works: F itself (overlay), or the clone (copy). */
   path: z.string(),
   ...HISTORY,
@@ -398,9 +412,15 @@ export const removalBegun = async (
   return removing && !stands ? cut : undefined;
 };
 
-/** Writes workspace `id`'s layer record. */
-export const writeLayer = (id: string, layer: Layer): Promise<void> =>
-  writeStateFile(layerFile(id), `${JSON.stringify(layer, null, 2)}\n`);
+/** Writes workspace `id`'s layer record, with the files its landings left in F among those it `had` ({@link HISTORY.had}). */
+export const writeLayer = (id: string, layer: Layer): Promise<void> => {
+  const { had = [], placed = {} } = layer;
+  const files = Object.entries(placed).flatMap(([path, version]) =>
+    version === GONE || folderModeOf(version) !== undefined ? [] : [path]
+  );
+  const record: Layer = { ...layer, had: [...new Set([...had, ...files])] };
+  return writeStateFile(layerFile(id), `${JSON.stringify(record, null, 2)}\n`);
+};
 
 /**
  * Workspace `id`'s layer: a folder's record, a damaged one thrown (it may
@@ -2031,28 +2051,60 @@ export const ownModules = (id: string): Promise<void> =>
 /** Where a workspace's baseline is from: taken now, as its work begins; the carry that has it, for work that goes on; or nowhere, for work that went on without one. */
 export type BaselineFrom = "new" | "none" | { carry: string };
 
-/** Workspace `id`'s baseline there before anything of `layer` is ({@link BaselineFrom}): what F has but for `left`. Answers what a new one doesn't know of F. */
+/** Workspace `id`'s baseline there before anything of `layer` is ({@link BaselineFrom}): what F has but for `bound`. Answers what a new one doesn't know of F. */
 const begunFrom = async (
   id: string,
   layer: Layer,
   from: BaselineFrom,
-  left: readonly string[]
+  bound: readonly string[]
 ): Promise<Unread | undefined> => {
-  if (from === "none") {
-    return;
-  }
   const into = baselineFile(id);
   await makeFolder(layerDir(id), { mode: 0o700 });
-  if (from !== "new") {
-    await sameTable(baselineIn(from.carry), into);
-    return;
-  }
   const { denied } = await leftOutOf(id, layer);
-  return await takeBaseline(layer.folder, into, [
+  const left = [
     LINKED_MODULES,
     ...denied.filter((path) => path !== ""),
-    ...left,
-  ]);
+    ...bound,
+  ];
+  let unread: Unread | undefined;
+  if (from === "new") {
+    unread = await takeBaseline(layer.folder, into, left);
+  } else if (from !== "none") {
+    await sameTable(baselineIn(from.carry), into);
+  }
+  if (layer.names !== undefined) {
+    const isWhole = from !== "none" && !unread?.isCut;
+    await namesListed(id, layer.names, {
+      isWhole,
+      table: () =>
+        isWhole ? Promise.resolve(into) : wholeTable(layer.folder, left),
+    });
+  }
+  return unread;
+};
+
+/** The files of `table` listed in `names` for an agent of 0.1.24 (older-names.ts), waited for only where the table `isWhole` already. A list that is not made keeps nothing from beginning. */
+const namesListed = async (
+  id: string,
+  names: string,
+  { isWhole, table }: { isWhole: boolean; table: () => Promise<string> }
+): Promise<void> => {
+  const list = async (): Promise<void> => {
+    try {
+      await listForOlder(await table(), names);
+    } catch (error) {
+      // Nobody asks for the list of a workspace that is gone.
+      if (existsSync(layerFile(id))) {
+        console.warn(
+          `[workspace] ${id}: the files its folder has were not listed for a CawCo of before this one: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+  };
+  const listed = list();
+  if (isWhole) {
+    await listed;
+  }
 };
 
 /**
@@ -2102,6 +2154,7 @@ export const makeLayer = async (
       kind,
       made: false,
       mounts,
+      names: namesFile(dir),
       path: folder,
       started,
     };
@@ -2980,18 +3033,29 @@ const SinceSchema = z.object({
     .optional(),
 });
 
-/** What workspace `id`, of `layer`, goes on from kept in its carry `carry`: its baseline, the very one its work began with, and what its landings did since. */
+/** What workspace `id`, of `layer`, goes on from kept in its carry `carry`: its baseline, the very one its work began with, and what its landings did since; and of what it `changed`, the files F has, or isn't known to have never had ({@link HISTORY.had}). */
 export const keepBegun = async (
   id: string,
   layer: Layer,
   carry: string,
-  respelled: readonly Respelled[]
+  { changed, respelled }: Pick<ChangeSet, "changed" | "respelled">
 ): Promise<void> => {
   const history = z.object(HISTORY).parse(layer);
+  const { expects } = scanOf(id, layer, respelled);
+  const had = new Set(history.had);
+  for (const { change, path } of changed) {
+    if (
+      change === "write" &&
+      ((await entryIn(layer.folder, path)) || (await expects(path)) !== GONE)
+    ) {
+      had.add(path);
+    }
+  }
   await writeStateFile(
     sinceFile(carry),
     JSON.stringify({
       ...history,
+      had: [...had],
       ...(respelled.length > 0 ? { respelled: [...respelled] } : {}),
     } satisfies z.infer<typeof SinceSchema>)
   );
@@ -3050,7 +3114,13 @@ export const scanOfCarry = async (
   return layer && since
     ? scanFrom(
         baselineIn(carry),
-        { ...layer, placed: since.placed, taken: since.taken },
+        {
+          ...layer,
+          had: since.had,
+          placed: since.placed,
+          taken: since.taken,
+          wrote: since.wrote,
+        },
         since.respelled ?? []
       )
     : undefined;
@@ -3739,6 +3809,11 @@ const scanFrom = (
   const begun = begunAs(respelled);
   const { folder, placed } = layer;
   const taken = new Set(layer.taken);
+  /** What was in F since the work began, whatever the baseline says ({@link HISTORY.had}). */
+  const since = new Set([
+    ...(layer.had ?? []),
+    ...Object.keys(layer.wrote ?? {}),
+  ]);
   return {
     begun,
     expects: oncePerPath(async (rel) => {
@@ -3752,7 +3827,10 @@ const scanFrom = (
           return GONE;
         }
       }
-      return await versionInTable(baseline, was);
+      const then = await versionInTable(baseline, was);
+      return then === GONE && (since.has(rel) || since.has(was))
+        ? undefined
+        : then;
     }),
     has: oncePerPath((rel) => versionAt(folder, rel)),
     layer,
