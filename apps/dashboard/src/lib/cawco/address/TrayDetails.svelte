@@ -57,7 +57,6 @@
     <Button
       aria-controls={foldId}
       aria-expanded={open}
-      class="-mx-items"
       data-tray-details
       onclick={() => {
         open = !open;
