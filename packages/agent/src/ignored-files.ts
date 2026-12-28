@@ -378,7 +378,7 @@ export const giveCutShortBack = async (
   }
 };
 
-/** The carries of clones of workspace `id` that held nothing of their own (carry.ts `keptFolder`, `keptWith`) gone, but for `carry`, what the last of them left, and each that holds ignored files ({@link dropCarry}). */
+/** The carries that workspace `id` left when it held nothing of its own (carry.ts `keptFolder`, `keptWith`) gone, but for `carry`, what the last of them left, and each that holds ignored files ({@link dropCarry}). */
 export const dropKept = async (
   id: string,
   carry: string | undefined
@@ -390,7 +390,7 @@ export const dropKept = async (
   }
 };
 
-/** Every carry of a clone of workspace `id` that held nothing of its own. */
+/** Every carry that workspace `id` left when it held nothing of its own. */
 export const keptOf = async (id: string): Promise<string[]> =>
   (await carriesOf(id)).filter((carry) => carry.startsWith(keptFolder(id)));
 

@@ -57,7 +57,14 @@ import {
 import { relative } from "node:path";
 import { errnoCode, unlessGone } from "@cawco/core/absent";
 import { liftAt, liftOpen, putGuard, whileLifted } from "./own-locks";
-import { errnoName, NO_FLAG, NOREPLACE, renameExclusive } from "./rename-flags";
+import {
+  EXCHANGE,
+  errnoName,
+  exchange,
+  NO_FLAG,
+  NOREPLACE,
+  renameExclusive,
+} from "./rename-flags";
 import { diskName, NUL, nameBytes, nameIn, textName } from "./text-names";
 
 const isLinux = process.platform === "linux";
@@ -185,6 +192,8 @@ export interface Folder {
   close: () => Promise<void>;
   /** What is in it, by name and kind. */
   entries: () => Promise<Dirent[]>;
+  /** `one` and `other`, both there, each called what the other was, in one step. */
+  exchange: (one: string, other: string) => Promise<void>;
   /** The descriptor it is open by. */
   fd: number;
   /** What is in it, by name. */
@@ -242,6 +251,8 @@ const onLinux = (folder: FileHandle): Folder => {
   const { at } = all;
   return {
     ...all,
+    exchange: (one, other) =>
+      settled(exchange(nameIn(way, one), nameIn(way, other)), other),
     makeFolder: (entry, mode) =>
       mkdir(at(entry), { mode }).then(noop, unless("EEXIST")),
     moveTo: (entry, other, to) => rename(at(entry), other.at(to)),
@@ -284,6 +295,8 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
     settled(code === 0 ? undefined : failure(), entry);
   return {
     ...under(folder, path),
+    exchange: (one, other) =>
+      done(renameatx_np(fd, text(one), fd, text(other), EXCHANGE), other),
     makeFolder: (entry, mode = 0o777) =>
       done(mkdirat(fd, text(entry), mode), entry).catch(unless("EEXIST")),
     moveTo: (entry, other, to) =>
@@ -604,8 +617,8 @@ interface Laid {
   half?: string;
   /** It is on the disk before it has its name: for one that a person has nowhere else. */
   isFlushed?: boolean;
-  /** Told what stands in its place just before it takes it, by the same open folder; throws where that is to stay. */
-  when?: (there: BigIntStats | undefined) => Promise<void> | void;
+  /** Puts it in its place `to`, whole and called `half` in the open `folder`, for a caller that says what may go for it (place-where.ts). Where that is to stay this throws, with nothing left of `half`. */
+  place?: (folder: Folder, half: string, to: string) => Promise<void>;
 }
 
 /** What a file is to say, and how it comes to: `bytes` themselves, or what writes them into the file as it is made. */
@@ -635,21 +648,58 @@ export const withEntry = async <T>(
   if (there.isSymbolicLink()) {
     return await act({ link: await readOwnLink(root, path) }, there);
   }
-  return await withOwn(root, path, (file, found) => {
-    const isSame = async (isWhole: boolean): Promise<void> => {
-      const { mtimeNs, size } = await file.stat({ bigint: true });
-      if (!isWhole || mtimeNs !== found.mtimeNs || size !== found.size) {
-        throw new NotOwn(path, "changed");
-      }
-    };
-    const bytes = async (into: Sink): Promise<void> =>
-      await isSame(await poured(file, Number(found.size), into));
-    const copyTo = async (to: string): Promise<void> => {
-      await copied(file, to, bytes);
-      await isSame(true);
-    };
-    return act({ bytes, copyTo, mode: Number(found.mode) }, found);
-  });
+  return await withOwn(root, path, (file, found) =>
+    act(asRead(file, found, path), found)
+  );
+};
+
+/** The open `file`, which is `path` of a tree and was `found`, as one like it is made of it. */
+const asRead = (
+  file: FileHandle,
+  found: BigIntStats,
+  path: string
+): ReadEntry => {
+  const isSame = async (isWhole: boolean): Promise<void> => {
+    const { mtimeNs, size } = await file.stat({ bigint: true });
+    if (!isWhole || mtimeNs !== found.mtimeNs || size !== found.size) {
+      throw new NotOwn(path, "changed");
+    }
+  };
+  const bytes = async (into: Sink): Promise<void> =>
+    await isSame(await poured(file, Number(found.size), into));
+  const copyTo = async (to: string): Promise<void> => {
+    await copied(file, to, bytes);
+    await isSame(true);
+  };
+  return { bytes, copyTo, mode: Number(found.mode) };
+};
+
+/** {@link withEntry} of the file or link `entry` of the open `folder`, which is `path` of the tree. */
+export const withEntryIn = async <T>(
+  folder: Folder,
+  entry: string,
+  path: string,
+  act: (made: ReadEntry, found: BigIntStats) => Promise<T>
+): Promise<T> => {
+  const there = await folder.stat(entry);
+  if (there?.isSymbolicLink()) {
+    return await act({ link: await linkIn(folder, entry, path) }, there);
+  }
+  if (!there?.isFile()) {
+    throw new NotOwn(path, there ? "kind" : "gone");
+  }
+  const file = await opened(folder, entry, path, READ).catch(
+    (error: unknown) => {
+      // It was a file a moment ago.
+      throw isNoFile(error) ? new NotOwn(path, "changed") : error;
+    }
+  );
+  try {
+    const found = await file.stat({ bigint: true });
+    return await act(asRead(file, found, path), found);
+  } finally {
+    await file.close();
+  }
 };
 
 /** What a disk answers that shares no blocks between two files (clonefile(2)). */
@@ -780,7 +830,7 @@ const isNamedTwice = async (
 const saidToStay = new Set<string>();
 
 /** The file `half` of `folder`, which never came to its place, gone; one that stays is said, once. */
-const halfGone = async (folder: Folder, half: string): Promise<void> => {
+export const halfGone = async (folder: Folder, half: string): Promise<void> => {
   try {
     await freely(folder, half, () => folder.unlink(half));
   } catch (error) {
@@ -827,12 +877,12 @@ const groupless = (mode: number): number => {
   return mode - (group - both) * 0o10;
 };
 
-/** `file`, just made, given the permissions `mode` and the group `group`; where the system doesn't give it that one, {@link groupless}. */
+/** `file`, just made, given the permissions `mode` and the group `group`; where the system doesn't give it that one, {@link groupless}. Answers those it has. */
 const shared = async (
   file: FileHandle,
   mode: number,
   group: bigint | undefined
-): Promise<void> => {
+): Promise<number> => {
   const { gid, uid } = await file.stat();
   const isKept =
     group === undefined ||
@@ -841,14 +891,16 @@ const shared = async (
       () => true,
       () => false
     ));
-  await file.chmod(isKept ? mode : groupless(mode));
+  const given = isKept ? mode : groupless(mode);
+  await file.chmod(given);
+  return given;
 };
 
 /** An entry that is whole, but not by its name yet. */
 interface Begun {
   close: () => Promise<void>;
-  /** What it gets once it has its name ({@link Says.guard}): most have all of it before. */
-  finish: () => Promise<void>;
+  /** What it gets once it has its name ({@link Says.guard}): most have all of it before. Answers a file's permissions. */
+  finish: () => Promise<number | undefined>;
   half: string;
 }
 
@@ -865,7 +917,7 @@ const begun = async (
     liftAt(folder.fd, half);
     return {
       close: () => Promise.resolve(),
-      finish: () => Promise.resolve(),
+      finish: () => Promise.resolve(undefined),
       half,
     };
   }
@@ -879,22 +931,21 @@ const begun = async (
     }
     const isLast = handed !== undefined || made.guard !== undefined;
     const permitted = () => shared(file, permissions(made.mode), group);
-    if (!isLast) {
-      await permitted();
-    }
+    const given = isLast ? undefined : await permitted();
     await made.dress?.(file);
     if (made.isFlushed) {
       await file.sync();
     }
-    const finish = async (): Promise<void> => {
-      if (!isLast) {
-        return;
+    const finish = async (): Promise<number> => {
+      if (given !== undefined) {
+        return given;
       }
-      await permitted();
+      const last = await permitted();
       if (handed && !putGuard(file.fd, handed)) {
         throw new Error("the access list its folder gives it could not be set");
       }
       await made.guard?.(file);
+      return last;
     };
     return { close: () => file.close(), finish, half };
   } catch (error) {
@@ -930,7 +981,7 @@ const halfOf = async (
 };
 
 /** The whole entry `half` of `folder` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
-const named = async (
+export const named = async (
   folder: Folder,
   half: string,
   to: string,
@@ -961,15 +1012,17 @@ const placed = async (
   half: string,
   to: string,
   path: string,
-  { when }: OwnEntry,
+  { place }: OwnEntry,
   isNew: boolean
 ): Promise<void> => {
+  if (place) {
+    await place(folder, half, to);
+    return;
+  }
   try {
-    const there = await folder.stat(to);
-    if (there?.isDirectory()) {
+    if ((await folder.stat(to))?.isDirectory()) {
       throw new NotOwn(path, "folder");
     }
-    await when?.(there);
     await named(folder, half, to, isNew);
   } catch (error) {
     await halfGone(folder, half);
@@ -977,21 +1030,21 @@ const placed = async (
   }
 };
 
-/** `made` as the entry `to` of `folder`, which is `path` of the tree: in the place of the file or link that is there, or, `isNew`, only where nothing is. Throws a {@link NotOwn} where a folder is. */
+/** `made` as the entry `to` of `folder`, which is `path` of the tree: in the place of the file or link that is there, or, `isNew`, only where nothing is. Throws a {@link NotOwn} where a folder is. Answers the permissions a file got. */
 export const laid = async (
   folder: Folder,
   to: string,
   path: string,
   made: OwnEntry,
   isNew = false
-): Promise<void> => {
+): Promise<number | undefined> => {
   try {
     const before = isNew ? undefined : await folder.stat(to);
     const group = before?.isFile() ? before.gid : undefined;
     const { close, finish, half } = await halfOf(folder, made, group);
     try {
       await placed(folder, half, to, path, made, isNew);
-      await finish().catch((error: unknown) => {
+      return await finish().catch((error: unknown) => {
         throw new Error(
           `${path} is in its place, but only its owner can open it, as its permissions or its access list could not be set: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error }
@@ -1037,9 +1090,9 @@ export const makeOwn = (
   path: string,
   says: Says & { mode: number }
 ): Promise<void> =>
-  inItsFolder(root, path, true, (folder, entry) =>
-    laid(folder, entry, path, says, true)
-  );
+  inItsFolder(root, path, true, async (folder, entry) => {
+    await laid(folder, entry, path, says, true);
+  });
 
 /** `made` as the entry `path` of the tree at `root`, in the place of the file or link that is there, the folders it is in made. Throws a {@link NotOwn} where a folder is. */
 export const putOwn = (
@@ -1047,9 +1100,9 @@ export const putOwn = (
   path: string,
   made: OwnEntry
 ): Promise<void> =>
-  inItsFolder(root, path, true, (folder, entry) =>
-    laid(folder, entry, path, made)
-  );
+  inItsFolder(root, path, true, async (folder, entry) => {
+    await laid(folder, entry, path, made);
+  });
 
 /**
  * One piece of the file `path` of the tree at `root`, which comes in several:

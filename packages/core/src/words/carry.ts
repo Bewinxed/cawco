@@ -100,6 +100,9 @@ export const carryWords = {
   ignoredOnes: (named?: string) =>
     named ? `files git ignores (${named})` : "the files git ignores",
   somethingThere: "something else is there now",
+  /** Of a carry that doesn't say what the folder had as its work began. */
+  maybeSomethingThere:
+    "nothing says whether someone changed them in the folder since",
   /** Why something is not back in a workspace made again by a CawCo from before a carry had this `part` of it. */
   olderLeaves: (part: string) =>
     `kept in ${part} there, which an older CawCo doesn't read`,
@@ -268,7 +271,15 @@ export const carryWords = {
     [
       `# What a landing of workspace ${id} replaced in ${folder}`,
       "",
-      `Saved on ${time}, before anything there changed. \`replaced/\` holds each file as the folder had it, at its path there; \`replaced.links\`, when there is one, each link's target and path.`,
+      `Saved on ${time}, before it was replaced there. \`replaced/\` holds each file as the folder had it, at its path there; \`replaced.links\`, when there is one, each link's target and path.`,
+      "",
+    ].join("\n"),
+  /** The README of the carry of a folder workspace that held no work of its own as it was put away (agent workspace.ts `keepStart`). */
+  begunReadme: (id: string, folder: string, time: string) =>
+    [
+      `# What workspace ${id} of ${folder} goes on from`,
+      "",
+      `Saved on ${time}, as it was put away with no work of its own. \`baseline\` says what each file of the folder was as the work began, so that a change someone else makes there is known for theirs when the workspace is made again. No file's content is in it.`,
       "",
     ].join("\n"),
   /**

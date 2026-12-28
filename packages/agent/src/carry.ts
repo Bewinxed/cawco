@@ -36,11 +36,14 @@
  *   again (ignored-files.ts), moved from the checkout;
  * - `marks.json`: the permissions and attributes of a clone's entries that a
  *   cut again would not give them (folder-marks.ts);
+ * - `baseline`, `since.json`: what a folder workspace goes on from, what its
+ *   folder had as its work began (baseline.ts) and what its landings did;
  * - `README.md`: what it is and how to take each part back.
  *
  * A clone that holds nothing of its own leaves a smaller one, `<id>-kept`
  * ({@link keptFolder}): `head`, `branch` and `history/`, when a clone cut
- * again from `origin`'s base alone would lack any of it.
+ * again from `origin`'s base alone would lack any of it. A folder workspace
+ * that holds nothing leaves one too: its `baseline` and `since.json`.
  *
  * Another build may read a carry: an update that is rolled back leaves this
  * one's to the build before it. What that one passes over is noted for its
@@ -605,8 +608,11 @@ export const PUT_BACK = "put-back.json";
 /** What a folder workspace's delegate was told of files put back and has not read yet, in its state dir or its carry (read-first.ts). */
 export const READ_FIRST = "read-first.json";
 
-/** Where a folder workspace's carry keeps what its conflicts are read against (layer.ts `keepSince`). */
+/** Where a folder workspace's carry keeps what its landings did (layer.ts `keepBegun`). */
 export const sinceFile = (carry: string): string => join(carry, "since.json");
+
+/** Where it keeps the workspace's baseline (baseline.ts). */
+export const baselineIn = (carry: string): string => join(carry, "baseline");
 
 /** What of a carry an agent of 0.1.23 or before leaves in it, as its machine answered it (carry-older.ts). */
 export const forOlderFile = (carry: string): string =>
@@ -632,6 +638,7 @@ const PARTS: ReadonlySet<string> = new Set([
   "deleted.json",
   "deleted.txt",
   "since.json",
+  "baseline",
   "marks.json",
   PUT_BACK,
   READ_FIRST,
@@ -664,7 +671,7 @@ export const carryFolder = (id: string): string =>
 /** The time as a carry's name has it. */
 const timeNow = (): string => new Date().toISOString().replaceAll(":", "");
 
-/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.23 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
+/** The one folder in the carries dir with what the clone of workspace `id` that holds nothing of its own needs to come back, or its folder's view or copy goes on from: each retirement's in place of the one before, whose every part its cut again put back. An agent of 0.1.23 or before removes it unread, so it never holds ignored files ({@link keptWith}). */
 export const keptFolder = (id: string): string =>
   join(workspaceCarriesDir(), `${id}-kept`);
 

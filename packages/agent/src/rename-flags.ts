@@ -8,7 +8,7 @@ import { NUL, nameBytes } from "./text-names";
 
 /** What `renameat2` (Linux) and `renamex_np` (macOS) take besides two names: fail with EEXIST where something stands, or exchange the two. */
 export const NOREPLACE = process.platform === "darwin" ? 4 : 1;
-const EXCHANGE = 2;
+export const EXCHANGE = 2;
 const AT_FDCWD = -100;
 
 const openLinux = () =>

@@ -252,6 +252,12 @@ const stopNext = ({ isAgain, sort }: LandingStop): string => {
 };
 
 export const folderConflictWords = {
+  /** What a delegate reads as it starts in a folder that CawCo had no time to read whole (agent baseline.ts): how many files are unknown, or, `isCut`, that nobody knows how many. */
+  notRead: (
+    { files, isCut }: { files: number; isCut: boolean },
+    folder: string
+  ): string =>
+    `CawCo could not note all of ${folder} before you started${isCut ? "" : `: ${files} of its largest files ${files === 1 ? "was" : "were"} not read`}. If you change ${isCut ? "a file it had not come to" : "one of those"}, it can't tell whether someone else changed it too, so your landing asks you to settle that first.`,
   /**
    * What a delegate reads of a landing that conflicts held off (agent
    * folder-landing.ts): both versions of each, and the two ways to settle
@@ -335,12 +341,12 @@ export const folderConflictWords = {
   /** What stays of the folders a landing deleted: nothing when nothing does. */
   left: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
-      ? `\nLeft in ${folder}, in folders this work deleted, since someone put or changed them there after it began:${listed(paths)}`
+      ? `\nLeft in ${folder}, in folders this work deleted, since someone put or changed each there after it began, or may have:${listed(paths)}`
       : "",
   /** The folders whose permissions a landing left as they are, though the delegate's has others: nothing when there is none. */
   unsure: (paths: readonly string[] | undefined, folder: string): string =>
     paths?.length
-      ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and it changed in ${folder} too, so it isn't known whose they are.${listed(paths)}`
+      ? `\nPermissions left as they are in ${folder}: each of these folders has others in your workspace, and someone changed them in ${folder} too, or may have.${listed(paths)}`
       : "",
   /** What a landing replaced of the folder's own, and where each is kept. */
   kept: (

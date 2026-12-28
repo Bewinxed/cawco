@@ -263,7 +263,7 @@ const config = {
         // scripts/release.ts
         "scripts/binary/info-plist.ts",
         // The standalone binary's entry and its worker threads, each a Bun.build entrypoint: scripts/build-binary.ts.
-        "scripts/binary/{entry,test-entry,transcript-worker,process-table-worker,loop-watch-worker,instruction-looks-worker,stores-worker,tree-clone-worker,views-worker}.ts",
+        "scripts/binary/{entry,test-entry,baseline-worker,transcript-worker,process-table-worker,loop-watch-worker,instruction-looks-worker,stores-worker,tree-clone-worker,views-worker}.ts",
         // Loaded in place of core clock.ts by the end-to-end test builds: scripts/build-binary.ts.
         "scripts/binary/test-clock.ts",
         // Loaded in place of agent harnesses/index.ts by the test builds: scripts/build-binary.ts.

@@ -86,7 +86,8 @@ export const fittingName = (name: string, ext: string): string =>
     ? `${name}${ext}`
     : `${createHash("sha256").update(name).digest("hex")}${ext}`;
 
-const temporaryFor = (path: string, scratchDir?: string): string =>
+/** Where a write to `path` goes until it is whole: beside it, or in `scratchDir`, by a name that {@link isStrayTemporary} knows once its writer is gone. For one that streams, until {@link placeStreamedFile}. */
+export const temporaryFor = (path: string, scratchDir?: string): string =>
   join(
     scratchDir ?? dirname(path),
     besideName(

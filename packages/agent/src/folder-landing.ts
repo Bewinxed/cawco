@@ -5,6 +5,10 @@
  *
  * A landing never destroys what someone else wrote in F:
  *
+ * - A path is the delegate's to change while F has there what the baseline
+ *   says it had as the work began, or what this workspace's own landings left
+ *   (layer.ts `Scan`), by its content and its permissions. Anything else
+ *   there, nothing, or a path the baseline says nothing of, is a conflict.
  * - What they put or changed in a folder the delegate deleted stays, with
  *   the folders it is in (layer.ts `takenWith`), and the answer names it.
  * - A path both changed is a conflict, and nothing lands while one stands.
@@ -17,12 +21,10 @@
  *   machine first (carry.ts), flushed to the disk before anything in F
  *   changes; one that can't be saved lands nothing. Every answer from then
  *   on names the carry and each path, until a landing has finished.
- * - A path is what the delegate began with only when each folder it is in
- *   is too: one moved, linked or mounted there since makes it a conflict.
- *   Where nothing tells (layer.ts `Stands`), it lands and F's own is saved
- *   first, as a settled conflict's is.
- * - Each path is looked at once more right before it is touched, and one
- *   that changed since the scan stops the landing there, a new conflict.
+ * - The comparing and the writing are one step a path (place-where.ts):
+ *   what F had is moved out of its place, read, and goes only if it is what
+ *   the scan accepted. Anything else is put back, and stops the landing
+ *   there, a new conflict.
  * - A name the delegate spelled anew, where F's disk takes both spellings for
  *   one entry (layer.ts `Respelled`), is given to F's entry in place: nothing
  *   is deleted for it. And whatever a change says, no file of F's goes that
@@ -39,10 +41,11 @@
  * answer the hub never had was shown to no one, and is asked again.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { type BigIntStats, constants } from "node:fs";
+import { constants } from "node:fs";
 import { access, lstat, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { errnoCode } from "@cawco/core/absent";
+import { makeFolder } from "@cawco/core/folders";
 import { pathWords, saidPath } from "@cawco/core/path-words";
 import { carryWords } from "@cawco/core/words/carry";
 import { folderConflictWords } from "@cawco/core/words/folder-conflict";
@@ -56,32 +59,31 @@ import type {
 } from "@cawco/core/workspace/controls";
 import { keepWritten } from "@cawco/core/written-folders";
 import { namedAndMore } from "@cawco/providers/names";
-import { bytesOf, namesAt, whileOpen } from "./byte-names";
-import { carryFolder, copyWithLinks, flushedWhole } from "./carry";
+import { bytesOf, namesAt, nulList, whileOpen } from "./byte-names";
+import { carryFolder, copyWithLinks, flushedWhole, linksOf } from "./carry";
 import { stopAt, stopSaving } from "./landing-stop";
 import {
+  asideName,
+  asidesOf,
   basedOn,
-  begunAsTold,
   type ChangeSet,
   calledIn,
   caughtUp,
-  changedInFolder,
   changeSetOf,
   delegateMode,
   delegateTree,
+  delegateVersion,
   differsFromFolder,
   entryIn,
   type FolderMode,
   type FolderWork,
-  fileStands,
   foldersAnew,
   foldersAs,
+  type Going,
   halvesOf,
   heldAt,
-  isDelegates,
   isFolderNow,
-  isMaybeGone,
-  isStartKept,
+  isOthers,
   isWhiteout,
   type Layer,
   leftOutOf,
@@ -93,11 +95,9 @@ import {
   type Scan,
   scanOf,
   stagingName,
-  stampOf,
   stillHad,
   type Taken,
   takenWith,
-  versionStamp,
   workOf,
   writeLayer,
 } from "./layer";
@@ -106,10 +106,21 @@ import {
   inItsFolder,
   laid,
   NotOwn,
+  type OwnEntry,
+  putOwn,
   type ReadEntry,
   takeHalf,
   withEntry,
+  withEntryIn,
 } from "./own-tree";
+import {
+  ChangedMeanwhile,
+  type Place,
+  putRight,
+  putWhere,
+  takeWhere,
+} from "./place-where";
+import { versionAt } from "./read-version";
 import { errorText, warn } from "./session-log";
 import { isChanging, steady } from "./steady";
 import {
@@ -121,12 +132,21 @@ import {
   nameIn,
   wayFrom,
 } from "./text-names";
+import {
+  folderModeOf,
+  folderVersion,
+  GONE,
+  isVersion,
+  landedAs,
+  type Version,
+  versionOf,
+} from "./version";
 
 /** The most of one version of a file a conflict shows as text. */
 const VERSION_TEXT_LIMIT = 64 * 1024;
 
 /** One version of a path as a conflict shows it, the entry `path` of the tree at `root`: gone, a link, a folder, binary or too large, or its text. */
-const versionOf = async (
+const shownVersion = async (
   tree: { path: string; root: string } | undefined
 ): Promise<ChangeVersion> => {
   const info =
@@ -157,7 +177,7 @@ const versionOf = async (
   }
 };
 
-/** What {@link versionOf} shows of an entry as it is read. */
+/** What {@link shownVersion} shows of an entry as it is read. */
 const shownOf = async (
   made: ReadEntry,
   { size }: { size: bigint }
@@ -182,48 +202,23 @@ const shownOf = async (
     : { kind: "text", text: read.toString("utf8") };
 };
 
-/** What F has at `rel` now, a folder by everything in it, told apart from what anyone made of it since; `gone` when it has nothing. */
-const treeStamp = async (folder: string, rel: string): Promise<string> => {
-  const info = await entryIn(folder, rel);
-  if (!info) {
-    return "gone";
+/** What F has at `rel`, a folder by everything in it. */
+const treeVersion = async (
+  { has, layer }: Pick<Scan, "has" | "layer">,
+  rel: string
+): Promise<Version> => {
+  const version = await has(rel);
+  if (folderModeOf(version) === undefined) {
+    return version;
   }
-  if (!info.isDirectory()) {
-    return stampOf(info);
-  }
-  const hash = createHash("sha256").update(stampOf(info));
-  for (const name of (await namesAt(nameIn(folder, rel))).sort()) {
+  const hash = createHash("sha256").update(version);
+  for (const name of (await namesAt(nameIn(layer.folder, rel))).sort()) {
     hash
       .update(NUL)
       .update(nameBytes(name))
-      .update(`\0${await treeStamp(folder, nameIn(rel, name))}`);
+      .update(`\0${await treeVersion({ has, layer }, nameIn(rel, name))}`);
   }
-  return hash.digest("hex");
-};
-
-/** The delegate's version of `rel` by what it is, so the same one written again is the same: its kind, mode and content. */
-const contentStamp = async (layer: Layer, rel: string): Promise<string> => {
-  const stamp = await versionStamp(layer, rel);
-  const from = delegateTree(layer, rel);
-  if (!from || stamp === "gone" || stamp === "folder") {
-    return stamp;
-  }
-  return await steady(() =>
-    withEntry(from.root, from.path, async (made, { mode }) => {
-      const hash = createHash("sha256").update(`${mode}\0`);
-      if ("link" in made) {
-        hash.update(nameBytes(made.link));
-      } else {
-        await made.bytes({
-          writeFile: (part) => {
-            hash.update(part);
-            return Promise.resolve();
-          },
-        });
-      }
-      return hash.digest("hex");
-    })
-  );
+  return `tree ${hash.digest("hex")}`;
 };
 
 /** One path of a change set, with what of F it takes away. */
@@ -235,18 +230,17 @@ interface Step {
   readonly isReplaced: boolean;
   /** Its name is all that is changed ({@link Step.called}). */
   readonly isRespelled: boolean;
-  /** Whether nothing tells that what F has at the path itself is what the delegate began with (layer.ts `Stands`): it is saved before it goes. */
-  readonly isSaved: boolean;
-  /** What F has at the path itself, when that is no folder ({@link stampOf}), or `gone`. */
-  readonly stands: string;
+  /** What F has at the path itself, when that is no folder: what goes for the delegate's, and nothing else does. */
+  readonly stands: Version;
   /** F has a folder there: what goes of it. */
   readonly taken: Taken | undefined;
 }
 
 const stepOf = async (scan: Scan, change: ChangedPath): Promise<Step> => {
   const { layer } = scan;
-  const info = await entryIn(layer.folder, change.path);
-  const isFile = info !== undefined && !info.isDirectory();
+  const now = await scan.has(change.path);
+  const isFolder = folderModeOf(now) !== undefined;
+  const isFile = now !== GONE && !isFolder;
   const called =
     isFile && scan.begun(change.path) !== change.path
       ? await calledOtherwise(layer.folder, change.path)
@@ -258,9 +252,8 @@ const stepOf = async (scan: Scan, change: ChangedPath): Promise<Step> => {
       change.change === "delete" && (await isFolderNow(layer, change.path)),
     isRespelled:
       called !== undefined && !(await differsFromFolder(layer, change.path)),
-    isSaved: isFile && (await fileStands(scan, change.path, info)) === "untold",
-    stands: isFile ? stampOf(info) : "gone",
-    taken: info?.isDirectory() ? await takenWith(scan, change.path) : undefined,
+    stands: isFolder ? GONE : now,
+    taken: isFolder ? await takenWith(scan, change.path) : undefined,
   };
 };
 
@@ -275,25 +268,35 @@ const calledOtherwise = async (
 
 /** A conflict, and what tells whether it is settled ({@link settled}). */
 interface Conflict extends Omit<WorkspaceConflict, "unsure"> {
-  /** Whether nothing tells if F changed there at all: how it was as the work began is not on record (layer.ts `isStartKept`, `isMaybeGone`). */
+  /** Whether nothing tells if F changed there at all: the baseline doesn't say what it had. */
   readonly isUnsure: boolean;
   /** Whether the delegate can settle it by what it writes there: not where its file takes the place of a folder that holds the path. */
   readonly isWritten: boolean;
-  /** The delegate's version now, and F's ({@link contentStamp}, {@link treeStamp}). */
-  readonly now: { readonly delegate: string; readonly folder: string };
+  /** The delegate's version now, and F's ({@link treeVersion}). */
+  readonly now: { readonly delegate: Version; readonly folder: Version };
 }
 
+/** The versions of `path` the delegate was shown as a conflict; none where an agent of 0.1.24 or before showed them, which told them by other marks. */
+const shownAt = (
+  { shown }: Layer,
+  path: string
+): { delegate: Version; folder: Version } | undefined => {
+  const at = shown?.[path];
+  return at && isVersion(at.delegate) && isVersion(at.folder) ? at : undefined;
+};
+
 const conflictAt = async (
-  layer: Layer,
+  scan: Scan,
   path: string,
   isWritten = true
 ): Promise<Conflict> => {
+  const { layer } = scan;
   const now = {
-    delegate: isWritten ? await contentStamp(layer, path) : "gone",
-    folder: await treeStamp(layer.folder, path),
+    delegate: isWritten ? await delegateVersion(layer, path) : GONE,
+    folder: await treeVersion(scan, path),
   };
-  const shown = layer.shown?.[path];
-  const yours = await versionOf(
+  const shown = shownAt(layer, path);
+  const yours = await shownVersion(
     (await heldAt(layer.folder, path))
       ? { path, root: layer.folder }
       : undefined
@@ -301,10 +304,9 @@ const conflictAt = async (
   return {
     ...(shown && shown.folder !== now.folder ? { again: true } : {}),
     delegate: isWritten
-      ? await versionOf(delegateTree(layer, path))
+      ? await shownVersion(delegateTree(layer, path))
       : { kind: "gone" },
-    isUnsure:
-      yours.kind === "gone" ? isMaybeGone(layer, path) : !isStartKept(layer),
+    isUnsure: (await scan.expects(path)) === undefined,
     isWritten,
     now,
     path,
@@ -314,16 +316,15 @@ const conflictAt = async (
 
 /** What F changed too of what `step` changes: the path itself, or, where the delegate's file takes the place of a folder of F's, each path that would stay in that folder. */
 const conflictsOf = async (scan: Scan, step: Step): Promise<Conflict[]> => {
-  const { layer } = scan;
   const { change, taken } = step;
   if (change.change === "write" && taken && taken.stays.length > 0) {
     return await Promise.all(
-      taken.stays.map((path) => conflictAt(layer, path, path === change.path))
+      taken.stays.map((path) => conflictAt(scan, path, path === change.path))
     );
   }
   return isNamedSince(scan, change.path, step.called) ||
-    (await changedInFolder(scan, change.path))
-    ? [await conflictAt(layer, change.path)]
+    (await isOthers(scan, change.path))
+    ? [await conflictAt(scan, change.path)]
     : [];
 };
 
@@ -343,7 +344,7 @@ const anewInBoth = async (
   const both: Conflict[] = [];
   for (const { path } of folders) {
     if (isNamedSince(scan, path, await calledOtherwise(layer.folder, path))) {
-      both.push(await conflictAt(layer, path));
+      both.push(await conflictAt(scan, path));
     }
   }
   return both;
@@ -372,7 +373,7 @@ const shownAs = ({
  */
 const settled = (layer: Layer, conflict: Conflict): boolean => {
   const { isWritten, now, path } = conflict;
-  const shown = layer.shown?.[path];
+  const shown = shownAt(layer, path);
   return (
     layer.named?.[path] === now.folder ||
     (isWritten &&
@@ -471,8 +472,7 @@ export const readChanges = async (
   layer: Layer
 ): Promise<WorkspaceChanges> => {
   const set = await changeSetOf(id, layer);
-  const { changed, refused, respelled } = set;
-  const scan = scanOf(layer, respelled);
+  const { changed, refused, respelled, scan } = set;
   const anew = await foldersAnew(layer, respelled);
   const conflicts = await Promise.all([
     anewInBoth(scan, anew),
@@ -489,13 +489,14 @@ export const readChanges = async (
 };
 
 /** Every file and folder in F's `rel`, whatever put it there: what goes when the delegate's file takes that folder's place and that is settled. */
-const allOf = async (folder: string, rel: string): Promise<Taken> => {
+const allOf = async ({ has, layer }: Scan, rel: string): Promise<Taken> => {
+  const { folder } = layer;
   const taken: Taken = { files: [], folders: [], stays: [] };
   const down = async (path: string): Promise<void> => {
     const info = await entryIn(folder, path);
     if (!info?.isDirectory()) {
       if (info) {
-        taken.files.push({ isSaved: true, path, stamp: stampOf(info) });
+        taken.files.push({ path, stands: await has(path) });
       }
       return;
     }
@@ -509,25 +510,18 @@ const allOf = async (folder: string, rel: string): Promise<Taken> => {
 };
 
 /**
- * F's own `paths`, saved whole in a new carry of workspace `id` and flushed
- * to the disk; answers its folder. Throws, the carry gone again, when any of
- * them can't be.
+ * What `fill` puts in the part of a new carry of workspace `id` that holds
+ * F's own versions, flushed to the disk; answers the carry's folder. Throws,
+ * the carry gone again, when any of it can't be saved.
  */
-const saveFirst = async (
+const savedApart = async (
   id: string,
   folder: string,
-  paths: readonly string[]
+  fill: (replaced: string) => Promise<void>
 ): Promise<string> => {
   const carry = carryFolder(id);
   try {
-    const left = await copyWithLinks(
-      folder,
-      paths.map(bytesOf),
-      join(carry, "replaced")
-    );
-    if (left.length > 0) {
-      throw new Error(namedAndMore(left));
-    }
+    await fill(join(carry, "replaced"));
     await writeFile(
       join(carry, "README.md"),
       carryWords.replacedReadme(id, folder, new Date().toISOString())
@@ -540,14 +534,42 @@ const saveFirst = async (
   }
 };
 
-/** A path of F that changed between the landing's scan and its touching it: the landing stops there. */
-class ChangedMeanwhile extends Error {
-  readonly path: string;
-  constructor(path: string, options?: ErrorOptions) {
-    super(`${path} changed as it was being landed`, options);
-    this.path = path;
-  }
-}
+/** F's own `paths`, saved whole in a new carry of workspace `id` ({@link savedApart}). */
+const saveFirst = (
+  id: string,
+  folder: string,
+  paths: readonly string[]
+): Promise<string> =>
+  savedApart(id, folder, async (replaced) => {
+    const left = await copyWithLinks(folder, paths.map(bytesOf), replaced);
+    if (left.length > 0) {
+      throw new Error(namedAndMore(left));
+    }
+  });
+
+/** The entry `aside` of the open folder `over` of F, which was at `rel` there and can't go back, saved in a new carry of workspace `id` by that path. */
+const saveAside = (
+  id: string,
+  folder: string,
+  rel: string,
+  { aside, over }: { aside: string; over: Folder }
+): Promise<string> =>
+  savedApart(id, folder, async (replaced) => {
+    await makeFolder(replaced, { mode: 0o700 });
+    await steady(() =>
+      withEntryIn(over, aside, rel, (made, { atime, mtime }) =>
+        "link" in made
+          ? writeFile(
+              linksOf(replaced),
+              nulList([bytesOf(made.link), bytesOf(rel)])
+            )
+          : putOwn(replaced, rel, {
+              ...made,
+              dress: (file) => file.utimes(atime, mtime),
+            })
+      )
+    );
+  });
 
 /** Codes of a folder that is no longer empty, or that something is mounted at: it stays. */
 const STAYS = new Set(["ENOTEMPTY", "EEXIST", "EBUSY"]);
@@ -559,34 +581,51 @@ interface Landing {
   readonly changed: ChangedPath[];
   /** What the step under way has taken from F: said as deleted when the step stops there, and what the step itself says once it is done. */
   readonly gone: string[];
-  readonly landed: Record<string, string>;
-  readonly layer: Layer;
+  readonly id: string;
+  /** Each version of someone else's that could not go back to its place, saved ({@link saveAside}). */
+  readonly kept: NonNullable<Layer["kept"]>;
+  readonly landed: Record<string, Version>;
+  /** The record as it was written before anything was touched. */
+  readonly layer: Layer & { going: Going[]; staging: string };
   readonly left: string[];
   /** Each folder it made in F, its owner's alone until the files in it have landed, with the permissions the delegate's has ({@link opened}). */
   readonly made: FolderMode[];
+  /** What it left at each path (layer.ts `placed`). */
+  readonly placed: Record<string, Version>;
   readonly refused: string[];
   readonly refuses: Refuses;
   /** Whether the delegate still has F's entry at a path by another name ({@link stillHad}). */
   readonly stillHas: (rel: string) => Promise<boolean>;
-  readonly wrote: Record<string, string>;
+  /** The folders it took away (layer.ts `taken`). */
+  readonly taken: string[];
+  /** The folders whose permissions someone changed on the way: they stay. */
+  readonly unsure: string[];
 }
 
-/** Refuses to go on once F's `rel` is no longer `stamp`: asked right before it is touched. */
+/** The place of F's `rel` in the folder it is in, which `stands` may go from. */
+const placeOf = (
+  { id, kept, layer }: Landing,
+  rel: string,
+  stands: Version
+): Place => ({
+  aside: asideName(leafOf(rel), layer.staging),
+  keep: async (over, aside) => {
+    const carry = await saveAside(id, layer.folder, rel, { aside, over });
+    kept.push({ carry, paths: [rel] });
+    await writeLayer(id, { ...layer, kept: [...(layer.kept ?? []), ...kept] });
+  },
+  path: rel,
+  stands,
+  to: leafOf(rel),
+});
+
+/** Refuses to go on once F's `rel` is no longer `stands`: for one of which the name alone is changed. */
 const look = async (
   { layer: { folder } }: Landing,
   rel: string,
-  stamp: string
+  stands: Version
 ): Promise<void> => {
-  isStill(await entryIn(folder, rel), rel, stamp);
-};
-
-/** Refuses to go on where `there`, what F has at `rel`, is no longer `stamp`. */
-const isStill = (
-  there: BigIntStats | undefined,
-  rel: string,
-  stamp: string
-): void => {
-  if ((there ? stampOf(there) : "gone") !== stamp) {
+  if ((await versionAt(folder, rel)) !== stands) {
     throw new ChangedMeanwhile(rel);
   }
 };
@@ -611,14 +650,14 @@ const inF = async <T>(
   }
 };
 
-/** Notes what the landing left at F's `rel` as its own (layer.ts `wrote`). */
-const note = async (
-  { layer: { folder }, wrote }: Landing,
+/** Notes the folder that the landing made at F's `rel`, or gave its permissions or its name, as its own (layer.ts `placed`). */
+const noteFolder = async (
+  { layer: { folder }, placed }: Landing,
   rel: string
 ): Promise<void> => {
-  const info = await entryIn(folder, rel);
-  if (info) {
-    wrote[rel] = stampOf(info);
+  const version = await versionAt(folder, rel);
+  if (folderModeOf(version) !== undefined) {
+    placed[rel] = version;
   }
 };
 
@@ -641,7 +680,7 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
       if (mode !== undefined) {
         landing.made.push({ mode, path });
       }
-      await note(landing, path);
+      await noteFolder(landing, path);
     }
   }
 };
@@ -649,49 +688,54 @@ const makeUnder = async (landing: Landing, rel: string): Promise<void> => {
 /** What a folder a landing makes has until its files are in it: nobody but its owner reaches it. */
 const MADE_MODE = 0o700;
 
-/** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too; answers each with what it has now, for {@link Layer} `modes`. */
+/** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too. One that has others by now than were to go keeps them. */
 const opened = async (
   landing: Landing,
   folders: readonly FolderMode[]
-): Promise<Record<string, number>> => {
+): Promise<void> => {
   const { folder } = landing.layer;
-  const modes: Record<string, number> = {};
   const depth = ({ path }: FolderMode): number => path.split("/").length;
-  for (const { mode, path } of folders.toSorted(
+  for (const { mode, path, was } of folders.toSorted(
     (a, b) => depth(b) - depth(a)
   )) {
     landing.at = path;
     if ((await entryIn(folder, path))?.isDirectory()) {
       await inItsFolder(folder, path, false, async (over, entry) => {
         const had = Number((await over.stat(entry))?.mode ?? 0) % 0o1_0000;
-        await over.setMode(entry, had - (had % 0o1000) + mode);
+        if (was !== undefined && had % 0o1000 !== was) {
+          landing.unsure.push(path);
+          return;
+        }
+        const now = had - (had % 0o1000) + mode;
+        await over.setMode(entry, now);
+        landing.placed[path] = folderVersion(now);
       });
-      modes[path] = mode;
     }
   }
-  return modes;
 };
 
-/** The folders `steps` write into that F lacks, and those of `made`, each noted as it is made ({@link MADE_MODE}): one a landing cut short left so is the landing's own to open. */
+/** The folders of F that `steps` write into and it lacks, those a folder of the delegate's takes a file's place at, and those of `made`: each is made for its owner alone ({@link MADE_MODE}), and one a landing cut short left so is the landing's own to open. */
 const toMake = async (
   folder: string,
   steps: readonly Step[],
   made: readonly string[]
-): Promise<Record<string, number>> => {
-  const modes: Record<string, number> = {};
+): Promise<string[]> => {
+  const making = new Set(
+    steps.flatMap(({ change, isReplaced }) => (isReplaced ? [change.path] : []))
+  );
   const into = steps.flatMap(({ change }) =>
     change.change === "write" ? [folderOf(change.path)] : []
   );
   for (const inner of [...into, ...made]) {
     for (
       let over = inner;
-      over && !(over in modes) && !(await entryIn(folder, over));
+      over && !making.has(over) && !(await entryIn(folder, over));
       over = folderOf(over)
     ) {
-      modes[over] = MADE_MODE;
+      making.add(over);
     }
   }
-  return modes;
+  return [...making];
 };
 
 /** `act` on a name of F's folder `rel`; where that is closed to its owner, as one the delegate or the person made read-only is, with it open for that long. */
@@ -701,20 +745,17 @@ const inFolder = (
   act: () => Promise<void>
 ): Promise<void> => whileOpen({ act, folders: [bytesOf(nameIn(folder, rel))] });
 
-/** F's file or link `rel` gone, if it is still `stamp`. */
+/** F's file or link `rel` gone, if it is still what `stands` says. */
 const takeFile = async (
   landing: Landing,
   rel: string,
-  stamp: string
+  stands: Version
 ): Promise<void> => {
   await inFolder(landing, folderOf(rel), () =>
-    inF(landing, rel, async (over, entry) => {
-      isStill(await over.stat(entry), rel, stamp);
-      await over.unlink(entry);
-    })
+    inF(landing, rel, (over) => takeWhere(over, placeOf(landing, rel, stands)))
   );
   landing.gone.push(rel);
-  delete landing.wrote[rel];
+  landing.placed[rel] = GONE;
 };
 
 /** F's folder `rel` gone, if nothing is left in it: whether it went. */
@@ -734,8 +775,22 @@ const takeFolder = async (landing: Landing, rel: string): Promise<boolean> => {
     }
     throw error;
   }
-  delete landing.wrote[rel];
   return true;
+};
+
+/** F's folder `rel` and all that was in it noted as taken, whatever else is there now: what this workspace's landings had left in it is of the past too. */
+const noteTaken = (
+  { landed, placed, taken }: Pick<Landing, "landed" | "placed" | "taken">,
+  rel: string
+): void => {
+  for (const known of [landed, placed]) {
+    for (const path of Object.keys(known)) {
+      if (path === rel || path.startsWith(`${rel}/`)) {
+        delete known[path];
+      }
+    }
+  }
+  taken.push(rel);
 };
 
 /** What goes of a folder the delegate deleted, file by file: one that changed since it was read stays, and is said. */
@@ -743,13 +798,13 @@ const takeDeleted = async (
   landing: Landing,
   { files, folders }: Taken
 ): Promise<void> => {
-  for (const { path, stamp } of files) {
+  for (const { path, stands } of files) {
     if (await landing.stillHas(path)) {
       landing.left.push(path);
       continue;
     }
     try {
-      await takeFile(landing, path, stamp);
+      await takeFile(landing, path, stands);
     } catch (error) {
       if (!(error instanceof ChangedMeanwhile)) {
         throw error;
@@ -769,8 +824,8 @@ const takeReplaced = async (
   landing: Landing,
   { files, folders }: Taken
 ): Promise<void> => {
-  for (const { path, stamp } of files) {
-    await takeFile(landing, path, stamp);
+  for (const { path, stands } of files) {
+    await takeFile(landing, path, stands);
   }
   for (const path of folders) {
     if (!(await takeFolder(landing, path))) {
@@ -850,17 +905,58 @@ const stoppedBy = async (
   );
 };
 
+/** `made` as a landing puts it, and what that is once it is read to its end, by the permissions it has. */
+const readAsPut = (
+  made: ReadEntry
+): { entry: OwnEntry; version: (mode?: number) => Version } => {
+  const hash = createHash("sha256");
+  if ("link" in made) {
+    const id = hash.update(nameBytes(made.link)).digest("hex");
+    return { entry: made, version: () => versionOf("link", 0, id) };
+  }
+  let id: string | undefined;
+  return {
+    entry: {
+      bytes: (into) =>
+        made.bytes({
+          writeFile: async (part) => {
+            hash.update(part);
+            await into.writeFile(part);
+          },
+        }),
+      mode: made.mode,
+    },
+    version: (mode = made.mode % 0o1000) => {
+      id ??= hash.digest("hex");
+      return versionOf("file", mode, id);
+    },
+  };
+};
+
+/** On record what comes to F's `rel`, where the delegate has written another there since the landing read it: before anything is moved for it. */
+const noteComing = async (
+  { id, layer }: Landing,
+  rel: string,
+  coming: Version
+): Promise<void> => {
+  const noted = layer.going.find(({ path }) => path === rel);
+  if (noted && noted.id !== coming) {
+    noted.id = coming;
+    await writeLayer(id, layer);
+  }
+};
+
 /**
- * The delegate's file or link at `rel` written beside its place in F and
- * renamed over it, so F never holds half of it, its permissions and times
- * kept. It is read as the delegate's own entry and whole, since the delegate
- * may be writing it, and takes its place only where F has there what it had
- * (`stands`), in the very folder it was written in.
+ * The delegate's file or link at `rel` written beside its place in F and put
+ * there whole, its permissions and times kept, for what `stands` there and
+ * nothing else (place-where.ts), in the very folder it was written in. It is
+ * read as the delegate's own entry and whole, since the delegate may be
+ * writing it, and is on the disk before F's own goes for it.
  */
 const put = async (
   landing: Landing,
   rel: string,
-  stands: string
+  stands: Version
 ): Promise<void> => {
   const { layer } = landing;
   landing.at = rel;
@@ -869,42 +965,43 @@ const put = async (
     throw new Error(`${rel} is in no tree of the workspace's`);
   }
   await makeUnder(landing, folderOf(rel));
-  const half = stagingName(leafOf(rel), layer.staging ?? newStaging());
-  const when = (there: BigIntStats | undefined): void =>
-    isStill(there, rel, stands);
   const lay = (): Promise<void> =>
     inFolder(landing, folderOf(rel), () =>
-      withEntry(from.root, from.path, (made, { atime, mtime }) =>
-        inF(landing, rel, (over, entry) =>
-          laid(
-            over,
-            entry,
-            rel,
-            "link" in made
-              ? { ...made, half, when }
-              : {
-                  ...made,
-                  dress: (file) => file.utimes(atime, mtime),
-                  half,
-                  when,
-                }
-          )
-        )
-      )
+      withEntry(from.root, from.path, async (made, { atime, mtime }) => {
+        const { entry, version } = readAsPut(made);
+        const mode = await inF(landing, rel, (over, name) =>
+          laid(over, name, rel, {
+            ...entry,
+            ...("link" in entry
+              ? {}
+              : { dress: (file) => file.utimes(atime, mtime) }),
+            half: stagingName(leafOf(rel), layer.staging),
+            isFlushed: stands !== GONE,
+            place: async (folder, half) => {
+              await noteComing(landing, rel, version());
+              await putWhere(
+                folder,
+                half,
+                version(),
+                placeOf(landing, rel, stands)
+              );
+            },
+          })
+        );
+        landing.placed[rel] = version(mode);
+        landing.landed[rel] = version();
+      })
     );
   await steady(lay);
-  await note(landing, rel);
 };
 
 /** F's entry at `rel` called that, as the delegate calls it: one rename, so what it holds is there throughout. */
-const callAnew = async (landing: Landing, rel: string): Promise<void> => {
-  await inFolder(landing, folderOf(rel), async () => {
+const callAnew = (landing: Landing, rel: string): Promise<void> =>
+  inFolder(landing, folderOf(rel), async () => {
     // Whether the folder it is in is F's own still.
     await inF(landing, rel, (over, entry) => over.stat(entry));
     await calledIn(landing.layer.folder, rel);
   });
-  await note(landing, rel);
-};
 
 const landStep = async (landing: Landing, step: Step): Promise<void> => {
   const { called, change, isReplaced, isRespelled, stands, taken } = step;
@@ -913,29 +1010,33 @@ const landStep = async (landing: Landing, step: Step): Promise<void> => {
     landing.refused.push(path);
     return;
   }
-  const stamp = await versionStamp(landing.layer, path);
-  if (change.change === "write") {
-    if (taken) {
-      await takeReplaced(landing, taken);
-    }
-    await (isRespelled
-      ? look(landing, path, stands)
-      : put(landing, path, stands));
-    if (called !== undefined) {
-      await callAnew(landing, path);
-    }
-  } else if (taken) {
-    await takeDeleted(landing, taken);
-  } else if (!isReplaced && (await landing.stillHas(path))) {
+  const isWrite = change.change === "write";
+  if (!(isWrite || taken || isReplaced) && (await landing.stillHas(path))) {
     landing.left.push(path);
     return;
-  } else {
-    await takeFile(landing, path, stands);
-    if (isReplaced) {
-      await makeUnder(landing, path);
-    }
   }
-  landing.landed[path] = stamp;
+  const mine = landedAs(await delegateVersion(landing.layer, path));
+  if (taken) {
+    await (isWrite ? takeReplaced : takeDeleted)(landing, taken);
+    noteTaken(landing, path);
+  } else if (!isWrite) {
+    await takeFile(landing, path, stands);
+  }
+  if (isRespelled) {
+    await look(landing, path, stands);
+    landing.placed[path] = stands;
+  } else if (isWrite) {
+    await put(landing, path, stands);
+  } else if (isReplaced) {
+    await makeUnder(landing, path);
+  }
+  if (called !== undefined) {
+    await callAnew(landing, path);
+  }
+  // What was put there says itself what it was.
+  if (!isWrite || isRespelled) {
+    landing.landed[path] = mine;
+  }
   landing.changed.push(change);
   landing.gone.length = 0;
 };
@@ -950,6 +1051,7 @@ const landSteps = async (
     // A folder before what is in it, so that every step finds F by the delegate's names.
     for (const { path } of anew) {
       await callAnew(landing, path);
+      await noteFolder(landing, path);
     }
     for (const step of inOrder(steps)) {
       await landStep(landing, step);
@@ -977,29 +1079,14 @@ const inOrder = (steps: readonly Step[]): Step[] => {
   ];
 };
 
-/**
- * What the landing of `steps` replaces of F's own, each path once: every
- * settled conflict F has a version of first, then each file or link nothing
- * tells to be what the delegate began with (layer.ts `Stands`).
- */
+/** What of F's own a landing replaces that is not what the work began with, each path once: every settled conflict F has a version of. */
 const toSave = async (
   layer: Layer,
-  steps: readonly Step[],
   conflicts: readonly Conflict[]
 ): Promise<string[]> => {
   const paths = new Set(
-    conflicts.flatMap(({ now, path }) => (now.folder === "gone" ? [] : [path]))
+    conflicts.flatMap(({ now, path }) => (now.folder === GONE ? [] : [path]))
   );
-  for (const { change, isSaved: isOwnSaved, taken } of steps) {
-    if (isOwnSaved) {
-      paths.add(change.path);
-    }
-    for (const { isSaved, path } of taken?.files ?? []) {
-      if (isSaved) {
-        paths.add(path);
-      }
-    }
-  }
   const there = await Promise.all(
     [...paths].map((path) => heldAt(layer.folder, path))
   );
@@ -1020,7 +1107,7 @@ const backBy = (
     change.change === "write" &&
     conflicts.some(
       ({ isUnsure, now, path }) =>
-        path === change.path && now.folder === "gone" && !isUnsure
+        path === change.path && now.folder === GONE && !isUnsure
     )
       ? [change.path]
       : []
@@ -1061,85 +1148,130 @@ const heardBy = (layer: Layer, heard: string | null): Layer => {
       };
 };
 
-/** Whether F has `change` as the delegate has it now. Else it never got there, and the delegate took it back since: what F has there is someone else's. */
+/**
+ * What a landing cut short left between a place in F and the name beside it
+ * put right (place-where.ts `putRight`): at each path it was putting there,
+ * and each file it was taking from a folder. Answers each version of someone
+ * else's that could not go back, saved.
+ */
+const asidesRighted = async (
+  id: string,
+  layer: Layer
+): Promise<NonNullable<Layer["kept"]>> => {
+  const { folder } = layer;
+  const { expects } = scanOf(id, layer, []);
+  const kept: NonNullable<Layer["kept"]> = [];
+  for (const { at, going, of } of await asidesOf(layer)) {
+    // One whose place nothing says is kept by the name it has.
+    const path = of ?? at;
+    const [aside, to] = [leafOf(at), leafOf(path)];
+    const stands = going ? going.stands : await expects(path);
+    const keep = async (over: Folder): Promise<void> => {
+      const carry = await saveAside(id, folder, path, { aside, over });
+      kept.push({ carry, paths: [path] });
+    };
+    const right = async (over: Folder): Promise<void> => {
+      if (of === undefined) {
+        await keep(over);
+        await over.unlink(aside);
+        return;
+      }
+      await putRight(
+        over,
+        { aside, keep, path, stands: stands ?? GONE, to },
+        going?.change === "write" ? going.id : undefined
+      );
+    };
+    try {
+      await whileOpen({
+        act: () => inItsFolder(folder, at, false, right),
+        folders: [bytesOf(nameIn(folder, folderOf(at)))],
+      });
+    } catch (error) {
+      throw await stoppedBy(id, layer, error, path);
+    }
+  }
+  return kept;
+};
+
+/** Whether F has `going`, which a landing cut short was putting there, as it was to be: `now`, what F has. An agent of 0.1.24 or before noted only its path, so that is told by what the delegate has. */
 const isPut = async (
   layer: Layer,
-  { change, path }: ChangedPath
-): Promise<boolean> => {
-  const [theirs, mine] = [
-    await entryIn(layer.folder, path),
-    await versionStamp(layer, path),
-  ];
-  if (change === "delete") {
-    return theirs === undefined && mine === "gone";
+  { id, path }: Going,
+  now: Version
+): Promise<boolean> =>
+  now === (id ?? landedAs(await delegateVersion(layer, path))) &&
+  (now === GONE || (await calledOtherwise(layer.folder, path)) === undefined);
+
+/** Those of the folders `making` that a landing cut short had made in F, each as it is there: closed to all but its owner yet, or open already as the delegate's is. */
+const madeOf = async (
+  layer: Layer,
+  making: readonly string[]
+): Promise<Record<string, Version>> => {
+  const made: Record<string, Version> = {};
+  for (const path of making) {
+    const now = await versionAt(layer.folder, path);
+    const mode = folderModeOf(now);
+    if (
+      mode !== undefined &&
+      [MADE_MODE, await delegateMode(layer, path)].includes(mode % 0o1000)
+    ) {
+      made[path] = now;
+    }
   }
-  if (theirs?.isDirectory()) {
-    // A folder's new spelling.
-    return (
-      mine === "folder" &&
-      (await calledOtherwise(layer.folder, path)) === undefined
-    );
-  }
-  return (
-    theirs !== undefined &&
-    mine !== "gone" &&
-    !(await differsFromFolder(layer, path))
-  );
+  return made;
 };
 
 /**
- * `layer` with what of a landing cut short had gone by then counted: each path
- * it was putting in F that is no change of the delegate's any more (`open`),
- * as F has what the delegate has ({@link isPut}).
- * It is that landing's, as one that finished notes its own: no one else's
- * change (`wrote`), the folders the delegate made with it, and in a copy's
- * base. The others stay `going`, until a landing ends whole.
+ * `layer` with what a landing cut short left in F put right, and what of it
+ * had gone by then counted: each path it was putting there that F has as it
+ * was to be ({@link isPut}), and each folder it had made. They are that
+ * landing's, as one that finished notes its own, and in a copy's base. The
+ * others stay `going`, until a landing ends whole.
  */
-const cutShort = async (
-  layer: Layer,
-  open: ReadonlySet<string>
-): Promise<Layer> => {
-  const { going = [], landings = NOTHING_DONE, ...rest } = layer;
+const cutShort = async (id: string, layer: Layer): Promise<Layer> => {
+  const { going = [], landings = NOTHING_DONE, making = [], ...rest } = layer;
+  const kept = await asidesRighted(id, layer);
+  await halvesCleared(id, layer);
   const went: ChangedPath[] = [];
-  for (const change of going) {
-    if (!open.has(change.path) && (await isPut(layer, change))) {
-      went.push(change);
-    }
-  }
-  const still = layer.going?.filter((one) => !went.includes(one));
-  if (went.length === 0) {
-    return { ...rest, going: still, landings };
-  }
-  const landed = { ...layer.landed };
-  const wrote = { ...layer.wrote };
-  for (const { path } of went) {
-    const info = await entryIn(layer.folder, path);
-    landed[path] = await versionStamp(layer, path);
-    if (info) {
-      wrote[path] = stampOf(info);
-    } else {
-      delete wrote[path];
-    }
-    for (let over = folderOf(path); over; over = folderOf(over)) {
-      const folder =
-        over in wrote ? undefined : await entryIn(layer.folder, over);
-      if (folder?.isDirectory() && (await isDelegates(layer, over))) {
-        wrote[over] = stampOf(folder);
+  const noted = {
+    landed: { ...layer.landed },
+    placed: { ...layer.placed },
+    taken: [...(layer.taken ?? [])],
+  };
+  for (const one of going) {
+    const { change, path } = one;
+    const now = await versionAt(layer.folder, path);
+    if (await isPut(layer, one, now)) {
+      // Nothing stood there, or a folder, which went whole.
+      if (one.stands === GONE || (!one.stands && change === "delete")) {
+        noteTaken(noted, path);
       }
+      noted.landed[path] = now;
+      noted.placed[path] = now;
+      went.push({ change, path });
     }
   }
+  Object.assign(noted.placed, await madeOf(layer, making));
+  const there = new Set(went.map(({ path }) => path));
   const behind = [
     ...(layer.behind ?? []),
-    ...(await landedInBase(layer, went, [], [])),
+    ...(went.length > 0 ? await landedInBase(layer, went, [], []) : []),
   ];
-  return {
+  const now: Layer = {
     ...rest,
+    ...noted,
     behind: behind.length > 0 ? behind : undefined,
-    going: still,
-    landed,
+    going: layer.going?.filter(({ path }) => !there.has(path)),
+    ...(layer.kept || kept.length > 0
+      ? { kept: [...(layer.kept ?? []), ...kept] }
+      : {}),
     landings: { ...landings, changed: [...landings.changed, ...went] },
-    wrote,
   };
+  if (layer.staging !== undefined || going.length + making.length > 0) {
+    await writeLayer(id, now);
+  }
+  return now;
 };
 
 /** The paths of `changed`, each once, as it went last. */
@@ -1204,23 +1336,15 @@ const answered = async (
   };
 };
 
-/** Workspace `id`'s `layer` with what its record lacks of F as the work began, which the hub says began at `began`: on record from then on (layer.ts `begunAsTold`). */
-export const startedAsTold = async (
-  id: string,
-  layer: Layer,
-  began: number | undefined
-): Promise<Layer> => {
-  const told = await begunAsTold(layer, began, async () => {
-    const { changed } = await changeSetOf(id, layer);
-    return changed.flatMap(({ change, path }) =>
-      change === "write" ? [path] : []
-    );
-  });
-  if (told !== layer) {
-    await writeLayer(id, told);
-  }
-  return told;
-};
+/** `steps` as they go on record before the first of them touches F: what each is to leave there, and what it takes the place of. */
+const comingOf = (layer: Layer, steps: readonly Step[]): Promise<Going[]> =>
+  Promise.all(
+    steps.map(async ({ change, stands }) => ({
+      ...change,
+      id: landedAs(await delegateVersion(layer, change.path)),
+      stands,
+    }))
+  );
 
 /**
  * Lands workspace `id`'s change set in F (above), `replace` the paths its
@@ -1237,17 +1361,10 @@ export const landChanges = async (
   heard: string | null
 ): Promise<WorkspaceLanded> => {
   const before = await caughtUp(id, found);
-  await halvesCleared(id, before);
   const { folder } = before;
-  const set = await changeSetOf(id, before);
-  const layer = await cutShort(
-    namedBy(heardBy(before, heard), replace),
-    new Set([
-      ...[...set.changed, ...set.respelled].map(({ path }) => path),
-      ...set.refused,
-    ])
-  );
-  const scan = scanOf(layer, set.respelled);
+  const layer = await cutShort(id, namedBy(heardBy(before, heard), replace));
+  const set = await changeSetOf(id, layer);
+  const { scan } = set;
   const refuses = await refuser(folder, await leftOutOf(id, layer), undefined);
   const { anew, named } = await toCall(scan, set.respelled, refuses);
   const read = await readSteps(id, scan, set.changed);
@@ -1263,11 +1380,12 @@ export const landChanges = async (
   const steps = await Promise.all(
     read.map(async ({ conflicts: its, step }) =>
       step.taken && its.length > 0
-        ? { ...step, taken: await allOf(folder, step.change.path) }
+        ? { ...step, taken: await allOf(scan, step.change.path) }
         : step
     )
   );
   const done = layer.landings ?? NOTHING_DONE;
+  const staging = newStaging();
   await keepWritten("folder", [folder]);
   const saved = await withSaved(
     id,
@@ -1275,59 +1393,63 @@ export const landChanges = async (
     {
       ...layer,
       landings: { ...done, back: [...(done.back ?? []), ...backBy(read)] },
-      going: [...anew, ...steps.map(({ change }) => change)],
-      staging: newStaging(),
-      modes: {
-        ...layer.modes,
-        ...set.modes,
-        ...(await toMake(folder, steps, set.made)),
-      },
-      places: { ...layer.places, ...set.places, ...scan.places },
+      going: [...anew, ...(await comingOf(layer, steps))],
+      making: await toMake(folder, steps, set.made),
+      staging,
     },
-    await toSave(layer, steps, conflicts)
+    await toSave(layer, conflicts)
   );
   const landing: Landing = {
     at: "",
     changed: [],
     gone: [],
+    id,
+    kept: [],
     landed: { ...saved.landed },
     layer: saved,
     left: [],
     made: [],
+    placed: { ...saved.placed },
     refused: [],
     refuses,
     stillHas: stillHad(saved),
-    wrote: { ...saved.wrote },
+    taken: [...(saved.taken ?? [])],
+    unsure: [],
   };
-  const { changed, landed, left, refused, wrote } = landing;
+  const { changed, kept, landed, left, placed, refused, taken, unsure } =
+    landing;
   const { landings = NOTHING_DONE } = saved;
   /** The folders it made, and F's whose names or permissions it changed: no file of a copy's base ({@link landedInBase}). */
   const folders: ChangedPath[] = [];
-  let modes = saved.modes ?? {};
   let behind = layer.behind ?? [];
   let isWhole = false;
   /** What of `going` is not in F yet. */
-  const still = (): ChangedPath[] => {
+  const still = (): Going[] => {
     const there = new Set([...changed, ...folders].map(({ path }) => path));
-    return (saved.going ?? []).filter(({ path }) => !there.has(path));
+    return saved.going.filter(({ path }) => !there.has(path));
   };
   /** The layer as the steps so far left it. */
   const now = (): Layer => ({
     ...saved,
     behind: behind.length > 0 ? behind : undefined,
-    modes,
     ...(isWhole
       ? { named: undefined, stopped: undefined }
       : withoutTaken(saved, landing.gone)),
     going: isWhole ? undefined : still(),
-    staging: isWhole ? undefined : saved.staging,
+    kept:
+      saved.kept || kept.length > 0
+        ? [...(saved.kept ?? []), ...kept]
+        : undefined,
+    making: undefined,
+    staging: isWhole ? undefined : staging,
     landed,
     landings: {
       ...landings,
       changed: [...landings.changed, ...changed, ...folders],
       left: [...landings.left, ...set.left, ...left],
     },
-    wrote,
+    placed,
+    taken: taken.length > 0 ? [...new Set(taken)] : undefined,
   });
   let met: string | undefined;
   let stopped: { at: string; error: unknown } | undefined;
@@ -1337,15 +1459,17 @@ export const landChanges = async (
       for (const path of set.made) {
         await makeUnder(landing, path);
       }
-      modes = { ...modes, ...(await opened(landing, set.folders)) };
-      folders.push(...foldersAs(set));
+      await opened(landing, set.folders);
+      folders.push(
+        ...foldersAs(set).filter(({ path }) => !unsure.includes(path))
+      );
       isWhole = true;
     }
   } catch (error) {
     stopped = { at: landing.at, error };
   }
   try {
-    modes = { ...modes, ...(await opened(landing, landing.made)) };
+    await opened(landing, landing.made);
   } catch (error) {
     // Those it left closed are on record as its own to open ({@link toMake}).
     stopped ??= { at: landing.at, error };
@@ -1371,11 +1495,19 @@ export const landChanges = async (
   return await answered(
     id,
     now(),
-    { refused: [...set.refused, ...refused], unsure: set.unsure },
+    {
+      refused: [...set.refused, ...refused],
+      unsure: [...set.unsure, ...unsure],
+    },
     // What was replaced is said again by the landing that finishes, which the parent reads.
     met === undefined
       ? []
-      : [{ ...(await conflictAt(now(), met)), isUnsure: false }],
+      : [
+          {
+            ...(await conflictAt(scanOf(id, now(), set.respelled), met)),
+            isUnsure: false,
+          },
+        ],
     still()
   );
 };
@@ -1456,12 +1588,12 @@ const landedNames = async (
 };
 
 /** `layer`, which was `before`, with F's own `paths` saved in a carry, on record before F changes, so a landing cut short still says what it did and names it. */
-const withSaved = async (
+const withSaved = async <L extends Layer>(
   id: string,
   before: Layer,
-  layer: Layer,
+  layer: L,
   paths: string[]
-): Promise<Layer> => {
+): Promise<L> => {
   if (paths.length === 0) {
     await writeLayer(id, layer);
     return layer;

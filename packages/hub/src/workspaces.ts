@@ -343,10 +343,6 @@ type CopyBroken = ReturnType<
 /** How long a workspace seen to stand is taken to: while a message kept for that look goes on to its session. */
 const SEEN_STANDING_MS = 10_000;
 
-/** How long ago the hub asked for workspace `workspace`, ms: when its work began, for a machine that has no record of that (core `FolderRemake` `agoMs`). */
-export const madeAgo = ({ createdAt }: WorkspaceRow): number =>
-  Math.max(0, Date.now() - createdAt.getTime());
-
 /** The stop of a sentence said inside another. */
 const FULL_STOP = /\.$/u;
 
@@ -4681,12 +4677,6 @@ export const createWorkspaces = ({
       )
     );
   };
-  /** `head`, where `workspace` is made again, a folder's with how long ago it was first made ({@link madeAgo}): its carry may be of a build that kept nothing of when its work began. */
-  const agedAt = (
-    workspace: WorkspaceRow,
-    head: WorkspaceCut | FolderRemake | null
-  ): WorkspaceCut | FolderRemake | null =>
-    head && !("commit" in head) ? { ...head, agoMs: madeAgo(workspace) } : head;
   const recut = (
     workspace: WorkspaceRow,
     onCut?: () => void
@@ -4735,7 +4725,7 @@ export const createWorkspaces = ({
         // its new boundary without that account and handed it over within
         // its first second (workspace 9eb7bb73, 2026-10-27 17:52:15).
         (session && launchesOn(workspace.machineId, session.id)) ?? null,
-        agedAt(workspace, head),
+        head,
         first,
       ]);
       if (checkout instanceof ElysiaStatus) {
@@ -5248,7 +5238,6 @@ export const createWorkspaces = ({
         tmp: checkout.tmp,
         state: "active",
         createdByInstanceId: createdBy,
-        createdAt: new Date(started),
       });
     } catch (error) {
       throw thrownAgain(

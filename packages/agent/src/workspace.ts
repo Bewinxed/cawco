@@ -81,6 +81,7 @@ import { WorkspaceArchivedSchema } from "@cawco/core/stored-shapes";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
 import { UI_MOCKS_RECORD } from "@cawco/core/ui-mocks-record";
 import { carryWords } from "@cawco/core/words/carry";
+import { folderConflictWords } from "@cawco/core/words/folder-conflict";
 import { foundWords } from "@cawco/core/words/found-folder";
 import { cutShort } from "@cawco/core/words/helpers";
 import { lfsWords } from "@cawco/core/words/lfs";
@@ -180,7 +181,6 @@ import {
   partAt,
   readmeOf,
   settleCarries,
-  sinceFile,
 } from "./carry";
 import { putChangesBack, putWorkBack } from "./carry-back";
 import { leftToOlder, notesForOlder, type PastOlder } from "./carry-older";
@@ -215,12 +215,7 @@ import {
   foldersAbove,
   isRemade,
 } from "./folder-inventory";
-import {
-  keepNamed,
-  landChanges,
-  readChanges,
-  startedAsTold,
-} from "./folder-landing";
+import { keepNamed, landChanges, readChanges } from "./folder-landing";
 import { type Marks, marksOf, putMarks } from "./folder-marks";
 import { folderWorkOf } from "./folder-work";
 import { whatStandsAt } from "./found-folder";
@@ -279,14 +274,18 @@ import {
   ownCutProblem,
 } from "./interrupted-cut";
 import {
+  asidesOf,
+  type BaselineFrom,
+  baselineOf,
   type FolderWork as ChangeWork,
   caughtUp,
   endView,
   ensureView,
   finishRemoval,
   goneSince,
+  goOnFrom,
   halvesOf,
-  keepSince,
+  keepBegun,
   type Layer,
   type LayerForm,
   layerDir,
@@ -1115,8 +1114,6 @@ const clearStaleLayer = async (
 /** What a create is handed besides the folder: the hub's names for the workspace's first session and its project. */
 interface CreateAsked {
   account: string | null;
-  /** When the hub has it that a folder workspace made again was first made, by this machine's clock ({@link FolderRemake} `agoMs`). */
-  began: number | undefined;
   first: WorkspaceFirstSession | null;
   /** Told once the workspace waits for its clones of the host's package stores alone. */
   gettingStores: () => void;
@@ -1190,16 +1187,10 @@ const createNow = async (
     typeof CONTROL_WORKSPACE_CREATE
   >
 ): Promise<WorkspaceCheckout> => {
-  // Before anything is waited for: the age was counted as the hub asked.
-  const began =
-    at && !("commit" in at) && at.agoMs !== undefined
-      ? Date.now() - at.agoMs
-      : undefined;
   // What this machine lacks first, before the folder is read at all.
   await refuseShortOfWorkspace("delegate");
   const asked: CreateAsked = {
     account: account ?? null,
-    began,
     first: first ?? null,
     gettingStores: () => gettingStores(id),
     placeRows,
@@ -1758,14 +1749,16 @@ const stillThere = (carry: string, refused: readonly Bytes[]): CarryLeft => ({
  * first, or refuses it ({@link clearStaleLayer}). Made again with a carry
  * (`cut`), the files it had changed are put in it (carry-back.ts
  * `putChangesBack`), and each the folder has otherwise since is answered with
- * both versions. The layer is recorded unmade before anything of it is
- * made, and made once it is whole.
+ * both versions. Its baseline is the one its work began with (layer.ts
+ * `baselineOf`), and one taken now is for work that begins now alone. The
+ * layer is recorded unmade before anything of it is made, and made once it is
+ * whole.
  */
 const makeFolderLayer = async (
   id: string,
   folder: string,
   cut: WorkspaceCut | FolderRemake | undefined,
-  { account, began, first, gettingStores, placeRows, projectId }: CreateAsked
+  { account, first, gettingStores, placeRows, projectId }: CreateAsked
 ): Promise<WorkspaceCheckout> => {
   const path =
     process.platform === "linux"
@@ -1775,6 +1768,13 @@ const makeFolderLayer = async (
   const state = join(workspacesDir(), id);
   const carry = cut?.carry ? ownCarry(id, cut.carry) : undefined;
   await clearStaleLayer(id, path, Boolean(cut));
+  const began = await baselineOf(id, carry);
+  // An archive's answer stands until the workspace is made again of what it
+  // left: with one on record, work that has no baseline began before there were any.
+  const isAgain =
+    carry !== undefined ||
+    (await lstat(answerFile(id)).catch(unlessGone(undefined))) !== undefined;
+  const from = began === "none" && !isAgain ? "new" : began;
   try {
     await makeFolder(state);
     // Written before the layer: archive-by-id survives a lost reply or an agent restart.
@@ -1783,7 +1783,7 @@ const makeFolderLayer = async (
       JSON.stringify({ path } satisfies CreateRecord)
     );
     beginStores(id);
-    const layer = await makeLayer(id, folder, path);
+    const { layer, unread } = await makeLayer(id, folder, path, from);
     const workspace: WorkspaceRef = { id, path };
     await placeFirst(id, path, { account, first, projectId });
     // The project's rows this agent holds, in a copy of its own before its
@@ -1794,11 +1794,17 @@ const makeFolderLayer = async (
     }
     await storesReady(id, gettingStores);
     const boundary = await ensureBoundary(workspace);
-    const back = carry ? await filesBack(workspace, carry, began) : undefined;
+    const back = carry ? await filesBack(workspace, carry, from) : undefined;
+    if (!carry && typeof from !== "string") {
+      await goOnFrom(id, from.carry, from);
+    }
     const left = await putEarlierWork(workspace, carry, back?.left ?? []);
     await markMade(id);
     await settleCarries(id);
     await rm(answerFile(id), { force: true });
+    if (unread) {
+      await tell(id, folderConflictWords.notRead(unread, folder));
+    }
     console.info(
       `[workspace] ${id}: made of ${folder} (folder, ${layer.form}) at ${path} in ${Date.now() - layer.started} ms`
     );
@@ -1828,16 +1834,16 @@ const settledOf = async (
   return settled.length > 0 ? { settled } : {};
 };
 
-/** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`, `began` as it has it), or that someone deleted it. */
+/** What a folder workspace's `carry` holds put in it (carry-back.ts `putChangesBack`), or that someone deleted it. */
 const filesBack = async (
   workspace: WorkspaceRef,
   carry: string,
-  began: number | undefined
+  from: BaselineFrom
 ): ReturnType<typeof putChangesBack> => {
   if (!(await lstat(carry).catch(unlessGone(undefined)))) {
     return { conflicts: [], left: [carryGone(carry)] };
   }
-  const back = await putChangesBack(workspace, carry, began);
+  const back = await putChangesBack(workspace, carry, from);
   await tellPutBack(workspace.id, carry);
   await tellUnread(workspace.id, carry);
   return back;
@@ -2959,7 +2965,7 @@ const holding = async (
       return { ...NOTHING_APART, held: NOTHING_HELD };
     }
     const work = await workOf(workspace.id, access.layer);
-    const gone = await goneSince(access.layer, work);
+    const gone = await goneSince(workspace.id, access.layer, work);
     const dirty = countOf(work);
     return {
       ...NOTHING_APART,
@@ -3060,7 +3066,9 @@ const landingCutIn = async (
   owed: number
 ): Promise<Pick<Held, "landingCut">> =>
   layer.going !== undefined &&
-  (owed > 0 || (await halvesOf(id, layer)).length > 0)
+  (owed > 0 ||
+    (await halvesOf(id, layer)).length > 0 ||
+    (await asidesOf(layer)).length > 0)
     ? {
         landingCut: {
           folder: layer.folder,
@@ -3217,6 +3225,38 @@ const keepStanding = async (
     );
   } finally {
     await dropCarry(workspace.id, making);
+  }
+};
+
+/**
+ * What a folder workspace that holds no work of its own goes on from when it
+ * is made again (layer.ts `keepBegun`), in its one kept carry (carry.ts
+ * `keptFolder`), since nothing of that is ever read again of the folder.
+ * Answers that carry.
+ */
+const keepStart = async (id: string, layer: Layer): Promise<string> => {
+  const kept = keptFolder(id);
+  const making = `${kept}.making`;
+  await makeFolder(workspaceCarriesDir(), { mode: 0o700 });
+  await dropCarry(id, making);
+  try {
+    await makeFolder(making, { mode: 0o700 });
+    await keepBegun(id, layer, making, []);
+    await writeFile(
+      readmeOf(making),
+      carryWords.begunReadme(id, layer.folder, new Date().toISOString())
+    );
+    await dropCarry(id, kept);
+    await rename(making, kept);
+    await flushedWhole(kept);
+    return kept;
+  } catch (error) {
+    throw new Error(
+      `Workspace ${id} was not archived: what it goes on from could not be written, so nothing was deleted. ${errorText(error)}`,
+      { cause: error }
+    );
+  } finally {
+    await dropCarry(id, making);
   }
 };
 
@@ -3440,14 +3480,14 @@ const intoCarry = async (
  * The carry of a folder workspace's change set (layer.ts `workOf`): each
  * written path copied as the delegate left it into the carry's `changes/`,
  * at its path in the folder, from whichever of its layers has it (layer.ts
- * `writtenFrom`), and each deleted one named in `deleted.json`; with what
- * its conflicts are read against, for the workspace made again. One that
+ * `writtenFrom`), and each deleted one named in `deleted.json`; with its
+ * baseline and what its landings did, for the workspace made again. One that
  * could not be written whole, a path of the change set missing from it
  * among them, is taken away again, and nothing is deleted.
  */
 const carryChanged = (id: string, layer: Layer): Promise<Written> =>
   intoCarry(id, async (carry) => {
-    const { changed, folders, modes, respelled } = await workOf(id, layer);
+    const { changed, folders, respelled } = await workOf(id, layer);
     const paths = (change: ChangedPath["change"]): string[] =>
       changed.flatMap((each) => (each.change === change ? [each.path] : []));
     const written = paths("write");
@@ -3495,11 +3535,7 @@ const carryChanged = (id: string, layer: Layer): Promise<Written> =>
         2
       )
     );
-    await keepSince(
-      sinceFile(carry),
-      { ...layer, modes: { ...layer.modes, ...modes } },
-      { changed, respelled }
-    );
+    await keepBegun(id, layer, carry, respelled);
     await keepPutBack(id, carry);
     await keepUnread(id, carry);
     // With no file to put back, an older agent puts back nothing.
@@ -4306,11 +4342,8 @@ const readAndClose = async (
       held: await keepHeld(workspace, kept.on, kept.stays),
     };
   }
-  const {
-    held,
-    ignored,
-    saved: { carry, forOlder, head },
-  } = kept;
+  const { held, ignored, saved } = kept;
+  const { carry, forOlder, head } = saved;
   const answer: WorkspaceArchived = {
     ...(layer.kind === "folder" && held.also ? { also: held.also } : {}),
     carry,
@@ -4332,7 +4365,7 @@ const readAndClose = async (
   }
   // Its next cut starts from what this close wrote, and one let go of starts
   // nowhere: what only that one has of its ignored files is kept.
-  await dropKept(request.id, head?.carry);
+  await dropKept(request.id, goesOnFrom(layer, saved));
   return answer;
 };
 
@@ -4558,6 +4591,16 @@ interface Saved {
   wrote: string | undefined;
 }
 
+/** Whether `layer` is a folder workspace's view or copy, and no stage clone's copy of a folder. */
+const isFolderLayer = ({ form, kind }: Layer): boolean =>
+  kind === "folder" && form !== "clone";
+
+/** The carry that a workspace put away with `layer` goes on from when it is made again, of what was `saved` of it: a folder's whether it held work or not. */
+const goesOnFrom = (
+  layer: Layer,
+  { head, wrote }: Saved
+): string | undefined => (isFolderLayer(layer) ? wrote : head?.carry);
+
 /**
  * Why nothing would bring the copy of `workspace` back from what was `saved`
  * of it, in words; undefined when something does. A clone comes back at its
@@ -4573,7 +4616,7 @@ const lostBy = async (
   { carry, head }: Saved
 ): Promise<string | undefined> => {
   const { layer } = access;
-  if (layer.kind === "folder" && layer.form !== "clone") {
+  if (isFolderLayer(layer)) {
     return await kindAt(layer.folder).then(
       ({ kind }) =>
         kind === "folder" ? undefined : heldWords.nowRepository(layer.folder),
@@ -4594,7 +4637,7 @@ const lostBy = async (
     : heldWords.repositoryDeleted;
 };
 
-/** What {@link readAndClose} writes before the copy goes: a carry of what it `holds` ({@link carryAway}), else what a clone that holds nothing needs to come back ({@link putAway}); and where it is cut again. */
+/** What {@link readAndClose} writes before the copy goes: a carry of what it `holds` ({@link carryAway}), else what one that holds nothing goes on from ({@link keepStart}) or a clone needs to come back ({@link putAway}); and where it is cut again. */
 const savedFirst = async (
   workspace: WorkspaceRef,
   access: CopyAccess,
@@ -4605,6 +4648,12 @@ const savedFirst = async (
   if (holds) {
     const away = await carryAway(workspace, access, request, read, skip);
     return { ...away, wrote: away.carry };
+  }
+  if (isFolderLayer(access.layer)) {
+    return {
+      ...NOTHING_SAVED,
+      wrote: await keepStart(workspace.id, access.layer),
+    };
   }
   return read.held.strays === undefined
     ? { carry: null, ...(await putAway(workspace, access, request, read)) }
@@ -4707,23 +4756,18 @@ const landing = makeKeyedLock<string>();
  * while the hub pushes its commits: the item has finished, and its delegate
  * waits on this landing's answer. `heard` is the last such answer the hub
  * has; a hub from before it was asked says none, and is taken to have it.
- * `agoMs`, how long ago the workspace was first made, says when its work
- * began where nothing here does (folder-landing.ts `startedAsTold`).
  */
 export const workspaceLand = (
-  ...[workspace, replace, heard, sends, agoMs]: ControlArgs<
+  ...[workspace, replace, heard, sends]: ControlArgs<
     typeof CONTROL_WORKSPACE_LAND
   >
-): Promise<WorkspaceLanded> => {
-  const began = typeof agoMs === "number" ? Date.now() - agoMs : undefined;
-  return landing.run(workspace.id, () =>
-    landNow(workspace, replace, { began, heard, sends: sends ?? false })
+): Promise<WorkspaceLanded> =>
+  landing.run(workspace.id, () =>
+    landNow(workspace, replace, { heard, sends: sends ?? false })
   );
-};
 
-/** What the hub says with a landing it asks for ({@link workspaceLand}): `began`, when the workspace was first made, by this machine's clock. */
+/** What the hub says with a landing it asks for ({@link workspaceLand}). */
 interface LandAsked {
-  began: number | undefined;
   heard: string | null | undefined;
   sends: boolean;
 }
@@ -4731,13 +4775,9 @@ interface LandAsked {
 const landNow = async (
   workspace: WorkspaceRef,
   replace: readonly string[],
-  { began, heard, sends }: LandAsked
+  { heard, sends }: LandAsked
 ): Promise<WorkspaceLanded> => {
-  const layer = await startedAsTold(
-    workspace.id,
-    await folderLayer(workspace),
-    began
-  );
+  const layer = await folderLayer(workspace);
   const read = await readBefore(
     workspace.id,
     heard === undefined ? (layer.said?.id ?? null) : heard,

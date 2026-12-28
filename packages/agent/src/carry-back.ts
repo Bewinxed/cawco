@@ -52,7 +52,6 @@ import {
   type Part,
   partAt,
   readmeOf,
-  sinceFile,
   timed,
   unknownParts,
 } from "./carry";
@@ -63,11 +62,12 @@ import { isPastLink, type Marks, putMarks } from "./folder-marks";
 import { unrestedWords } from "./git-rest";
 import { runHubCommand } from "./hub-command";
 import {
+  type BaselineFrom,
   copyPathSync,
+  goOnFrom,
   heldAt,
   nameAt,
   type Respelled,
-  readSince,
   respelledSince,
 } from "./layer";
 import { folderOf, leafOf, nameIn } from "./text-names";
@@ -493,7 +493,7 @@ export const savedIn = async (
       notCopied(carry),
       foldersIn(carry),
       marksIn(carry),
-      respelledSince(sinceFile(carry)),
+      respelledSince(carry),
     ]);
   // Only a folder's carry may have its files loose: each would read as a later build's part.
   left.push(
@@ -593,8 +593,7 @@ export const laid = async (
  * folder itself is not written. Answers what could not be put back, and each
  * file put back that the folder has otherwise since (folder-landing.ts): the
  * folder keeps its version, and the next landing holds off for it as for any.
- * `began`, when the hub has it that the work began, for a carry that says
- * nothing of that.
+ * `from`, the carry its baseline came back from.
  *
  * Nothing but what the carry recorded is touched, by the very path it has
  * there: a deletion put back is one the next landing believes, as the file it
@@ -606,17 +605,17 @@ export const laid = async (
 export const putChangesBack = async (
   workspace: WorkspaceRef,
   carry: string,
-  began: number | undefined
+  from: BaselineFrom
 ): Promise<{ conflicts: WorkspaceConflict[]; left: CarryLeft[] }> => {
   const { left, saved } = await savedIn(carry);
   const { alone, deleted, marks, part, respelled } = saved;
   const count = part.files.size + part.links.size + deleted.length;
   let conflicts: WorkspaceConflict[] = [];
+  await goOnFrom(workspace.id, carry, from);
   if (count + alone.length + respelled.length > 0) {
     const put = await laid(workspace, carry, saved);
     left.push(...put.left);
     const own = put.own.map(textOf);
-    await readSince(workspace.id, sinceFile(carry), own, began);
     const now = await changesNow(workspace.id);
     const held = new Set([...own, ...respelled.map(({ path }) => path)]);
     // Its marks set those of a folder; a build before 2026-12-26 lists none.
