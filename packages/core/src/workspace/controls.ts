@@ -373,7 +373,7 @@ export interface WorkspaceConflict {
   again?: true;
   delegate: ChangeVersion;
   path: string;
-  /** Whether the folder changed there at all since the delegate's start isn't known: its workspace was made again of a carry that kept nothing of how the folder was. Absent when it is known, and from an agent of before it was told apart. */
+  /** Whether the folder changed there at all since the delegate's start isn't known, or whether it had the file: nothing on its machine says how the folder was then. Absent when it is known, and from an agent of before it was told apart. */
   unsure?: true;
   yours: ChangeVersion;
 }

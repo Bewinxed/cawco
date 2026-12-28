@@ -11,8 +11,8 @@
  * conflict of a new file, and lose nothing. The list is written once, in the
  * background as the view starts, for the least of the processor and the disk,
  * and nothing waits for it but what asks it. With no list, as when the agent
- * ended before it was whole, a file is not known to have been there: then the
- * delegate's lands as a new one does.
+ * ended before it was whole, or an agent before 2026-12-26 made the view, a
+ * file is told by its folder's times (layer.ts `maybeGoneIn`).
  */
 import { join } from "node:path";
 import { hostEnvironment } from "@cawco/core/session-env";
@@ -44,7 +44,7 @@ export const listNames = (
     .catch((error: unknown) => {
       if (!stop.signal.aborted) {
         console.warn(
-          `[workspace] what ${folder} has was not listed, so a file someone deletes there is not told from a new one: ${error instanceof Error ? error.message : String(error)}`
+          `[workspace] what ${folder} has was not listed, so a file someone deletes there can't be told for certain from a new one: ${error instanceof Error ? error.message : String(error)}`
         );
       }
     })
@@ -129,17 +129,20 @@ const writeNames = async (
   );
 };
 
-/** Whether the list `file` has a path; nothing it says where there is none. */
+/** Whether the list `file` has a path; undefined where there is no list. */
 export const namesListed = async (
   file: string | undefined
-): Promise<(path: Bytes) => boolean> => {
+): Promise<((path: Bytes) => boolean) | undefined> => {
   if (file === undefined) {
-    return () => false;
+    return;
   }
   await listing.get(file)?.done;
   const bytes = await Bun.file(file)
     .arrayBuffer()
-    .catch(() => new ArrayBuffer(0));
+    .catch(() => undefined);
+  if (!bytes) {
+    return;
+  }
   const all = new BigUint64Array(
     bytes,
     0,

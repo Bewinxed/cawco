@@ -39,12 +39,12 @@ const versionWords = (version: ChangeVersion): string => {
 /** Whether the folder has the file no more. */
 const isGone = ({ yours }: WorkspaceConflict): boolean => yours.kind === "gone";
 
-/** Whether nothing tells if the folder changed there at all. */
+/** Whether nothing tells if the folder changed there at all, or had the file. */
 const isUnsure = ({ unsure }: WorkspaceConflict): boolean => unsure === true;
 
 /** Why nothing tells that ({@link isUnsure}). */
 const NOT_KEPT =
-  "An older CawCo put your workspace away and kept no record of the folder as it was when you started, so this can't be told for certain.";
+  "CawCo has no full record of the folder as it was when you started, so what may have happened can't be told for certain.";
 
 /** What became in `folder` of the files `conflicts` a workspace made again has its own of: those that are gone there, those that may be, and those that may be others. */
 const since = (
@@ -77,7 +77,8 @@ const since = (
   ].join(" ");
 };
 
-const alsoChanged = (
+/** What someone else did `where` with the files `conflicts`, all of them known of or none. */
+const changedWords = (
   conflicts: readonly WorkspaceConflict[],
   where: string
 ): string => {
@@ -98,6 +99,16 @@ const alsoChanged = (
   }
   return `${files} you changed ${done} by someone else ${where}`;
 };
+
+/** {@link changedWords} of those it is known of, then of those it may be. */
+const alsoChanged = (
+  conflicts: readonly WorkspaceConflict[],
+  where: string
+): string =>
+  [conflicts.filter((one) => !isUnsure(one)), conflicts.filter(isUnsure)]
+    .filter((alike) => alike.length > 0)
+    .map((alike, at) => changedWords(alike, at === 0 ? where : "there"))
+    .join(", and ");
 
 /** What of `changed` was written and what deleted, counted. */
 const writtenAndDeleted = (changed: readonly ChangedPath[]): string => {
@@ -359,7 +370,7 @@ export const folderConflictWords = {
     conflicts
       .map(
         (each) =>
-          `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
+          `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${isGone(each) && isUnsure(each) ? " no such file" : versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}`
       )
       .join("\n\n"),
   /** What a workspace made again says of them: nothing when there is none. */

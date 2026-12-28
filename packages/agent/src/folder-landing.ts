@@ -275,7 +275,7 @@ const calledOtherwise = async (
 
 /** A conflict, and what tells whether it is settled ({@link settled}). */
 interface Conflict extends Omit<WorkspaceConflict, "unsure"> {
-  /** Whether nothing tells if F changed there at all: how it was as the work began is not on record (layer.ts `isStartKept`). */
+  /** Whether nothing tells if F changed there at all: how it was as the work began is not on record (layer.ts `isStartKept`, `isMaybeGone`). */
   readonly isUnsure: boolean;
   /** Whether the delegate can settle it by what it writes there: not where its file takes the place of a folder that holds the path. */
   readonly isWritten: boolean;
@@ -304,8 +304,7 @@ const conflictAt = async (
       ? await versionOf(delegateTree(layer, path))
       : { kind: "gone" },
     isUnsure:
-      !isStartKept(layer) &&
-      (yours.kind !== "gone" || isMaybeGone(layer, path)),
+      yours.kind === "gone" ? isMaybeGone(layer, path) : !isStartKept(layer),
     isWritten,
     now,
     path,
@@ -1205,7 +1204,7 @@ const answered = async (
   };
 };
 
-/** Workspace `id`'s `layer` with when its work began, as the hub says (`began`) where its record does not: on record from then on (layer.ts `begunAsTold`). */
+/** Workspace `id`'s `layer` with what its record lacks of F as the work began, which the hub says began at `began`: on record from then on (layer.ts `begunAsTold`). */
 export const startedAsTold = async (
   id: string,
   layer: Layer,
