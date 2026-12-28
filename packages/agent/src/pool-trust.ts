@@ -24,9 +24,15 @@ const BranchShape = z.object({
 });
 export type OriginBranch = z.output<typeof BranchShape>;
 
+/**
+ * What is trusted. With no `id`, on the word of its history alone: safe to go
+ * on from, and asked of the forge again at every look, moved or not.
+ */
 const TrustShape = BranchShape.extend({
   /** What stands at `origin` now, where that may be another repository: not trusted. */
   changed: BranchShape.extend({ origin: z.string() }).optional(),
+  /** The last that was trusted with its id read, while what is trusted since has none: gone back to where the id turns out to be another. */
+  known: BranchShape.required().optional(),
 });
 export type PoolTrust = z.output<typeof TrustShape>;
 

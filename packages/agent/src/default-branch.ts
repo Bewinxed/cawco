@@ -11,10 +11,12 @@
  * repository can come to have. So what is fetched there is trusted
  * ({@link trustFetched}) where the forge knows the repository by the id it had
  * when this host first trusted it, whatever it is called since and whatever
- * its owner did to its history; and, of a repository whose id isn't known,
- * where the branch still holds the last commit that was trusted. Otherwise
- * that commit is the default branch here, and the person says whether it is
- * the same project ({@link trustOrigin}).
+ * its owner did to its history; and, while the id can't be read, where the
+ * branch still holds the last commit that was trusted. That much is trusted
+ * for the time being: the last commit trusted under a known id is kept beside
+ * it, and is gone back to should the id read as another. Otherwise the last
+ * trusted commit is the default branch here, and the person says whether it
+ * is the same project ({@link trustOrigin}).
  */
 import { detach } from "@cawco/core/detach";
 import { makeKeyedLock } from "@cawco/core/keyed-lock";
@@ -221,40 +223,47 @@ const isIn = async (
   (await gitRan(pool, ["merge-base", "--is-ancestor", commit, head])).code ===
   0;
 
-/** Whether what was `fetched` into `pool` is of the repository that is `trusted` there. */
-const isSameRepository = async (
-  pool: string,
-  trusted: OriginBranch,
-  fetched: OriginBranch
-): Promise<boolean> =>
-  trusted.id !== undefined && fetched.id !== undefined
-    ? trusted.id === fetched.id
-    : await isIn(pool, trusted.head, fetched.head);
-
-/** What `pool` trusts stays as it was `trusted`, and what was `fetched` of its `origin` is what the person is told of. */
-const stay = async (
+/** What `pool` trusts once `branch` was `fetched` of its `origin`, a repository its forge may know by an id. */
+const weighed = async (
   pool: string,
   origin: string,
-  { changed, ...trusted }: PoolTrust,
+  trusted: PoolTrust,
   fetched: OriginBranch
-): Promise<OriginBranch> => {
-  const repo = repoIdentity(origin);
-  if (changed?.id !== fetched.id || changed?.head !== fetched.head) {
-    console.warn(
-      `[default-branch] ${repo} may be another repository than it was (${trusted.id ?? "no id"} at ${trusted.head}, now ${fetched.id ?? "no id"} at ${fetched.head}): ${pool} stays at ${trusted.head} until the person says it is the same project`
-    );
+): Promise<PoolTrust> => {
+  const { changed, ...kept } = trusted;
+  const { known } = kept;
+  const { id } = fetched;
+  const confirmed = known?.id ?? kept.id;
+  const asked = {
+    ...fetched,
+    // Said to be another by its id, it stays so while that can't be read.
+    ...(id === undefined && changed?.id !== undefined
+      ? { id: changed.id }
+      : {}),
+    origin: repoIdentity(origin),
+  };
+  if (id !== undefined && confirmed !== undefined) {
+    return id === confirmed ? fetched : { ...(known ?? kept), changed: asked };
   }
-  await writeTrust(pool, { ...trusted, changed: { ...fetched, origin: repo } });
-  return trusted;
+  const isHeld = asked.id === id && (await isIn(pool, kept.head, fetched.head));
+  if (!isHeld) {
+    return { ...kept, changed: asked };
+  }
+  const before =
+    known ?? (kept.id === undefined ? undefined : { ...kept, id: kept.id });
+  return {
+    ...fetched,
+    ...(id === undefined && before ? { known: before } : {}),
+  };
 };
 
 /**
  * What `branch`, the default one of `pool`'s `origin`, was fetched at, trusted
  * from now on where origin is the repository it was; the branch and commit
- * that are trusted then. Where it may be another, nothing is trusted anew, and
- * the person is told (hub changed-origins.ts). The first there is trusted as
- * it is, and so is a repository of the hub's or a folder's, whose address
- * nobody else can come to have.
+ * that are trusted then. Where it may be another, the last one trusted under
+ * its known id is, and the person is told (hub changed-origins.ts). The first
+ * there is trusted as it is, and so is a repository of the hub's or a
+ * folder's, whose address nobody else can come to have.
  */
 export const trustFetched = (
   pool: string,
@@ -279,17 +288,20 @@ export const trustFetched = (
     // Asked after the fetch: what was fetched is of this repository, or of one before it.
     const id = isNamed ? await repositoryId(origin) : undefined;
     const fetched = { branch, head, ...(id === undefined ? {} : { id }) };
+    const now: PoolTrust =
+      trusted && isNamed
+        ? await weighed(pool, origin, trusted, fetched)
+        : fetched;
+    const { changed } = now;
     if (
-      trusted &&
-      isNamed &&
-      !(await isSameRepository(pool, trusted, fetched))
+      changed &&
+      (changed.id !== trusted?.changed?.id ||
+        changed.head !== trusted?.changed?.head)
     ) {
-      return await stay(pool, origin, trusted, fetched);
+      console.warn(
+        `[default-branch] ${changed.origin} may be another repository than it was (${now.id ?? "no id"} at ${now.head}, now ${changed.id ?? "no id"} at ${changed.head}): ${pool} is at ${now.head} until the person says it is the same project`
+      );
     }
-    const now = {
-      ...(trusted?.id === undefined ? {} : { id: trusted.id }),
-      ...fetched,
-    };
     await writeTrust(pool, now);
     return now;
   });
