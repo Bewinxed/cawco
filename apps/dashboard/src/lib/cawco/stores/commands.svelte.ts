@@ -18,12 +18,13 @@ import { EFFORT_LEVELS } from "@cawco/core/harness/kinds";
 import { WIRE_PERMISSION_MODES } from "@cawco/core/harness/modes";
 import { traitsOf } from "@cawco/core/harness/traits";
 import type { ControlPayload, SendPayload } from "@cawco/core/protocol";
-import { questionsOf } from "@cawco/core/question";
+import { isUserAnswers, questionsOf } from "@cawco/core/question";
 import {
   CONTROL_SET_EFFORT,
   CONTROL_SET_MODEL,
   CONTROL_SET_PERMISSION_MODE,
 } from "@cawco/core/session/controls";
+import type { PermissionResult } from "@cawco/core/session-messages";
 import type { CommandKind } from "@cawco/core/stream";
 import { unhandled } from "@cawco/core/unhandled";
 import { SvelteMap } from "svelte/reactivity";
@@ -95,6 +96,7 @@ import {
 import { detailsOpen } from "./session-detail.svelte";
 import {
   clearTurnPhase,
+  type PendingPermission,
   type SessionState,
   session,
   sessionsState,
@@ -593,34 +595,77 @@ export function answerFor(requestId: string): CommandRecord | null {
   return commandId ? commandRecord(commandId) : null;
 }
 
-/** A call's row as it stood before this tab's Deny said denied on it, and the row that says so. */
-interface DeniedHere {
+/** A call's row as it stood before this tab's answer was drawn on it, and the row that draws it. */
+interface AnsweredHere {
   readonly stamped: Message;
   readonly was: Message;
 }
 
 /**
- * The call `toolCallId` answered Deny from this tab: its row says denied now
- * (core `toolDenied`), as the hub's result will. Null with no row of it.
+ * What the call `ask` parked says from the press, as the harness's result
+ * will (core `applyToolResult`): a question answered, its answers chosen,
+ * or set aside; a call denied, denied (`toolDenied`). An approved call is
+ * drawn as it stands, running. Null for what draws nothing more.
  */
-function denyCall(target: SessionState, toolCallId: string): DeniedHere | null {
-  const was = target.blocks.find((block) => block.toolCallId === toolCallId);
-  if (!was) {
+function toldAtPress(
+  ask: PendingPermission,
+  result: PermissionResult
+): Partial<NonNullable<Message["metadata"]>> | null {
+  const questions = questionsOf(ask.toolName, ask.input);
+  if (questions) {
+    if (result.behavior === "deny") {
+      return {
+        toolStatus: "error",
+        toolUseResult: { outcome: "dismissed", questions },
+      };
+    }
+    const input = result.updatedInput;
+    const sent =
+      typeof input === "object" && input !== null && "answers" in input
+        ? input.answers
+        : undefined;
+    return isUserAnswers(sent)
+      ? {
+          toolStatus: "success",
+          toolUseResult: { answers: sent, outcome: "answered", questions },
+        }
+      : null;
+  }
+  return result.behavior === "deny"
+    ? { toolDenied: true, toolStatus: "error" }
+    : null;
+}
+
+/**
+ * The call `ask` parked, answered from this tab: its row says the answer
+ * now, the hub's own row taking its place by id when the result comes
+ * (transcripts.svelte.ts `updateBlock`). Null with no row of it.
+ */
+function answerCall(
+  target: SessionState,
+  ask: PendingPermission,
+  result: PermissionResult
+): AnsweredHere | null {
+  const told = ask.toolUseId ? toldAtPress(ask, result) : null;
+  const was = told
+    ? target.blocks.find((block) => block.toolCallId === ask.toolUseId)
+    : undefined;
+  if (!(told && was)) {
     return null;
   }
-  const stamped: Message = {
-    ...was,
-    metadata: { ...was.metadata, toolStatus: "error", toolDenied: true },
-  };
+  const stamped: Message = { ...was, metadata: { ...was.metadata, ...told } };
   target.blocks = target.blocks.map((block) =>
     block === was ? stamped : block
   );
   place(target);
-  return { was, stamped };
+  return { stamped, was };
 }
 
-/** The Deny was refused: the row is as it was, unless the hub has said more of it since. */
-function undenyCall(target: SessionState, { was, stamped }: DeniedHere): void {
+/** The answer was refused: the row is as it was, unless the hub has said more of it since. */
+function unanswerCall(
+  target: SessionState,
+  { stamped, was }: AnsweredHere
+): void {
   if (!target.blocks.includes(stamped)) {
     return;
   }
@@ -1494,16 +1539,17 @@ function streamEffectsFor(
     case "permission.answer": {
       const { requestId, result } = request.intent;
       // The press is the answer (asks.svelte.ts `answerAsk`): the ask leaves
-      // every screen now, the next coming forward, and a call answered Deny
-      // says denied on its row. Refused, the ask stands again where it
-      // stood, the refusal under its buttons (Prompt `refused`), and can be
-      // answered again; its row is as the hub last said.
-      let denied: DeniedHere | null = null;
+      // every screen now, the next coming forward, and its call's row says
+      // the answer in the conversation (`answerCall`). Refused, the ask
+      // stands again where it stood, the refusal under its buttons (Prompt
+      // `refused`), and can be answered again; its row is as the hub last
+      // said.
+      let drawn: AnsweredHere | null = null;
       return {
         submitted: () => {
           const ask = answerAsk(requestId);
-          if (ask?.toolUseId && result.behavior === "deny") {
-            denied = denyCall(target, ask.toolUseId);
+          if (ask) {
+            drawn = answerCall(target, ask, result);
           }
         },
         settled: (stage) => {
@@ -1513,8 +1559,8 @@ function streamEffectsFor(
             answerLanded(requestId);
             return;
           }
-          if (denied) {
-            undenyCall(target, denied);
+          if (drawn) {
+            unanswerCall(target, drawn);
           }
           answerRefused(requestId);
           // The hub refused ours after the ask settled: another device's
