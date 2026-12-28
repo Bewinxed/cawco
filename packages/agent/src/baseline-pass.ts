@@ -93,11 +93,15 @@ const namesOf = (path: string): string[] | undefined => {
   }
 };
 
-const entryAt = (path: string): BigIntStats | undefined => {
+/** What is at `path`; `gone` where nothing is any more, and undefined where the system doesn't say, as in a folder that may be listed and not gone into. */
+const entryAt = (path: string): BigIntStats | "gone" | undefined => {
   try {
-    return lstatSync(diskName(path), { bigint: true });
+    return (
+      lstatSync(diskName(path), { bigint: true, throwIfNoEntry: false }) ??
+      "gone"
+    );
   } catch {
-    // Gone meanwhile, or in a folder that lets nobody look.
+    // Said by its folder, of which not all is known then.
   }
 };
 
@@ -182,10 +186,11 @@ const lookedAt = (
   const rows = new Rows();
   const unread = new BySize();
   const folders: Noted[] = [];
-  const note = (path: string): void => {
+  /** Notes the entry at `path`; answers whether the system said what is there. */
+  const note = (path: string): boolean => {
     const found = entryAt(nameIn(folder, path));
-    if (!found) {
-      return;
+    if (!found || found === "gone") {
+      return found === "gone";
     }
     const kind = kindOf(found);
     const row = rows.add(
@@ -195,7 +200,7 @@ const lookedAt = (
       found
     );
     if (skipped.has(spelled(path))) {
-      return;
+      return true;
     }
     if (kind === KIND.folder) {
       folders.push({ path, row });
@@ -212,6 +217,7 @@ const lookedAt = (
         unread.add({ path, row, size: Number(found.size) });
       }
     }
+    return true;
   };
   note("");
   for (let next = folders.pop(); next; next = folders.pop()) {
@@ -219,10 +225,12 @@ const lookedAt = (
       return { isCut: true, rows, unread };
     }
     const names = namesOf(nameIn(folder, next.path));
-    if (names) {
-      for (const name of names) {
-        note(nameIn(next.path, name));
-      }
+    let isKnown = names !== undefined;
+    for (const name of names ?? []) {
+      isKnown = note(nameIn(next.path, name)) && isKnown;
+    }
+    // Only one of which every entry is noted says of a name it lacks that nothing was there.
+    if (isKnown) {
       rows.know(next.row);
     }
   }
