@@ -27,13 +27,20 @@ import {
 import { externalItemWords } from "@cawco/core/words/external-items";
 import { mayBeMadeWords } from "@cawco/core/words/forge";
 import { giteaItems } from "@cawco/providers/gitea/items";
+import { giteaRepositoryId } from "@cawco/providers/gitea/repository";
 import { giteaWrites } from "@cawco/providers/gitea/writes";
-import { githubTokenClient } from "@cawco/providers/github/client";
+import {
+  githubAnonymousClient,
+  githubApiOf,
+  githubTokenClient,
+} from "@cawco/providers/github/client";
 import { githubItems, githubPullDetails } from "@cawco/providers/github/items";
+import { githubRepositoryId } from "@cawco/providers/github/repository";
 import { githubWrites } from "@cawco/providers/github/writes";
 import { gitlabClient } from "@cawco/providers/gitlab/client";
 import { gitlabPullDetails } from "@cawco/providers/gitlab/details";
 import { gitlabItems } from "@cawco/providers/gitlab/items";
+import { gitlabRepositoryId } from "@cawco/providers/gitlab/repository";
 import { gitlabWrites } from "@cawco/providers/gitlab/writes";
 import type {
   ForgeId,
@@ -331,3 +338,70 @@ export const forgeRead = async (
       : null;
   return { kind: "read", forge, host: signIn.host, item: said };
 };
+
+/** The forges' own public hosts, which anyone reads a public repository on. */
+const PUBLIC_HOSTS: ReadonlyMap<string, ForgeId> = new Map([
+  ["codeberg.org", "gitea"],
+  ["gitea.com", "gitea"],
+  ["github.com", "github"],
+  ["gitlab.com", "gitlab"],
+]);
+
+/** The forge `host` is on and where its API answers, with the host's sign-in there or, on a public host, none; undefined where this machine knows of none. */
+const readableOn = async (
+  host: string
+): Promise<{ api: string; forge: ForgeId; token?: string } | undefined> => {
+  const found = await forgeOn(host);
+  if (typeof found !== "string") {
+    const { api, token } = found.signIn;
+    return { api, forge: found.forge, token };
+  }
+  const forge = PUBLIC_HOSTS.get(host);
+  return (
+    forge && {
+      api: forge === "github" ? githubApiOf(host) : `https://${host}`,
+      forge,
+    }
+  );
+};
+
+/** `asked` of the forge that the repository at git URL `url` is on; undefined where no forge is known there, or it does not say, which the log says. */
+const askedOf = async <A>(
+  url: string,
+  asked: (
+    on: { api: string; forge: ForgeId; token?: string },
+    path: string
+  ) => Effect.Effect<A, ProviderFailure>
+): Promise<A | undefined> => {
+  const at = repoAt(url);
+  const on = at && (await readableOn(at.host));
+  if (!on) {
+    return;
+  }
+  const outcome = await runPromise(Effect.result(asked(on, at.path)));
+  if (Result.isSuccess(outcome)) {
+    return outcome.success;
+  }
+  console.warn(
+    `[forge] ${at.host}/${at.path}: ${failureWords(outcome.failure)}`
+  );
+};
+
+const githubReader = ({ api, token }: { api: string; token?: string }) =>
+  token === undefined
+    ? githubAnonymousClient(api, "CawCo")
+    : githubTokenClient({ api, token, userAgent: "CawCo" });
+
+const gitlabReader = ({ api, token }: { api: string; token?: string }) =>
+  gitlabClient({ api, token: token ?? "" });
+
+/** What the forge of the repository at git URL `url` knows it by, whatever it is called there (`github:123`); undefined where that can't be known. */
+export const repositoryId = (url: string): Promise<string | undefined> =>
+  askedOf(url, (on, path) => {
+    const id = {
+      gitea: () => giteaRepositoryId(on, path, CALL_MS),
+      github: () => githubRepositoryId(githubReader(on), path, CALL_MS),
+      gitlab: () => gitlabRepositoryId(gitlabReader(on), path, CALL_MS),
+    }[on.forge]();
+    return id.pipe(Effect.map((one) => `${on.forge}:${one}`));
+  });

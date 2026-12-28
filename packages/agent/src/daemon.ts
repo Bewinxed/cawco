@@ -132,6 +132,7 @@ import {
 } from "@cawco/core/move";
 import type { MachineActivity } from "@cawco/core/notifications";
 import { isOneOf } from "@cawco/core/one-of";
+import { CONTROL_TRUST_ORIGIN } from "@cawco/core/origin-trust";
 import { accountStoreIds, userLayerPath } from "@cawco/core/paths/claude";
 import { cawcoDataDir } from "@cawco/core/paths/roots";
 import { CAWCO_HUB_PORT } from "@cawco/core/ports";
@@ -338,6 +339,7 @@ import {
   thrownOf,
 } from "./daemon-runtime";
 import { damagedRecords, sweepRecords } from "./damaged-records";
+import { trustOrigin } from "./default-branch";
 import { dropWrittenDenials } from "./denied-tools";
 import { hubIdAt, rediscoverHub, toHttpBase, toWsUrl } from "./discovery";
 import { noteEndAsked } from "./end-asked";
@@ -425,6 +427,7 @@ import { keepOfficeTools } from "./office/tools";
 import { turnsLeftOpen } from "./open-turns";
 import { placePush } from "./place-push";
 import { placeRepo } from "./place-repo";
+import { changedOrigins } from "./pool-trust";
 import { listenBrowsers, previewNetworks, servingPreviews } from "./preview";
 import { keepPrivatePlaces } from "./private-files";
 import { probesStarted } from "./probe-count";
@@ -3365,6 +3368,7 @@ const attach = (
           // `binaryUpdate` rides it for the same reason: it is a live fact
           // that changes without anybody reconnecting.
           const part = {
+            changedOrigins: await changedOrigins(),
             damagedRecords: await damagedRecords(),
             sessionAddresses: supervisor.sessionAddresses,
             custody: await readCustody(supervisor.stopSequence, [
@@ -4237,6 +4241,7 @@ const startDaemon = (rediscover = false) =>
       folderMoveLane
     );
     supervisor.declareControl(CONTROL_GIVE_UP_STORE, giveUp);
+    supervisor.declareControl(CONTROL_TRUST_ORIGIN, trustOrigin);
     supervisor.declareControl(CONTROL_NAME_CONVERSATIONS, (ran) =>
       supervisor.nameConversations(ran)
     );

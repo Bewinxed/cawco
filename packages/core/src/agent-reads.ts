@@ -10,6 +10,7 @@ import type { BinaryUpdateState } from "./binary-updates";
 import type { NamedMachineCapabilities } from "./capabilities";
 import type { FleetHeld } from "./fleet";
 import type { ReportedHarness } from "./harness";
+import type { ChangedOrigin } from "./origin-trust";
 import type { ServingPreview } from "./preview/upstream";
 import type {
   BuildInfo,
@@ -110,6 +111,8 @@ export interface HeartbeatReads
       | "providerAccounts"
       | "providers"
     > {
+  /** The origins that may be other repositories than they were, off a machine's 15s beat; undefined on a beat that carries none. */
+  changedOrigins: ChangedOrigin[] | undefined;
   /** Fresh sessiond custody, when the beat carries one (after an owner-named stop or register recovery). */
   custody: SessionCustody | undefined;
   /** A machine's damaged records off its 15s beat; undefined on a beat that carries none. */

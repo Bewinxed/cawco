@@ -118,6 +118,7 @@ import type {
   MoveSnapshotRequest,
   MoveSnapshotResult,
 } from "./move";
+import type { ChangedOrigin } from "./origin-trust";
 import type { PreviewStarted, PreviewStopArgs } from "./preview/protocol";
 import type { PreviewStartArgs } from "./preview/upstream";
 import type { ControlPayload, UpdateAsk, UpdateReport } from "./protocol";
@@ -636,6 +637,7 @@ interface ControlTable {
     TranscriptPlaces
   >;
   transcriptTurns: Entry<[query: TranscriptTurnsQuery], TranscriptTurns | null>;
+  trustOrigin: Unread<[changed: ChangedOrigin]>;
   /** The machine's login keychain unlocked (macOS): answers the machine's word on Claude. */
   unlockKeychain: Entry<[password: string], AuthState | null>;
   updateCawco: Entry<[ask?: UpdateAsk | null], UpdateReport>;

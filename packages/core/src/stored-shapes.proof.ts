@@ -365,6 +365,7 @@ import type {
   PresenceClient as PresenceClientType,
   ReadingRoom as ReadingRoomType,
 } from "./notifications";
+import type { ChangedOrigin as ChangedOriginType } from "./origin-trust";
 import type {
   Helpers as HelpersType,
   OwnTools as OwnToolsType,
@@ -619,6 +620,7 @@ import type {
   CarrySessionOutcomeOutput,
   CarrySessionRequestOutput,
   ChainLinkOutput,
+  ChangedOriginOutput,
   ChangedPathOutput,
   ChangeVersionOutput,
   ChatRoomOutput,
@@ -1289,6 +1291,7 @@ prove<
     Same<EndedTaskOutput, EndedTaskType>,
     Same<MoveEndedOutput, MoveEndedType>,
     Same<CarrySessionOutcomeOutput, CarrySessionOutcomeType>,
+    Same<ChangedOriginOutput, ChangedOriginType>,
     Same<CarryLeftOutput, CarryLeftType>,
     Same<CarryRestoredOutput, CarryRestoredType>,
     Same<ChangeVersionOutput, ChangeVersionType>,

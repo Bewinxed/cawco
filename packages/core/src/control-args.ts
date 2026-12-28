@@ -818,6 +818,14 @@ const SCHEMAS = {
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
   forgeRead: tuple([strictObject({ url: text })]),
+  trustOrigin: tuple([
+    object({
+      head: text,
+      id: nullable(text),
+      origin: text,
+      pool: absolute,
+    }),
+  ]),
   judgeForgeTool: tuple([
     WorkspaceRef,
     object({

@@ -56,6 +56,7 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { derivedCloneId } from "@cawco/core/workspace-policy";
 import { z } from "zod";
 import { closeBoundary } from "./boundary/stop";
+import { defaultTip } from "./default-branch";
 import { expandHome } from "./fs";
 import { gitLive } from "./git/run";
 import { onPoolFilled } from "./host-store-fill";
@@ -64,9 +65,6 @@ import { listOwn, NotOwn, withEntry } from "./own-tree";
 import { removeTree } from "./remove-tree";
 import { COMPILE_FORM } from "./stage-host/compiled-once";
 import { forgetInstalls } from "./stage-install";
-
-/** The project's default branch, as its pool last fetched it. */
-const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
 
 /** A folder of a project's store, one for each kind of thing made, and a file in it, named by the SHA-256 of what it was made from (core made-once.ts). */
 const KIND = /^[a-z][a-z-]*$/u;
@@ -113,12 +111,6 @@ const git = gitLive({
   ...poolGitEnv(hostEnvironment()),
   GIT_LFS_SKIP_SMUDGE: "1",
 });
-
-/** The default branch's commit in `pool`; undefined where it holds none yet. */
-const branchAt = (pool: string): Promise<string | undefined> =>
-  git(pool, "rev-parse", "--verify", `${DEFAULT_BRANCH}^{commit}`).catch(
-    () => undefined
-  );
 
 /** Whether commit `to` changes nothing a compile reads since `made`; false where the pool can't say. */
 const sameCompiles = async (
@@ -246,7 +238,7 @@ const cut = async (
 
 /** `pool`'s store made of its default branch as it stands now, unless it holds all a compile of it reads. */
 const make = async (pool: string, compile: CompileDesigns): Promise<void> => {
-  const commit = await branchAt(pool);
+  const commit = await defaultTip(pool);
   if (!commit) {
     return;
   }

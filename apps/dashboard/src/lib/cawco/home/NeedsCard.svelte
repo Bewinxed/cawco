@@ -45,6 +45,7 @@
   import { lfsWords } from "@cawco/core/words/lfs";
   import { mcpWords } from "@cawco/core/words/mcp";
   import { offerWords } from "@cawco/core/words/offers";
+  import { originTrustWords } from "@cawco/core/words/origin-trust";
   import { outsiderWords } from "@cawco/core/words/outsiders";
   import { pairingWords } from "@cawco/core/words/pairing";
   import { APPROVE, DENY, REMOVE } from "@cawco/core/words/permission-lines";
@@ -86,7 +87,11 @@
   import SessionMark from "../SessionMark.svelte";
   import { sessionMarkOf } from "../session-status";
   import { waitSpan } from "../span";
-  import { decideAction, giveUpStore } from "../stores/needs.svelte";
+  import {
+    decideAction,
+    giveUpStore,
+    trustOrigin,
+  } from "../stores/needs.svelte";
   import {
     answerDesignOffer,
     answerOutsider,
@@ -323,27 +328,53 @@
       deciding = false;
     }
   }
-  /** The store a notice's deletions wait for, given up as gone for good: on its way. */
-  let givingUp = $state(false);
-  async function stopWaiting(noticeId: string) {
-    if (held || givingUp) {
+  /** What the person says on a notice's own row, where it asks them something: that a store its deletions wait for is gone for good, or that a repository that changed is still their project. */
+  const noticeAnswer = $derived.by(() => {
+    if (item.kind !== "watch") {
       return;
     }
-    givingUp = true;
+    const { id, machineId, origin, store } = item.notice;
+    if (store) {
+      return {
+        aria: harnessRefusedWords.giveUpStoreLabel(
+          store.root,
+          machineName(machineId)
+        ),
+        label: harnessRefusedWords.giveUpStore,
+        pending: harnessRefusedWords.givingUpStore,
+        send: () => giveUpStore(id),
+      };
+    }
+    return origin
+      ? {
+          aria: originTrustWords.confirmLabel(origin.origin),
+          label: originTrustWords.confirm,
+          pending: originTrustWords.confirming,
+          send: () => trustOrigin(id),
+        }
+      : undefined;
+  });
+  /** That answer on its way. */
+  let answering = $state(false);
+  async function answerNotice(send: () => Promise<unknown>) {
+    if (held || answering) {
+      return;
+    }
+    answering = true;
     refusal = null;
     try {
-      await giveUpStore(noticeId);
+      await send();
     } catch (error) {
       refusal = failureWords(error);
     } finally {
-      givingUp = false;
+      answering = false;
     }
   }
   /** A watch notice's and a budget's last line: the kind, then where it is, each a fact of its own. */
   const meta = $derived.by((): readonly Fact[] => {
     switch (item.kind) {
       case "watch":
-        return ["Fleet watch", item.place];
+        return item.notice.origin ? [item.place] : ["Fleet watch", item.place];
       case "tailnet":
         return [tailnetWords.meta(item.tailnet.host)];
       case "relay":
@@ -573,7 +604,9 @@
     wait={item.raisedAt === undefined ? null : dueText(item.raisedAt, waitSpan)}
   >
     {#snippet lead()}
-      {#if item.kind === "watch"}
+      {#if item.kind === "watch" && item.notice.origin}
+        <IconServer aria-hidden="true" class="size-icon-16" />
+      {:else if item.kind === "watch"}
         <SessionMark {...sessionMarkOf(item.instanceId)} />
       {:else if item.kind === "tailnet"}
         {#if item.done}
@@ -752,8 +785,7 @@
             variant="neutral"
           />
         </div>
-      {:else if item.kind === "watch" && item.notice.store}
-        {const { id, machineId } = $derived(item.notice)}
+      {:else if noticeAnswer}
         <div
           data-slot="peers"
           class="relative col-start-2 col-end-4 row-4 mt-items flex justify-end gap-items coarse:gap-groups"
@@ -762,15 +794,12 @@
             <ErrorText message={refusal} title="The hub refused that answer" />
           {/if}
           <Button
-            aria-label={harnessRefusedWords.giveUpStoreLabel(
-              item.notice.store.root,
-              machineName(machineId)
-            )}
+            aria-label={noticeAnswer.aria}
             disabled={held}
-            label={harnessRefusedWords.giveUpStore}
-            onclick={() => stopWaiting(id)}
-            pending={givingUp}
-            pendingLabel={harnessRefusedWords.givingUpStore}
+            label={noticeAnswer.label}
+            onclick={() => answerNotice(noticeAnswer.send)}
+            pending={answering}
+            pendingLabel={noticeAnswer.pending}
             size="sm"
             variant="neutral"
           />

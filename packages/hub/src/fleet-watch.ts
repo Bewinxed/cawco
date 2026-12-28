@@ -462,7 +462,7 @@ type ToldOf = Pick<ReportingSession, "id" | "machineId" | "projectId">;
 
 /** What a notice tells of beside its session (core `FleetWatchNotice`); none of them where it is about the session itself. */
 type NoticeAbout = Partial<
-  Pick<FleetWatchNotice, "folders" | "store" | "workspaceId">
+  Pick<FleetWatchNotice, "folders" | "origin" | "store" | "workspaceId">
 >;
 
 export interface FleetWatchDeps {
@@ -674,10 +674,16 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
     row: ToldOf,
     title: string,
     body: string,
-    { folders = null, store = null, workspaceId = null }: NoticeAbout = {}
+    {
+      folders = null,
+      origin = null,
+      store = null,
+      workspaceId = null,
+    }: NoticeAbout = {}
   ) => {
     const notice: FleetWatchNotice = {
       folders,
+      origin,
       store,
       id: crypto.randomUUID(),
       instanceId: row.id,
@@ -807,7 +813,8 @@ export const createFleetWatch = (deps: FleetWatchDeps) => {
    * runs no more ({@link over}).
    */
   const noticeOver = (notice: FleetWatchNotice): boolean => {
-    if (notice.folders !== null) {
+    // One about an origin goes as its machine says (changed-origins.ts).
+    if (notice.folders !== null || notice.origin !== null) {
       return false;
     }
     if (notice.store !== null) {

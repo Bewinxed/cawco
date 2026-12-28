@@ -88,6 +88,7 @@ import { workspaceIdKindOf } from "@cawco/core/workspace-id";
 import { foundPools } from "./found-folder";
 import { fetchDefaultBranch, type Git, gitLive, hostGit } from "./git/run";
 import { configEnv } from "./git-credential";
+import { holdTrusted } from "./pool-trust";
 
 /**
  * A pool's own config, written as it is made: no automatic gc or maintenance
@@ -288,29 +289,23 @@ const nameOrigin = async (
  * Pool `source.pool` brought up to date for a cut, made first when it is not
  * there ({@link withPoolMade}): the remote's default branch fetched into it
  * from the remote ({@link fetchDefaultBranch}, `known` passed on). Answers
- * that branch and the commit it is at: the cut's base. `run` is git in the
- * pool, with the remote's credential when it is the hub's and {@link
- * poolGitEnv}.
+ * that branch: whether what it holds is trusted is default-branch.ts
+ * `trustFetched`'s to say. `run` is git in the pool, with the remote's
+ * credential when it is the hub's and {@link poolGitEnv}.
  */
 export const readyPool = (
   source: PoolSource,
   run: Git,
   known: string | undefined
-): Promise<{ base: string; tip: string }> => {
+): Promise<string> => {
   const { pool } = source;
   return withPoolMade(source, run, () =>
     fillingFirst(pool, run, async () => {
       await nameOrigin(source, run);
-      const base = await besideOthers(pool, run, () =>
+      await holdTrusted(pool, run);
+      return await besideOthers(pool, run, () =>
         fetchDefaultBranch(pool, run, known)
       );
-      const tip = await run(
-        pool,
-        "rev-parse",
-        "--verify",
-        `refs/remotes/origin/${base}^{commit}`
-      );
-      return { base, tip };
     })
   );
 };
@@ -329,8 +324,9 @@ export const fetchIntoPool = async (
   refspecs: readonly string[],
   run: Git
 ): Promise<boolean> =>
-  (await withPool(pool, run, () =>
-    besideOthers(pool, run, () =>
+  (await withPool(pool, run, async () => {
+    await holdTrusted(pool, run);
+    await besideOthers(pool, run, () =>
       run(
         pool,
         "fetch",
@@ -341,8 +337,8 @@ export const fetchIntoPool = async (
         "origin",
         ...refspecs
       )
-    )
-  )) !== undefined;
+    );
+  })) !== undefined;
 
 /**
  * What workspace `id`'s clone is about to fetch from `url`, fetched into the

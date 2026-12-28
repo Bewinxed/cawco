@@ -10,6 +10,7 @@
 import { cawcoToolOf } from "./cawco-tools";
 import type { GoneStore } from "./gone-store";
 import { NO_REPLY_TOOL } from "./no-reply";
+import type { ChangedOrigin } from "./origin-trust";
 import type { SessionPulse } from "./protocol";
 
 /**
@@ -204,6 +205,12 @@ export interface FleetWatchNotice {
   id: string;
   instanceId: string;
   machineId: string;
+  /**
+   * The origin that may be another repository than it was, which the person
+   * is asked about (hub changed-origins.ts): it stands while its machine says
+   * so, and is about no session. Null for any other.
+   */
+  origin: ChangedOrigin | null;
   projectId: string | null;
   /**
    * The store of conversations that isn't there and that deletions wait for

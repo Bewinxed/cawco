@@ -18,6 +18,7 @@ import {
   refreshDefaultBranch,
   type Standing,
   treeOf,
+  trustFetched,
 } from "./default-branch";
 import { oldHistoryIn } from "./git/old-history";
 import { gitLive } from "./git/run";
@@ -158,11 +159,12 @@ export const originRepo = async (
 export const otherRepo = async (url: string): Promise<Repo> => {
   const pool = poolAt("sha1", url);
   const refresh = async (): Promise<void> => {
-    await readyPool(
+    const branch = await readyPool(
       { format: "sha1", origin: url, pool, seed: undefined },
       await reachingGit(),
       undefined
     );
+    await trustFetched(pool, url, branch);
   };
   if ((await defaultTip(pool)) === undefined) {
     await refresh();

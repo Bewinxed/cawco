@@ -6,14 +6,36 @@
  * writes a pool, by fetching from origin, so nothing here is a workspace's
  * word: neither its files, nor its branch, nor what its own repository says
  * origin holds.
+ *
+ * WHAT ORIGIN IS, NOT WHAT IT IS CALLED. Its URL is a name, which another
+ * repository can come to have. So what is fetched there is trusted
+ * ({@link trustFetched}) where the forge knows the repository by the id it had
+ * when this host first trusted it, whatever it is called since and whatever
+ * its owner did to its history; and, of a repository whose id isn't known,
+ * where the branch still holds the last commit that was trusted. Otherwise
+ * that commit is the default branch here, and the person says whether it is
+ * the same project ({@link trustOrigin}).
  */
 import { detach } from "@cawco/core/detach";
-import { createRecordOf } from "@cawco/core/object-pool";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
+import { createRecordOf, isPoolPath } from "@cawco/core/object-pool";
+import type { ChangedOrigin } from "@cawco/core/origin-trust";
+import { repoIdentity } from "@cawco/core/protocol";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
+import { originTrustWords } from "@cawco/core/words/origin-trust";
 import { type ByteRan, type Bytes, runBytes } from "./byte-names";
-import { originGitEnv } from "./git/hub-remote";
+import { repositoryId } from "./forges/forge";
+import { isHubRemote, originGitEnv } from "./git/hub-remote";
+import { isNetworkRemote } from "./git/network-remote";
 import { poolFirst } from "./object-pool";
+import {
+  DEFAULT_BRANCH,
+  type OriginBranch,
+  type PoolTrust,
+  trustOf,
+  writeTrust,
+} from "./pool-trust";
 import { textName } from "./text-names";
 
 /** An entry of a commit's tree: its mode and its object's id. */
@@ -146,12 +168,13 @@ export const treeOf = async (git: Git, commit: string): Promise<Tree> => {
   };
 };
 
-/** origin's default branch, as the pool names it. */
-const DEFAULT_BRANCH = "refs/remotes/origin/HEAD";
-
-/** The commit origin's default branch is at in `pool`; undefined where the pool holds none. */
-export const defaultTip = (pool: string): Promise<string | undefined> =>
-  gitWith(pool)([
+/** The commit origin's default branch is trusted at in `pool`; undefined where the pool holds none. */
+export const defaultTip = async (pool: string): Promise<string | undefined> => {
+  const trusted = await trustOf(pool);
+  if (trusted) {
+    return trusted.head;
+  }
+  return await gitWith(pool)([
     "rev-parse",
     "--verify",
     "--quiet",
@@ -160,6 +183,145 @@ export const defaultTip = (pool: string): Promise<string | undefined> =>
     (tip) => tip.trim(),
     () => undefined
   );
+};
+
+/** What ref `ref` of `pool`, a remote-tracking one, is at where that is trusted: the default branch as it is ({@link defaultTip}), any other as last fetched. Undefined for one that isn't there, or of an origin that may be another repository. */
+export const landedAt = async (
+  pool: string,
+  ref: string
+): Promise<string | undefined> => {
+  const trusted = await trustOf(pool);
+  if (
+    ref === DEFAULT_BRANCH ||
+    ref === `refs/remotes/origin/${trusted?.branch}`
+  ) {
+    return await defaultTip(pool);
+  }
+  return trusted?.changed
+    ? undefined
+    : await gitWith(pool)([
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `${ref}^{commit}`,
+      ]).then(
+        (tip) => tip.trim(),
+        () => undefined
+      );
+};
+
+/** One pool's trust is looked at and moved on by one at a time. */
+const trusting = makeKeyedLock();
+
+const isIn = async (
+  pool: string,
+  commit: string,
+  head: string
+): Promise<boolean> =>
+  (await gitRan(pool, ["merge-base", "--is-ancestor", commit, head])).code ===
+  0;
+
+/** Whether what was `fetched` into `pool` is of the repository that is `trusted` there. */
+const isSameRepository = async (
+  pool: string,
+  trusted: OriginBranch,
+  fetched: OriginBranch
+): Promise<boolean> =>
+  trusted.id !== undefined && fetched.id !== undefined
+    ? trusted.id === fetched.id
+    : await isIn(pool, trusted.head, fetched.head);
+
+/** What `pool` trusts stays as it was `trusted`, and what was `fetched` of its `origin` is what the person is told of. */
+const stay = async (
+  pool: string,
+  origin: string,
+  { changed, ...trusted }: PoolTrust,
+  fetched: OriginBranch
+): Promise<OriginBranch> => {
+  const repo = repoIdentity(origin);
+  if (changed?.id !== fetched.id || changed?.head !== fetched.head) {
+    console.warn(
+      `[default-branch] ${repo} may be another repository than it was (${trusted.id ?? "no id"} at ${trusted.head}, now ${fetched.id ?? "no id"} at ${fetched.head}): ${pool} stays at ${trusted.head} until the person says it is the same project`
+    );
+  }
+  await writeTrust(pool, { ...trusted, changed: { ...fetched, origin: repo } });
+  return trusted;
+};
+
+/**
+ * What `branch`, the default one of `pool`'s `origin`, was fetched at, trusted
+ * from now on where origin is the repository it was; the branch and commit
+ * that are trusted then. Where it may be another, nothing is trusted anew, and
+ * the person is told (hub changed-origins.ts). The first there is trusted as
+ * it is, and so is a repository of the hub's or a folder's, whose address
+ * nobody else can come to have.
+ */
+export const trustFetched = (
+  pool: string,
+  origin: string,
+  branch: string
+): Promise<OriginBranch> =>
+  trusting.run(pool, async () => {
+    const head = (
+      await gitWith(pool)([
+        "rev-parse",
+        "--verify",
+        `refs/remotes/origin/${branch}^{commit}`,
+      ])
+    ).trim();
+    const trusted = await trustOf(pool);
+    const isNamed = isNetworkRemote(origin) && !isHubRemote(origin);
+    const isTrusted =
+      trusted?.head === head && trusted.branch === branch && !trusted.changed;
+    if (isTrusted && (trusted.id !== undefined || !isNamed)) {
+      return trusted;
+    }
+    // Asked after the fetch: what was fetched is of this repository, or of one before it.
+    const id = isNamed ? await repositoryId(origin) : undefined;
+    const fetched = { branch, head, ...(id === undefined ? {} : { id }) };
+    if (
+      trusted &&
+      isNamed &&
+      !(await isSameRepository(pool, trusted, fetched))
+    ) {
+      return await stay(pool, origin, trusted, fetched);
+    }
+    const now = {
+      ...(trusted?.id === undefined ? {} : { id: trusted.id }),
+      ...fetched,
+    };
+    await writeTrust(pool, now);
+    return now;
+  });
+
+/** The person says that what stands at an origin's address is the same project: trusted as they were told of it, or as its history has gone on since. */
+export const trustOrigin = async ({
+  head,
+  id,
+  pool,
+}: ChangedOrigin): Promise<void> => {
+  if (!isPoolPath(pool)) {
+    throw new Error(`${pool} is no object pool`);
+  }
+  await trusting.run(pool, async () => {
+    const { changed } = (await trustOf(pool)) ?? {};
+    if (!changed) {
+      return;
+    }
+    const { origin, ...now } = changed;
+    const isTold =
+      (now.id ?? null) === id &&
+      (id !== null || (await isIn(pool, head, now.head)));
+    if (!isTold) {
+      throw new Error(originTrustWords.changedAgain);
+    }
+    await writeTrust(pool, now);
+    console.info(
+      `[default-branch] ${origin} is the same project, as the person says: ${pool} goes on at ${now.head}`
+    );
+  });
+  tellMoved(pool);
+};
 
 /**
  * The default branch's commit in `pool`, and those of its history that the
@@ -190,7 +352,7 @@ export const basesOf = async (
       ];
 };
 
-/** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now; one that can't be reached leaves it as last fetched, which the log says, with who goes by that copy (`goesBy`). */
+/** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now, and trusted where that is the repository it was ({@link trustFetched}); one that can't be reached leaves it as last fetched, which the log says, with who goes by that copy (`goesBy`). */
 export const refreshDefaultBranch = async (
   id: string,
   pool: string,
@@ -200,15 +362,21 @@ export const refreshDefaultBranch = async (
   if (origin === undefined) {
     return;
   }
-  const at = (await gitWith(pool)(["symbolic-ref", DEFAULT_BRANCH])).trim();
-  const branch = at.slice("refs/remotes/origin/".length);
-  await poolFirst(
+  const branch =
+    (await trustOf(pool))?.branch ??
+    (await gitWith(pool)(["symbolic-ref", DEFAULT_BRANCH]))
+      .trim()
+      .slice("refs/remotes/origin/".length);
+  const isFetched = await poolFirst(
     id,
     origin,
-    [`+refs/heads/${branch}:${at}`],
+    [`+refs/heads/${branch}:refs/remotes/origin/${branch}`],
     originGitEnv(origin, foreign),
     `the fetch of origin's default branch failed, so ${goesBy} the copy of it last fetched`
   );
+  if (isFetched) {
+    await trustFetched(pool, origin, branch);
+  }
 };
 
 /** The pools whose default branch is being fetched behind a session's start. */
@@ -216,7 +384,13 @@ const refreshing = new Set<string>();
 
 const moved = new Set<(pool: string) => void>();
 
-/** `hear` told of each pool whose default branch {@link refreshBehind} found moved; the answer stops telling it. */
+const tellMoved = (pool: string): void => {
+  for (const hear of moved) {
+    hear(pool);
+  }
+};
+
+/** `hear` told of each pool whose default branch {@link refreshBehind} or the person's word moved; the answer stops telling it. */
 export const onBranchMoved = (hear: (pool: string) => void): (() => void) => {
   moved.add(hear);
   return () => {
@@ -239,9 +413,7 @@ export const refreshBehind = (id: string, pool: string): void => {
         "its sessions run the repository's hooks from"
       );
       if ((await defaultTip(pool)) !== before) {
-        for (const hear of moved) {
-          hear(pool);
-        }
+        tellMoved(pool);
       }
     } finally {
       refreshing.delete(pool);

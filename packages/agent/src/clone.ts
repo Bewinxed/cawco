@@ -20,6 +20,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { alternatesText, poolAt } from "@cawco/core/object-pool";
 import { writeStateFile } from "@cawco/core/state-file";
+import { trustFetched } from "./default-branch";
 import { keepBothIn } from "./git/keep-both";
 import type { Git } from "./git/run";
 import { formatFlag, type PoolSource, readyPool } from "./object-pool";
@@ -50,9 +51,10 @@ export const poolSourceOf = async (
  * A clone at `dir` that borrows from `source.pool`, with no checkout:
  * the pool brought up to date first, the remote's default branch fetched
  * into it ({@link readyPool}, `known` passed on, with `inPool`, git in the
- * pool with the remote's credential); then `git init`, the alternates file
+ * pool with the remote's credential) and trusted, or the last of it that was
+ * (default-branch.ts {@link trustFetched}); then `git init`, the alternates file
  * as the pool's one line, `origin` at the source's remote, and
- * `origin/<base>` at the commit the pool fetched, with `origin/HEAD` naming
+ * `origin/<base>` at that commit, with `origin/HEAD` naming
  * it. No `git clone` and no fetch in the clone: it reads every object its
  * origin holds from the pool, and its own store starts empty. `dir` is there
  * and empty, made by the cut for this alone. Answers that
@@ -68,7 +70,11 @@ export const prepareClone = async (
   inPool: Git,
   known: string | undefined
 ): Promise<string> => {
-  const { base, tip } = await readyPool(source, inPool, known);
+  const { branch: base, head: tip } = await trustFetched(
+    source.pool,
+    source.origin,
+    await readyPool(source, inPool, known)
+  );
   try {
     await run(dir, "init", "--quiet", ...formatFlag(source.format));
     await writeStateFile(

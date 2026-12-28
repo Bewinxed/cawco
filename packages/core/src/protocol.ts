@@ -596,6 +596,13 @@ export interface HeartbeatPayload {
   /** The machine's binary update state, live on every beat. */
   binaryUpdate?: import("./binary-updates").BinaryUpdateState;
   /**
+   * Every origin of the machine's workspaces that may be another repository
+   * than the one it trusted ({@link import("./origin-trust").ChangedOrigin}).
+   * The whole list on every 15s beat, empty when there is none, so the hub
+   * replaces what it held; absent from the other beats.
+   */
+  changedOrigins?: import("./origin-trust").ChangedOrigin[];
+  /**
    * The accounts whose Codex home on the machine holds a Codex sign-in
    * (agent harnesses/codex-home.ts `codexSignedInAccounts`): where each runs
    * Codex. Rides the beat `providerAccounts` rides, and again whenever it

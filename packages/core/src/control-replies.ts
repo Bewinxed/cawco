@@ -9,6 +9,7 @@
  * (stored-shapes.ts, made from the type); `UNREAD` is a reply the hub reads
  * nothing of but whether the call failed.
  */
+
 import { z } from "zod";
 import type {
   AccountCheck,
@@ -188,6 +189,7 @@ import {
   CONTROL_MOVE_REMOTE_CREDENTIAL,
   CONTROL_MOVE_SNAPSHOT,
 } from "./move";
+import { CONTROL_TRUST_ORIGIN } from "./origin-trust";
 import type { PreviewStarted } from "./preview/protocol";
 import { PREVIEW_START, PREVIEW_STOP } from "./preview/protocol";
 import type { FsEntry, UpdateReport } from "./protocol";
@@ -651,6 +653,7 @@ const CONTROLS = {
   ),
   [CONTROL_FORGET_ACCOUNT]: UNREAD,
   [CONTROL_GIVE_UP_STORE]: UNREAD,
+  [CONTROL_TRUST_ORIGIN]: UNREAD,
   [CONTROL_HEARS_OF]: z.boolean(),
   [CONTROL_NAME_CONVERSATIONS]: UNREAD,
   [CONTROL_PROBE_ACCOUNT]: reply<AccountProbe>(AccountProbeSchema),

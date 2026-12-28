@@ -97,10 +97,12 @@ import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { findProgram } from "@cawco/core/workspace-needs";
 import type { HostStore, StoreName } from "@cawco/core/workspace-stores";
 import { z } from "zod";
+import { landedAt, trustFetched } from "./default-branch";
 import { hubGitEnv, isHubRemote } from "./git/hub-remote";
 import { gitLive } from "./git/run";
 import { packageStores, pnpmGlobalConfig } from "./host-stores";
 import { fetchIntoPool, poolGitEnv } from "./object-pool";
+import { trustOf } from "./pool-trust";
 import { removeTree } from "./remove-tree";
 
 /** The tools whose installs link into their store, so whose store a fill fills. */
@@ -657,18 +659,14 @@ export const fillFromFolder = (dir: string): Promise<void> =>
 /**
  * The host's stores filled from the lockfiles at `ref` in pool `pool` (a
  * remote-tracking ref, `refs/remotes/origin/<branch>` or `…/HEAD`): what has
- * landed there. Nothing when the ref is not there.
+ * landed there and is trusted (default-branch.ts `landedAt`). Nothing when
+ * the ref is not there.
  */
 export const fillFromPool = async (
   pool: string,
   ref: string
 ): Promise<void> => {
-  const commit = await gitLive(poolGitEnv(hostEnvironment()))(
-    pool,
-    "rev-parse",
-    "--verify",
-    `${ref}^{commit}`
-  ).catch(() => undefined);
+  const commit = await landedAt(pool, ref);
   if (commit) {
     await fillFrom(
       poolSource(pool, commit),
@@ -739,6 +737,9 @@ export const fillLanded = async (
     gitLive(poolGitEnv(env))
   );
   if (there) {
+    if ((await trustOf(pool))?.branch === branch) {
+      await trustFetched(pool, origin, branch);
+    }
     await fillFromPool(pool, `refs/remotes/origin/${branch}`);
   }
 };

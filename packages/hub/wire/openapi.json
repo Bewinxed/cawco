@@ -10183,6 +10183,53 @@
         }
       }
     },
+    "/api/fleet-watch/notices/{id}/trust-origin": {
+      "post": {
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "operationId": "postApiFleetWatchNoticesByIdTrustOrigin",
+        "responses": {
+          "200": {
+            "description": "postApiFleetWatchNoticesByIdTrustOrigin 200",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdTrustOrigin200"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "postApiFleetWatchNoticesByIdTrustOrigin 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdTrustOrigin404"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "postApiFleetWatchNoticesByIdTrustOrigin 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiFleetWatchNoticesByIdTrustOrigin422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/fleet/agents/push": {
       "post": {
         "operationId": "postApiFleetAgentsPush",
@@ -45258,6 +45305,33 @@
           }
         ]
       },
+      "ChangedOrigin": {
+        "description": "An origin that may be another repository than the one a machine trusted\nunder its address (agent default-branch.ts): its name taken by someone\nelse, or its history replaced. The machine goes on from the last commit it\ntrusted there until the person says it is the same project.",
+        "type": "object",
+        "properties": {
+          "head": {
+            "description": "The commit its default branch is at now, as the machine fetched it.",
+            "type": "string"
+          },
+          "id": {
+            "description": "What its forge knows it by now (`github:123`); null where that isn't known, and it is its history that isn't what it was.",
+            "type": "string"
+          },
+          "origin": {
+            "description": "Its address, `<host>/<path>` (core protocol.ts `repoIdentity`).",
+            "type": "string"
+          },
+          "pool": {
+            "description": "The object pool on the machine that holds it (core object-pool.ts).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "head",
+          "origin",
+          "pool"
+        ]
+      },
       "ChangesViewedFrame": {
         "type": "object",
         "properties": {
@@ -52282,6 +52356,10 @@
           },
           "machineId": {
             "type": "string"
+          },
+          "origin": {
+            "description": "The origin that may be another repository than it was, which the person\nis asked about (hub changed-origins.ts): it stands while its machine says\nso, and is about no session. Null for any other.",
+            "$ref": "#/components/schemas/ChangedOrigin"
           },
           "projectId": {
             "type": "string"
@@ -159556,6 +159634,92 @@
         ]
       },
       "postApiFleetWatchNoticesByIdGiveUp422": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "unknown-fields"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              422
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdTrustOrigin200": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "ok"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdTrustOrigin404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "origin-not-asked"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
+        ]
+      },
+      "postApiFleetWatchNoticesByIdTrustOrigin422": {
         "type": "object",
         "properties": {
           "code": {

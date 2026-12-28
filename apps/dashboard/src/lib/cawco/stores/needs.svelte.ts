@@ -169,6 +169,12 @@ export async function decideAction(
 export const giveUpStore = (noticeId: string): Promise<unknown> =>
   hubDone(hub.api["fleet-watch"].notices({ id: noticeId })["give-up"].post());
 
+/** The repository that notice `noticeId` asks about is still the person's project: its machine trusts it, and the notice leaves on its frame. A refusal is thrown in the hub's own sentence. */
+export const trustOrigin = (noticeId: string): Promise<unknown> =>
+  hubDone(
+    hub.api["fleet-watch"].notices({ id: noticeId })["trust-origin"].post()
+  );
+
 /**
  * Needs you's artifacts as this page lists them: the hub's, less the ones
  * put away with Not now (the hub's `parked`, and here at once its

@@ -7,12 +7,13 @@ import {
   type FleetWatchSettings,
 } from "@cawco/core/fleet-watch";
 import { harnessRefusedWords } from "@cawco/core/words/harness";
+import { originTrustWords } from "@cawco/core/words/origin-trust";
 import { Elysia, problem, t } from "elysia";
 import type { HubContext } from "../hub-context";
 import { jevAccess } from "../jev";
 
 export const fleetWatchRoutes = (
-  ctx: Pick<HubContext, "db" | "goneStores" | "watch">
+  ctx: Pick<HubContext, "changedOrigins" | "db" | "goneStores" | "watch">
 ) => {
   const { db } = ctx;
 
@@ -52,6 +53,16 @@ export const fleetWatchRoutes = (
           : problem(404, {
               code: "store-not-waited",
               detail: harnessRefusedWords.storeNotWaited,
+            })
+      )
+      // The repository a notice asks about is the same project
+      // (changed-origins.ts): the person's word alone (person-acts.ts).
+      .post("/api/fleet-watch/notices/:id/trust-origin", async ({ params }) =>
+        (await ctx.changedOrigins.trust(params.id))
+          ? { ok: true as const }
+          : problem(404, {
+              code: "origin-not-asked",
+              detail: originTrustWords.notAsked,
             })
       )
   );

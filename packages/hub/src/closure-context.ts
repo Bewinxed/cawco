@@ -127,6 +127,7 @@ import type { createBrowserAsks } from "./browser-tools";
 import type { createBrowsers } from "./browsers";
 import type { Caw, createCaw } from "./caw";
 import type { CawRunsOnOf } from "./caw-runs-on";
+import type { ChangedOrigins } from "./changed-origins";
 import type { Changing } from "./changing";
 import type { CheckoutMocks } from "./checkout-mocks";
 import type { createConnectAsks } from "./connect-asks";
@@ -463,6 +464,8 @@ export interface ClosureContext {
   caw: ReturnType<typeof createCaw>;
   /** What a project's Caw runs on: the harness it was given, else one that can run (caw-runs-on.ts). */
   cawRunsOn: CawRunsOnOf;
+  /** The repositories the machines ask about (changed-origins.ts). */
+  changedOrigins: ChangedOrigins;
   changeSend: (
     row: SentMessageRow,
     change: Parameters<DbShape["updateSend"]>[1]

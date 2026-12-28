@@ -409,6 +409,7 @@ import { capabilityCalls } from "./capability-calls";
 import { type Caw, cawRoutes, createCaw, stagePlaceRef } from "./caw";
 import { cawAskRoutes, createCawAsk } from "./caw-ask";
 import { createCawFreeWay, createCawRunsOn } from "./caw-runs-on";
+import { createChangedOrigins } from "./changed-origins";
 import { createChanging } from "./changing";
 import { stallOffer } from "./chatgpt-offer";
 import { createCheckWaits } from "./check-waits";
@@ -1924,6 +1925,7 @@ export const createServer = (
     usageCounter: () => usageCounter,
     awaySends: () => awaySends,
     sessionItems: () => sessionItems,
+    changedOrigins: () => changedOrigins,
     goneStores: () => goneStores,
     keptConversations: () => keptConversations,
     pullOwnersBackfill: () => pullOwnersBackfill,
@@ -12346,6 +12348,14 @@ export const createServer = (
     machineName,
     watch: () => watchPort.now(),
   });
+  // The repositories that may be others than they were, and the person's word
+  // that one is the same project (changed-origins.ts).
+  const changedOrigins = createChangedOrigins({
+    call: callMachine,
+    db,
+    machineName,
+    watch: () => watchPort.now(),
+  });
   const keptConversations = createKeptConversations({
     back: (instanceId) => transcripts.reread(instanceId),
     call: callMachine,
@@ -15815,6 +15825,10 @@ export const createServer = (
         binaryUpdateStates.set(machineId, beaten);
       }
       restarts.note(beaten);
+    }
+    // The repositories it asks the person about (changed-origins.ts).
+    if (agentFrame.changedOrigins !== undefined) {
+      changedOrigins.heard(machineId, agentFrame.changedOrigins);
     }
     // The machine's damaged records: the rows they belong to say so, and
     // stop saying it once the machine's list drops them (the workspace

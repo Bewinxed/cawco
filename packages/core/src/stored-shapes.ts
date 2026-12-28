@@ -1294,6 +1294,21 @@ export type CarrySessionOutcomeOutput = z.output<
   typeof CarrySessionOutcomeShape
 >;
 
+const ChangedOriginShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.object({
+      head: z.string(),
+      id: z.string().nullable(),
+      origin: z.string(),
+      pool: z.string(),
+    }),
+    "ChangedOrigin",
+    "packages/core/src/origin-trust.ts"
+  )
+);
+export const ChangedOriginSchema = ChangedOriginShape;
+export type ChangedOriginOutput = z.output<typeof ChangedOriginShape>;
+
 const CarryLeftShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ at: z.string(), what: z.string(), why: z.string() }),

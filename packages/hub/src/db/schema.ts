@@ -87,6 +87,7 @@ import {
   BuildInfoSchema,
   CapPeriodSchema,
   CarriedStoresSchema,
+  ChangedOriginSchema,
   CheckoutMoveSchema,
   ClaudeModelUsageSchema,
   ConnectAccessSchema,
@@ -5284,6 +5285,8 @@ export const fleetWatchNotices = sqliteTable("fleet_watch_notices", {
   folders: storedJson(z.array(SetAsideSchema))("folders"),
   /** The store of conversations that deletions wait for (core `FleetWatchNotice.store`). */
   store: storedJson(GoneStoreSchema)("store"),
+  /** The origin that may be another repository than it was (core `FleetWatchNotice.origin`). */
+  origin: storedJson(ChangedOriginSchema)("origin"),
 });
 
 /**

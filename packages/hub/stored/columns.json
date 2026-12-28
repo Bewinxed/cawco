@@ -8136,6 +8136,32 @@
       ]
     }
   },
+  "fleet_watch_notices.origin": {
+    "type": "object",
+    "properties": {
+      "head": {
+        "type": "string"
+      },
+      "id": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "origin": {
+        "type": "string"
+      },
+      "pool": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "head",
+      "id",
+      "origin",
+      "pool"
+    ]
+  },
   "fleet_watch_notices.store": {
     "type": "object",
     "properties": {

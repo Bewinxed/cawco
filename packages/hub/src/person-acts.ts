@@ -30,6 +30,8 @@
  *   browser, Caw's among them: its tool is its one way;
  * - a folder of conversations that deletions wait for given up as gone for
  *   good (gone-stores.ts);
+ * - a repository whose name or history changed said to be the same project
+ *   (changed-origins.ts);
  * - passkeys, and a browser's take-over, hand-back, forgotten sign-ins and
  *   the ones they shared, taken back;
  * - install codes, and the person's preview pass (an agent's is its own,
@@ -71,6 +73,8 @@ const TAKE_BACK =
 const INSTALL = "An install and its one-time code are the person's alone.";
 const GIVE_UP_STORE =
   "Giving up a folder that deletions wait for is the person's alone.";
+const TRUST_ORIGIN =
+  "Whether a repository that changed is still the same project is the person's alone to say.";
 const PREVIEW_PASS =
   "The person's preview pass is theirs alone: an agent opens a preview at the address artifact_browse answers.";
 
@@ -128,6 +132,11 @@ const PERSON_ACTS: readonly PersonAct[] = [
     method: "POST",
     path: /^\/api\/fleet-watch\/notices\/[^/]+\/give-up$/u,
     words: GIVE_UP_STORE,
+  },
+  {
+    method: "POST",
+    path: /^\/api\/fleet-watch\/notices\/[^/]+\/trust-origin$/u,
+    words: TRUST_ORIGIN,
   },
   { method: "PUT", path: /^\/api\/control$/u, words: CONTROL },
   { method: "PUT", path: /^\/api\/auth\/pairing$/u, words: PAIRING },

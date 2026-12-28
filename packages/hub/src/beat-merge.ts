@@ -36,6 +36,7 @@ export const mergeBeats = (
 ): HeartbeatReads => ({
   ...newer,
   custody: newer.custody ?? older.custody,
+  changedOrigins: newer.changedOrigins ?? older.changedOrigins,
   damagedRecords: newer.damagedRecords ?? older.damagedRecords,
   harnesses:
     older.harnesses && newer.harnesses

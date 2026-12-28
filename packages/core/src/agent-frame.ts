@@ -11,7 +11,6 @@
  */
 
 import type { z } from "zod";
-
 import type {
   BinaryUpdatePhaseDropped,
   BinaryUpdateReads,
@@ -28,6 +27,7 @@ import { isFramePayload } from "./frame-kinds";
 import type { FramePayload } from "./frames";
 import type { ReportedHarness } from "./harness";
 import { isRecord } from "./is-record";
+import type { ChangedOrigin } from "./origin-trust";
 import type { ServingPreview } from "./preview/upstream";
 import type {
   DamagedRecordReport,
@@ -274,6 +274,23 @@ const harnessesOf = (value: unknown): ReportedHarness[] | undefined => {
   );
 };
 
+const changedOriginsOf = (value: unknown): ChangedOrigin[] | undefined => {
+  if (!Array.isArray(value)) {
+    return undefined;
+  }
+  return value.flatMap((entry): ChangedOrigin[] => {
+    if (!isRecord(entry)) {
+      return [];
+    }
+    const { head, id, origin, pool } = entry;
+    return typeof head === "string" &&
+      typeof origin === "string" &&
+      typeof pool === "string"
+      ? [{ head, id: typeof id === "string" ? id : null, origin, pool }]
+      : [];
+  });
+};
+
 const damagedRecordsOf = (
   value: unknown
 ): DamagedRecordReport[] | undefined => {
@@ -376,6 +393,7 @@ const heartbeatOf = (
     "machineCapabilities",
     NamedMachineCapabilitiesSchema
   ),
+  changedOrigins: changedOriginsOf(said.changedOrigins),
   damagedRecords: damagedRecordsOf(said.damagedRecords),
   activity: fields.field("activity", MachineActivitySchema),
   activityReadable:
