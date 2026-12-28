@@ -107,7 +107,7 @@ export class SessionOnTask {
           (row ? epochOf(row, "turnEndedAt") : 0);
         return !at || minute.now - at < MINUTE_MS
           ? sessionStatusWords.idle
-          : planWords.quietFor(age(at, minute.now));
+          : planWords.idleFor(age(at, minute.now));
       }
       case "thinking":
       case "working":

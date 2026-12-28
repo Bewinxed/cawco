@@ -27,8 +27,8 @@ export const planWords = {
     `Open ${title}, ${who}: ${doing}`,
   /** An agent and the machine it runs on. */
   agentOn: (agent: string, machine: string) => `${agent} on ${machine}`,
-  /** What a session on a task says when nothing of it moves, by how long. */
-  quietFor: (time: string) => `Quiet for ${time}`,
+  /** What a session on a task says when nothing of it moves, by how long: idle (session-status.ts `idle`), past its first minute. */
+  idleFor: (time: string) => `Idle for ${time}`,
   /** A session whose machine does not answer, by the machine. */
   unreachable: (machine: string) => `Can't reach ${machine}`,
   /** How many of a task's to-dos are done, beside its name. */
@@ -37,8 +37,8 @@ export const planWords = {
   moreTodos: (n: number) => (n === 1 ? "1 more to-do" : `${n} more to-dos`),
   /** The same control once they show: it folds them again. */
   fewerTodos: "Show less",
-  /** Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen. */
-  after: "After",
+  /** Under a task that waits, before the names of every task it waits on, for a screen reader ("After: Write the notes"): its lines say it on screen. */
+  after: "After:",
   /** Each to-do's state, for a screen reader. */
   todoState: {
     open: "Not started",

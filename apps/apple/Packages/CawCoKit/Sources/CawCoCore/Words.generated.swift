@@ -2806,9 +2806,9 @@ public enum Words {
             "\(agent) on \(machine)"
         }
 
-        /// What a session on a task says when nothing of it moves, by how long.
-        public static func quietFor(time: String) -> String {
-            "Quiet for \(time)"
+        /// What a session on a task says when nothing of it moves, by how long: idle (session-status.ts `idle`), past its first minute.
+        public static func idleFor(time: String) -> String {
+            "Idle for \(time)"
         }
 
         /// A session whose machine does not answer, by the machine.
@@ -2829,8 +2829,8 @@ public enum Words {
         /// The same control once they show: it folds them again.
         public static let fewerTodos = "Show less"
 
-        /// Under a task that waits, before the names of every task it waits on, for a screen reader: its lines say it on screen.
-        public static let after = "After"
+        /// Under a task that waits, before the names of every task it waits on, for a screen reader ("After: Write the notes"): its lines say it on screen.
+        public static let after = "After:"
 
         /// Each to-do's state, for a screen reader.
         public enum TodoState {
