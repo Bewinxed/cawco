@@ -296,6 +296,16 @@ function loadRates(json: PricingSnapshot): void {
 loadFromSnapshot(SNAPSHOT);
 
 /**
+ * Lays `read`, what models.dev listed, over the bundled snapshot's: a
+ * model it lists takes its price, and one it does not list (yet, or any more)
+ * keeps the snapshot's, so a model the snapshot prices ahead of models.dev
+ * (`anthropic/claude-fable-5-2` before anomalyco/models.dev#13194) stays
+ * priced.
+ */
+export const layRates = (read: PricingSnapshot["models"]): void =>
+  loadFromSnapshot({ models: { ...SNAPSHOT.models, ...read } });
+
+/**
  * Model ids a pricing lookup could not resolve. A miss prices at 0 and records
  * the id here; the API surfaces it. Never invent a fallback rate.
  */
@@ -498,52 +508,40 @@ export const pricedRequest = (
 });
 
 /**
- * Refresh the in-memory rates from models.dev, at most once per 24h. On failure
- * the rates stay as they are; never blocks a scan. Offline works. The rates
- * are the thread's own, so the hub's (server.ts), the agent's loop (daemon.ts)
- * and its stores thread (usage/scanner.ts) each ask this, more often than
- * daily, as the day is counted here.
- * models.dev's rates are laid over the bundled snapshot's: a model it lists
- * takes its price, and one it does not list (yet, or any more) keeps the
- * snapshot's, so a model the snapshot prices ahead of models.dev
- * (`anthropic/claude-fable-5-2` before anomalyco/models.dev#13194) stays
- * priced.
+ * Refresh the in-memory rates from models.dev ({@link layRates}), at most once
+ * per 24h, and answer what it listed; undefined when nothing was read, which
+ * leaves the rates as they are. Never blocks a scan. Offline works. The rates
+ * are the thread's own, so the hub's (server.ts), the agent's loop (agent
+ * usage/kept-rates.ts, for its session hosts too) and its stores thread
+ * (usage/scanner.ts) each ask this, more often than daily, as the day is
+ * counted here.
  */
-export async function refreshPricing(): Promise<number> {
+export async function refreshPricing(): Promise<
+  PricingSnapshot["models"] | undefined
+> {
   const now = Date.now();
   if (now - lastRefreshAttempt < REFRESH_INTERVAL_MS) {
-    return RATES.size;
+    return;
   }
   lastRefreshAttempt = now;
 
-  let res: Response;
-  try {
-    res = await fetch(modelsDevUrl());
-  } catch {
-    return RATES.size;
-  }
-  if (!res.ok) {
-    return RATES.size;
-  }
-
   let raw: unknown;
   try {
+    const res = await fetch(modelsDevUrl());
+    if (!res.ok) {
+      return;
+    }
     raw = await res.json();
   } catch {
-    return RATES.size;
+    return;
   }
 
-  const filtered = filterModelsDev(raw);
-  if (Object.keys(filtered.models).length === 0) {
-    return RATES.size;
+  const { models } = filterModelsDev(raw);
+  if (Object.keys(models).length === 0) {
+    return;
   }
-  loadFromSnapshot({
-    models: {
-      ...SNAPSHOT.models,
-      ...filtered.models,
-    },
-  });
-  return RATES.size;
+  layRates(models);
+  return models;
 }
 
 /** One models.dev `cost` (or one of its `tiers`), per million tokens. */

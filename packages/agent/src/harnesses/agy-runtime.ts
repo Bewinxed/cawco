@@ -105,7 +105,6 @@ import {
 } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
-import { pricedRequest } from "@cawco/core/usage/pricing";
 import { agyWords } from "@cawco/core/words/agy";
 import { refusedCallWords } from "@cawco/core/words/refused-calls";
 import { workWords } from "@cawco/core/words/work";
@@ -129,6 +128,7 @@ import { GATE_TOKEN_HEADER } from "../mcp-gate";
 import { readOwnFolder } from "../own-folder-records";
 import { fromPromise } from "../rejected";
 import { acknowledgeSessionCredential } from "../session-identity";
+import { pricedInHost } from "../usage/kept-rates";
 import { carriedOf, carriedWords, keepCarried } from "./agy-carry";
 import { AgyDecisions, onceOptions, taking } from "./agy-decisions";
 import { AgyFleetHooks } from "./agy-fleet-hooks";
@@ -2065,7 +2065,7 @@ class AgySession {
       cacheRead: sum.cacheRead + one.cacheRead,
       cacheWrite: sum.cacheWrite + one.cacheWrite,
     }));
-    return [pricedRequest(this.#model ?? "agy", spent, Date.now())];
+    return [pricedInHost(this.#model ?? "agy", spent, Date.now())];
   }
 
   /**

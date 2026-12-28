@@ -64,7 +64,6 @@ import { shortId } from "@cawco/core/short-id";
 import { personWords, withSkillMarkers } from "@cawco/core/skill-words";
 import { withPastedText } from "@cawco/core/transcript-rules";
 import { unhandled } from "@cawco/core/unhandled";
-import { pricedRequest } from "@cawco/core/usage/pricing";
 import { harnessRefusedWords } from "@cawco/core/words/harness";
 import { newTail, saidTail, writeTail } from "@cawco/core/words/helpers";
 import { workWords } from "@cawco/core/words/work";
@@ -134,6 +133,7 @@ import {
   acknowledgeSessionCredential,
 } from "../session-identity";
 import { isOthersFolder } from "../session-made";
+import { pricedInHost } from "../usage/kept-rates";
 import { piCompactsAt } from "./compaction-points";
 import { credentialControls } from "./credential-controls";
 import { accountRuntime } from "./pi-accounts";
@@ -1333,7 +1333,7 @@ const plainRefusal = (text: string): string => {
 
 /** One request's pi-ai `Usage` on `model` (`provider/id`), priced by CawCo at `at` (epoch ms, core `pricedRequest`). */
 const priced = (model: string, usage: Usage, at: number): ModelTurnUsage =>
-  pricedRequest(
+  pricedInHost(
     model,
     {
       input: usage.input,

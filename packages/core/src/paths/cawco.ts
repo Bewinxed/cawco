@@ -106,6 +106,14 @@ export const claudeVersionPath = (): string =>
   join(cawcoDataDir(), "claude-version.json");
 
 /**
+ * The model prices this machine's agent last read from models.dev (agent
+ * usage/kept-rates.ts). In CawCo's home, which a session's process inside a
+ * workspace's view reads as the host has it (agent layer.ts `PASSTHROUGH`).
+ */
+export const modelPricesPath = (): string =>
+  join(cawcoHomeDir(), "model-prices.json");
+
+/**
  * Each folder CawCo made on this machine for a project, by its path, with
  * its identity on disk as it was made (agent made-folders.ts): what a delete
  * with its files holds a folder to before it removes it.
