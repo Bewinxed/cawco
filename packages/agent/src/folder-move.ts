@@ -69,7 +69,13 @@ import {
   takeTree,
   walkTree,
 } from "./folder-tree";
-import { mountTable, programsIn } from "./folder-use";
+import {
+  byPlace,
+  type Mounts,
+  mountOf,
+  mountTable,
+  programsIn,
+} from "./folder-use";
 import { forgetMade, moveMade, recordMade } from "./made-folders";
 import { forgetFoldersAt } from "./own-folder-records";
 import { machineFloor, within } from "./remove-folder";
@@ -170,15 +176,6 @@ const floorBlock = (path: string): FolderMoveBlock | undefined => {
   return own ? { kind: "machine-cawco", dir: own } : undefined;
 };
 
-/** The mount `path` (a real path) is on: the one mounted deepest above it. */
-const mountOf = (
-  table: readonly { id: string; at: string }[],
-  path: string
-): string | undefined =>
-  table
-    .filter((one) => within(path, one.at))
-    .sort((a, b) => b.at.length - a.at.length)[0]?.id;
-
 /** The deepest folder at or above `path` that stands, real. */
 const standingAbove = async (path: string): Promise<string> => {
   let at = path;
@@ -259,14 +256,14 @@ const readDestination = async (
   path: string,
   source: string | undefined,
   isOwn: boolean,
-  table: readonly { id: string; at: string }[]
+  mounts: Mounts<{ id: string }>
 ): Promise<FolderMoveDestinationReading> => {
   const above = await standingAbove(path);
   const room = await statfs(above).then(
     (fs) => fs.bavail * fs.bsize,
     () => null
   );
-  const disk = mountOf(table, above);
+  const disk = mountOf(mounts, above)?.id;
   const reading = {
     path,
     room,
@@ -304,8 +301,7 @@ const readDestination = async (
 export const folderMoveRead = async (
   ask: FolderMoveReadAsk
 ): Promise<FolderMoveReading> => {
-  const table = await mountTable();
-  const mounts = new Set(table.map((one) => one.at));
+  const mounts = byPlace(await mountTable());
   const source = ask.source ? normalize(ask.source) : undefined;
   const destination = ask.destination ? normalize(ask.destination) : undefined;
   for (const path of [source, destination]) {
@@ -314,9 +310,9 @@ export const folderMoveRead = async (
     }
   }
   const [sourceReading, destinationReading] = await Promise.all([
-    source ? readSource(source, ask, mounts) : undefined,
+    source ? readSource(source, ask, new Set(mounts.keys())) : undefined,
     destination
-      ? readDestination(destination, source, ask.own === true, table)
+      ? readDestination(destination, source, ask.own === true, mounts)
       : undefined,
   ]);
   let sameDisk: boolean | undefined;
@@ -325,7 +321,7 @@ export const folderMoveRead = async (
       realpath(source).catch(() => source),
       standingAbove(dirname(destination)),
     ]);
-    sameDisk = mountOf(table, from) === mountOf(table, to);
+    sameDisk = mountOf(mounts, from)?.id === mountOf(mounts, to)?.id;
   }
   return {
     home: homedir(),

@@ -109,11 +109,12 @@ const unescaped = (path: string): string =>
   );
 
 /** Mounts by where each stands, so the one a path is on is found by the folders above it, however many there are. */
-type Mounts<M> = ReadonlyMap<string, M>;
+export type Mounts<M> = ReadonlyMap<string, M>;
 
 /** `mounts`, in the order they were made, by where each stands: a later one hides an earlier one at the same place. */
-const byPlace = <M extends { at: string }>(mounts: readonly M[]): Mounts<M> =>
-  new Map(mounts.map((mount) => [mount.at, mount]));
+export const byPlace = <M extends { at: string }>(
+  mounts: readonly M[]
+): Mounts<M> => new Map(mounts.map((mount) => [mount.at, mount]));
 
 /** The mounts process `pid` has (proc_pid_mountinfo(5): the third field is the device, the fourth the root of the mount on it, the fifth where it stands); none for a process gone or another user's. */
 const mountsOf = (pid: string): Mounts<Mounted> =>
@@ -134,7 +135,7 @@ const mountsOf = (pid: string): Mounts<Mounted> =>
   );
 
 /** The one of `mounts` that `path` is on: the one at the nearest folder at or above it. */
-const mountOf = <M>(mounts: Mounts<M>, path: string): M | undefined => {
+export const mountOf = <M>(mounts: Mounts<M>, path: string): M | undefined => {
   let at = resolve(path);
   for (;;) {
     const on = mounts.get(at);
