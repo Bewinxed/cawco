@@ -33,14 +33,17 @@ import { dlopen, FFIType, read } from "bun:ffi";
 import { randomBytes } from "node:crypto";
 import {
   type BigIntStats,
+  chmodSync,
+  closeSync,
   constants,
   type Dirent,
+  fstatSync,
   lstatSync,
+  openSync,
   realpathSync,
   type Stats,
 } from "node:fs";
 import {
-  chmod,
   copyFile,
   type FileHandle,
   link,
@@ -78,7 +81,7 @@ const O_NOFOLLOW_ANY = 0x20_00_00_00;
 const PATH_MAX = 1024;
 /** A path is from the folder this process is in, or from the root (macOS's sys/fcntl.h `AT_FDCWD`). */
 const AT_FDCWD = -2;
-/** fchmodat(2) on macOS: a link itself (sys/fcntl.h `AT_SYMLINK_NOFOLLOW`). */
+/** fstatat(2) and fchmodat(2) on macOS: a link itself (sys/fcntl.h `AT_SYMLINK_NOFOLLOW`). */
 const AT_SYMLINK_NOFOLLOW = 0x20;
 /** unlinkat(2) on macOS: a folder (sys/fcntl.h `AT_REMOVEDIR`). */
 const AT_REMOVEDIR = 0x80;
@@ -154,8 +157,16 @@ const unless =
 const noop = (): void => undefined;
 
 const NAME = FFIType.ptr;
+/** fstatat(2) on macOS by the name its `struct stat` of 64-bit inodes has there: Intel's own `fstatat` has the older one (sys/stat.h `__DARWIN_INODE64`). */
+const FSTATAT = process.arch === "x64" ? "fstatat$INODE64" : "fstatat";
+/** macOS's `struct stat` (sys/stat.h, 64-bit inodes): its size, and where `st_dev` (int32), `st_mode` (uint16) and `st_ino` (uint64) are in it. */
+const STAT = { dev: 0, ino: 8, mode: 4, size: 144 } as const;
 const openSystem = () =>
   dlopen("libSystem.B.dylib", {
+    [FSTATAT]: {
+      args: [FFIType.i32, NAME, FFIType.ptr, FFIType.i32] as const,
+      returns: FFIType.i32,
+    },
     fclonefileat: {
       args: [FFIType.i32, FFIType.i32, NAME, FFIType.u32] as const,
       returns: FFIType.i32,
@@ -214,12 +225,24 @@ export interface Folder {
   open: (entry: string, flags: number, mode?: number) => Promise<FileHandle>;
   /** Where the link `entry` leads, as its text is. */
   readlink: (entry: string) => Promise<string>;
+  /**
+   * The file or folder `entry`, never what a link leads to, given the
+   * permissions `to` makes of those it has (its mode's last four octal
+   * digits), or left as it is where `to` makes none: what it was given, and
+   * what it has afterwards, undefined where that is another entry by then.
+   * Its permissions are read and set by two system calls with nothing of
+   * this process's between them, and then read again. No call compares
+   * and sets them, so a change by someone else between those two is still
+   * overwritten; the reading after shows one made after them.
+   */
+  remode: (
+    entry: string,
+    to: (had: number) => number | undefined
+  ) => Promise<Remoded | undefined>;
   /** The empty folder `entry` gone. */
   removeFolder: (entry: string) => Promise<void>;
   /** `from` called `to`: in the place of what is, or, `isNew`, only where nothing is. */
   rename: (from: string, to: string, isNew: boolean) => Promise<void>;
-  /** The file or folder `entry` given the permissions `mode`, whatever it has now; never what a link leads to. */
-  setMode: (entry: string, mode: number) => Promise<void>;
   /** What `entry` is, a link as the link itself; undefined with none. */
   stat: (entry: string) => Promise<BigIntStats | undefined>;
   /** `entry` made a link that leads to `target`. */
@@ -230,11 +253,22 @@ export interface Folder {
   way: string;
 }
 
-/** What a call about `entry` came to that answered `code`, one of {@link errnoName}; undefined, it did it. */
+/** What {@link Folder.remode} gave an entry, and what that entry has afterwards; `now` undefined, what stands there by then is another. */
+interface Remoded {
+  now: number | undefined;
+  set: number;
+}
+
+/** The permissions a `st_mode` holds, with those that let a file run with its owner's or group's rights and the sticky one ({@link permissions} has none of those three). */
+const modeBits = (mode: number): number => mode % 0o1_0000;
+
+/** The failure of a call about `entry` that answered `code`, one of {@link errnoName}. */
+const failed = (code: string, entry: string): Error =>
+  Object.assign(new Error(`${entry}: ${code}`), { code });
+
+/** What a call about `entry` came to that answered `code`; undefined, it did it. */
 const settled = (code: string | undefined, entry: string): Promise<void> =>
-  code === undefined
-    ? Promise.resolve()
-    : Promise.reject(Object.assign(new Error(`${entry}: ${code}`), { code }));
+  code === undefined ? Promise.resolve() : Promise.reject(failed(code, entry));
 
 /** What is the same on both systems for `folder`, whose entries are under the path `way`. */
 const under = (folder: FileHandle, way: string) => {
@@ -273,14 +307,23 @@ const onLinux = (folder: FileHandle): Folder => {
       isNew
         ? settled(renameExclusive(nameIn(way, from), nameIn(way, to)), to)
         : rename(at(from), at(to)),
-    setMode: async (entry, mode) => {
-      const inner = await open(at(entry), ITSELF);
-      try {
-        await chmod(`/proc/self/fd/${inner.fd}`, mode);
-      } finally {
-        await inner.close();
-      }
-    },
+    // The one entry is held by its descriptor throughout (open(2) `O_PATH`:
+    // fstat(2) takes it, and chmod(2) takes it by its name under /proc), and
+    // each call is a synchronous one, so nothing runs between them.
+    remode: (entry, to) =>
+      Promise.try(() => {
+        const inner = openSync(at(entry), ITSELF);
+        try {
+          const set = to(modeBits(fstatSync(inner).mode));
+          if (set === undefined) {
+            return;
+          }
+          chmodSync(`/proc/self/fd/${inner}`, set);
+          return { now: modeBits(fstatSync(inner).mode), set };
+        } finally {
+          closeSync(inner);
+        }
+      }),
     symlink: (target, entry) => symlink(diskName(target), at(entry)),
     unlink: (entry) => unlink(at(entry)),
   };
@@ -290,6 +333,7 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
   system ??= openSystem();
   const {
     __error,
+    [FSTATAT]: fstatat,
     fchmodat,
     linkat,
     mkdirat,
@@ -326,8 +370,35 @@ const onDarwin = (folder: FileHandle, path: string): Folder => {
         renameatx_np(fd, text(from), fd, text(to), isNew ? NOREPLACE : 0),
         to
       ),
-    setMode: (entry, mode) =>
-      done(fchmodat(fd, text(entry), mode, AT_SYMLINK_NOFOLLOW), entry),
+    // No descriptor holds an entry without reading it here, so both calls
+    // name it in the open folder, and the device and inode read before and
+    // after say whether that name was the one entry throughout.
+    remode: (entry, to) =>
+      Promise.try(() => {
+        const name = text(entry);
+        const stat = Buffer.alloc(STAT.size);
+        const look = () => {
+          if (fstatat(fd, name, stat, AT_SYMLINK_NOFOLLOW) !== 0) {
+            throw failed(failure(), entry);
+          }
+          return {
+            dev: stat.readInt32LE(STAT.dev),
+            ino: stat.readBigUInt64LE(STAT.ino),
+            mode: modeBits(stat.readUInt16LE(STAT.mode)),
+          };
+        };
+        const had = look();
+        const set = to(had.mode);
+        if (set === undefined) {
+          return;
+        }
+        if (fchmodat(fd, name, set, AT_SYMLINK_NOFOLLOW) !== 0) {
+          throw failed(failure(), entry);
+        }
+        const now = look();
+        const isSame = now.dev === had.dev && now.ino === had.ino;
+        return { now: isSame ? now.mode : undefined, set };
+      }),
     symlink: (target, entry) =>
       done(symlinkat(text(target), fd, text(entry)), entry),
     unlink: (entry) => done(unlinkat(fd, text(entry), 0), entry),
@@ -1288,20 +1359,16 @@ const isRemoved = async (folder: Folder, entry: string): Promise<boolean> => {
   return true;
 };
 
-/** Whether the folder `found` keeps its owner from reading it or taking anything from it. */
-const isClosed = (found: BigIntStats): boolean =>
-  Math.floor(Number(found.mode) / 0o100) % 0o10 !== 0o7;
+/** Whether a folder's permissions `mode` keep its owner from reading it or taking anything from it. */
+const isClosed = (mode: number): boolean =>
+  Math.floor(mode / 0o100) % 0o10 !== 0o7;
 
-/** The folder `entry` of `folder`, `found` as it was looked at, open to its owner: its own tools may have closed it, by its permissions, its access list or its flags, and it is on its way out. */
-const letOpen = async (
-  folder: Folder,
-  entry: string,
-  found: BigIntStats
-): Promise<void> => {
+/** The folder `entry` of `folder` open to its owner: its own tools may have closed it, by its permissions, its access list or its flags, and it is on its way out. */
+const letOpen = async (folder: Folder, entry: string): Promise<void> => {
   liftAt(folder.fd, entry);
-  if (isClosed(found)) {
-    await folder.setMode(entry, 0o700).catch(unless("ENOENT"));
-  }
+  await folder
+    .remode(entry, (had) => (isClosed(had) ? 0o700 : undefined))
+    .catch(unless("ENOENT"));
 };
 
 /** The names of what holds more, moved up out of a folder ({@link emptied}), and why the first of what stays there does. */
@@ -1324,7 +1391,7 @@ const risen = async (
   if (await isRemoved(inner, entry)) {
     return;
   }
-  await letOpen(inner, entry, found);
+  await letOpen(inner, entry);
   const name = newName();
   await freely(inner, entry, () => inner.moveTo(entry, top, name));
   return name;
@@ -1391,7 +1458,7 @@ const allCleared = async (folder: Folder, entry: string): Promise<void> => {
     );
     return;
   }
-  await letOpen(folder, entry, found);
+  await letOpen(folder, entry);
   const top = await entered(folder, entry);
   if (!top) {
     return;
@@ -1497,11 +1564,11 @@ export const letRead = (root: string, path: string): Promise<void> =>
     if (!found || found.isSymbolicLink()) {
       return;
     }
-    // biome-ignore lint/suspicious/noBitwiseOperators: permissions are bits
-    const mode = permissions(Number(found.mode)) | needs;
-    if (mode !== permissions(Number(found.mode))) {
-      await folder.setMode(entry, mode);
-    }
+    await folder.remode(entry, (had) => {
+      // biome-ignore lint/suspicious/noBitwiseOperators: permissions are bits
+      const mode = permissions(had) | needs;
+      return mode === permissions(had) ? undefined : mode;
+    });
   });
 
 /** The entry `path` of the tree at `root`, a folder with all that is in it, as `to`, where nothing is yet; the folders over that are made. */

@@ -838,7 +838,7 @@ const noteOnWay = async ({
   await writeLayer(id, { ...layer, ...withKept(layer, kept) });
 };
 
-/** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too. One that has others by now than were to go keeps them. */
+/** Each of `folders` in F given its permissions, besides which it keeps what else its mode says, the inmost first, since one may be closed to its owner too. One that has others by now than were to go keeps them, and is unsure; so is one that has others than it was given once given them. Each that has the ones it was given is on record with them as read back. */
 const opened = async (
   landing: Landing,
   folders: readonly FolderMode[]
@@ -850,16 +850,22 @@ const opened = async (
   )) {
     landing.at = path;
     if ((await entryIn(folder, path))?.isDirectory()) {
-      await inItsFolder(folder, path, false, async (over, entry) => {
-        const had = Number((await over.stat(entry))?.mode ?? 0) % 0o1_0000;
-        if (was !== undefined && had % 0o1000 !== was) {
-          landing.unsure.push(path);
-          return;
-        }
-        const now = had - (had % 0o1000) + mode;
-        await over.setMode(entry, now);
-        landing.placed[path] = folderVersion(now);
-      });
+      // The permissions compared and those set are the one folder's, with
+      // nothing of this process's between them; a change by someone else
+      // between those two calls is still overwritten, since no system call
+      // compares and sets them (own-tree.ts `remode`).
+      const given = await inItsFolder(folder, path, false, (over, entry) =>
+        over.remode(entry, (had) =>
+          was !== undefined && had % 0o1000 !== was
+            ? undefined
+            : had - (had % 0o1000) + mode
+        )
+      );
+      if (given === undefined || given.now !== given.set) {
+        landing.unsure.push(path);
+      } else {
+        landing.placed[path] = folderVersion(given.now);
+      }
     }
   }
 };
