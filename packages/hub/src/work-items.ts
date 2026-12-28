@@ -4863,8 +4863,9 @@ export const createWorkItems = ({
    * clone is its workspace's to write, and a host-scope session, which the
    * hub says is in none ({@link spawnPlace}), would run it on the machine
    * itself. Inside a workspace the
-   * hub holds a clone of on that machine (active or held), or one the
-   * machine's own records hold ({@link CONTROL_CLONE_HOLDING}).
+   * hub holds a clone of on that machine (active or held), or one whose
+   * session made what is there by the machine's own records, in its scratch
+   * folder too ({@link CONTROL_CLONE_HOLDING}).
    */
   const hostFolderProblem = async (
     machineId: string,
@@ -4880,11 +4881,19 @@ export const createWorkItems = ({
     ].find((one) => ownCopy(one) && !isSessionFolder(one) && inside(one.path));
     const held =
       filed ?? (await call(machineId, CONTROL_CLONE_HOLDING, [path]));
-    return held
-      ? workWords.hostRefused([
-          `cwd ${path}: it is inside workspace ${shortId(held.id)}'s clone ${held.path} on ${machineName(db, machineId)}, where a session runs inside that workspace's boundary. Name a folder outside every clone, or leave cwd out for the agent user's home.`,
-        ])
-      : undefined;
+    if (!held) {
+      return;
+    }
+    const named = {
+      machine: machineName(db, machineId),
+      path,
+      ws: shortId(held.id),
+    };
+    return workWords.hostRefused([
+      inside(held.path)
+        ? workWords.hostInClone({ ...named, clone: held.path })
+        : workWords.hostInScratch(named),
+    ]);
   };
 
   /**

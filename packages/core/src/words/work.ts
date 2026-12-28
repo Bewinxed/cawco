@@ -97,6 +97,30 @@ export const workWords = {
    */
   hostRefused: (lines: readonly string[]) =>
     `Host scope refuses ${lines.length === 1 ? "this" : "these"}:\n${lines.map((line) => `- ${line}`).join("\n")}`,
+  /** The line of a cwd in workspace `ws`'s clone. */
+  hostInClone: ({
+    clone,
+    machine,
+    path,
+    ws,
+  }: {
+    clone: string;
+    machine: string;
+    path: string;
+    ws: string;
+  }) =>
+    `cwd ${path}: it is inside workspace ${ws}'s clone ${clone} on ${machine}, where a session runs inside that workspace's boundary. Name a folder outside every clone, or leave cwd out for the agent user's home.`,
+  /** The line of a cwd that workspace `ws`'s session made outside its clone. */
+  hostInScratch: ({
+    machine,
+    path,
+    ws,
+  }: {
+    machine: string;
+    path: string;
+    ws: string;
+  }) =>
+    `cwd ${path}: on ${machine} it is in the scratch folder of workspace ${ws}, so what is there is that workspace's session's, and runs nowhere outside its boundary. Name a folder of the person's, or leave cwd out for the agent user's home.`,
   /**
    * What a delegate is told of its `$TMPDIR/outputs/` (core injected.ts
    * `scratchOutputsLine`): copied to `assets`, its item's folder in its
