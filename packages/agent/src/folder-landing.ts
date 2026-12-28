@@ -7,7 +7,8 @@
  *
  * - A path is the delegate's to change while F has there what the baseline
  *   says it had as the work began, or what this workspace's own landings left
- *   (layer.ts `Scan`), by its content and its permissions. Anything else
+ *   (layer.ts `Scan`), by its content and its permissions, and by nothing
+ *   else a file may have (version.ts). Anything else
  *   there, nothing, or a path the baseline says nothing of, is a conflict.
  * - What they put or changed in a folder the delegate deleted stays, with
  *   the folders it is in (layer.ts `takenWith`), and the answer names it.
@@ -60,8 +61,21 @@ import type {
 } from "@cawco/core/workspace/controls";
 import { keepWritten } from "@cawco/core/written-folders";
 import { namedAndMore } from "@cawco/providers/names";
-import { bytesOf, namesAt, nulList, whileOpen } from "./byte-names";
-import { carryFolder, copyWithLinks, flushedWhole, linksOf } from "./carry";
+import {
+  bytesOf,
+  hashFile,
+  namesAt,
+  nulList,
+  onDisk,
+  whileOpen,
+} from "./byte-names";
+import {
+  carryFolder,
+  copyWithLinks,
+  flushedWhole,
+  linksOf,
+  partAt,
+} from "./carry";
 import { stopAt, stopSaving } from "./landing-stop";
 import {
   asideName,
@@ -142,6 +156,7 @@ import {
   GONE,
   isVersion,
   landedAs,
+  saysAs,
   type Version,
   versionOf,
 } from "./version";
@@ -206,23 +221,37 @@ const shownOf = async (
     : { kind: "text", text: read.toString("utf8") };
 };
 
-/** What F has at `rel`, a folder by everything in it. */
-const treeVersion = async (
+/** What F has at a path, by one look at it: what that is, a folder by everything in it, and each of those, the inmost folder first. */
+interface Tree extends Pick<Taken, "files" | "folders"> {
+  version: Version;
+}
+
+const treeAt = async (
   { has, layer }: Pick<Scan, "has" | "layer">,
   rel: string
-): Promise<Version> => {
+): Promise<Tree> => {
   const version = await has(rel);
   if (folderModeOf(version) === undefined) {
-    return version;
+    return {
+      files: version === GONE ? [] : [{ path: rel, stands: version }],
+      folders: [],
+      version,
+    };
   }
+  const files: Tree["files"][] = [];
+  const folders: string[][] = [];
   const hash = createHash("sha256").update(version);
   for (const name of (await namesAt(nameIn(layer.folder, rel))).sort()) {
-    hash
-      .update(NUL)
-      .update(nameBytes(name))
-      .update(`\0${await treeVersion({ has, layer }, nameIn(rel, name))}`);
+    const inner = await treeAt({ has, layer }, nameIn(rel, name));
+    files.push(inner.files);
+    folders.push(inner.folders);
+    hash.update(NUL).update(nameBytes(name)).update(`\0${inner.version}`);
   }
-  return `tree ${hash.digest("hex")}`;
+  return {
+    files: files.flat(),
+    folders: [...folders.flat(), rel],
+    version: `tree ${hash.digest("hex")}`,
+  };
 };
 
 /** One path of a change set, with what of F it takes away. */
@@ -276,8 +305,10 @@ interface Conflict extends Omit<WorkspaceConflict, "unsure"> {
   readonly isUnsure: boolean;
   /** Whether the delegate can settle it by what it writes there: not where its file takes the place of a folder that holds the path. */
   readonly isWritten: boolean;
-  /** The delegate's version now, and F's ({@link treeVersion}). */
+  /** The delegate's version now, and F's ({@link Tree.version}). */
   readonly now: { readonly delegate: Version; readonly folder: Version };
+  /** What F's version was found to be made of, all of which goes once it is settled, and nothing else. */
+  readonly there: Tree;
 }
 
 /** The versions of `path` the delegate was shown as a conflict; none where an agent of 0.1.24 or before showed them, which told them by other marks. */
@@ -295,9 +326,10 @@ const conflictAt = async (
   isWritten = true
 ): Promise<Conflict> => {
   const { layer } = scan;
+  const there = await treeAt(scan, path);
   const now = {
     delegate: isWritten ? await delegateVersion(layer, path) : GONE,
-    folder: await treeVersion(scan, path),
+    folder: there.version,
   };
   const shown = shownAt(layer, path);
   const yours = await shownVersion(
@@ -315,6 +347,7 @@ const conflictAt = async (
     ...modesOf(now),
     now,
     path,
+    there,
     yours,
   };
 };
@@ -509,46 +542,20 @@ export const readChanges = async (
   };
 };
 
-/** Every file and folder in F's `rel`, whatever put it there, into `files` and `folders`. */
-const allOf = async (
-  { has, layer }: Scan,
-  rel: string,
-  { files, folders }: { files: Map<string, Version>; folders: Set<string> }
-): Promise<void> => {
-  const { folder } = layer;
-  const down = async (path: string): Promise<void> => {
-    const info = await entryIn(folder, path);
-    if (!info?.isDirectory()) {
-      if (info) {
-        files.set(path, await has(path));
-      }
-      return;
-    }
-    for (const name of await namesAt(nameIn(folder, path))) {
-      await down(nameIn(path, name));
-    }
-    folders.add(path);
-  };
-  await down(rel);
-};
-
 /**
  * What goes of a folder of F's once the `conflicts` in it are settled: what
- * was `taken` of it as the work's to take, and what stands at each path that
- * was settled, all of which is saved first ({@link toSave}). Whatever else is
- * there came since, and nobody was asked about it: its folder can't go then,
- * which stops the landing ({@link takeReplaced}).
+ * was `taken` of it as the work's to take, and what each of those was found to
+ * be made of as it was compared, all of which is saved first
+ * ({@link saveFirst}). Whatever else is there came since, and nobody was asked
+ * about it: its folder can't go then, which stops the landing
+ * ({@link takeReplaced}).
  */
-const withSettled = async (
-  scan: Scan,
-  taken: Taken,
-  conflicts: readonly Conflict[]
-): Promise<Taken> => {
-  const files = new Map(taken.files.map(({ path, stands }) => [path, stands]));
-  const folders = new Set(taken.folders);
-  for (const { path } of conflicts) {
-    await allOf(scan, path, { files, folders });
-  }
+const withSettled = (taken: Taken, conflicts: readonly Conflict[]): Taken => {
+  const trees = [taken, ...conflicts.map(({ there }) => there)];
+  const files = new Map(
+    trees.flatMap((one) => one.files).map(({ path, stands }) => [path, stands])
+  );
+  const folders = new Set(trees.flatMap((one) => one.folders));
   const depth = (path: string): number => path.split("/").length;
   return {
     files: [...files].map(([path, stands]) => ({ path, stands })),
@@ -582,16 +589,50 @@ const savedApart = async (
   }
 };
 
-/** F's own `paths`, saved whole in a new carry of workspace `id` ({@link savedApart}). */
+/**
+ * F's own version of each of `conflicts`, every one settled, saved whole in a
+ * new carry of workspace `id` ({@link savedApart}). What is saved is what goes:
+ * a file that went or changed since it was compared, though it may be back as
+ * it was by the time the landing gets to it, throws a {@link ChangedMeanwhile}
+ * for its conflict.
+ */
 const saveFirst = (
   id: string,
   folder: string,
-  paths: readonly string[]
+  conflicts: readonly Conflict[]
 ): Promise<string> =>
   savedApart(id, folder, async (replaced) => {
-    const left = await copyWithLinks(folder, paths.map(bytesOf), replaced);
+    const left = await copyWithLinks(
+      folder,
+      outermost(conflicts).map(bytesOf),
+      replaced
+    );
     if (left.length > 0) {
       throw new Error(namedAndMore(left));
+    }
+    const { files, links } = await partAt(replaced);
+    const savedAs = async (path: string): Promise<Version> => {
+      const [file, target] = [files, links].map((all) =>
+        all.get(bytesOf(path))
+      );
+      if (file !== undefined) {
+        const content = await hashFile(file, new Bun.CryptoHasher("sha256"));
+        return versionOf("file", 0, content);
+      }
+      return target === undefined
+        ? GONE
+        : versionOf(
+            "link",
+            0,
+            createHash("sha256").update(onDisk(target)).digest("hex")
+          );
+    };
+    for (const { path, there } of conflicts) {
+      for (const file of there.files) {
+        if (!saysAs(await savedAs(file.path), file.stands)) {
+          throw new ChangedMeanwhile(path);
+        }
+      }
     }
   });
 
@@ -1167,24 +1208,14 @@ const inOrder = (steps: readonly Step[]): Step[] => {
   ];
 };
 
-/** What of F's own a landing replaces that is not what the work began with, each path once: every settled conflict F has a version of. */
-const toSave = async (
-  layer: Layer,
-  conflicts: readonly Conflict[]
-): Promise<string[]> => {
-  const paths = new Set(
-    conflicts.flatMap(({ now, path }) => (now.folder === GONE ? [] : [path]))
-  );
-  const there = await Promise.all(
-    [...paths].map((path) => heldAt(layer.folder, path))
-  );
-  const held = new Set([...paths].filter((_, at) => there[at]));
-  // One in a folder that is saved whole is saved with it.
+/** The paths of `conflicts` that are in no other of them: one in a folder that is saved whole is saved with it. */
+const outermost = (conflicts: readonly Conflict[]): string[] => {
+  const paths = new Set(conflicts.map(({ path }) => path));
   const isIn = (path: string): boolean => {
     const over = folderOf(path);
-    return over !== "" && (held.has(over) || isIn(over));
+    return over !== "" && (paths.has(over) || isIn(over));
   };
-  return [...held].filter((path) => !isIn(path));
+  return [...paths].filter((path) => !isIn(path));
 };
 
 /** The files F has no more that a landing puts back there, each settled by the delegate so. One F may never have had is none. */
@@ -1492,12 +1523,10 @@ export const landChanges = async (
       ...set.respelled,
     ]);
   }
-  const steps = await Promise.all(
-    read.map(async ({ conflicts: its, step }) =>
-      step.taken && its.length > 0
-        ? { ...step, taken: await withSettled(scan, step.taken, its) }
-        : step
-    )
+  const steps = read.map(({ conflicts: its, step }) =>
+    step.taken && its.length > 0
+      ? { ...step, taken: withSettled(step.taken, its) }
+      : step
   );
   const done = layer.landings ?? NOTHING_DONE;
   const staging = newStaging();
@@ -1512,8 +1541,21 @@ export const landChanges = async (
       making: await toMake(folder, steps, set.made),
       staging,
     },
-    await toSave(layer, conflicts)
+    // What of F's own is replaced that is not what the work began with.
+    conflicts.filter(({ there }) => there.version !== GONE)
   );
+  if (saved instanceof ChangedMeanwhile) {
+    const { path } = saved;
+    const isWritten = conflicts.find((one) => one.path === path)?.isWritten;
+    const since = scanOf(id, layer, set.respelled);
+    return await answered(
+      id,
+      layer,
+      set,
+      [await conflictAt(since, path, isWritten)],
+      [...set.changed, ...set.respelled]
+    );
+  }
   const landing: Landing = {
     at: "",
     changed: [],
@@ -1714,24 +1756,30 @@ const landedNames = async (
   return landed;
 };
 
-/** `layer`, which was `before`, with F's own `paths` saved in a carry, on record before F changes, so a landing cut short still says what it did and names it. */
+/** `layer`, which was `before`, with F's own version of each of `conflicts` saved in a carry, on record before F changes, so a landing cut short still says what it did and names it. Answers what changed there since it was compared, with nothing written. */
 const withSaved = async <L extends Layer>(
   id: string,
   before: Layer,
   layer: L,
-  paths: string[]
-): Promise<L> => {
-  if (paths.length === 0) {
+  conflicts: readonly Conflict[]
+): Promise<ChangedMeanwhile | L> => {
+  if (conflicts.length === 0) {
     await writeLayer(id, layer);
     return layer;
   }
   let carry: string;
   try {
-    carry = await saveFirst(id, layer.folder, paths);
+    carry = await saveFirst(id, layer.folder, conflicts);
   } catch (error) {
+    if (error instanceof ChangedMeanwhile) {
+      return error;
+    }
     throw await stoppedBy(id, before, error, undefined);
   }
-  const saved = { ...layer, kept: [...(layer.kept ?? []), { carry, paths }] };
+  const saved = {
+    ...layer,
+    kept: [...(layer.kept ?? []), { carry, paths: outermost(conflicts) }],
+  };
   await writeLayer(id, saved);
   return saved;
 };
