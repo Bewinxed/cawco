@@ -88,6 +88,12 @@
       "cacheWrite": 5,
       "cacheRead": 0.2
     },
+    "anthropic/claude-opus-5-6": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.2
+    },
     "anthropic/claude-sonnet-4-5": {
       "input": 3,
       "output": 15,
@@ -113,6 +119,12 @@
       "cacheRead": 0.2
     },
     "anthropic/claude-sonnet-5-5": {
+      "input": 2,
+      "output": 10,
+      "cacheWrite": 2.5,
+      "cacheRead": 0.1
+    },
+    "anthropic/claude-sonnet-5-6": {
       "input": 2,
       "output": 10,
       "cacheWrite": 2.5,
@@ -322,6 +334,11 @@
       "output": 2.5,
       "cacheRead": 0.03
     },
+    "google/gemini-helium": {
+      "input": 1.5,
+      "output": 7.5,
+      "cacheRead": 0.075
+    },
     "google/gemini-pro-latest": {
       "input": 2,
       "output": 12,
@@ -342,6 +359,39 @@
     "google/gemma-4-31b-it": {
       "input": 0,
       "output": 0
+    },
+    "moonshotai/kimi-k2.6": {
+      "input": 0.95,
+      "output": 4,
+      "cacheRead": 0.16
+    },
+    "moonshotai/kimi-k2.7-code": {
+      "input": 0.95,
+      "output": 4,
+      "cacheRead": 0.19
+    },
+    "moonshotai/kimi-k2.7-code-highspeed": {
+      "input": 1.9,
+      "output": 8,
+      "cacheRead": 0.38
+    },
+    "moonshotai/kimi-k3": {
+      "input": 3,
+      "output": 15,
+      "cacheWrite": 3,
+      "cacheRead": 0.3
+    },
+    "moonshotai/kimi-k3.1-pro": {
+      "input": 2,
+      "output": 10,
+      "cacheWrite": 2,
+      "cacheRead": 0.2
+    },
+    "moonshotai/kimi-k3.1-pro-highspeed": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 4,
+      "cacheRead": 0.2
     },
     "openai/chatgpt-image-latest": {
       "input": 5,
@@ -700,6 +750,36 @@
         }
       ]
     },
+    "openai/gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "cacheWrite": 10,
+      "cacheRead": 0.4,
+      "tiers": [
+        {
+          "above": 272000,
+          "input": 16,
+          "output": 60,
+          "cacheWrite": 20,
+          "cacheRead": 0.8
+        }
+      ]
+    },
+    "openai/gpt-6.3-astra-healthcare": {
+      "input": 8,
+      "output": 40,
+      "cacheWrite": 10,
+      "cacheRead": 0.4,
+      "tiers": [
+        {
+          "above": 272000,
+          "input": 16,
+          "output": 60,
+          "cacheWrite": 20,
+          "cacheRead": 0.8
+        }
+      ]
+    },
     "openai/gpt-daybreak-blue-latest": {
       "input": 4,
       "output": 20,
@@ -1031,6 +1111,12 @@
       "output": 0,
       "cacheRead": 0
     },
+    "opencode/amazon-ergo-1.0": {
+      "input": 1.1,
+      "output": 3.3,
+      "cacheWrite": 1.375,
+      "cacheRead": 0.033
+    },
     "opencode/beam-free": {
       "input": 0,
       "output": 0,
@@ -1134,6 +1220,12 @@
       "cacheWrite": 5,
       "cacheRead": 0.2
     },
+    "opencode/claude-opus-5-6": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 5,
+      "cacheRead": 0.2
+    },
     "opencode/claude-sonnet-4": {
       "input": 3,
       "output": 15,
@@ -1182,6 +1274,12 @@
       "cacheWrite": 2.5,
       "cacheRead": 0.1
     },
+    "opencode/claude-sonnet-5-6": {
+      "input": 2,
+      "output": 10,
+      "cacheWrite": 2.5,
+      "cacheRead": 0.1
+    },
     "opencode/crouton-alpha-free": {
       "input": 0,
       "output": 0,
@@ -1212,10 +1310,20 @@
       "output": 0.48,
       "cacheRead": 0.0024
     },
+    "opencode/deepseek-v4.1-flash-fast": {
+      "input": 0.6,
+      "output": 2.4,
+      "cacheRead": 0.012
+    },
     "opencode/deepseek-v4.1-flash-free": {
       "input": 0,
       "output": 0,
       "cacheRead": 0
+    },
+    "opencode/deepseek-v4.1-flash-ultra-fast": {
+      "input": 1.2,
+      "output": 4.8,
+      "cacheRead": 0.024
     },
     "opencode/exo-free": {
       "input": 0,
@@ -1226,6 +1334,11 @@
       "output": 0
     },
     "opencode/flint-40b-free": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0
+    },
+    "opencode/flint-v1.1-free": {
       "input": 0,
       "output": 0,
       "cacheRead": 0
@@ -1306,6 +1419,11 @@
       "output": 15,
       "cacheRead": 0.15
     },
+    "opencode/gemini-helium": {
+      "input": 1.5,
+      "output": 7.5,
+      "cacheRead": 0.075
+    },
     "opencode/glm-4.6": {
       "input": 0.6,
       "output": 2.2,
@@ -1345,6 +1463,11 @@
       "input": 0.56,
       "output": 1.76,
       "cacheRead": 0.104
+    },
+    "opencode/glm-5.3-fast": {
+      "input": 2.8,
+      "output": 8.8,
+      "cacheRead": 0.52
     },
     "opencode/glm-5.3-flash": {
       "input": 0.15,
@@ -1592,6 +1715,21 @@
         }
       ]
     },
+    "opencode/gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "cacheWrite": 10,
+      "cacheRead": 0.4,
+      "tiers": [
+        {
+          "above": 272000,
+          "input": 16,
+          "output": 60,
+          "cacheWrite": 20,
+          "cacheRead": 0.8
+        }
+      ]
+    },
     "opencode/grok-4.5": {
       "input": 2,
       "output": 6,
@@ -1652,6 +1790,11 @@
       "output": 0,
       "cacheRead": 0
     },
+    "opencode/hy4": {
+      "input": 0.834,
+      "output": 2.501,
+      "cacheRead": 0.042
+    },
     "opencode/hy4-flash-free": {
       "input": 0,
       "output": 0,
@@ -1709,6 +1852,12 @@
       "output": 10,
       "cacheWrite": 2,
       "cacheRead": 0.2
+    },
+    "opencode/kimi-k3.1-pro-fast": {
+      "input": 4,
+      "output": 20,
+      "cacheWrite": 4,
+      "cacheRead": 0.4
     },
     "opencode/laguna-s-2.1-free": {
       "input": 0,
@@ -1818,6 +1967,12 @@
       "output": 0,
       "cacheRead": 0
     },
+    "opencode/minimax-m3.1-flash": {
+      "input": 0.15,
+      "output": 0.6,
+      "cacheWrite": 0.15,
+      "cacheRead": 0.015
+    },
     "opencode/minimax-m3.1-flash-free": {
       "input": 0,
       "output": 0,
@@ -1842,6 +1997,16 @@
           "cacheRead": 0.012
         }
       ]
+    },
+    "opencode/muse-ember-1.1": {
+      "input": 0.07,
+      "output": 0.35,
+      "cacheRead": 0.002
+    },
+    "opencode/muse-ember-1.1-free": {
+      "input": 0,
+      "output": 0,
+      "cacheRead": 0
     },
     "opencode/muse-spark-1.2": {
       "input": 1.25,
@@ -1882,6 +2047,11 @@
       "input": 0,
       "output": 0,
       "cacheRead": 0
+    },
+    "opencode/nemotron-3.5-super-vl": {
+      "input": 0.15,
+      "output": 0.5,
+      "cacheRead": 0.02
     },
     "opencode/nemotron-3.5-super-vl-free": {
       "input": 0,
@@ -1929,6 +2099,12 @@
       "output": 6,
       "cacheWrite": 2.5,
       "cacheRead": 0.25
+    },
+    "opencode/qwen3.8-omni-flash": {
+      "input": 0.113,
+      "output": 0.382,
+      "cacheWrite": 0.113,
+      "cacheRead": 0.014
     },
     "opencode/qwen4-max-free": {
       "input": 0,

@@ -22,10 +22,9 @@ const SNAPSHOT: PricingSnapshot = snapshot;
  * Cost basis for one model on one provider, in USD per token. models.dev
  * publishes per-million rates; everything is divided by 1e6 on load. A cache
  * rate the source omits is one the provider does not bill, so none is
- * recorded, except where the provider documents one: Anthropic's 1-hour
- * cache write, "2x base input price"
- * (https://platform.claude.com/docs/en/about-claude/pricing), which
- * models.dev does not publish. A cache read the source omits is derived as
+ * recorded, except where the provider documents one, a 1-hour cache write
+ * at twice the input price ({@link TWICE_FOR_1H}), which models.dev does not
+ * publish. A cache read the source omits is derived as
  * `input * 0.1` (ccusage pricing.rs:916-922).
  *
  * `tiers` are the model's long-context prices, sorted by `above` ascending: a
@@ -83,8 +82,10 @@ export const modelsDevUrl = (): string =>
  * The providers whose models.dev catalogs price turns: Anthropic's (Claude
  * Code's models), OpenCode Zen's (`opencode`), OpenCode Go's, DeepSeek's own
  * API, and OpenAI's (ChatGPT's models, through OpenCode's `openai` and pi's
- * `openai-codex`), and Google's own (the Gemini models an Antigravity
- * account lists, by which agy-canary.ts picks the cheapest). Each is kept under its own id: one model sold by two
+ * `openai-codex`), Google's own (the Gemini models an Antigravity
+ * account lists, by which agy-canary.ts picks the cheapest), and Moonshot's
+ * (the Kimi models, on its international platform, whose prices are in
+ * dollars). Each is kept under its own id: one model sold by two
  * providers costs what each charges. A turn on any other provider has no
  * price ({@link missingPricing}).
  */
@@ -95,7 +96,18 @@ const CATALOGS = [
   "deepseek",
   "openai",
   "google",
+  "moonshotai",
 ];
+
+/**
+ * The providers whose 1-hour cache write is twice their input price, for a
+ * model whose cache writes they bill: Anthropic, "2x base input price"
+ * (https://platform.claude.com/docs/en/about-claude/pricing), and Moonshot,
+ * whose K3 models list "5m writes" at the input price and "1h writes" at
+ * twice it, `kimi-k3` $3.00 and $6.00
+ * (https://platform.kimi.ai/docs/pricing/chat).
+ */
+const TWICE_FOR_1H: ReadonlySet<string> = new Set(["anthropic", "moonshotai"]);
 
 /** The provider a model id names when it names none: Claude Code's bare `claude-*`. */
 const BARE_PROVIDER = "anthropic";
@@ -208,8 +220,33 @@ function hashRates(): number {
  * per million output tokens" (https://openrouter.ai/typesafe/jev-1.13 and
  * https://openrouter.ai/typesafe/jev-1.14, TypeSafe the one provider;
  * `jev-latest` is 1.14 now, priced the same as 1.13).
+ *
+ * Moonshot's `kimi-k3.2-flash`, which it prices and sells on request: "Input
+ * $0.30, Output $1.20, Cached Input $0.006, 5m writes $0.30, 1h writes
+ * $0.60 / MTok" (https://platform.kimi.ai/docs/pricing/chat).
+ *
+ * OpenAI's `gpt-6-cyber` (its long rates above 272,000 input tokens) and
+ * `chat-latest` (https://developers.openai.com/api/docs/pricing, Specialized
+ * models).
  */
 const PUBLISHED: Record<string, SnapshotModel> = {
+  "openai/chat-latest": { cacheRead: 0.5, input: 5, output: 30 },
+  "openai/gpt-6-cyber": {
+    cacheRead: 2,
+    cacheWrite: 25,
+    input: 20,
+    output: 100,
+    tiers: [
+      { above: 272_000, cacheRead: 4, cacheWrite: 50, input: 40, output: 150 },
+    ],
+  },
+  "moonshotai/kimi-k3.2-flash": {
+    cacheRead: 0.006,
+    cacheWrite: 0.3,
+    cacheWrite1h: 0.6,
+    input: 0.3,
+    output: 1.2,
+  },
   "typesafe/jev-1.13.0": { input: 0.042, output: 0 },
   "typesafe/jev-1.14.0": { input: 0.042, output: 0 },
   "typesafe/jev-latest": { input: 0.042, output: 0 },
@@ -223,10 +260,10 @@ function loadFromSnapshot(json: PricingSnapshot): void {
 /** Per-million rates as per-token ones, by the rules on {@link ModelRates}. */
 const perToken = (
   m: SnapshotRates,
-  anthropic: boolean
+  twiceFor1h: boolean
 ): Omit<ModelRates, "tiers"> => {
   const input = m.input / PER_MILLION;
-  const documented1h = anthropic ? input * 2 : 0;
+  const documented1h = twiceFor1h && m.cacheWrite ? input * 2 : 0;
   return {
     input,
     output: m.output / PER_MILLION,
@@ -243,13 +280,13 @@ const perToken = (
 function loadRates(json: PricingSnapshot): void {
   RATES.clear();
   for (const [id, m] of Object.entries(json.models)) {
-    const anthropic = id.startsWith(`${BARE_PROVIDER}/`);
+    const twiceFor1h = TWICE_FOR_1H.has(id.slice(0, id.indexOf("/")));
     RATES.set(id, {
-      ...perToken(m, anthropic),
+      ...perToken(m, twiceFor1h),
       tiers: (m.tiers ?? [])
         .map((tier) => ({
           above: tier.above,
-          rates: perToken(tier, anthropic),
+          rates: perToken(tier, twiceFor1h),
         }))
         .sort((a, b) => a.above - b.above),
     });
