@@ -123,7 +123,7 @@ export const noticeWords = {
     `Told ${running === 1 ? "1 background task still runs" : `${running} background tasks still run`}${ended > 0 ? `, ${ended} ended` : ""}`,
   /** A session started in a folder that another session made. */
   othersFolder:
-    "This folder's settings, hooks and servers weren't loaded: another session made it",
+    "This folder's settings, hooks, servers and instructions weren't loaded: another session made it",
   /** A session reaches a container runtime with no door of CawCo's. */
   containersUntracked: "Containers it starts won't stop with it",
   /**

@@ -368,6 +368,10 @@ export const AGY = {
   },
 
   cloneConfig: AGY_CLONE_CONFIG,
+  // `AGENTS.md` and `GEMINI.md` from its folder up to the repository's root
+  // (the project's `assets/cc1d4173/REPORT.md`). Its rules are in `.agents`,
+  // which {@link AGY_CLONE_CONFIG} holds.
+  instructions: { files: ["AGENTS.md", "GEMINI.md"], folders: [] },
   // The owner's own agy home, which Gemini CLI shares, holding its saved
   // sign-in, settings and conversations. CawCo's homes sit under each
   // account's dir, which no workspace reads.

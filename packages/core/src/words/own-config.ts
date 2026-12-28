@@ -15,15 +15,15 @@ export const ownConfigWords = {
   /** The session of a workspace cut again at such a commit. */
   putBack: (paths: readonly string[]) =>
     `Your commits change ${everyName(paths)}: config that your coding agent loads outside any boundary, which no workspace's commit changes. So your files there are as origin's default branch has them. Your branch and its commits are as you left them, and the difference is staged. Commit it before you hand in: a branch that keeps the change is refused.`,
-  /** A move in a workspace whose origin only a session named, to a commit that has other config. */
+  /** A move in a workspace whose origin only a session named, to a commit that has other config or instruction files. */
   unlaid: (paths: readonly string[]) =>
-    `it brings other config that a coding agent loads outside any boundary: ${everyName(paths)}. This workspace was cut from a repository that a session made or cloned, so CawCo lays none of its config`,
+    `it brings other config or instructions that a coding agent loads: ${everyName(paths)}. This workspace was cut from a repository that a session made or cloned, so CawCo lays none of them`,
   /** The session of a workspace whose origin only a session named. */
   withheld: (paths: readonly string[]) =>
-    `This workspace was cut from a repository that a session made or cloned, so the config in it that a coding agent loads outside any boundary is not among your files: ${everyName(paths)}. Git knows, shows no change there, and your commits keep each as it is. To read one, use \`git show HEAD:<path>\`.`,
-  /** A session started in a folder that another session made, of the config there. */
+    `This workspace was cut from a repository that a session made or cloned, so the config and instructions in it that a coding agent loads are not among your files: ${everyName(paths)}. Git knows, shows no change there, and your commits keep each as it is. To read one, use \`git show HEAD:<path>\`.`,
+  /** A session started in a folder that another session made, of the config and instructions there. */
   othersFolder:
-    "Another session made the folder you work in, so the config there that a coding agent loads (settings, hooks, skills, agents, commands, servers) was not loaded. You can still read the files.",
+    "Another session made the folder you work in, so the config and instructions there that a coding agent loads (settings, hooks, skills, agents, commands, servers, CLAUDE.md, AGENTS.md) were not loaded. You can still read the files.",
   /** The start there of a session on `harness`, which can't leave that config out. */
   othersFolderRefused: (harness: string) =>
     `${harness} can't start in this folder: another session made it, and ${harness} always loads the config that is there. Start it on Claude Code, Codex or pi, or start a delegate on this folder. Nothing was started.`,

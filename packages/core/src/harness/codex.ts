@@ -201,6 +201,9 @@ export const CODEX = {
     ".codex": DIR,
     ".agents": { kind: "dir", readOnly: true },
   },
+  // `AGENTS.override.md`, then `AGENTS.md`, in each folder from the
+  // repository's root down to its own (developers.openai.com/codex/guides/agents-md).
+  instructions: { files: ["AGENTS.override.md", "AGENTS.md"], folders: [] },
   // The machine's own Codex sign-in. CawCo's homes sit under its data dir,
   // which no workspace reads.
   credentialPlaces: [{ in: "home", path: ".codex" }],

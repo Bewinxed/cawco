@@ -1219,7 +1219,8 @@ class CodexSession implements HarnessSession {
    * answered without Codex's own ask (the hub gates them); each fleet server
    * it starts with, through its MCP gate, asked about as the session's mode
    * says, without the tools the session is denied; its hook; a clean session's
-   * reads of project instructions and skills off (C-o); the skills `off`, by
+   * reads of project instructions and skills off (C-o), and the project
+   * instructions of a folder another session made; the skills `off`, by
    * their files; what the session's denials switch off ({@link codexDenials}).
    */
   #threadConfig(
@@ -1246,7 +1247,14 @@ class CodexSession implements HarnessSession {
             : {}),
         },
       },
-      ...(spec.clean ? { project_doc_max_bytes: 0 } : {}),
+      // Codex loads no project AGENTS.md at a budget of none, its own home's
+      // still (codex-rs core/src/agents_md.rs `load_project_instructions`:
+      // `if config.active_project.is_untrusted() || config.project_doc_max_bytes
+      // == 0 { return Ok(loaded); }`). Older releases read AGENTS.md whatever
+      // the trust, so the budget is set even where the folder is untrusted.
+      ...(spec.clean || this.#ctx.othersFolder
+        ? { project_doc_max_bytes: 0 }
+        : {}),
       ...(spec.clean || off.length > 0
         ? {
             skills: {

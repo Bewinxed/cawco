@@ -2,6 +2,7 @@
 
 import { constants, existsSync, lstatSync } from "node:fs";
 import { access, lstat, mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import {
   atProviderLimit,
   credentialRefused,
@@ -1134,6 +1135,19 @@ const boundedAgentsFiles = <File extends { path: string }>(
   const policy = readPolicy(ctx.boundary.policy);
   return files.filter((file) => instructionRead(policy, file.path));
 };
+
+/**
+ * The context files of `files` in pi's own agent dir `agentDir`, the
+ * person's: none from a folder another session made or any folder above it.
+ * pi loads them whatever the folder's trust (1.11.0 resource-loader.js
+ * `loadProjectContextFiles`: the agent dir's first, then each folder's from
+ * the session's up, with no `projectTrusted` asked), and names each by its
+ * folder joined with its name.
+ */
+const agentDirsOwn = <File extends { path: string }>(
+  files: readonly File[],
+  agentDir: string
+): File[] => files.filter((file) => dirname(file.path) === resolve(agentDir));
 
 /**
  * A clean session's resources (`SpawnPayload.clean`), beside its fence's
@@ -2674,8 +2688,9 @@ export async function startPiHost(
   // not to trust, pi reads no settings, extension, skill, prompt, theme,
   // system prompt or `mcp.json` (settings-manager.js `projectTrusted`,
   // package-manager.js, resource-loader.js).
+  const othersFolder = await isOthersFolder(ctx.cwd);
   const settingsManager = SettingsManager.create(ctx.cwd, agentDir, {
-    projectTrusted: !(await isOthersFolder(ctx.cwd)),
+    projectTrusted: !othersFolder,
   });
   const { memory, loader } = await loaderSources(spec, ctx.cwd);
   // The fleet's MCP servers, registered for this session alone (`FleetMcp`),
@@ -2719,7 +2734,15 @@ export async function startPiHost(
     // A fenced session keeps CawCo's inline extensions alone.
     ...(fenced ? { extensionsOverride: cawcosExtensionsAlone } : {}),
     agentsFilesOverride: (base) => ({
-      agentsFiles: [...boundedAgentsFiles(base.agentsFiles, ctx), ...memory],
+      agentsFiles: [
+        ...boundedAgentsFiles(
+          othersFolder
+            ? agentDirsOwn(base.agentsFiles, agentDir)
+            : base.agentsFiles,
+          ctx
+        ),
+        ...memory,
+      ],
     }),
   });
   await resourceLoader.reload();

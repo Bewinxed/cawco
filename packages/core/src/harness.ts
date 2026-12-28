@@ -427,7 +427,7 @@ export const CONTAINERS_UNTRACKED = "containers_untracked";
 
 /**
  * A session starts in a folder that another session made, so its harness loads
- * none of the config there (agent session-made.ts `isOthersFolder`). The
+ * none of the config or instruction files there (agent session-made.ts `isOthersFolder`). The
  * agent's frame to the hub as the session launches (`uuid` names it, so one
  * said again is told once), and the hub tells the session, in its own word,
  * whose line in the transcript tells the person.

@@ -8,15 +8,22 @@
  *   core cawco-tools.ts `cawcoToolPrefix`;
  * - the project files and folders a harness loads by itself
  *   (`LOADED_PATHS`), each of which is one a clone protects, or lies in one
- *   (core clone-denies.ts `HARNESS_CONFIG`).
+ *   (core clone-denies.ts `HARNESS_CONFIG`);
+ * - each harness's instruction files (`INSTRUCTION_NAMES`), which are its
+ *   descriptor's `instructions.files`.
  */
 import { cawcoToolPrefix } from "../packages/core/src/cawco-tools";
 import { HARNESS_CONFIG } from "../packages/core/src/clone-denies";
-import { HARNESSES } from "../packages/core/src/harness/kinds";
+import { descriptorOf, HARNESSES } from "../packages/core/src/harness/kinds";
 import {
   CAWCO_PREFIX,
+  INSTRUCTION_NAMES,
   LOADED_PATHS,
 } from "../packages/core/src/workspace-judge";
+
+/** `names` as one line, in a fixed order. */
+const listed = (names: readonly string[]): string =>
+  JSON.stringify([...names].sort());
 
 const wrong = [
   ...HARNESSES.filter(
@@ -24,6 +31,14 @@ const wrong = [
   ).map(
     (harness) =>
       `${harness}: core cawco-tools.ts says ${JSON.stringify(cawcoToolPrefix(harness))}, workspace-judge.ts says ${JSON.stringify(CAWCO_PREFIX[harness])}`
+  ),
+  ...HARNESSES.filter(
+    (harness) =>
+      listed(descriptorOf(harness).instructions.files) !==
+      listed(INSTRUCTION_NAMES[harness])
+  ).map(
+    (harness) =>
+      `${harness}: its descriptor's instructions.files is ${listed(descriptorOf(harness).instructions.files)}, workspace-judge.ts INSTRUCTIONS names ${listed(INSTRUCTION_NAMES[harness])}`
   ),
   ...LOADED_PATHS.filter(
     (path) =>
@@ -42,5 +57,5 @@ if (wrong.length > 0) {
   process.exit(1);
 }
 console.log(
-  `judge-copies-check: ${HARNESSES.length} harnesses' CawCo tool prefixes and ${LOADED_PATHS.length} loaded paths are as the descriptors say`
+  `judge-copies-check: ${HARNESSES.length} harnesses' CawCo tool prefixes and instruction files and ${LOADED_PATHS.length} loaded paths are as the descriptors say`
 );

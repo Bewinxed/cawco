@@ -150,6 +150,18 @@ export const PI = {
     ".pi": DIR,
     ".agents": { kind: "dir", readOnly: true },
   },
+  // The first of these in each folder from its own up (1.11.0
+  // resource-loader.js `loadContextFileFromDir`).
+  instructions: {
+    files: [
+      "AGENTS.override.md",
+      "AGENTS.md",
+      "AGENTS.MD",
+      "CLAUDE.md",
+      "CLAUDE.MD",
+    ],
+    folders: [],
+  },
   // `auth.json`, the CLIProxyAPI key; CLIProxyAPI's own logins.
   credentialPlaces: [
     { in: "pi-agent-dir" },
