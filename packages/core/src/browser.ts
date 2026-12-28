@@ -624,10 +624,14 @@ export interface BrowserHandedBackFrame extends BrowserHandback {
  * {@link PASSKEY_QR_TTL_MS}.
  */
 export interface PasskeyQrFrame {
-  /** Where the hub's dashboard is reached over https, for the extension that answers {@link PasskeyQrFrame.request} (passkey-extension.ts). The hub adds it with a request. */
+  /** Where the hub's dashboard is reached over https, for the extension that answers {@link passkeyRequestIn} (passkey-extension.ts). The hub adds it with a request. */
   addresses?: string[];
   /** The browser ask the person took the browser over for: who asked, what the site is and why. The hub adds it; absent when nobody asked. */
   asked?: { instanceId: string; reason: string; site?: string };
+  /** The page asks for a new passkey; absent, for one the person has. */
+  creates?: true;
+  /** The page's own request for a new passkey, in place of {@link PasskeyQrFrame.request}. */
+  creation?: PasskeyCreation;
   /** The FIDO CTAP URI the QR encodes (`FIDO:/`). */
   fidoUri: string;
   instanceId?: undefined;
@@ -639,21 +643,29 @@ export interface PasskeyQrFrame {
   /** ms epoch when the QR was made; it expires at `raisedAt + PASSKEY_QR_TTL_MS`. */
   raisedAt: number;
   /** The page's own request, for a passkey on the computer in front of the person to answer; absent where only a phone can ({@link PasskeyRequest}). */
-  request?: PasskeyRequest;
+  request?: PasskeySignIn;
   /** The origin of the page that asked (`https://github.com`). */
   rpOrigin?: string;
 }
 
 /**
- * A page's `navigator.credentials.get()`, as the person's own browser makes
- * it again on the page's site (apps/chrome-extension): binary fields
- * base64url, as `PublicKeyCredential.parseRequestOptionsFromJSON` takes them.
- * None of the page's extensions is passed on: `prf` and `largeBlob` answer
- * with secrets. Only a page that is the whole of its window has one: a
+ * A page's passkey request, as the person's own browser makes it again on
+ * the page's site (apps/chrome-extension): binary fields base64url, as
+ * `PublicKeyCredential.parseRequestOptionsFromJSON` and
+ * `parseCreationOptionsFromJSON` take them. Only a page that is the whole of its window has one: a
  * passkey used here would not tell the site that another site framed it. And
  * only one on https: any other address names another place on this computer.
  */
-export interface PasskeyRequest {
+export type PasskeyRequest = PasskeyCreation | PasskeySignIn;
+
+/** The request `frame` carries, of either kind; undefined where only a phone can answer. */
+export const passkeyRequestIn = ({
+  creation,
+  request,
+}: PasskeyQrFrame): PasskeyRequest | undefined => creation ?? request;
+
+/** A page's `navigator.credentials.get()`. None of its extensions is passed on: `prf` and `largeBlob` answer with secrets. */
+export interface PasskeySignIn {
   allowCredentials?: { id: string; type: string }[];
   /** This one request's id: an answer names the request it is for. */
   ceremony: string;
@@ -661,11 +673,65 @@ export interface PasskeyRequest {
   rpId?: string;
   /** How long the page gave it, ms. */
   timeout?: number;
+  /** Absent from a CawCo older than {@link PasskeyCreation}. */
+  type?: "get";
   userVerification?: "required" | "preferred" | "discouraged";
 }
 
-/** A passkey's answer to a {@link PasskeyRequest}, as `PublicKeyCredential.toJSON()` gives it, less what no request asked for. */
-export interface PasskeyAnswer {
+/**
+ * A page's `navigator.credentials.create()`. Of its extensions, those that
+ * only shape the new passkey or say how it is kept are passed on. `prf`,
+ * `largeBlob` and `credBlob` are not: a {@link PasskeySignIn} carries none
+ * of what they would keep for the site.
+ */
+export interface PasskeyCreation {
+  attestation?: "none" | "indirect" | "direct" | "enterprise";
+  authenticatorSelection?: {
+    authenticatorAttachment?: "platform" | "cross-platform";
+    residentKey?: "required" | "preferred" | "discouraged";
+    userVerification?: "required" | "preferred" | "discouraged";
+  };
+  /** This one request's id: an answer names the request it is for. */
+  ceremony: string;
+  challenge: string;
+  excludeCredentials?: { id: string; transports?: string[]; type: string }[];
+  extensions: {
+    appidExclude?: string;
+    credentialProtectionPolicy?: string;
+    credProps?: boolean;
+    enforceCredentialProtectionPolicy?: boolean;
+    minPinLength?: boolean;
+  };
+  pubKeyCredParams: { alg: number; type: "public-key" }[];
+  rp: { id: string; name: string };
+  /** How long the page gave it, ms. */
+  timeout?: number;
+  type: "create";
+  user: { displayName: string; id: string; name: string };
+}
+
+/** What the person's own computer made of a {@link PasskeyRequest}. */
+export type PasskeyAnswer =
+  | PasskeyAssertion
+  | PasskeyRegistration
+  /** The computer has a passkey the site said it knows already, so it made none (`excludeCredentials`). */
+  | { excluded: true };
+
+/** A new passkey for a {@link PasskeyCreation}: of `PublicKeyCredential.toJSON()`, what the rest is read from. */
+export interface PasskeyRegistration {
+  authenticatorAttachment?: string;
+  /** The `credProps` extension's answer, where the site asked for it. */
+  credProps?: { rk?: boolean };
+  id: string;
+  response: {
+    attestationObject: string;
+    clientDataJSON: string;
+    transports: string[];
+  };
+}
+
+/** A passkey's answer to a {@link PasskeySignIn}, as `PublicKeyCredential.toJSON()` gives it, less what no request asked for. */
+interface PasskeyAssertion {
   authenticatorAttachment?: string;
   id: string;
   response: {

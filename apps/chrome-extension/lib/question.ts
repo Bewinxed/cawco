@@ -10,6 +10,8 @@ export interface Question {
   asker?: string | undefined;
   /** The request it is about. */
   ceremony: string;
+  /** The site asks for a new passkey. */
+  creates: boolean;
   /** No CawCo is connected yet: whether this one is theirs. */
   first: boolean;
   /** The site's origin. */
@@ -27,6 +29,7 @@ export const pageOf = ({
   address,
   asker,
   ceremony,
+  creates,
   first,
   origin,
 }: Question): string =>
@@ -35,6 +38,7 @@ export const pageOf = ({
     ceremony,
     origin,
     ...(asker ? { asker } : {}),
+    ...(creates ? { creates: "" } : {}),
     ...(first ? { first: "" } : {}),
   })}`;
 
@@ -45,6 +49,7 @@ export const questionHere = (): Question => {
     address: said.get("address") ?? "",
     asker: said.get("asker") ?? undefined,
     ceremony: said.get("ceremony") ?? "",
+    creates: said.has("creates"),
     first: said.has("first"),
     origin: said.get("origin") ?? "",
   };

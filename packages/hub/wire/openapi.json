@@ -5294,44 +5294,108 @@
                 "type": "object",
                 "properties": {
                   "answer": {
-                    "type": "object",
-                    "properties": {
-                      "authenticatorAttachment": {
-                        "type": "string"
-                      },
-                      "id": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "response": {
+                    "anyOf": [
+                      {
                         "type": "object",
                         "properties": {
-                          "authenticatorData": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "clientDataJSON": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "signature": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "userHandle": {
-                            "type": "string"
+                          "excluded": {
+                            "type": "boolean",
+                            "const": true
                           }
                         },
                         "required": [
-                          "authenticatorData",
-                          "clientDataJSON",
-                          "signature"
+                          "excluded"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "authenticatorAttachment": {
+                            "type": "string"
+                          },
+                          "credProps": {
+                            "type": "object",
+                            "properties": {
+                              "rk": {
+                                "type": "boolean"
+                              }
+                            }
+                          },
+                          "id": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "response": {
+                            "type": "object",
+                            "properties": {
+                              "attestationObject": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "clientDataJSON": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "transports": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "required": [
+                              "attestationObject",
+                              "clientDataJSON",
+                              "transports"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "response"
+                        ]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "authenticatorAttachment": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "response": {
+                            "type": "object",
+                            "properties": {
+                              "authenticatorData": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "clientDataJSON": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "signature": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "userHandle": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "authenticatorData",
+                              "clientDataJSON",
+                              "signature"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "response"
                         ]
                       }
-                    },
-                    "required": [
-                      "id",
-                      "response"
                     ]
                   },
                   "ceremony": {
@@ -63945,12 +64009,184 @@
           "serviceData"
         ]
       },
+      "PasskeyCreation": {
+        "description": "A page's `navigator.credentials.create()`. Of its extensions, those that\nonly shape the new passkey or say how it is kept are passed on. `prf`,\n`largeBlob` and `credBlob` are not: a {@link PasskeySignIn} carries none\nof what they would keep for the site.",
+        "type": "object",
+        "properties": {
+          "attestation": {
+            "$ref": "#/components/schemas/PasskeyCreationAttestation"
+          },
+          "authenticatorSelection": {
+            "type": "object",
+            "properties": {
+              "authenticatorAttachment": {
+                "$ref": "#/components/schemas/PasskeyCreationAuthenticatorAttachment"
+              },
+              "residentKey": {
+                "$ref": "#/components/schemas/PasskeyCreationResidentKey"
+              },
+              "userVerification": {
+                "$ref": "#/components/schemas/PasskeyCreationResidentKey"
+              }
+            }
+          },
+          "ceremony": {
+            "description": "This one request's id: an answer names the request it is for.",
+            "type": "string"
+          },
+          "challenge": {
+            "type": "string"
+          },
+          "excludeCredentials": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "transports": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "type"
+              ]
+            }
+          },
+          "extensions": {
+            "type": "object",
+            "properties": {
+              "appidExclude": {
+                "type": "string"
+              },
+              "credProps": {
+                "type": "boolean"
+              },
+              "credentialProtectionPolicy": {
+                "type": "string"
+              },
+              "enforceCredentialProtectionPolicy": {
+                "type": "boolean"
+              },
+              "minPinLength": {
+                "type": "boolean"
+              }
+            }
+          },
+          "pubKeyCredParams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "alg": {
+                  "type": "number"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "public-key"
+                  ]
+                }
+              },
+              "required": [
+                "alg",
+                "type"
+              ]
+            }
+          },
+          "rp": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ]
+          },
+          "timeout": {
+            "description": "How long the page gave it, ms.",
+            "type": "number"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "create"
+            ]
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "displayName": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "displayName",
+              "id",
+              "name"
+            ]
+          }
+        },
+        "required": [
+          "ceremony",
+          "challenge",
+          "extensions",
+          "pubKeyCredParams",
+          "rp",
+          "type",
+          "user"
+        ]
+      },
+      "PasskeyCreationAttestation": {
+        "type": "string",
+        "enum": [
+          "direct",
+          "enterprise",
+          "indirect",
+          "none"
+        ]
+      },
+      "PasskeyCreationAuthenticatorAttachment": {
+        "type": "string",
+        "enum": [
+          "cross-platform",
+          "platform"
+        ]
+      },
+      "PasskeyCreationResidentKey": {
+        "type": "string",
+        "enum": [
+          "discouraged",
+          "preferred",
+          "required"
+        ]
+      },
       "PasskeyQrFrame": {
         "description": "The FIDO URI of a hybrid QR the daemon made for a WebAuthn ceremony in a\ntake-over's browser (agent passkey-bridge.ts), for the person to scan with\ntheir phone's camera. The daemon sends it to the hub,\nwhich broadcasts it as it arrives to every dashboard socket (the app's\nincluded): a dashboard renders the QR, and the app starts the caBLE transport. Expires after\n{@link PASSKEY_QR_TTL_MS}.",
         "type": "object",
         "properties": {
           "addresses": {
-            "description": "Where the hub's dashboard is reached over https, for the extension that answers {@link PasskeyQrFrame.request} (passkey-extension.ts). The hub adds it with a request.",
+            "description": "Where the hub's dashboard is reached over https, for the extension that answers {@link passkeyRequestIn} (passkey-extension.ts). The hub adds it with a request.",
             "type": "array",
             "items": {
               "type": "string"
@@ -63975,6 +64211,15 @@
               "reason"
             ]
           },
+          "creates": {
+            "description": "The page asks for a new passkey; absent, for one the person has.",
+            "const": true,
+            "type": "boolean"
+          },
+          "creation": {
+            "$ref": "#/components/schemas/PasskeyCreation",
+            "description": "The page's own request for a new passkey, in place of {@link PasskeyQrFrame.request}."
+          },
           "fidoUri": {
             "description": "The FIDO CTAP URI the QR encodes (`FIDO:/`).",
             "type": "string"
@@ -63998,7 +64243,7 @@
             "type": "number"
           },
           "request": {
-            "$ref": "#/components/schemas/PasskeyRequest",
+            "$ref": "#/components/schemas/PasskeySignIn",
             "description": "The page's own request, for a passkey on the computer in front of the person to answer; absent where only a phone can ({@link PasskeyRequest})."
           },
           "rpOrigin": {
@@ -64044,8 +64289,8 @@
           "timeout"
         ]
       },
-      "PasskeyRequest": {
-        "description": "A page's `navigator.credentials.get()`, as the person's own browser makes\nit again on the page's site (apps/chrome-extension): binary fields\nbase64url, as `PublicKeyCredential.parseRequestOptionsFromJSON` takes them.\nNone of the page's extensions is passed on: `prf` and `largeBlob` answer\nwith secrets. Only a page that is the whole of its window has one: a\npasskey used here would not tell the site that another site framed it. And\nonly one on https: any other address names another place on this computer.",
+      "PasskeySignIn": {
+        "description": "A page's `navigator.credentials.get()`. None of its extensions is passed on: `prf` and `largeBlob` answer with secrets.",
         "type": "object",
         "properties": {
           "allowCredentials": {
@@ -64080,21 +64325,18 @@
             "description": "How long the page gave it, ms.",
             "type": "number"
           },
+          "type": {
+            "description": "Absent from a CawCo older than {@link PasskeyCreation}.",
+            "const": "get",
+            "type": "string"
+          },
           "userVerification": {
-            "$ref": "#/components/schemas/PasskeyRequestUserVerification"
+            "$ref": "#/components/schemas/PasskeyCreationResidentKey"
           }
         },
         "required": [
           "ceremony",
           "challenge"
-        ]
-      },
-      "PasskeyRequestUserVerification": {
-        "type": "string",
-        "enum": [
-          "discouraged",
-          "preferred",
-          "required"
         ]
       },
       "PasskeyStatusFrame": {

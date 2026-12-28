@@ -57,8 +57,8 @@ export type PasskeyTold =
       answer: PasskeyAnswer;
     }
   /**
-   * No answer: the person said no, closed a window or has no passkey for the
-   * site (`declined`), or the site could not be asked on (`site`).
+   * No answer: the person said no, closed a window or has no passkey for a
+   * sign-in (`declined`), or the site could not be asked on (`site`).
    */
   | {
       type: "cawco:passkey_answer";

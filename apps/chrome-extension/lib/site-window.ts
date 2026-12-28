@@ -1,5 +1,5 @@
 /**
- * The extension's one window, open for the length of one sign-in: what it is
+ * The extension's one window, open for the length of one request: what it is
  * given to stand on the site, and how it all goes with it, whatever closed it
  * (entrypoints/background).
  */
@@ -85,6 +85,9 @@ const rulesFor = (
     action: { type: "block" },
   },
 ];
+
+/** The end of the address a site is opened at for a new passkey: the cover on its page words itself by it. A browser sends no site this part. */
+export const NEW_PASSKEY = "#cawco-new-passkey";
 
 /** Window `windowId` is the one open now. */
 export const keepWindow = (windowId: number): Promise<void> =>

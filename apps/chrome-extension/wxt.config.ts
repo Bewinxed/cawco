@@ -2,8 +2,8 @@
  * CawCo's browser extension: a passkey on the person's own computer, asked
  * for by a CawCo dashboard they connected (core passkey-extension.ts).
  *
- * It asks for no site at install. Each site is asked for as the person signs
- * in to it, and given back as its window closes (lib/site-window.ts).
+ * It asks for no site at install. Each site is asked for as the person answers
+ * for it, and given back as its window closes (lib/site-window.ts).
  */
 import { createHash } from "node:crypto";
 import { dirname } from "node:path";
@@ -49,10 +49,10 @@ export default defineConfig({
   manifest: ({ mode }) => ({
     name: "CawCo",
     description:
-      "Use a passkey on this computer when your CawCo agent needs to sign in.",
+      "Use or save a passkey on this computer when your CawCo agent needs one.",
     // The store signs with a key of its own and takes no package that names one (STORE.md).
     ...(mode === "store" ? {} : { key: PASSKEY_EXTENSION_KEY }),
-    // PublicKeyCredential.parseRequestOptionsFromJSON.
+    // PublicKeyCredential.parseRequestOptionsFromJSON and parseCreationOptionsFromJSON.
     minimum_chrome_version: "129",
     permissions: [
       "declarativeNetRequestWithHostAccess",

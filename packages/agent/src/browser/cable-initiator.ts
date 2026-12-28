@@ -2,8 +2,9 @@
  * The desktop ("initiator") side of the FIDO2 hybrid transport (caBLE v2):
  * the daemon draws a `FIDO:/` QR, the person's phone scans it and advertises
  * over BLE, the advert reaches the daemon (relayed by the person's Chrome
- * extension), and the daemon meets the phone on the caBLE tunnel server,
- * runs the Noise handshake and gets a signed assertion back.
+ * extension), and the daemon meets the phone on the caBLE tunnel server and
+ * runs the Noise handshake. What it then asks of the phone in CTAP2 is the
+ * page's request (passkey-sign-in.ts, passkey-creation.ts).
  *
  * The phone is a real platform authenticator (iOS, Android), so every byte
  * here follows Chromium's initiator, the implementation phones are built to
@@ -27,17 +28,6 @@ import { decode, encode } from "cborg";
 import { Effect, Queue } from "effect";
 import { runPromise, runSync } from "../daemon-runtime";
 
-export interface CableInitiatorOptions {
-  allowCredentials?: Array<{ type: string; id: Buffer }>;
-  /** SHA-256 of the clientDataJSON. */
-  clientDataHash: Buffer;
-  rpId: string;
-  /** Aborting closes the tunnel and rejects the ceremony. */
-  signal?: AbortSignal;
-  /** `required` and `preferred` ask the phone for user verification; the default is `preferred`. */
-  userVerification?: "required" | "preferred" | "discouraged";
-}
-
 export interface CableInitiatorResult {
   /** 64 bytes: AES-256 key, then HMAC-SHA-256 key, for the phone's advert. */
   eidKey: Buffer;
@@ -51,11 +41,26 @@ export interface CableInitiatorResult {
   tunnelId: Buffer;
 }
 
-export interface CableAssertionResponse {
-  authenticatorData: Buffer;
-  credentialId: Buffer;
-  signature: Buffer;
-  userHandle?: Buffer;
+export type CborMap = Map<unknown, unknown>;
+
+/** The phone on its tunnel, once the handshake is done. */
+export interface Phone {
+  /** One CTAP2 command and its CBOR parameters: the map it answers with. Rejects with {@link CtapRefusal} for an error status, else as the tunnel ends. */
+  ask: (command: number, params: Map<number, unknown>) => Promise<CborMap>;
+  /** Its `authenticatorGetInfo` answer (CTAP 2.2 §6.4). */
+  info: CborMap;
+}
+
+/** The phone answered a command with a CTAP2 error status (CTAP 2.2 §8.2). */
+export class CtapRefusal extends Error {
+  readonly status: number;
+
+  constructor(status: number) {
+    super(
+      `caBLE: phone answered CTAP status 0x${status.toString(16).padStart(2, "0")}`
+    );
+    this.status = status;
+  }
 }
 
 /** What a phone's 20-byte advert says, once decrypted. */
@@ -77,7 +82,6 @@ const DERIVED = { eidKey: 1, tunnelId: 2, psk: 3 } as const;
 /** The first byte of a message after the handshake (v2_constants.h `MessageType`). */
 const MESSAGE = { shutdown: 0, ctap: 1, update: 2 } as const;
 
-const CTAP_GET_ASSERTION = 0x02;
 const CTAP_SUCCESS = 0x00;
 
 const P256_X962_LENGTH = 65;
@@ -146,8 +150,11 @@ const bytesToDigits = (data: Buffer): string => {
   return digits;
 };
 
+/** What a QR says its phone will be asked (v2_handshake.cc `RequestTypeToString`): the phone words its own screen by it. */
+type QrAsks = "ga" | "mc";
+
 /** Step 1: a fresh identity key and QR secret, and the `FIDO:/` URI that carries them. */
-export function generateQr(): CableInitiatorResult {
+export function generateQr(asks: QrAsks): CableInitiatorResult {
   const identity = createECDH("prime256v1");
   identity.generateKeys();
   const qrSecret = randomBytes(16);
@@ -160,7 +167,7 @@ export function generateQr(): CableInitiatorResult {
     [2, ASSIGNED_DOMAINS.length],
     [3, Math.floor(Date.now() / 1000)],
     [4, false],
-    [5, "ga"],
+    [5, asks],
   ]);
   return {
     fidoUri: `FIDO:/${bytesToDigits(bytes(encode(contents)))}`,
@@ -237,7 +244,7 @@ const decryptAdvert = (
   return { plaintext, routingId: plaintext.subarray(11, 14), domain };
 };
 
-/** Whether `advertServiceData` is this QR's phone: the cheap test before {@link completeCeremony}. */
+/** Whether `advertServiceData` is this QR's phone: the cheap test before {@link meetPhone}. */
 export const isOwnAdvert = (
   init: CableInitiatorResult,
   advertServiceData: Buffer
@@ -433,8 +440,6 @@ class Crypter {
 // ---------------------------------------------------------------------------
 // Tunnel
 
-type CborMap = Map<unknown, unknown>;
-
 /** `data` as one CBOR map, or undefined when it is anything else. */
 const readMap = (data: Buffer): CborMap | undefined => {
   try {
@@ -453,11 +458,9 @@ const decodeMap = (data: Buffer): CborMap => {
   return map;
 };
 
-const byteField = (
-  map: CborMap | undefined,
-  key: unknown
-): Buffer | undefined => {
-  const value = map?.get(key);
+/** The bytes `map` holds at `key`; undefined when `map` is no map, or holds none there. */
+export const byteField = (map: unknown, key: unknown): Buffer | undefined => {
+  const value: unknown = map instanceof Map ? map.get(key) : undefined;
   return value instanceof Uint8Array ? bytes(value) : undefined;
 };
 
@@ -576,63 +579,19 @@ class TunnelLink {
   }
 }
 
-/** The CTAP2 `authenticatorGetAssertion` parameters (CTAP 2.2 §6.2.1). */
-const getAssertionParams = (options: CableInitiatorOptions): Buffer => {
-  const params = new Map<number, unknown>([
-    [1, options.rpId],
-    [2, options.clientDataHash],
-  ]);
-  if (options.allowCredentials?.length) {
-    params.set(
-      3,
-      options.allowCredentials.map(({ type, id }) => ({ type, id }))
-    );
-  }
-  params.set(5, { uv: options.userVerification !== "discouraged" });
-  return bytes(encode(params));
-};
-
-/** The assertion in a CTAP2 response map (CTAP 2.2 §6.2.2). */
-const assertionOf = (
-  response: CborMap,
-  options: CableInitiatorOptions
-): CableAssertionResponse => {
-  const credential = response.get(1);
-  // The credential may be left out when the allow list held exactly one.
-  const credentialId =
-    byteField(credential instanceof Map ? credential : undefined, "id") ??
-    (options.allowCredentials?.length === 1
-      ? options.allowCredentials[0]?.id
-      : undefined);
-  const authenticatorData = byteField(response, 2);
-  const signature = byteField(response, 3);
-  if (!(credentialId && authenticatorData && signature)) {
-    throw new Error(
-      "caBLE: assertion missing its credential, data or signature"
-    );
-  }
-  const user = response.get(4);
-  const userHandle = byteField(user instanceof Map ? user : undefined, "id");
-  return {
-    credentialId,
-    authenticatorData,
-    signature,
-    ...(userHandle ? { userHandle } : {}),
-  };
-};
-
 /**
  * Step 2: with an advert from this QR's phone, meets the phone on its tunnel
- * server, runs the handshake, sends `authenticatorGetAssertion` and returns
- * the phone's assertion. Rejects for an advert that is not this QR's
- * ({@link isOwnAdvert}), a failed handshake, a CTAP error status, the tunnel
- * closing, or `options.signal` aborting.
+ * server, runs the handshake, and has `talk` ask it what the page asked.
+ * Rejects for an advert that is not this QR's ({@link isOwnAdvert}), a failed
+ * handshake, what `talk` rejects with, the tunnel closing, or `signal`
+ * aborting.
  */
-export async function completeCeremony(
+export async function meetPhone<Answer>(
   init: CableInitiatorResult,
   advertServiceData: Buffer,
-  options: CableInitiatorOptions
-): Promise<CableAssertionResponse> {
+  signal: AbortSignal,
+  talk: (phone: Phone) => Promise<Answer>
+): Promise<Answer> {
   const advert = decryptAdvert(init.eidKey, advertServiceData);
   if (!advert) {
     throw new Error("caBLE: the advert is not this QR's phone");
@@ -643,7 +602,7 @@ export async function completeCeremony(
 
   const link = await TunnelLink.open(
     `wss://${advert.domain}/cable/connect/${advert.routingId.toString("hex").toUpperCase()}/${init.tunnelId.toString("hex").toUpperCase()}`,
-    options.signal
+    signal
   );
   try {
     const { message, noise, ephemeral } = initialMessage(identity, psk);
@@ -672,47 +631,51 @@ export async function completeCeremony(
     if (!getInfo) {
       throw new Error("caBLE: post-handshake message without getInfo");
     }
-    const versions = decodeMap(getInfo).get(1);
+    const authenticator = decodeMap(getInfo);
     console.info(
-      `[passkey] caBLE v2.${revision} to ${advert.domain}; authenticator versions ${JSON.stringify(versions)}`
+      `[passkey] caBLE v2.${revision} to ${advert.domain}; authenticator versions ${JSON.stringify(authenticator.get(1))}`
     );
 
-    const command = Buffer.concat([
-      Buffer.from([CTAP_GET_ASSERTION]),
-      getAssertionParams(options),
-    ]);
-    link.send(
-      crypter.encrypt(
-        revision >= 1
-          ? Buffer.concat([Buffer.from([MESSAGE.ctap]), command])
-          : command
-      )
-    );
-
-    let reply = crypter.decrypt(await link.next());
-    // Revision 1 frames each message with its type; updates (linking
-    // information) may come before the reply and are passed over.
-    while (revision >= 1 && reply[0] === MESSAGE.update) {
-      reply = crypter.decrypt(await link.next());
-    }
-    if (revision >= 1) {
-      if (reply[0] !== MESSAGE.ctap) {
-        throw new Error(
-          `caBLE: phone sent message type ${reply[0]} for the reply`
-        );
-      }
-      reply = reply.subarray(1);
-    }
-    if (reply[0] !== CTAP_SUCCESS) {
-      throw new Error(
-        `caBLE: phone answered CTAP status 0x${(reply[0] ?? 0).toString(16).padStart(2, "0")}`
+    const ask: Phone["ask"] = async (command, params) => {
+      const asked = Buffer.concat([
+        Buffer.from([command]),
+        bytes(encode(params)),
+      ]);
+      link.send(
+        crypter.encrypt(
+          revision >= 1
+            ? Buffer.concat([Buffer.from([MESSAGE.ctap]), asked])
+            : asked
+        )
       );
-    }
-    const assertion = assertionOf(decodeMap(reply.subarray(1)), options);
+      let reply = crypter.decrypt(await link.next());
+      // Revision 1 frames each message with its type; updates (linking
+      // information) may come before the reply and are passed over.
+      while (revision >= 1 && reply[0] === MESSAGE.update) {
+        reply = crypter.decrypt(await link.next());
+      }
+      if (revision >= 1) {
+        if (reply[0] !== MESSAGE.ctap) {
+          throw new Error(
+            `caBLE: phone sent message type ${reply[0]} for the reply`
+          );
+        }
+        reply = reply.subarray(1);
+      }
+      const [status] = reply;
+      if (status === undefined) {
+        throw new Error("caBLE: phone sent an empty reply");
+      }
+      if (status !== CTAP_SUCCESS) {
+        throw new CtapRefusal(status);
+      }
+      return decodeMap(reply.subarray(1));
+    };
+    const answer = await talk({ ask, info: authenticator });
     if (revision >= 1) {
       link.send(crypter.encrypt(Buffer.from([MESSAGE.shutdown])));
     }
-    return assertion;
+    return answer;
   } finally {
     link.close();
   }

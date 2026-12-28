@@ -15,7 +15,11 @@
    * them where the well is short.
    */
   import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
-  import { passkeyHereWords, passkeyWords } from "@cawco/core/words/browser";
+  import {
+    newPasskeyWords,
+    passkeyHereWords,
+    passkeyWords,
+  } from "@cawco/core/words/browser";
   import { commonWords } from "@cawco/core/words/common";
   import { AgentMark } from "#lib/components/ui/agent-mark/index.js";
   import { Button } from "#lib/components/ui/button/index.js";
@@ -49,15 +53,18 @@
     browserKey: BrowserKey;
     /** The passkeys on this computer; absent where this browser can't ask for one. */
     here?: HereOffer | undefined;
-    /** The person closed the card: they won't sign in, so the page's request ends. */
+    /** The person closed the card: they won't answer, so the page's request ends. */
     onclose: () => void;
   } = $props();
 
+  const words = $derived(frame.creates ? newPasskeyWords : passkeyWords);
+  const hereWords = $derived(
+    frame.creates ? passkeyHereWords.create : passkeyHereWords.signIn
+  );
+
   const site = $derived(frame.rpOrigin ? new URL(frame.rpOrigin) : undefined);
   const title = $derived(
-    site
-      ? passkeyWords.title(frame.asked?.site ?? site.host)
-      : passkeyWords.titleBare
+    site ? words.title(frame.asked?.site ?? site.host) : words.titleBare
   );
   /** The asking session's harness's live mark. */
   const agent = $derived(
@@ -69,18 +76,19 @@
   );
 
   const relay = $derived(passkeyStatus(browserKey));
-  /** The phone read the code, and the sign-in goes on there. */
+  /** The phone read the code, and it goes on there. */
   const taken = $derived(relay?.status === "captured");
 
   /** What the code itself can't say: where the phone has to be, what is next, or what to fix. */
   const next = $derived(
     relay && relay.status !== "ended"
-      ? passkeyWords.relay[relay.status](relay.scanningMachines ?? [])
+      ? words.relay[relay.status](relay.scanningMachines ?? [])
       : null
   );
-  /** The row under the code is about a machine, else about the phone. */
+  /** The row under the code is about a machine, else about the phone: the one that would keep a new passkey, too. */
   const NextIcon = $derived(
-    relay?.status === "scanning" || relay?.status === "denied"
+    (relay?.status === "scanning" && !frame.creates) ||
+      relay?.status === "denied"
       ? IconLaptop
       : IconPhone
   );
@@ -148,7 +156,7 @@
               <span class="block type-label text-pretty wrap-anywhere text-tx"
                 >{sessionLabel(frame.asked.instanceId)}</span
               >
-              {@render fact(passkeyWords.asksFrom(project))}
+              {@render fact(words.asksFrom(project))}
             </div>
           </div>
           <p class="m-0 type-body text-pretty wrap-anywhere text-tx">
@@ -200,9 +208,7 @@
       >
         <Button
           icon={here.step === "asking" ? IconWindow : IconKey}
-          label={here.step === "asking"
-            ? passkeyHereWords.show
-            : passkeyHereWords.use}
+          label={here.step === "asking" ? hereWords.show : hereWords.use}
           onclick={here.press}
         />
         {#if line}

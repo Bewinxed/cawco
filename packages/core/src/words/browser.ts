@@ -193,15 +193,64 @@ export const passkeyWords = {
 };
 
 /**
+ * The same card where the page asks for a new passkey. The person chooses
+ * where it is kept, so each way names its place: the code, their phone; the
+ * button ({@link passkeyHereWords}), this computer.
+ */
+export const newPasskeyWords = {
+  title: (site: string) => `Create a passkey for ${site}`,
+  titleBare: "Create a passkey",
+  asksFrom: (project: string | undefined) =>
+    project ? passkeyWords.asksFrom(project) : "Asking you to create a passkey",
+  relay: {
+    ...passkeyWords.relay,
+    scanning: (machines: readonly string[]) => ({
+      name: "Scan to save it on your phone",
+      fact:
+        machines.length === 1
+          ? `Keep your phone near ${machines[0] ?? ""}`
+          : `Keep your phone near one of ${machines.length} machines`,
+    }),
+    captured: () => ({
+      name: "Finish on your phone",
+      fact: "The passkey is saved there",
+    }),
+    timeout: () => ({
+      name: "Your phone wasn't heard",
+      fact: "Start again on the page",
+    }),
+  },
+};
+
+/**
  * The other way to answer the same request: a passkey on the computer in
  * front of the person, through the CawCo extension. The card's button and its
  * one line, the extension's windows, and Settings' row.
  */
 export const passkeyHereWords = {
-  /** The card's button. */
-  use: "Use a passkey on this computer",
-  /** The same button once the extension's window is open: it may stand behind this one. */
-  show: "Show the sign-in window",
+  /** What the button and the extension's windows say where the page asks for a passkey the person has. */
+  signIn: {
+    /** The card's button. */
+    use: "Use a passkey on this computer",
+    /** The same button once the extension's window is open: it may stand behind this one. */
+    show: "Show the sign-in window",
+    /** The extension's window, the first time a CawCo asks: what it is about to do. */
+    wants: (site: string) => `It wants to use your passkey for ${site}.`,
+    /** The window every time after: the session that asks, by its title. */
+    fact: (asker: string | undefined) => (asker ? `For “${asker}”` : undefined),
+    /** The same window while the password manager or the system asks. */
+    waiting: "Waiting for your passkey",
+  },
+  /** The same, where it asks for a new one. */
+  create: {
+    use: "Save it on this computer",
+    show: "Show the passkey window",
+    wants: (site: string) =>
+      `It wants to save a new passkey for ${site} in your password manager or on this computer.`,
+    fact: (asker: string | undefined) =>
+      `${asker ? `For “${asker}”. ` : ""}It will be saved in your password manager or on this computer.`,
+    waiting: "Waiting for you to save it",
+  },
   /** Under the button while the store's page stands open. */
   adding: "Add CawCo to this browser to go on",
   /** Under the button when it did not work. */
@@ -209,26 +258,21 @@ export const passkeyHereWords = {
     /** The site's page didn't open here, or lets nobody use a passkey on it. */
     site: (host: string) => `Couldn't ask on ${host}. Use your phone.`,
     /** The request the answer was for is over, or the answer isn't one to it. */
-    over: "That sign-in had already ended. Start it again on the page.",
+    over: "That request had already ended. Start it again on the page.",
     /** The extension answers another CawCo. */
     elsewhere: "This browser is connected to another CawCo.",
   },
   /** The extension's window, the first time a CawCo asks. */
   connect: {
     title: (address: string) => `Is ${address} your CawCo?`,
-    fact: (site: string) => `It wants to use your passkey for ${site}.`,
     yes: "Yes, connect",
     no: "No",
   },
   /** The extension's window every time after. */
-  signIn: {
-    /** The session that asks, by its title. */
-    fact: (asker: string) => `For “${asker}”`,
+  ask: {
     go: "Continue",
     cancel: "Cancel",
   },
-  /** The same window while the password manager or the system asks. */
-  waiting: "Waiting for your passkey",
   /** What the extension's icon opens. */
   icon: {
     connected: "Connected to",

@@ -13,7 +13,7 @@ import { defineContentScript } from "wxt/utils/define-content-script";
 import "@cawco/dashboard/passkey-window/window.css";
 import "./cover.css";
 import { followScheme } from "../../lib/scheme";
-import { NOTHING_RUNS } from "../../lib/site-window";
+import { NEW_PASSKEY, NOTHING_RUNS } from "../../lib/site-window";
 
 export default defineContentScript({
   registration: "runtime",
@@ -30,7 +30,10 @@ export default defineContentScript({
       body.dataset.cawcoCover = "";
       document.body.replaceWith(body);
       document.title = "CawCo";
-      mount(WaitWindow, { props: { site: location.host }, target: body });
+      mount(WaitWindow, {
+        props: { creates: location.hash === NEW_PASSKEY, site: location.host },
+        target: body,
+      });
     });
   },
 });

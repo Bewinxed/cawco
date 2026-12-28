@@ -15,13 +15,13 @@ The store gives an extension its id from a key of its own, and the dashboard fin
 
 **Name**: CawCo
 
-**Short description** (the manifest's `description`): Use a passkey on this computer when your CawCo agent needs to sign in.
+**Short description** (the manifest's `description`): Use or save a passkey on this computer when your CawCo agent needs one.
 
 **Description**
 
 > Seamless collaboration between you and your agents in CawCo.
 >
-> When an agent needs a passkey to sign in, answer from the browser you're already using.
+> When a site asks an agent for a passkey, use one or save a new one from the browser you're already using.
 >
 > You need CawCo: https://cawco.dev
 
@@ -38,7 +38,7 @@ The store gives an extension its id from a key of its own, and the dashboard fin
 
 ## Privacy
 
-**Data use form**: Authentication information is ticked, and nothing else: Google counts transmitting as handling, and the extension relays the signed answer to the person's own CawCo. The three certifications are ticked.
+**Data use form**: Authentication information and Personally identifiable information are ticked, and nothing else. Google counts transmitting as handling: the extension relays the passkey's answer to the person's own CawCo, and hands the browser the account name a site gives a new passkey, which is often an email address. The three certifications are ticked.
 
 **Privacy policy**: https://cawco.dev/privacy#extension, the section "The browser extension" of the one policy (`site/privacy.html`). It has to be live before the draft is submitted.
 

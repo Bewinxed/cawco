@@ -293,6 +293,30 @@ const BrowserRelay = object({
   urls: texts,
   username: text,
 });
+/** What the person's own computer made of a passkey request (browser.ts `PasskeyAnswer`). */
+const PasskeyAnswer = union([
+  object({
+    authenticatorAttachment: optional(text),
+    id: text,
+    response: object({
+      authenticatorData: text,
+      clientDataJSON: text,
+      signature: text,
+      userHandle: optional(text),
+    }),
+  }),
+  object({
+    authenticatorAttachment: optional(text),
+    credProps: optional(object({ rk: optional(boolean()) })),
+    id: text,
+    response: object({
+      attestationObject: text,
+      clientDataJSON: text,
+      transports: texts,
+    }),
+  }),
+  object({ excluded: literal(true) }),
+]);
 const KeyArgs = object({ key: BrowserKey });
 const SignInShare = picklist(["agent", "project", "everyone"]);
 const CarriedSignIn = object({
@@ -1033,16 +1057,7 @@ const SCHEMAS = {
   ]),
   "browser.passkeyAnswer": tuple([
     object({
-      answer: object({
-        authenticatorAttachment: optional(text),
-        id: text,
-        response: object({
-          authenticatorData: text,
-          clientDataJSON: text,
-          signature: text,
-          userHandle: optional(text),
-        }),
-      }),
+      answer: PasskeyAnswer,
       ceremony: text,
       key: BrowserKey,
     }),

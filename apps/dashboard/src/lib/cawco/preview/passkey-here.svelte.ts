@@ -8,10 +8,11 @@
  * blocker but the store's page, which opens on the person's press; the
  * extension opens its own.
  */
-import type {
-  PasskeyAnswer,
-  PasskeyQrFrame,
-  PasskeyRequest,
+import {
+  type PasskeyAnswer,
+  type PasskeyQrFrame,
+  type PasskeyRequest,
+  passkeyRequestIn,
 } from "@cawco/core/browser";
 import { detach } from "@cawco/core/detach";
 import { isRecord } from "@cawco/core/is-record";
@@ -122,19 +123,19 @@ export const extensionHere = async (): Promise<PasskeyConnected | null> => {
   return connected;
 };
 
-/** A card's request a passkey here can answer. */
-type Answerable = PasskeyQrFrame & { request: PasskeyRequest };
-
 /** One request asked of the extension, from the press to its end. */
 class Asking {
-  readonly #asked: Answerable;
+  readonly #asked: PasskeyQrFrame;
   readonly #link: Link;
+  readonly #request: PasskeyRequest;
 
   constructor(
-    asked: Answerable,
+    asked: PasskeyQrFrame,
+    request: PasskeyRequest,
     ended: (how: { answer: PasskeyAnswer } | { failure?: string }) => void
   ) {
     this.#asked = asked;
+    this.#request = request;
     this.#link = new Link((told) => {
       if (told.type === "cawco:passkey_ready") {
         if (told.connected === "elsewhere") {
@@ -142,7 +143,7 @@ class Asking {
         } else {
           this.ask();
         }
-      } else if (told.ceremony === asked.request.ceremony) {
+      } else if (told.ceremony === request.ceremony) {
         if ("answer" in told) {
           ended({ answer: told.answer });
         } else {
@@ -162,13 +163,13 @@ class Asking {
 
   /** Asks, or, asked again, brings the extension's window forward. */
   ask(): void {
-    const { addresses = [], asked, request } = this.#asked;
+    const { addresses = [], asked } = this.#asked;
     this.#link.say({
       type: "cawco:passkey_request",
       addresses,
       asker: asked && sessionLabel(asked.instanceId),
       origin: this.#site.origin,
-      request,
+      request: this.#request,
     });
   }
 
@@ -176,7 +177,7 @@ class Asking {
   over(): void {
     this.#link.say({
       type: "cawco:passkey_over",
-      ceremony: this.#asked.request.ceremony,
+      ceremony: this.#request.ceremony,
     });
   }
 
@@ -196,13 +197,19 @@ export class PasskeyHere {
   constructor(asked: () => PasskeyQrFrame | null) {
     this.#asked = asked;
     // The same request told again (its machine back on the line) is the same ceremony.
-    const ceremony = $derived(asked()?.request?.ceremony);
+    const ceremony = $derived(this.#request?.ceremony);
     $effect(() => (ceremony ? () => this.#over() : undefined));
+  }
+
+  /** The page's request, where a passkey here can answer it. */
+  get #request(): PasskeyRequest | undefined {
+    const asked = this.#asked();
+    return asked ? passkeyRequestIn(asked) : undefined;
   }
 
   /** Absent where a passkey here can't answer: this browser, or this request. */
   get offer(): HereOffer | undefined {
-    return this.#asked()?.request && canAskHere()
+    return this.#request && canAskHere()
       ? {
           failure: this.#failure,
           press: () => detach(this.#press(), "a passkey on this computer"),
@@ -228,12 +235,12 @@ export class PasskeyHere {
 
   #ask(): void {
     const asked = this.#asked();
-    if (!asked?.request) {
+    const request = this.#request;
+    if (!(asked && request)) {
       return;
     }
-    const { request } = asked;
     this.#step = "asking";
-    const asking = new Asking({ ...asked, request }, async (how) => {
+    const asking = new Asking(asked, request, async (how) => {
       asking.close();
       const failure =
         "answer" in how

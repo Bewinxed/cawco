@@ -8219,6 +8219,129 @@ public enum OpenEnums {
         }
     }
 
+    /// `#/components/schemas/PasskeyCreationAttestation`.
+    public enum PasskeyCreationAttestation: OpenEnum {
+        case direct
+        case enterprise
+        case indirect
+        case none
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "direct": self = .direct
+            case "enterprise": self = .enterprise
+            case "indirect": self = .indirect
+            case "none": self = .none
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .direct: "direct"
+            case .enterprise: "enterprise"
+            case .indirect: "indirect"
+            case .none: "none"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.direct, .enterprise, .indirect, .none]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/PasskeyCreationAuthenticatorAttachment`.
+    public enum PasskeyCreationAuthenticatorAttachment: OpenEnum {
+        case crossPlatform
+        case platform
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "cross-platform": self = .crossPlatform
+            case "platform": self = .platform
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .crossPlatform: "cross-platform"
+            case .platform: "platform"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.crossPlatform, .platform]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
+    /// `#/components/schemas/PasskeyCreationResidentKey`.
+    public enum PasskeyCreationResidentKey: OpenEnum {
+        case discouraged
+        case preferred
+        case required
+        /// A value this app does not know: a newer hub's.
+        case unrecognized(String)
+
+        public init(rawValue: String) {
+            switch rawValue {
+            case "discouraged": self = .discouraged
+            case "preferred": self = .preferred
+            case "required": self = .required
+            default: self = .unrecognized(rawValue)
+            }
+        }
+
+        public var rawValue: String {
+            switch self {
+            case .discouraged: "discouraged"
+            case .preferred: "preferred"
+            case .required: "required"
+            case let .unrecognized(rawValue): rawValue
+            }
+        }
+
+        public var isUnrecognized: Bool {
+            if case .unrecognized = self { true } else { false }
+        }
+
+        public static let allCases: [Self] = [.discouraged, .preferred, .required]
+
+        public init(from decoder: any Decoder) throws {
+            self = try Self.decodeOpen(from: decoder)
+        }
+
+        public func encode(to encoder: any Encoder) throws {
+            try encodeOpen(to: encoder)
+        }
+    }
+
     /// `#/components/schemas/PasskeyRelayStatus`.
     public enum PasskeyRelayStatus: OpenEnum {
         case captured
@@ -8259,47 +8382,6 @@ public enum OpenEnums {
         }
 
         public static let allCases: [Self] = [.captured, .denied, .ended, .noBle, .scanning, .timeout]
-
-        public init(from decoder: any Decoder) throws {
-            self = try Self.decodeOpen(from: decoder)
-        }
-
-        public func encode(to encoder: any Encoder) throws {
-            try encodeOpen(to: encoder)
-        }
-    }
-
-    /// `#/components/schemas/PasskeyRequestUserVerification`.
-    public enum PasskeyRequestUserVerification: OpenEnum {
-        case discouraged
-        case preferred
-        case required
-        /// A value this app does not know: a newer hub's.
-        case unrecognized(String)
-
-        public init(rawValue: String) {
-            switch rawValue {
-            case "discouraged": self = .discouraged
-            case "preferred": self = .preferred
-            case "required": self = .required
-            default: self = .unrecognized(rawValue)
-            }
-        }
-
-        public var rawValue: String {
-            switch self {
-            case .discouraged: "discouraged"
-            case .preferred: "preferred"
-            case .required: "required"
-            case let .unrecognized(rawValue): rawValue
-            }
-        }
-
-        public var isUnrecognized: Bool {
-            if case .unrecognized = self { true } else { false }
-        }
-
-        public static let allCases: [Self] = [.discouraged, .preferred, .required]
 
         public init(from decoder: any Decoder) throws {
             self = try Self.decodeOpen(from: decoder)

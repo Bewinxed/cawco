@@ -13,6 +13,7 @@
 <AskWindow
   address={new URL(question.address).host}
   asker={question.asker}
+  creates={question.creates}
   first={question.first}
   {going}
   onno={() => window.close()}

@@ -5,26 +5,30 @@
    * runs or shows (apps/chrome-extension cover).
    */
   import {
+    newPasskeyWords,
+    passkeyHereWords,
     passkeyWords,
-    passkeyHereWords as words,
   } from "@cawco/core/words/browser";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import WindowFrame from "./WindowFrame.svelte";
 
   let {
+    creates,
     site,
   }: {
-    /** The site being signed in to. */
+    /** The site asks for a new passkey. */
+    creates: boolean;
+    /** The site that asks. */
     site: string;
   } = $props();
 </script>
 
-<WindowFrame title={passkeyWords.title(site)}>
+<WindowFrame title={(creates ? newPasskeyWords : passkeyWords).title(site)}>
   <p
     class="m-0 flex items-center mark-inside type-body text-tx-2"
     role="status"
   >
     <Spinner aria-hidden="true" role="presentation" />
-    {words.waiting}
+    {(creates ? passkeyHereWords.create : passkeyHereWords.signIn).waiting}
   </p>
 </WindowFrame>

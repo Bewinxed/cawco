@@ -1,6 +1,10 @@
 /** A machine's own reports on its socket, none naming a session: each is taken in whole. */
 
-import type { BrowserKey, PasskeyQrFrame } from "@cawco/core/browser";
+import {
+  type BrowserKey,
+  type PasskeyQrFrame,
+  passkeyRequestIn,
+} from "@cawco/core/browser";
 import { NeutralSessionInfoSchema } from "@cawco/core/stored-shapes";
 import { Effect } from "effect";
 import { z } from "zod";
@@ -243,7 +247,7 @@ export const machineReportStagesOf = (ctx: MachineReportsContext) => {
       const qr: PasskeyQrFrame = {
         ...body,
         machineId: message.machineId,
-        ...(body.request
+        ...(passkeyRequestIn(body)
           ? { addresses: secureDashboardOrigins(ctx.registry) }
           : {}),
         ...(asked ? { asked } : {}),

@@ -79,6 +79,7 @@ import {
   type PasskeyAnswer,
   type PasskeyQrFrame,
   type PasskeyRelayCapability,
+  passkeyRequestIn,
   type SharedBrowserKey,
   type SignInHandedBack,
   type SignInShare,
@@ -1064,7 +1065,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
     },
 
     /**
-     * A passkey on the person's own computer answered request `ceremony` of
+     * The person's own computer answered passkey request `ceremony` of
      * `key`'s page: handed to the machine that asks, which holds it to the
      * request, only while that request stands and the person holds the
      * browser. It is passed on and kept nowhere.
@@ -1081,7 +1082,9 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         });
       const standing = browsers
         .passkeyQrs()
-        .find((qr) => qr.key === key && qr.request?.ceremony === ceremony);
+        .find(
+          (qr) => qr.key === key && passkeyRequestIn(qr)?.ceremony === ceremony
+        );
       if (!(standing && db.browsers.get(standing.machineId, key)?.takeover)) {
         return over();
       }
@@ -1114,7 +1117,7 @@ export const createBrowsers = (deps: BrowsersDeps) => {
         await deps.call(machineId, BROWSER_PASSKEY_REFUSE, [{ key }]),
         machineId,
         deps.machineName(machineId),
-        "end the sign-in"
+        "end the passkey request"
       );
       if (refused instanceof ElysiaStatus) {
         return refused;
@@ -1286,16 +1289,29 @@ export const browserRoutes = (browsers: Browsers, signIns: KeptSignIns) =>
       "/api/browsers/:key/passkey-answer",
       {
         body: t.Object({
-          answer: t.Object({
-            authenticatorAttachment: t.Optional(t.String()),
-            id: t.String({ minLength: 1 }),
-            response: t.Object({
-              authenticatorData: t.String({ minLength: 1 }),
-              clientDataJSON: t.String({ minLength: 1 }),
-              signature: t.String({ minLength: 1 }),
-              userHandle: t.Optional(t.String()),
+          answer: t.Union([
+            t.Object({
+              authenticatorAttachment: t.Optional(t.String()),
+              id: t.String({ minLength: 1 }),
+              response: t.Object({
+                authenticatorData: t.String({ minLength: 1 }),
+                clientDataJSON: t.String({ minLength: 1 }),
+                signature: t.String({ minLength: 1 }),
+                userHandle: t.Optional(t.String()),
+              }),
             }),
-          }),
+            t.Object({
+              authenticatorAttachment: t.Optional(t.String()),
+              credProps: t.Optional(t.Object({ rk: t.Optional(t.Boolean()) })),
+              id: t.String({ minLength: 1 }),
+              response: t.Object({
+                attestationObject: t.String({ minLength: 1 }),
+                clientDataJSON: t.String({ minLength: 1 }),
+                transports: t.Array(t.String()),
+              }),
+            }),
+            t.Object({ excluded: t.Literal(true) }),
+          ]),
           ceremony: t.String({ minLength: 1 }),
         }),
       },
