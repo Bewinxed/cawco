@@ -7,11 +7,12 @@
  * followed to a token: `background: var(--row-fill)` with `--row-fill:
  * var(--color-ui)` is `--color-ui`. A colour that is `currentcolor` is the
  * ink of the element it paints, so its token is the one that gave that ink,
- * wherever it was inherited from.
+ * wherever it was inherited from. A `light-dark()` of two is the one the
+ * element is drawn in.
  */
 
 import type { PaintKind } from "@cawco/core/layout-guides";
-import { isA, styleOf } from "@cawco/core/realm";
+import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
   type Candidate,
   candidatesOf,
@@ -24,6 +25,8 @@ import { listed } from "./opaque";
 
 /** The colours a value names, in its order: a custom property, or the ink of the element it paints. */
 const NAMED = /var\(\s*(?<name>--[\w-]+)|\bcurrentcolor\b/giu;
+/** A value that names a colour. */
+const NAMES_ONE = /var\(|\bcurrentcolor\b/iu;
 /** A mix of two colours. */
 const MIX = /^color-mix\((.+)\)$/isu;
 /** The first colour of a mix: a colour, and its share where it says one. */
@@ -33,6 +36,10 @@ const MIXED =
 const THINNED = /^(?:transparent|#0000(?:0000)?)(?:\s+(?<share>[\d.]+)%)?$/iu;
 /** A colour written from another by its channels: `oklch(from var(--color-accent) l c h / 0.5)`. */
 const RELATIVE = /^[\w-]+\(\s*from\s/iu;
+/** A colour of two, one a scheme. */
+const TWO_SIDED = /\blight-dark\(/iu;
+/** A document that prefers the dark scheme, where an element takes either. */
+const PREFERS_DARK = "(prefers-color-scheme: dark)";
 /** What takes a property's value from the element round it, `unset` where the property is inherited. */
 const HANDED = /^(?:inherit|unset)$/iu;
 /** The properties painted in the ink where nothing declares one. */
@@ -175,6 +182,37 @@ interface Following extends TokenAsk {
   seen: ReadonlySet<string>;
 }
 
+/** Whether `el` is drawn dark: its used `color-scheme`, its own or that of what it stands in; where it takes both, the one its document prefers. */
+function drawnDark(el: Element, style: CSSStyleDeclaration): boolean {
+  const schemes = style.colorScheme.split(" ");
+  return (
+    schemes.includes("dark") &&
+    (!schemes.includes("light") || viewOf(el).matchMedia(PREFERS_DARK).matches)
+  );
+}
+
+/** `value` with each `light-dark()` in it as the side drawn. */
+function sideOf(value: string, dark: boolean): string {
+  const at = TWO_SIDED.exec(value);
+  if (!at) {
+    return value;
+  }
+  const from = at.index + at[0].length;
+  let depth = 1;
+  let end = from;
+  while (depth > 0 && end < value.length) {
+    if (value[end] === "(") {
+      depth += 1;
+    } else if (value[end] === ")") {
+      depth -= 1;
+    }
+    end += 1;
+  }
+  const [light = "", night = ""] = listed(value.slice(from, end - 1));
+  const side = dark ? night : light;
+  return sideOf(value.slice(0, at.index) + side + value.slice(end), dark);
+}
+
 /** The first colour of a `color-mix()` and what the mix makes of it: its share (`/ 50%`) where the rest is see-through, `(mixed)` where it is another colour. Null for any other value. */
 function mixOf(value: string): { built: string; first: string } | null {
   const inside = MIX.exec(value)?.[1];
@@ -256,14 +294,19 @@ function inkOf(one: Following, built: string | null): Following | null {
  * where the first colour it names is one, with how the value is built from
  * it ({@link builtFrom}: `--color-accent / 50%`); where that is none, what
  * to ask next: what holds it, the ink where it is `currentcolor`, or the
- * element round it where it is handed down. A value written out ends the
- * way ({@link writtenIn}).
+ * element round it where it is handed down. A `light-dark()` that names a
+ * colour is read as the side drawn, by the scheme of the element whose
+ * property it is; one written out is told whole, as the token that holds
+ * both its sides is. A value written out ends the way ({@link writtenIn}).
  */
 function stepOf(
   one: Following,
-  value: string,
+  declared: string,
   styleIn: (el: Element) => CSSStyleDeclaration
 ): Following | string | null {
+  const value = NAMES_ONE.test(declared)
+    ? sideOf(declared, drawnDark(one.of.el, styleIn(one.of.el)))
+    : declared;
   if (HANDED.test(value)) {
     const inherits =
       one.property === "color" ||
