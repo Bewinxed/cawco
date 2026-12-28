@@ -274,6 +274,7 @@ import {
   STANDING_CONTEXT_SHARE,
 } from "@cawco/core/triggers";
 import { unhandled } from "@cawco/core/unhandled";
+import { refreshPricing } from "@cawco/core/usage/pricing";
 import {
   USAGE_HARNESSES,
   type UsageBucket,
@@ -15338,6 +15339,18 @@ export const createServer = (
                   publishUsage();
                 },
               }),
+          },
+          {
+            name: "model prices",
+            run: () => {
+              lifetime.fork(
+                "model prices refreshed",
+                Effect.repeat(
+                  Effect.promise(refreshPricing),
+                  Schedule.fixed(HOUR_MS)
+                )
+              );
+            },
           },
           {
             name: "relay journey watch",

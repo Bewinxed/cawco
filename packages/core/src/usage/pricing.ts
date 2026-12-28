@@ -499,7 +499,10 @@ export const pricedRequest = (
 
 /**
  * Refresh the in-memory rates from models.dev, at most once per 24h. On failure
- * the bundled snapshot stays in place; never blocks a scan. Offline works.
+ * the rates stay as they are; never blocks a scan. Offline works. The rates
+ * are the thread's own, so the hub's (server.ts), the agent's loop (daemon.ts)
+ * and its stores thread (usage/scanner.ts) each ask this, more often than
+ * daily, as the day is counted here.
  * models.dev's rates are laid over the bundled snapshot's: a model it lists
  * takes its price, and one it does not list (yet, or any more) keeps the
  * snapshot's, so a model the snapshot prices ahead of models.dev

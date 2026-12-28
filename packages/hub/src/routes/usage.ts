@@ -1,7 +1,12 @@
 /**
  * What the fleet has spent and what limits it stands at.
  */
-import type { UsageLimitsResponse, UsageSpend } from "@cawco/core/usage/types";
+import { resolveRates } from "@cawco/core/usage/pricing";
+import type {
+  UsageLimitsResponse,
+  UsageSpend,
+  UsageSummary,
+} from "@cawco/core/usage/types";
 import { Elysia, problem, t } from "elysia";
 import { usageLimits } from "../accounts";
 import { CapabilityCallsRefusal, capabilityCalls } from "../capability-calls";
@@ -82,12 +87,22 @@ export const usageRoutes = (
           ]),
         }),
       },
-      ({ query }) =>
-        views.usageSummary({
+      async ({ query }): Promise<UsageSummary> => {
+        const { costless, ...summed } = await views.usageSummary({
           since: query.since,
           until: query.until,
           harness: query.harness,
           machineId: query.machineId,
           groupBy: query.groupBy,
-        })
+        });
+        // A free model (`deepseek-v4-flash-free`, published at 0/0/0) costs
+        // nothing too, and has a price: only a real miss has none.
+        const now = Date.now();
+        return {
+          ...summed,
+          missingPricing: costless.filter(
+            (model) => resolveRates(model, now) === null
+          ),
+        };
+      }
     );

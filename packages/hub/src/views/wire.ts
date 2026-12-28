@@ -18,10 +18,9 @@ import type {
   WaitingAnswer,
 } from "@cawco/core/find";
 import type { NeutralSessionInfo } from "@cawco/core/session-messages";
-import type { UsageSummary } from "@cawco/core/usage/types";
 import type { StageKind } from "@cawco/core/views";
 import { Effect, Schema } from "effect";
-import type { UsageAsked } from "../db/usage-summary";
+import type { UsageAsked, UsageSummed } from "../db/usage-summary";
 import type { Listed } from "./catalogs";
 import type { ViewChanges } from "./changes";
 import type {
@@ -80,7 +79,7 @@ export interface ViewOps {
   /** A machine's catalog listed again (a listing under way is the one waited on). */
   relist: { arg: string; answer: null };
   /** What the usage pages show (db/usage-summary.ts). */
-  usageSummary: { arg: UsageAsked; answer: UsageSummary };
+  usageSummary: { arg: UsageAsked; answer: UsageSummed };
   waiting: {
     arg: { from: WaitingFrom; live: LiveFacts };
     answer: WaitingAnswer;

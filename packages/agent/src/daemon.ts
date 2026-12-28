@@ -195,6 +195,7 @@ import {
   RELAY_STOP,
 } from "@cawco/core/stream-relay";
 import { secondsOf } from "@cawco/core/time";
+import { refreshPricing } from "@cawco/core/usage/pricing";
 import { unhandled } from "@cawco/core/unhandled";
 import { announcingParts, clientLine } from "@cawco/core/wire";
 import type { SessionWorkplace } from "@cawco/core/workspace/controls";
@@ -3704,6 +3705,15 @@ const startDaemon = (rediscover = false) =>
       Effect.repeat(
         freshenEvery(ports),
         Schedule.spaced(ACCOUNT_REFRESH_INTERVAL)
+      )
+    );
+
+    // The rates this loop prices OpenCode's and Codex's live turns at; the
+    // stores thread's usage scan refreshes its own (usage/scanner.ts).
+    yield* Effect.forkScoped(
+      Effect.repeat(
+        Effect.promise(refreshPricing),
+        Schedule.fixed(Duration.hours(1))
       )
     );
 

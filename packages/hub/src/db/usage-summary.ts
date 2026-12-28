@@ -5,7 +5,6 @@
  * it by message (the law `control-reads-keyed`, statement-plans.ts).
  */
 import { REMOVED_MACHINE } from "@cawco/core/join";
-import { resolveRates } from "@cawco/core/usage/pricing";
 import type {
   UsageGroupBy,
   UsageSummary,
@@ -28,14 +27,23 @@ export interface UsageAsked {
   until?: number;
 }
 
+/**
+ * A summary as the views thread sums it: `costless`, the models whose tokens
+ * cost nothing, in place of the ones with no price. Whether a model has one is
+ * asked on the hub's thread, whose rates are kept current (server.ts).
+ */
+export interface UsageSummed extends Omit<UsageSummary, "missingPricing"> {
+  costless: string[];
+}
+
 /** A path's last folder, or undefined for none. */
 const folderOf = (path: string | null | undefined): string | undefined =>
   (path ?? "").split("/").filter(Boolean).pop();
 
-/** Aggregates buckets in SQL (SUM/GROUP BY) and names the unpriced models. */
+/** Aggregates buckets in SQL (SUM/GROUP BY) and names the costless models. */
 export const usageSummaryOf = (
   db: BunSQLiteDatabase
-): ((asked: UsageAsked) => UsageSummary) => {
+): ((asked: UsageAsked) => UsageSummed) => {
   /** The column a usage summary groups on. */
   const usageKey = (groupBy: UsageGroupBy) => {
     if (groupBy === "start") {
@@ -206,16 +214,11 @@ export const usageSummaryOf = (
       totals.messages += group.messages;
     }
 
-    // Models the pricing snapshot cannot price at all. Ask the pricing module
-    // rather than inferring from a $0 total: a genuinely free model (say
-    // `deepseek-v4-flash-free`, published at 0/0/0) also totals $0, and
-    // calling that "no published price" is a lie. `resolveRates` returns null
-    // only on a real miss, for the model on its provider. One its harness
-    // priced itself (OpenCode's own cost) has a price. Scoped by
-    // harness/machine but not by time — a model's missing price does not
-    // come and go.
-    const now = Date.now();
-    const missingPricing = db
+    // The models whose tokens cost nothing: free ones, and ones with no
+    // price, told apart where the rates are (routes/usage.ts). Scoped by
+    // harness/machine but not by time: a model's missing price does not come
+    // and go.
+    const costless = db
       .select({
         model: usageBuckets.model,
         provider: usageBuckets.provider,
@@ -234,9 +237,10 @@ export const usageSummaryOf = (
       .groupBy(usageBuckets.model, usageBuckets.provider)
       .all()
       .filter((row) => row.costUsd === 0)
-      .map((row) => (row.provider ? `${row.provider}/${row.model}` : row.model))
-      .filter((model) => resolveRates(model, now) === null);
+      .map((row) =>
+        row.provider ? `${row.provider}/${row.model}` : row.model
+      );
 
-    return { rows, totals, missingPricing };
+    return { rows, totals, costless };
   };
 };
