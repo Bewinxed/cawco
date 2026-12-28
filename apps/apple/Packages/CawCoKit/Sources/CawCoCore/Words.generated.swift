@@ -1642,10 +1642,8 @@ public enum Words {
             "Note for \(who)…"
         }
 
-        /// A plan's yes: the agent leaves plan mode and starts on it, and while it goes.
+        /// A plan's yes: the agent leaves plan mode and starts on it.
         public static let goAhead = "Go ahead"
-
-        public static let goingAhead = "Going ahead…"
 
         /// A browser ask, as Needs you names its kind.
         public static let browserAsk = "Browser ask"

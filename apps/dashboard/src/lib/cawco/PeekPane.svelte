@@ -90,7 +90,7 @@
     isStale,
   } from "./stores/board.svelte";
   import { takeOverBrowser } from "./stores/browsers.svelte";
-  import { submitCommand } from "./stores/commands.svelte";
+  import { answerFor, submitCommand } from "./stores/commands.svelte";
   import { plansStore } from "./stores/plans.svelte";
   import { refreshContext, showContext } from "./stores/session-detail.svelte";
   import {
@@ -308,7 +308,9 @@
     if (!session) {
       return;
     }
-    // Not optimistic: the request leaves when the hub has taken the answer.
+    // The press is the answer: the request leaves at once, and is back with
+    // the hub's refusal under its buttons if the hub refuses it
+    // (asks.svelte.ts `answerAsk`).
     submitCommand(session.instanceId, session.machineId, {
       kind: "permission.answer",
       intent: {
@@ -325,6 +327,16 @@
    * never a toast (DESIGN.md, The Work Outlives Its Surface Rule).
    */
   const takeKey = (requestId: string) => `take:${requestId}`;
+  /** Why the hub refused the answer last sent to `requestId` from here, or a take-over of it; null for neither. */
+  const refusalOf = (requestId: string): string | null => {
+    const sent = answerFor(requestId);
+    if (sent?.stage === "failed") {
+      return sent.reason
+        ? `${askWords.cantSendAnswer} ${sent.reason}`
+        : askWords.cantSendAnswer;
+    }
+    return refusals.reason(takeKey(requestId));
+  };
   async function accept(request: PendingPermission): Promise<void> {
     if (!request.browserAsk) {
       answer(request, "allow");
@@ -542,11 +554,11 @@
           }}
           tone={request.presentation.destructive ? "plain" : "prominent"}
         />
-        <!-- A refused take-over, under the buttons that asked: its words
-             name the way on, the Take over just above. -->
+        <!-- A refused answer or take-over, under the buttons that asked:
+             its words name the way on, the buttons just above. -->
         <RowFault
           data-take-refusal={request.requestId}
-          reason={refusals.reason(takeKey(request.requestId))}
+          reason={refusalOf(request.requestId)}
         />
       {/if}
     </div>

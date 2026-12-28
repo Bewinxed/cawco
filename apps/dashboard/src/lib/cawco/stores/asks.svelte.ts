@@ -104,6 +104,69 @@ export const hearSettled = (requestId: string): void => {
 };
 
 /**
+ * THE PRESS IS THE ANSWER. An ask this tab has answered leaves its
+ * session's list at the press, on every screen that draws it (the composer's
+ * stack, Needs you, the peek, the session's card), and the next comes
+ * forward in the same frame; the hub's taking the answer only confirms it.
+ * Kept here, by request id, until the hub takes it or the ask is over: the
+ * hub refusing it puts the ask back where it stood, its refusal under its
+ * buttons (commands.svelte.ts `permission.answer`). A read or a frame that
+ * still lists it while the answer is out does not bring it back.
+ */
+const answersOut = new Map<
+  string,
+  { ask: PendingPermission; at: number; instanceId: string }
+>();
+
+/** The ask whose answer the hub refused last, until its conversation's run has it in front again (SessionPane `bringUp`). */
+let refusedBack = $state.raw<string | null>(null);
+
+/** The ask `requestId` is answered from this tab, and the hub has not refused the answer. */
+const answerOut = (requestId: string): boolean => answersOut.has(requestId);
+
+/** The ask `requestId` as it stood when this tab answered it, while that answer is out. */
+export const askAnswered = (requestId: string): PendingPermission | null =>
+  answersOut.get(requestId)?.ask ?? null;
+
+/** This tab answered the ask `requestId`: it leaves its session's list now. */
+export function answerAsk(requestId: string): PendingPermission | null {
+  for (const target of Object.values(sessionsState.sessions)) {
+    const at = target.pending.findIndex((p) => p.requestId === requestId);
+    const ask = target.pending[at];
+    if (ask) {
+      answersOut.set(requestId, { ask, at, instanceId: target.instanceId });
+      target.pending = target.pending.filter((p) => p !== ask);
+      trackWorking(target);
+      return ask;
+    }
+  }
+  return null;
+}
+
+/** The hub took this tab's answer, or the ask is over: nothing is kept for it. */
+export const answerLanded = (requestId: string): void => {
+  answersOut.delete(requestId);
+};
+
+/** The hub refused this tab's answer: the ask stands again in its place on the list, newest heard, and comes back in front. */
+export function answerRefused(requestId: string): void {
+  const out = answersOut.get(requestId);
+  answersOut.delete(requestId);
+  if (!out) {
+    return;
+  }
+  const target = session(out.instanceId);
+  if (!target.pending.some((p) => p.requestId === requestId)) {
+    target.pending = target.pending.toSpliced(out.at, 0, {
+      ...out.ask,
+      heard: hearAsk(),
+    });
+    trackWorking(target);
+  }
+  refusedBack = requestId;
+}
+
+/**
  * An ask as the hub hands it a page, on its socket (a `frames` envelope) or
  * as `/api/pending` lists it: its frame, its request, and the machine whose
  * it is.
@@ -132,7 +195,10 @@ export function adoptPending(pending: FramedAsk[], readFrom: number): void {
     }
   }
   for (const envelope of pending) {
-    if ((askSettledHeard.get(envelope.requestId ?? "") ?? 0) <= readFrom) {
+    if (
+      (askSettledHeard.get(envelope.requestId ?? "") ?? 0) <= readFrom &&
+      !answerOut(envelope.requestId ?? "")
+    ) {
       adoptAskMachine(envelope);
       takeFrame(envelope.payload);
     }
@@ -166,6 +232,10 @@ export function adoptAskMachine(envelope: FramedAsk): void {
 export function takePermissionRequest(
   frame: FrameOf<"permission_request">
 ): void {
+  // Answered from here, the hub not yet having said so: it stays off.
+  if (answerOut(frame.requestId)) {
+    return;
+  }
   const target = session(frame.instanceId);
   // One back on the list stands by the list again; one that took another's
   // place holds what he had in that one.
@@ -423,6 +493,14 @@ const sameAsk = (a: BlockedRequest, b: BlockedRequest | undefined): boolean =>
 
 /** Who waits on the person, and what each session is doing. */
 export const asksStore = {
+  /** The ask whose answer the hub refused, to be brought in front by the conversation that holds it. */
+  get refusedBack(): string | null {
+    return refusedBack;
+  },
+  /** The conversation holding the refused ask has it in front. */
+  broughtBack(): void {
+    refusedBack = null;
+  },
   /**
    * What a session needs from you — `idle` for one nothing has been heard
    * from. A hub row's is held per row ({@link RowActivity}).

@@ -1850,6 +1850,18 @@
     broughtNow ||= comes && here;
     return comes;
   }
+  // An answer the hub refused brings its ask back in front, its reason
+  // under its buttons, wherever the run had gone on to (asks.svelte.ts
+  // `answerRefused`).
+  $effect(() => {
+    const back = asksStore.refusedBack;
+    if (back && run.ids.includes(back)) {
+      untrack(() => {
+        bringUp(back);
+        asksStore.broughtBack();
+      });
+    }
+  });
   // One pressed to be answered while it is worked on comes up once the
   // composer holds it; one the composer never parks (an enlarged pick, made
   // on its page) opens there, once its session's picks are read.

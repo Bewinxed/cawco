@@ -57,7 +57,6 @@
     approveWord,
     askerLine,
     DENY,
-    isPlanAsk,
     standingGrantButton,
     standingGrantLine,
   } from "@cawco/core/words/permission-lines";
@@ -265,8 +264,6 @@
   const asking = $derived(request.subagent ? presentation.asker : asker);
   /** The field a plan's approval carries its plan in (ExitPlanMode's input). */
   const PLAN_FIELD = "plan";
-  /** A plan put to the person before the work starts: its yes is to go ahead. */
-  const planAsk = $derived(isPlanAsk(request.toolName));
   /**
    * Its changes are to one file, which the lede names: their diffs' heads
    * name none. Changes to several files each name their own.
@@ -629,17 +626,18 @@
   );
 
   // A permission blocks the turn that asked it, so its answer must land exactly
-  // once and only when the hub can take it. An answer that is
-  // out (`out`) latches the card from the instant it is pressed — a
-  // double-tap, or an Enter after a click, cannot answer twice — and every
-  // path refuses while the hub is unreachable, so the card waits, and is live
-  // again the moment it is. A session's machine that is away holds back only
-  // what is done on it (`needsMachine`). The pressed button pends
-  // (the kit's pending: spinner, its label morphing to what it is doing)
-  // while its peers dim, until the gate leaves. Refused, the latch lets go:
-  // the pressed button is marked failed, the reason sits under the buttons,
-  // and every answer can be pressed again (a proposal the hub can no longer
-  // apply is still denied from here).
+  // once and only when the hub can take it. The press is the answer: the ask
+  // leaves the list at once and the next comes forward (asks.svelte.ts
+  // `answerAsk`). An answer that is out (`out`) latches the card from the
+  // instant it is pressed — a double-tap, or an Enter after a click, cannot
+  // answer twice, while it goes — and every path refuses while the hub is
+  // unreachable, so the card waits, and is live again the moment it is. A
+  // session's machine that is away holds back only what is done on it
+  // (`needsMachine`). Refused, the ask is back and the latch lets go: the
+  // pressed button is marked failed, the reason sits under the buttons, and
+  // every answer can be pressed again (a proposal the hub can no longer
+  // apply is still denied from here). A take-over alone pends, the browser
+  // it opens being where the person goes next.
   const row = $derived(boardStore.instanceIndex.byId.get(request.instanceId));
   /**
    * A take-over or a sign-in is made on the session's machine, so it waits
@@ -698,13 +696,9 @@
     sent.commandId = onanswer(permissionAnswer(request, kind));
   }
 
-  /** A button's part in the answer: pending while its answer is out, and the rest dimmed. */
-  const pendingOf = (choice: AnswerPress): boolean =>
-    out && sent.pressed === choice;
+  /** The button whose answer the hub refused. */
   const failedOf = (choice: AnswerPress): boolean =>
     !out && sent.pressed === choice && refused !== null;
-  const disabledOf = (choice: AnswerPress): boolean =>
-    out ? !pendingOf(choice) : !reachable;
 
   let card = $state<HTMLElement | null>(null);
   let body = $state<HTMLElement | null>(null);
@@ -835,7 +829,6 @@
     optional={isAnswered(q)}
     own={draft.own(q.question)}
     sends={pressAnswers}
-    sending={pendingOf("answer")}
     to={reader}
     value={others[q.question] ?? ""}
   />
@@ -1024,23 +1017,21 @@
         <ActRow
           likely={{
             "data-browser-take": true,
-            disabled: disabledOf("allow"),
+            disabled: !(sent.taking || answerable),
             failed: sent.takeRefused !== null,
             icon: IconInteract,
             label: askWords.takeOver,
             onclick: takeOver,
-            pending: pendingOf("allow"),
+            pending: sent.taking,
             pendingLabel: "Taking over…",
           }}
           other={{
             "data-browser-deny": true,
-            disabled: disabledOf("deny"),
+            disabled: !answerable,
             failed: failedOf("deny"),
             icon: IconClose,
             label: DENY,
             onclick: denyBrowser,
-            pending: pendingOf("deny"),
-            pendingLabel: "Denying…",
           }}
         />
       </div>
@@ -1312,13 +1303,14 @@
           <Button
             primary={permanent ? undefined : primary}
             fit="prompt-wide"
-            disabled={disabledOf("answer") ||
-              !(out || (isAnswered(questions[current]) && !filesOnWay))}
+            disabled={!(
+              answerable &&
+              isAnswered(questions[current]) &&
+              !filesOnWay
+            )}
             failed={failedOf("answer")}
             label={step}
             onclick={goOn}
-            pending={pendingOf("answer")}
-            pendingLabel="Answering…"
             size="sm"
           />
           {#if current > 0}
@@ -1511,23 +1503,19 @@
         <ActRow
           likely={{
             "data-prompt-grant": true,
-            disabled: disabledOf("allow"),
+            disabled: !answerable,
             failed: failedOf("allow"),
             icon: IconTick,
             label: approveWord(request.toolName),
             onclick: () => answer("allow"),
-            pending: pendingOf("allow"),
-            pendingLabel: planAsk ? askWords.goingAhead : "Approving…",
           }}
           other={{
             "data-prompt-refuse": true,
-            disabled: disabledOf("deny"),
+            disabled: !answerable,
             failed: failedOf("deny"),
             icon: IconClose,
             label: DENY,
             onclick: () => answer("deny"),
-            pending: pendingOf("deny"),
-            pendingLabel: "Denying…",
           }}
           tone={presentation.destructive ? "plain" : "prominent"}
         />
@@ -1550,14 +1538,12 @@
                holds the card's one prominent button. -->
           <Button
             aria-describedby="{claimId}-standing"
-            disabled={disabledOf("always")}
+            disabled={!answerable}
             fit="prompt"
             failed={failedOf("always")}
             icon={IconShield}
             label={standing.button}
             onclick={() => answer("always")}
-            pending={pendingOf("always")}
-            pendingLabel="Allowing…"
             size="sm"
             margin="hang-start"
             variant="ghost"

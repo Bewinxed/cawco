@@ -31,7 +31,6 @@
     head,
     optional = false,
     sends = true,
-    sending = false,
     to,
   }: {
     /** The draft it is written in, the ask's. */
@@ -52,7 +51,6 @@
     optional?: boolean;
     /** The step has the field's own send; not where the card has a button for it. */
     sends?: boolean;
-    sending?: boolean;
     /** Who asked, whose skills "/" names. */
     to: Reader | null;
   } = $props();
@@ -156,7 +154,6 @@
       {optional}
       placeholder={{ full: hint, short: hint }}
       sends={sends ? "own" : "none"}
-      {sending}
       {to}
     />
   {/key}

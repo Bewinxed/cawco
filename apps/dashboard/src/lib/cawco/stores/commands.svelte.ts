@@ -69,7 +69,14 @@ import {
 import { routedToParent } from "../transcript/present";
 import { speakerName } from "../transcript/speaker";
 import type { Message } from "../types";
-import { asksStore, hearSettled } from "./asks.svelte";
+import {
+  answerAsk,
+  answerLanded,
+  answerRefused,
+  askAnswered,
+  asksStore,
+  hearSettled,
+} from "./asks.svelte";
 import {
   heldOf,
   instanceIndex,
@@ -88,6 +95,7 @@ import {
 import { detailsOpen } from "./session-detail.svelte";
 import {
   clearTurnPhase,
+  type SessionState,
   session,
   sessionsState,
   trackWorking,
@@ -101,7 +109,11 @@ export function takePermissionSettled(
   // and a read already on its way cannot bring it back.
   hearSettled(frame.requestId);
   const target = sessionsState.sessions[frame.instanceId];
-  const parked = target?.pending.find((p) => p.requestId === frame.requestId);
+  // One this tab answered left the list at the press: it is the one settled.
+  const parked =
+    target?.pending.find((p) => p.requestId === frame.requestId) ??
+    askAnswered(frame.requestId);
+  answerLanded(frame.requestId);
   // Off the list while what it asks about is changed, to be back under the
   // same id: what he had in it is kept, and a card in his hands stays up.
   if (frame.changing) {
@@ -406,10 +418,10 @@ export function noteCommandFailure(record: CommandRecord): void {
     return;
   }
   // A parked permission card renders its own refusal (`Couldn't send that
-  // answer.`) against the very command id it holds. It only does so while it
-  // is still on screen: answering removes the request from `pending`, so an
-  // answer that fails after the card has gone has no inline surface at all
-  // and is said over the composer of the session the card was drawn in:
+  // answer.`) against the very command id it holds. A refused answer puts
+  // its ask back (`answerRefused`, before this runs), so the card says it;
+  // one whose ask has gone some other way meanwhile has no inline surface at
+  // all and is said over the composer of the session the card was drawn in:
   // its own, or, for an ask parked under a proposal of its (a memory or
   // design proposal, `originInstanceId`), the session that proposed it.
   if (record.kind === "permission.answer") {
@@ -522,11 +534,12 @@ function rememberAnswerSurface(
  *   is the double report this rule exists to prevent, and it only works
  *   because the surface is now registered BEFORE the submit that can fail
  *   inside it; registered afterwards there was nothing here to find.
- * - STREAM. The answer's effect clears `pending` only once the hub has taken
- *   it, so a refused answer leaves the ask parked: the session's card and the
- *   Needs row (`answerFor`) both read the refusal off the record, and this
- *   returns true. It returns false only when the ask has gone some other way
- *   meanwhile, and then the composer's line is the report.
+ * - STREAM. The press takes the ask off `pending` and a refused answer puts
+ *   it back before the failure is noted, so the ask is parked again: the
+ *   session's card, the peek and the Needs row (`answerFor`) read the refusal
+ *   off the record, and this returns true. It returns false only when the
+ *   ask has gone some other way meanwhile, and then the composer's line is
+ *   the report.
  */
 function answerCardStillParked(record: CommandRecord): boolean {
   const surface = answerSurfaces.get(record.commandId);
@@ -578,6 +591,43 @@ const answers = new SvelteMap<string, string>();
 export function answerFor(requestId: string): CommandRecord | null {
   const commandId = answers.get(requestId);
   return commandId ? commandRecord(commandId) : null;
+}
+
+/** A call's row as it stood before this tab's Deny said denied on it, and the row that says so. */
+interface DeniedHere {
+  readonly stamped: Message;
+  readonly was: Message;
+}
+
+/**
+ * The call `toolCallId` answered Deny from this tab: its row says denied now
+ * (core `toolDenied`), as the hub's result will. Null with no row of it.
+ */
+function denyCall(target: SessionState, toolCallId: string): DeniedHere | null {
+  const was = target.blocks.find((block) => block.toolCallId === toolCallId);
+  if (!was) {
+    return null;
+  }
+  const stamped: Message = {
+    ...was,
+    metadata: { ...was.metadata, toolStatus: "error", toolDenied: true },
+  };
+  target.blocks = target.blocks.map((block) =>
+    block === was ? stamped : block
+  );
+  place(target);
+  return { was, stamped };
+}
+
+/** The Deny was refused: the row is as it was, unless the hub has said more of it since. */
+function undenyCall(target: SessionState, { was, stamped }: DeniedHere): void {
+  if (!target.blocks.includes(stamped)) {
+    return;
+  }
+  target.blocks = target.blocks.map((block) =>
+    block === stamped ? was : block
+  );
+  place(target);
 }
 
 /**
@@ -1442,28 +1492,38 @@ function streamEffectsFor(
       };
     }
     case "permission.answer": {
-      const { requestId } = request.intent;
-      // The ask stands, its pressed answer pending, until the hub has taken
-      // the answer; refused, it stands still, the refusal under its buttons
-      // (the session's card, the Needs row), and can be answered again.
+      const { requestId, result } = request.intent;
+      // The press is the answer (asks.svelte.ts `answerAsk`): the ask leaves
+      // every screen now, the next coming forward, and a call answered Deny
+      // says denied on its row. Refused, the ask stands again where it
+      // stood, the refusal under its buttons (Prompt `refused`), and can be
+      // answered again; its row is as the hub last said.
+      let denied: DeniedHere | null = null;
       return {
+        submitted: () => {
+          const ask = answerAsk(requestId);
+          if (ask?.toolUseId && result.behavior === "deny") {
+            denied = denyCall(target, ask.toolUseId);
+          }
+        },
         settled: (stage) => {
           const elsewhere = answeredWhileOurs.get(requestId);
           answeredWhileOurs.delete(requestId);
-          if (stage === "failed") {
-            // The hub refused ours after the ask settled: another device's
-            // answer won, and the line says what won and where. A socket
-            // that dropped with ours out leaves it unknown whose won, so
-            // nothing is said of it.
-            if (elsewhere && commandRecord(commandId)?.refusedByHub) {
-              addNote(target, elsewhere);
-            }
+          if (stage !== "failed") {
+            answerLanded(requestId);
             return;
           }
-          target.pending = target.pending.filter(
-            (p) => p.requestId !== requestId
-          );
-          trackWorking(target);
+          if (denied) {
+            undenyCall(target, denied);
+          }
+          answerRefused(requestId);
+          // The hub refused ours after the ask settled: another device's
+          // answer won, and the line says what won and where. A socket
+          // that dropped with ours out leaves it unknown whose won, so
+          // nothing is said of it.
+          if (elsewhere && commandRecord(commandId)?.refusedByHub) {
+            addNote(target, elsewhere);
+          }
         },
       };
     }

@@ -24,9 +24,8 @@ export const askWords = {
   browserAskFrom: (who: string) => `${who} needs your help in the browser`,
   /** A browser ask's field: the person's words for the agent, sent with their answer. */
   noteFor: (who: string) => `Note for ${who}…`,
-  /** A plan's yes: the agent leaves plan mode and starts on it, and while it goes. */
+  /** A plan's yes: the agent leaves plan mode and starts on it. */
   goAhead: "Go ahead",
-  goingAhead: "Going ahead…",
   /** A browser ask, as Needs you names its kind. */
   browserAsk: "Browser ask",
   /** The clip or the design a question shows, as the press that opens it. */

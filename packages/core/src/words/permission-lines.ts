@@ -108,8 +108,7 @@ export const standingGrantLine = (
 };
 
 /** Claude Code's call that puts its plan to the person before the work starts. */
-export const isPlanAsk = (toolName: string): boolean =>
-  toolName === "ExitPlanMode";
+const isPlanAsk = (toolName: string): boolean => toolName === "ExitPlanMode";
 
 /** A permission's yes, and a proposed action's. */
 export const APPROVE = "Approve";
