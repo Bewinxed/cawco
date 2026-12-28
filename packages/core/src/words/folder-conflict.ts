@@ -305,6 +305,11 @@ export const folderConflictWords = {
           : [
               "Where the folder's version should stand, or both merged, write that at its path. Where yours should take the folder's place, a deletion too, name the path in finish_item's `replace`. Handing in the same version again settles nothing. What you replace is saved in a carry first.",
             ]),
+        ...(conflicts.length > 1
+          ? [
+              "A folder named in `replace` stands for each of these files that is in it.",
+            ]
+          : []),
       ].join(" "),
       folderConflictWords.versions(conflicts, folder),
     ].join("\n\n");
@@ -408,12 +413,12 @@ export const folderConflictWords = {
           `### ${pathWords(each.path)}\n\n${each.again ? `Someone else ${isGone(each) ? "deleted" : "changed"} it in ${folder} again since you were last shown it.\n\n` : ""}In ${folder} now:${isGone(each) && isUnsure(each) ? " no such file" : versionWords(each.yours)}\n\nYours:${versionWords(each.delegate)}${modesWords(each, folder)}`
       )
       .join("\n\n"),
-  /** What a workspace made again says of them: nothing when there is none. */
+  /** What a workspace made again says of them, each by its name: its next landing shows both versions. Nothing when there is none. */
   putBack: (
     conflicts: readonly WorkspaceConflict[] | undefined,
     folder: string
   ): string =>
     conflicts?.length
-      ? ` ${since(conflicts, folder)} Yours is what you see at the path, and the folder stays as it is. Both versions are below.\n\n${folderConflictWords.versions(conflicts, folder)}\n`
+      ? ` ${since(conflicts, folder)} Yours is what you see at the path, and the folder stays as it is. finish_item shows you both versions of each, to settle there:${listed(conflicts.map(({ path }) => path))}\n`
       : "",
 };
