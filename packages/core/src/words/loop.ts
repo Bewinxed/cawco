@@ -2,20 +2,28 @@
  * A process's own loop, as its log says it (loop-watch.ts, and
  * loop-watch-worker.ts on a thread of its own): a stall once it ended, one
  * that lasts while it lasts, and the end of a process whose loop never came
- * back. `who` is whose loop: "agent", "hub".
+ * back.
  */
+
+/**
+ * Whose loop a line is about, by the thread it measured: the agent's main
+ * thread, the hub's, or the hub's views thread (hub views/worker.ts), whose
+ * loop is its own.
+ */
+export type LoopOwner = "agent" | "hub" | "views thread";
+
 export const loopWords = {
   /** A stall the loop's own tick found, once it ended. */
-  heldEnded: (who: string, ms: number) =>
+  heldEnded: (who: LoopOwner, ms: number) =>
     `[loop] the ${who}'s loop was held ${Math.round(ms)} ms`,
   /** A stall said from the watch's own thread while it lasts. */
-  heldNow: (who: string, seconds: number) =>
+  heldNow: (who: LoopOwner, seconds: number) =>
     `the ${who}'s loop has been held ${seconds} s and still is`,
   /** A loop that runs its timers and takes in nothing, said while it lasts. */
-  deafNow: (who: string, seconds: number) =>
+  deafNow: (who: LoopOwner, seconds: number) =>
     `the ${who}'s loop has taken in nothing for ${seconds} s (no socket, file or signal) while its timers run`,
   /** The end of a stall said while it lasted. */
-  answersAgain: (who: string, seconds: number) =>
+  answersAgain: (who: LoopOwner, seconds: number) =>
     `[loop] the ${who}'s loop answers again after ${seconds} s`,
   /**
    * The main thread on the CPU, with how its time since the last look went
@@ -37,7 +45,7 @@ export const loopWords = {
   /** The main thread blocked in the kernel outside any system call: a page fault. */
   noSyscall: () => "outside any system call (a page fault, or memory reclaim)",
   /** A hold under the watch's own saying, said once it ended, with what the looks during it read. */
-  heldSeen: (who: string, seconds: number) =>
+  heldSeen: (who: LoopOwner, seconds: number) =>
     `[loop] the ${who}'s loop was held about ${seconds} s; its main thread, as the watch's looks found it`,
   /** The main thread asleep in the kernel. */
   asleep: (
@@ -59,7 +67,7 @@ export const loopWords = {
   }) =>
     `${Math.round(spent.own / 1000)} s of it its own (its code, or a wait it asked for), ${Math.round((spent.kernel + spent.waiting + spent.blocked) / 1000)} s the machine's (${Math.round(spent.kernel / 1000)} s in the kernel for it: page faults, memory reclaim; ${Math.round(spent.waiting / 1000)} s waiting for a CPU; ${Math.round(spent.blocked / 1000)} s in uninterruptible sleep)`,
   /** A held loop whose own share has not reached its bound: when the process is ended. */
-  endsAtOwn: (who: string, seconds: number) =>
+  endsAtOwn: (who: LoopOwner, seconds: number) =>
     `the ${who} is ended once ${seconds} s of a hold are its own; the machine's time never counts`,
   /** The machine's pressure (Linux PSI, "some avg10"): the share of the last 10 s some task stalled on each. */
   pressure: (share: { cpu: number; io: number; memory: number }) =>
@@ -93,14 +101,20 @@ export const loopWords = {
     reads?: { mbPerSecond: number; perSecond: number };
     rssMb: number;
     top: string;
-    who: string;
+    who: LoopOwner;
   }) =>
     `[loop] the ${vitals.who}'s minute: delay p50 ${vitals.p50Ms} ms, p99 ${vitals.p99Ms} ms; CPU ${vitals.mainCpu === undefined ? "" : `main thread ${vitals.mainCpu}%, `}process ${vitals.processCpu}% of a core; ${vitals.reads ? `reads ${vitals.reads.perSecond}/s, ${vitals.reads.mbPerSecond} MB/s; ` : ""}heap ${vitals.heapMb} MB, resident ${vitals.rssMb} MB; held longest by ${vitals.top || "no named work"}${vitals.admission ? `; jobs merged ${vitals.admission.merged}, background ${vitals.admission.pausedMs > 0 ? `paused ${Math.round(vitals.admission.pausedMs / 1000)} s, ${vitals.admission.waiting} waiting` : "never paused"}` : ""}`,
+  /** A loop found late by its admission (hub scheduler.ts), which holds its background work back until the loop is under `resumesMs` late. */
+  late: (who: LoopOwner, ms: number, waiting: number, resumesMs: number) =>
+    `[loop] the ${who}'s loop ran ${Math.round(ms)} ms late: background work pauses (${waiting} waiting) until it is back under ${resumesMs} ms`,
+  /** That loop on time again, its background work let go on. */
+  onTime: (who: LoopOwner, pausedMs: number, waiting: number) =>
+    `[loop] the ${who}'s loop is back on time: background work resumes after ${Math.round(pausedMs / 1000)} s paused (${waiting} waiting)`,
   /** A CPU profile of the main thread begun, and why. */
-  profiling: (who: string, seconds: number, why: string) =>
+  profiling: (who: LoopOwner, seconds: number, why: string) =>
     `[loop] profiling the ${who}'s main thread for ${seconds} s (${why})`,
   /** A CPU profile written, and where. */
-  profiled: (who: string, path: string) =>
+  profiled: (who: LoopOwner, path: string) =>
     `[loop] the ${who}'s CPU profile is at ${path}: open it in Chrome DevTools' Performance panel, or speedscope.app`,
   /** Why a process profiled itself: its main thread was busy most of the last minute. */
   busyMinute: (percent: number) =>
@@ -116,10 +130,15 @@ export const loopWords = {
    * thread so its supervisor starts it again (systemd's `Restart=`,
    * launchd's `KeepAlive`): said once, as the last line it writes.
    */
-  ending: (who: string, seconds: number, ownSeconds: number) =>
+  ending: (who: LoopOwner, seconds: number, ownSeconds: number) =>
     `[loop] the ${who}'s loop has been held ${seconds} s, ${ownSeconds} s of it its own, past its bound: the ${who} is ended now (SIGKILL), and its service starts it again`,
   /** A phase of a process's start ended (core loop-watch.ts `phase`): how long it took, and how long since the process began. */
-  phaseEnded: (who: string, name: string, ms: number, sinceStartMs: number) =>
+  phaseEnded: (
+    who: LoopOwner,
+    name: string,
+    ms: number,
+    sinceStartMs: number
+  ) =>
     `[${who}] ${name}: done in ${(ms / 1000).toFixed(1)} s, ${(sinceStartMs / 1000).toFixed(1)} s since the process began`,
   /** What the process before this one kept as its watch ended it, said once as this one starts. */
   endedBefore: (who: string, at: string, seconds: number, read: string) =>

@@ -1,5 +1,6 @@
 import { clockSleepingOn } from "@cawco/core/effect/clock";
 import { doing } from "@cawco/core/loop-watch";
+import type { LoopOwner } from "@cawco/core/words/loop";
 import {
   Cause,
   Clock,
@@ -139,6 +140,8 @@ export interface HubLifetimeShape {
    * awaits it goes no further.
    */
   readonly sleep: (ms: number) => Promise<void>;
+  /** Whose loop it runs on, as every line about that loop says it. */
+  readonly who: LoopOwner;
 }
 
 /**
@@ -172,7 +175,8 @@ const named = (name: string, run: () => void) => {
   };
 };
 
-export const makeLifetime = (): HubLifetimeShape => {
+/** A lifetime on the thread it is made on; `who` is what its loop's lines call that thread. */
+export const makeLifetime = (who: LoopOwner): HubLifetimeShape => {
   const timers = new Set<HubTimer>();
   /**
    * Every fiber run or forked on the lifetime and not yet ended. Held here,
@@ -286,7 +290,8 @@ export const makeLifetime = (): HubLifetimeShape => {
       );
     },
     every,
-    jobs: makeScheduler({ after, every }),
+    who,
+    jobs: makeScheduler(who, { after, every }),
     cancel,
     fork: (name, effect) => {
       const fiber = start(name, effect);
@@ -355,5 +360,5 @@ export class HubLifetime extends Context.Service<
 >()("HubLifetime") {}
 
 export const HubLifetimeLayer = Layer.effect(HubLifetime)(
-  Effect.sync(makeLifetime)
+  Effect.sync(() => makeLifetime("hub"))
 );

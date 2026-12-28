@@ -80,7 +80,7 @@ import {
 } from "./loop-watch-shared";
 import { ownPid, signal } from "./signal-wall";
 import { unhandled } from "./unhandled";
-import { loopWords } from "./words/loop";
+import { type LoopOwner, loopWords } from "./words/loop";
 
 declare const self: Worker;
 
@@ -198,7 +198,7 @@ let shared: Float64Array | undefined;
 /** The memory the loop names the work it started last in. */
 let doingMemory: SharedArrayBuffer | undefined;
 /** Whose loop: "agent", "hub". */
-let who = "agent";
+let who: LoopOwner = "agent";
 /** When the loop is held past this, the process is ended ({@link endProcess}). */
 let end: LoopEnd | undefined;
 const sections = new Map<number, string>();

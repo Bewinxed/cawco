@@ -3,6 +3,7 @@
  * (loop-watch.ts `watchFromItsOwnThread`, loop-watch-worker.ts).
  */
 import { z } from "zod";
+import type { LoopOwner } from "./words/loop";
 
 /**
  * A hold whose own share reaches this ends its process (loop-watch-worker.ts:
@@ -44,7 +45,7 @@ export type WatchdogMessage =
       doing: SharedArrayBuffer;
       end?: LoopEnd;
       port: number;
-      who: string;
+      who: LoopOwner;
     }
   | { kind: "section"; id: number; name: string }
   | { kind: "state"; flying: string; phase: string };

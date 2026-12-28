@@ -1359,7 +1359,7 @@ export const createServer = (
   // The hub's own CPU profiles (core loop-profile.ts), written beside its
   // database and the loop watch's record (hub-loop.ts `loopRecord`).
   const profiler = createLoopProfiler({
-    who: "hub",
+    who: lifetime.who,
     dir: dirname(DB_PATH),
     sleep: lifetime.sleep,
   });

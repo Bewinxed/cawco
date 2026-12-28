@@ -40,7 +40,7 @@ import { detach } from "./detach";
 import { type NamedTime, syncSection, tallyNamedWork } from "./loop-watch";
 import { CLOCK_TICKS, threadStat } from "./loop-watch-shared";
 import { MINUTE_MS } from "./time";
-import { loopWords } from "./words/loop";
+import { type LoopOwner, loopWords } from "./words/loop";
 
 /** How long one profile samples. */
 const PROFILE_MS = 20_000;
@@ -67,11 +67,11 @@ const PROFILES_KEPT = 24;
 /** An ISO time's milliseconds, left out of a profile's name. */
 const MILLISECONDS = /\.\d+Z$/u;
 /** A profile's file name for `who`: its start, sortable. */
-const profileFile = (who: string): RegExp =>
+const profileFile = (who: LoopOwner): RegExp =>
   new RegExp(`^${who}-[\\d-]+T[\\d-]+Z\\.cpuprofile$`, "u");
 
 /** Where `who`'s profile begun at `at` is written, in `dir`. */
-const profilePath = (dir: string, who: string, at: Date): string =>
+const profilePath = (dir: string, who: LoopOwner, at: Date): string =>
   join(
     dir,
     `${who}-${at.toISOString().replaceAll(":", "-").replace(MILLISECONDS, "Z")}.cpuprofile`
@@ -104,7 +104,7 @@ export interface LoopProfiler {
 }
 
 /** The profiles of `who` in `dir` past the newest {@link PROFILES_KEPT}, let go. */
-const prune = async (dir: string, who: string): Promise<void> => {
+const prune = async (dir: string, who: LoopOwner): Promise<void> => {
   const named = profileFile(who);
   const profiles = (await readdir(dir))
     .filter((name) => named.test(name))
@@ -123,8 +123,8 @@ export const createLoopProfiler = ({
   sleep,
   busyProcessPercent,
 }: {
-  /** Whose loop: "hub", "agent". Names its files and its lines. */
-  who: string;
+  /** Whose loop. Names its files and its lines. */
+  who: LoopOwner;
   /** Where profiles are written: the process's own data dir. */
   dir: string;
   /** A wait the process's own lifetime ends (the hub's `lifetime.sleep`). */
@@ -312,7 +312,7 @@ export const loopMinute = ({
   every,
   admission,
 }: {
-  who: string;
+  who: LoopOwner;
   profiler: LoopProfiler;
   every: (name: string, ms: number, run: () => void) => () => void;
   admission?: () => { merged: number; pausedMs: number; waiting: number };

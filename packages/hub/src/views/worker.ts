@@ -40,7 +40,7 @@ const asking = createAsking<HubOps>((message) => say(message));
  * and a catalog's listing again run on it, and it closes as the thread
  * exits.
  */
-const lifetime = makeLifetime();
+const lifetime = makeLifetime("views thread");
 process.on("exit", () => lifetime.close());
 
 /** The promise edge of an ask of the hub's thread. */

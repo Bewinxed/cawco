@@ -116,14 +116,14 @@ export const watchHubLoop = (
   const stopTick = watchLoop((line) => console.warn(line), {
     held: profiler.held,
     lateMs: HUB_LATE_MS,
-    name: "hub",
+    name: lifetime.who,
   });
   const stopThread = watchFromItsOwnThread({
-    who: "hub",
+    who: lifetime.who,
     end: { afterMs: endAfterMs, record },
   });
   const stopMinute = loopMinute({
-    who: "hub",
+    who: lifetime.who,
     profiler,
     every: (name, ms, run) => {
       const timer = lifetime.every(name, ms, run);

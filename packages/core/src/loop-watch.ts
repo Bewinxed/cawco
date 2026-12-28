@@ -34,15 +34,15 @@ import {
   type WatchdogMessage,
 } from "./loop-watch-shared";
 import { standalone } from "./runtime";
-import { loopWords } from "./words/loop";
+import { type LoopOwner, loopWords } from "./words/loop";
 
 /** How often the loop is looked at. */
 const TICK_MS = 250;
 /** A tick this late found the loop held. Ours: four ticks, past any GC pause or burst of frames the agent should have. */
 const LATE_MS = 1000;
 
-/** Whose loop this is, as its lines say it: "agent", "hub". */
-let who = "agent";
+/** Whose loop this is, as its lines say it. */
+let who: LoopOwner = "agent";
 /** What the process is doing, as its startup and connection say. */
 let currentPhase = "starting";
 /** Work in flight, by kind. */
@@ -244,7 +244,7 @@ const WATCHDOG_URL = new URL(
  * beat each tick writes, and a byte it sends the echo opened here comes
  * back only while this loop takes in sockets. Unreferenced, as the echo
  * is: neither keeps the process from exiting. `who` names the loop in its
- * lines ("agent", "hub"); `end`, when given, ends the process once its loop
+ * lines; `end`, when given, ends the process once its loop
  * has been held that long ({@link LoopEnd}): its supervisor starts it again.
  *
  * The daemon starts it once its MCP gateway listens, never before: the echo
@@ -256,7 +256,7 @@ const WATCHDOG_URL = new URL(
  * registered.
  */
 export const watchFromItsOwnThread = (
-  options: { end?: LoopEnd; who?: string } = {}
+  options: { end?: LoopEnd; who?: LoopOwner } = {}
 ): (() => void) => {
   who = options.who ?? who;
   const shared = new Float64Array(new SharedArrayBuffer(3 * 8));
@@ -304,7 +304,7 @@ export const watchLoop = (
     held?: (ms: number) => void;
     lateMs?: number;
     /** Whose loop, as its lines say it. */
-    name?: string;
+    name?: LoopOwner;
   } = {}
 ): (() => void) => {
   const { held, lateMs = LATE_MS } = options;

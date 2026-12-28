@@ -27,10 +27,13 @@
  *   loop kept late by a person's and machines' work alone still gets its
  *   background done, slowly.
  *
- * It runs on the hub's lifetime (lifetime.ts): its turns and its sampler are
- * the lifetime's named timers, and they stop when it closes.
+ * It runs on a lifetime (lifetime.ts): its turns and its sampler are the
+ * lifetime's named timers, and they stop when it closes. The hub has two,
+ * its own thread's and its views thread's (views/worker.ts), each with a
+ * loop of its own: a line says whose loop it sampled.
  */
 import { syncSection } from "@cawco/core/loop-watch";
+import { type LoopOwner, loopWords } from "@cawco/core/words/loop";
 
 /** Whose wait a job serves, first first. */
 export type JobPriority = "person" | "machine" | "background";
@@ -66,7 +69,7 @@ export interface SchedulerShape {
   readonly want: (job: Job) => void;
 }
 
-/** The timers a scheduler runs on: the hub's lifetime's own. */
+/** The timers a scheduler runs on: its lifetime's own. */
 export interface SchedulerTimers {
   readonly after: (name: string, ms: number, run: () => void) => unknown;
   readonly every: (name: string, ms: number, run: () => void) => unknown;
@@ -87,13 +90,17 @@ interface Waiting extends Job {
 }
 
 /** A thrown job fails that job alone, said with its stack. */
-const jobFailed = (name: string, error: unknown): void => {
+const jobFailed = (who: LoopOwner, name: string, error: unknown): void => {
   console.error(
-    `[hub] the job "${name}" failed, and only it: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
+    `[${who}] the job "${name}" failed, and only it: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`
   );
 };
 
-export const makeScheduler = (timers: SchedulerTimers): SchedulerShape => {
+/** The admission of `who`'s loop: the thread it is made on, whose lateness it samples and says. */
+export const makeScheduler = (
+  who: LoopOwner,
+  timers: SchedulerTimers
+): SchedulerShape => {
   const queues = new Map<JobPriority, Map<string, Waiting>>(
     PRIORITIES.map((priority) => [priority, new Map()])
   );
@@ -140,7 +147,7 @@ export const makeScheduler = (timers: SchedulerTimers): SchedulerShape => {
     try {
       syncSection(name, job.run);
     } catch (error) {
-      jobFailed(job.name, error);
+      jobFailed(who, job.name, error);
     }
   };
 
@@ -187,7 +194,7 @@ export const makeScheduler = (timers: SchedulerTimers): SchedulerShape => {
       pausedAt = Date.now();
       pausedCounted = pausedAt;
       console.warn(
-        `[loop] the hub's loop ran ${Math.round(late)} ms late: background work pauses (${background.size} waiting) until it is back under ${LOOP_BUDGET_MS / 2} ms`
+        loopWords.late(who, late, background.size, LOOP_BUDGET_MS / 2)
       );
       return;
     }
@@ -196,9 +203,7 @@ export const makeScheduler = (timers: SchedulerTimers): SchedulerShape => {
       const paused = resumed - pausedAt;
       pausedMs += resumed - pausedCounted;
       pausedAt = undefined;
-      console.info(
-        `[loop] the hub's loop is back on time: background work resumes after ${Math.round(paused / 1000)} s paused (${background.size} waiting)`
-      );
+      console.info(loopWords.onTime(who, paused, background.size));
       if (background.size > 0) {
         owe();
       }
