@@ -22,6 +22,8 @@ export interface Step {
   at?: string;
   /** A hook changed the call before it ran: the hook, where its harness says which, and what the call was about as the agent made it, where that differs. */
   changed?: { by?: string; from?: string };
+  /** Its `error` was the person's Deny at its ask (core `BlockMetadata.toolDenied`). */
+  denied?: true;
   status: ToolCallStatus;
   /** The file's path, the command, the query, the URL: what the call was about. */
   target?: string;
@@ -74,6 +76,7 @@ const stepOf = (block: TranscriptBlock): Step => {
   return {
     tool: tool || meta.toolName || "a tool",
     status,
+    ...(meta.toolDenied ? { denied: true as const } : {}),
     ...(target && target !== sentence.label ? { target } : {}),
     ...(changed
       ? {

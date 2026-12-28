@@ -1194,6 +1194,9 @@ public enum Words {
         /// After a tool call's sentence, when it failed.
         public static let callFailed = "failed"
 
+        /// After a tool call's sentence, when the person denied it at its ask.
+        public static let callDenied = "denied"
+
         /// On a call a hook changed before it ran: the hook, null where its harness doesn't say which.
         public static func changedBy(hook: String?) -> String {
             "Changed by \(hook ?? "a hook")"

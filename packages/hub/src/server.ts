@@ -9674,6 +9674,7 @@ export const createServer = (
     },
     commands: (instanceId) => db.instanceCommands(instanceId) ?? undefined,
     cuts: (instanceId) => db.turnCuts.of(instanceId),
+    denied: (instanceId, toolId) => db.asks.denied(instanceId, toolId),
     deleting: (instanceId) => deletesSession(db.endIntentOf(instanceId)),
     tooling: (instanceId) => db.instanceTooling(instanceId) ?? undefined,
     inCall: (instanceId) => {

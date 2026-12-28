@@ -114,6 +114,8 @@ export type BlockBase = Omit<TranscriptBlock, "type" | "content">;
 export interface ToolResult {
   /** What cut the call mid-run, when CawCo did ({@link import("./turn-cuts").TurnCut}); `result` then says so. */
   cutBy?: string;
+  /** Its call's ask was answered Deny ({@link BlockMetadata.toolDenied}). */
+  denied?: true;
   images?: Array<{ mediaType: string; src: string }>;
   isError: boolean;
   /**
@@ -2165,6 +2167,7 @@ export function applyToolResult(
     structuredContent,
     questionResult,
     cutBy,
+    denied,
     record,
   }: ToolResult
 ): TranscriptBlock | null {
@@ -2202,6 +2205,7 @@ export function applyToolResult(
     ...(record ? { resultRecord: record } : {}),
     toolStatus: isError ? "error" : "success",
     ...(cutBy ? { toolCut: cutBy } : {}),
+    ...(denied && isError ? { toolDenied: true as const } : {}),
     ...(questionResult ? { toolUseResult: questionResult } : {}),
     ...(spawned
       ? { delegateInstanceId: spawned.id, delegateTitle: spawned.title }

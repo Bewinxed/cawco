@@ -124,6 +124,8 @@ export interface TranscriptPorts {
    * delete): what its process still says as it goes is no transcript of it.
    */
   readonly deleting: (instanceId: string) => boolean;
+  /** Whether `instanceId`'s call `toolId` was denied at its ask (db asks.ts `denied`). */
+  readonly denied: (instanceId: string, toolId: string) => boolean;
   /** Whether a dashboard follows the session's stream. */
   readonly followed: (instanceId: string) => boolean;
   /** The session's stream head: the seq a page is consistent with. */
@@ -496,6 +498,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       builder.carryTooling(tooling);
     }
     builder.carryCuts(ports.cuts(instanceId));
+    builder.carryDenials((toolId) => ports.denied(instanceId, toolId));
     if (ports.inCall(instanceId) && !ports.rewinding(instanceId)) {
       builder.runTurn();
     }

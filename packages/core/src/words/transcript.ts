@@ -5,6 +5,8 @@
 export const transcriptWords = {
   /** After a tool call's sentence, when it failed. */
   callFailed: "failed",
+  /** After a tool call's sentence, when the person denied it at its ask. */
+  callDenied: "denied",
   /** On a call a hook changed before it ran: the hook, null where its harness doesn't say which. */
   changedBy: (hook: string | null) => `Changed by ${hook ?? "a hook"}`,
   /** That hook's own field in the call's opened row, where its name stands whole. */

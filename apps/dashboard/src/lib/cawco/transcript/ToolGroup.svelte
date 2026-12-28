@@ -502,11 +502,17 @@
           ><ChangedBadge {changed} /></span
         >
       {/if}
+      <!-- A call the person denied says so, their own answer; any other
+           error says failed. Both in the secondary ink: neither waits on
+           anyone. -->
       {#if d.failed}
         <span
-          data-slot="failed"
+          data-slot={m.metadata?.toolDenied ? "denied" : "failed"}
           class="flex-none font-normal text-tx-2"
-          in:factIn>{transcriptWords.callFailed}</span
+          in:factIn
+          >{m.metadata?.toolDenied
+            ? transcriptWords.callDenied
+            : transcriptWords.callFailed}</span
         >
       {/if}
       <!-- One chain, so a fact arriving with its result fades in (Svelte plays

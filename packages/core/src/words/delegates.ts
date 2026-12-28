@@ -29,6 +29,8 @@ export const delegatePeekWords = {
     `changed by ${hook ?? "a hook"}${from === null ? "" : ` from ${from}`}`,
   /** A step that ended in an error. */
   failed: "failed",
+  /** A step whose call was denied at its ask. */
+  denied: "denied",
   /** A step whose result has not landed. */
   running: "running",
   /** More steps than the answer names. */

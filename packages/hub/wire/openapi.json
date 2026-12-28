@@ -43717,6 +43717,11 @@
             "description": "What cut the call mid-run, when CawCo did (core turn-cuts.ts): \"your\nStop\", a machine's pause. `toolResult` then says so, in place of the\nharness's \"rejected\" or \"aborted\", which no answer of the person's was.\nOn a `ui.interrupted` line, the cut that line is.",
             "type": "string"
           },
+          "toolDenied": {
+            "description": "The call's ask was answered Deny (hub db asks.ts `denied`): `toolStatus`\nis `error`, and the row says denied, the person's own answer, where any\nother error says failed.",
+            "const": true,
+            "type": "boolean"
+          },
           "toolDiff": {
             "description": "The unified file diff returned by an apply_patch call.",
             "type": "string"

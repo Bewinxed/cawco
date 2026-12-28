@@ -245,7 +245,7 @@ const stepCall = ({ changed, target, tool }: Step): string =>
 /** One step as a line: its call, and how it ended. */
 const stepLine = (step: Step, now: number): string => {
   const ended = {
-    error: ` · ${peek.failed}`,
+    error: ` · ${step.denied ? peek.denied : peek.failed}`,
     pending: ` · ${peek.running}`,
     success: "",
   }[step.status];

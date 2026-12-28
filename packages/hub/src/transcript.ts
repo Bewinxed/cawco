@@ -433,6 +433,8 @@ export class TranscriptBuilder {
   private interruptedAt = Number.NEGATIVE_INFINITY;
   /** The turns CawCo cut, and why (turn-cuts.ts): what each ended says its cause. */
   private cuts: TurnCut[] = [];
+  /** Whether the call `toolId` was denied at its ask (hub db asks.ts `denied`). */
+  private denied: (toolId: string) => boolean = () => false;
   private readonly now: () => number;
 
   /* The change being built: emitted together at the end of one apply. */
@@ -961,7 +963,7 @@ export class TranscriptBuilder {
           );
           continue;
         }
-        applyToolResult(sink, this.throughCut(result));
+        applyToolResult(sink, this.asSaid(result));
         // The Task call's own tool_result is the authoritative end of its branch.
         const branch = branches.get(result.toolId);
         if (!branch) {
@@ -1040,6 +1042,22 @@ export class TranscriptBuilder {
    */
   carryCuts(cuts: readonly TurnCut[]): void {
     this.cuts = [...cuts, ...this.cuts];
+  }
+
+  /** Where to read which of this session's calls were denied at their ask. */
+  carryDenials(denied: (toolId: string) => boolean): void {
+    this.denied = denied;
+  }
+
+  /**
+   * `result` as CawCo knows it ended: by a cut ({@link throughCut}), or by
+   * the person's Deny at its ask, which the harness reports as any error.
+   */
+  private asSaid(result: ToolResult): ToolResult {
+    const cut = this.throughCut(result);
+    return cut === result && result.isError && this.denied(result.toolId)
+      ? { ...result, denied: true }
+      : cut;
   }
 
   /**
@@ -1775,7 +1793,7 @@ export class TranscriptBuilder {
     }
     this.redrawCall(branch, result.toolId, (held) => {
       const next = { ...held };
-      applyToolResult([next], this.throughCut(result));
+      applyToolResult([next], this.asSaid(result));
       return next;
     });
     // The Task call's own result is the authoritative end of its branch, and

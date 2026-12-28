@@ -92,6 +92,12 @@ export interface AsksDb {
     id: string,
     end: { at: number; said?: string; failed?: string }
   ) => AskRecord | undefined;
+  /**
+   * Whether `instanceId`'s call `toolUseId` was denied at its ask: a permit
+   * or an approve ask that gated it (its kept `toolUseId`) was answered Deny.
+   * A question passed by is no denial.
+   */
+  readonly denied: (instanceId: string, toolUseId: string) => boolean;
   /** The ask `id`; undefined when there is none, or its row does not read as one. */
   readonly get: (id: string) => AskRecord | undefined;
   /**
@@ -541,6 +547,20 @@ export const asksDb = (db: BunSQLiteDatabase): AsksDb => {
         const ask = row && recordOf(row);
         return ask?.state === "open" ? put({ ...ask, back }) : undefined;
       }),
+    denied: (instanceId, toolUseId) =>
+      db
+        .select({ id: asks.id })
+        .from(asks)
+        .where(
+          and(
+            eq(asks.instanceId, instanceId),
+            eq(asks.answerBehavior, "deny"),
+            inArray(asks.kind, ["permit", "approve"]),
+            sql`json_extract(${asks.kept}, '$.toolUseId') = ${toolUseId}`
+          )
+        )
+        .limit(1)
+        .get() !== undefined,
     blockQuestionsOf: (instanceId) =>
       readable(
         db

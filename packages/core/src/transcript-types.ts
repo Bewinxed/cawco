@@ -201,6 +201,12 @@ export interface BlockMetadata {
    * On a `ui.interrupted` line, the cut that line is.
    */
   toolCut?: string;
+  /**
+   * The call's ask was answered Deny (hub db asks.ts `denied`): `toolStatus`
+   * is `error`, and the row says denied, the person's own answer, where any
+   * other error says failed.
+   */
+  toolDenied?: true;
   /** The unified file diff returned by an apply_patch call. */
   toolDiff?: string;
   toolId?: string;
