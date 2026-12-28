@@ -1076,8 +1076,13 @@ export function bootStage(
     }
   });
 
-  /** The component threw as it mounted: its card (fault.ts) in the drawing's place. */
-  function faulted(target: Target, error: PageError): void {
+  /** `target` isn't drawn, for `error`: its card (fault.ts) in the drawing's place, headed `title`: the component threw as it mounted, unless said otherwise. `why`, the whole of it in one line. */
+  function faulted(
+    target: Target,
+    error: PageError,
+    title = words.mountFailed(target.section.name),
+    why = `${title}: ${error.message}`
+  ): void {
     clearFault();
     frame.hidden = true;
     const card = page.failedCard(
@@ -1086,13 +1091,11 @@ export function bootStage(
       {
         again: () => page.quietly(queue(() => show(target))),
         story: target.story.name,
+        title,
       }
     );
     canvas.append(card);
-    fault = {
-      card,
-      why: `${words.mountFailed(target.section.name)}: ${error.message}`,
-    };
+    fault = { card, why };
     ground();
     cardRead.observe(card);
     tell(STAGE_FAULT, { on: target.ref, message: error.message });
@@ -1211,16 +1214,20 @@ export function bootStage(
     }
   }
 
-  /** `target` stood as its story leaves it ({@link openPlayed}), for a person: a play that fails says so in the drawing's place, as a story that throws does. */
+  /** `target`'s play failed with `error`: said by its story's name in the drawing's place, as a story that throws is, for its state never came. */
+  function playStopped(target: Target, error: unknown): void {
+    const said = pageError(error, page.root, page.base);
+    const { name } = target.story;
+    const why = words.playThrew(name, said.message);
+    faulted(target, { ...said, message: why }, words.playStopped(name), why);
+  }
+
+  /** `target` stood as its story leaves it ({@link openPlayed}), for a person. */
   async function show(target: Target, top = true): Promise<void> {
     try {
       await openPlayed(target, top);
     } catch (error) {
-      const said = pageError(error, page.root, page.base);
-      faulted(target, {
-        ...said,
-        message: words.playThrew(target.story.name, said.message),
-      });
+      playStopped(target, error);
     }
   }
 
@@ -1728,6 +1735,9 @@ export function bootStage(
         // Its document went as it played: the state asked for is what is drawn in the one that comes (`shown`), without its move.
         live = { ...live, ...target };
         return { move: null };
+      }
+      if (play) {
+        playStopped(target, error);
       }
       const said = isA(error, "Error") ? error : new Error(String(error));
       return {

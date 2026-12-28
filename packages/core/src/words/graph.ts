@@ -415,6 +415,8 @@ export const graphWords = {
   /** A story's play stopped before the state it plays to: `said` as {@link storyThrew}'s. */
   playThrew: (story: string, said: string) =>
     `the play of ${story} stopped${said ? `: ${said}` : "."}`,
+  /** A story's play stopped: the title where its state would stand. */
+  playStopped: (story: string) => `The play of ${story} stopped`,
   tryAgain: "Try again",
   /** A Preview names stories no states file of its canvas holds, said in the Preview's place. */
   storiesMissing: (canvas: string, missing: readonly string[]) =>

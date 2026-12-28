@@ -1143,7 +1143,7 @@ function framePage(
   function failedCard(
     section: Section,
     { error, frame: code, kind }: SectionFailure,
-    over?: { again: () => void; story: string }
+    over?: { again: () => void; story: string; title: string }
   ): HTMLElement {
     const again = () => {
       if (sharedFailed || built || !frame || frame.gone) {
@@ -1161,9 +1161,7 @@ function framePage(
       error,
       file: section.file,
       figure: kind === "missing" ? PAGE_MISSING : PAGE_FAILED,
-      title: over
-        ? graphWords.mountFailed(section.name)
-        : graphWords.sectionFailed[kind](section.name),
+      title: over?.title ?? graphWords.sectionFailed[kind](section.name),
       told: toldFrom(over ? [fileStoryRef(section.file, over.story)] : []),
     });
     card.dataset.cawcoFile = section.file;

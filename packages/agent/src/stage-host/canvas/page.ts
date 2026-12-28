@@ -883,7 +883,7 @@ export interface Page {
   failedCard: (
     section: Section,
     failure: SectionFailure,
-    over?: { again: () => void; story: string }
+    over?: { again: () => void; story: string; title: string }
   ) => HTMLElement;
   readonly files: string[];
   /** Whether story `story` of `section` is drawn as tall as its screen. */
