@@ -14,12 +14,19 @@
  * following a redirect itself, and signs in only to its API hosts. A process
  * that speaks to the socket by hand goes out the same way, and the token
  * stays on this side.
+ *
+ * A write it signs is judged first, as a push at the git door is
+ * (github-judge.ts): one that puts commits on a branch goes on as it was
+ * judged, or is refused in words that gh prints. A read is not, as a fetch
+ * is not.
  */
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { workspaceDoorDir } from "@cawco/core/paths/workspace";
+import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import { Effect, Exit, Scope } from "effect";
 import { runPromise, runSync } from "./daemon-runtime";
+import { judgedWrite } from "./github-judge";
 import { hostGhToken } from "./host-gh";
 import { socketPlace } from "./tool-door";
 
@@ -31,7 +38,7 @@ export const githubDoorOf = (id: string): string =>
 const FORWARDED =
   /^(?:(?:api|uploads|codeload)\.)?github\.com$|\.githubusercontent\.com$/u;
 
-/** Request headers never forwarded: the placeholder login, the hop's own. */
+/** Request headers never forwarded: the placeholder login, the hop's own, and one that has GitHub take a call for another than it is judged as. */
 const DROPPED_REQUEST = [
   "authorization",
   "host",
@@ -39,6 +46,7 @@ const DROPPED_REQUEST = [
   "content-length",
   "accept-encoding",
   "proxy-authorization",
+  "x-http-method-override",
 ];
 /** Answer headers that describe the hop, not the body handed back (fetch has decoded it). */
 const DROPPED_ANSWER = [
@@ -56,25 +64,33 @@ const GITHUB_API: ReadonlySet<string> = new Set([
 /** A `:port` after a host. */
 const PORT = /:\d+$/u;
 
-/** The request sent on to `host`: the placeholder login dropped, the host's token on an API host, no redirect followed. */
+/** A request that only reads. */
+const isRead = ({ method }: Request): boolean =>
+  method === "GET" || method === "HEAD";
+
+/** The request sent on to `host`: the placeholder login dropped, the host's token on an API host, no redirect followed; with `judged` for its body and no query, where it has one. */
 const forward = async (
   request: Request,
   host: string,
   url: URL,
-  token: string | undefined
+  token: string | undefined,
+  judged?: string
 ): Promise<Response> => {
   const headers = new Headers(request.headers);
   for (const name of DROPPED_REQUEST) {
     headers.delete(name);
   }
-  if (token && GITHUB_API.has(host)) {
+  if (token) {
     headers.set("authorization", `token ${token}`);
   }
-  const reads = request.method === "GET" || request.method === "HEAD";
-  const answer = await fetch(`https://${host}${url.pathname}${url.search}`, {
+  if (judged !== undefined) {
+    headers.set("content-type", "application/json; charset=utf-8");
+  }
+  const search = judged === undefined ? url.search : "";
+  const answer = await fetch(`https://${host}${url.pathname}${search}`, {
     method: request.method,
     headers,
-    body: reads ? undefined : request.body,
+    body: isRead(request) ? undefined : (judged ?? request.body),
     redirect: "manual",
   });
   const out = new Headers(answer.headers);
@@ -88,28 +104,49 @@ const forward = async (
   });
 };
 
-/** One request through the door: forwarded with the host's token to a GitHub host, refused for any other. */
-const serve = async (request: Request): Promise<Response> => {
+/** What the door itself answers, in GitHub's form, so that gh prints it. */
+const refusal = (message: string, status = 403): Response =>
+  Response.json({ message }, { status });
+
+/** One request through the door: forwarded to a GitHub host, with the host's token to its API once it is judged; refused for any other. */
+const serve = async (
+  workspace: WorkspaceRef,
+  request: Request
+): Promise<Response> => {
   const url = new URL(request.url);
   const host = (request.headers.get("host") ?? url.host)
     .replace(PORT, "")
     .toLowerCase();
   if (!FORWARDED.test(host)) {
-    return Response.json(
-      {
-        message: `cawco: ${host} is not GitHub, so this workspace's GitHub door does not reach it.`,
-      },
-      { status: 403 }
+    return refusal(
+      `cawco: ${host} is not GitHub, so this workspace's GitHub door does not reach it.`
     );
   }
-  return forward(request, host, url, await hostGhToken());
+  const token = GITHUB_API.has(host) ? await hostGhToken() : undefined;
+  if (token === undefined || isRead(request)) {
+    return forward(request, host, url, token);
+  }
+  const judged = await runPromise(
+    judgedWrite(workspace, token, {
+      method: request.method,
+      text: () => request.text(),
+      url,
+    }),
+    { signal: request.signal }
+  );
+  return judged.kind === "refused"
+    ? refusal(judged.why)
+    : forward(request, host, url, token, judged.body);
 };
 
 /** Each workspace's door, by its id: the scope that holds its listener. */
 const doors = new Map<string, Scope.Closeable>();
 
-/** Serves workspace `id`'s GitHub door, once per agent: a socket an earlier agent left is replaced. */
-export const openGithubDoor = async (id: string): Promise<void> => {
+/** Serves `workspace`'s GitHub door, once per agent: a socket an earlier agent left is replaced. */
+export const openGithubDoor = async (
+  workspace: WorkspaceRef
+): Promise<void> => {
+  const { id } = workspace;
   if (doors.has(id)) {
     return;
   }
@@ -124,12 +161,10 @@ export const openGithubDoor = async (id: string): Promise<void> => {
         Bun.serve({
           unix: path,
           fetch: (request) =>
-            serve(request).catch((error: unknown) =>
-              Response.json(
-                {
-                  message: `cawco: this workspace's GitHub door could not reach GitHub: ${error instanceof Error ? error.message : String(error)}`,
-                },
-                { status: 502 }
+            serve(workspace, request).catch((error: unknown) =>
+              refusal(
+                `cawco: this workspace's GitHub door could not reach GitHub: ${error instanceof Error ? error.message : String(error)}`,
+                502
               )
             ),
         })

@@ -15,7 +15,13 @@ export const gitDoorWords = {
   /** A push or a landing from the history CawCo's repository had before its rewrite (core rewritten-history.ts). */
   oldHistory:
     "this clone stands on CawCo's history from before its rewrite on 27 December 2026, which must not go back on origin. Nothing was pushed, and the work here is safe. The clone has to be moved to the new history first: tell the session that started yours",
+  /** A call to GitHub's API that would put such a commit on a branch (agent github-judge.ts). */
+  oldHistoryCall: (call: string) =>
+    `cawco: ${call} was not sent to GitHub: the commit it puts on a branch stands on CawCo's history from before its rewrite on 27 December 2026, which must not go back on origin. Its work has to be moved to the new history first: tell the session that started yours`,
   /** A push that would bring back a file the rewrite took out. */
   takenOut:
     "it would bring back a file that was taken out of CawCo's history on 27 December 2026. Nothing was pushed. The commits were made before the rewrite: tell the session that started yours",
+  /** A call to GitHub's API that would. */
+  takenOutCall: (call: string) =>
+    `cawco: ${call} was not sent to GitHub: it would bring back a file that was taken out of CawCo's history on 27 December 2026. Leave that file out, in the call or in a new commit, then try again`,
 };

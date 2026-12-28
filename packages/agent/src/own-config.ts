@@ -7,8 +7,9 @@
  * is made from git's index, with no file written. So every commit a workspace
  * made is judged where it comes to count: before this host checks it out (a
  * workspace cut again, workspace.ts `createNow`; one put at another's commit,
- * `workspaceAt`; a landing's move, hub-command.ts), and before the git door
- * sends it (hub-git.ts).
+ * `workspaceAt`; a landing's move, hub-command.ts), before the git door
+ * sends it (hub-git.ts), and before the GitHub door sends a call that puts it
+ * on a branch there (github-judge.ts).
  *
  * What it is judged by is this host's own: origin's default branch as the
  * object pool holds it, which no session writes. A workspace's own repository
@@ -181,8 +182,8 @@ const firstOf = (
   return named.length > 0 ? named : paths;
 };
 
-/** An object's id over its content, by git's rule. */
-const idOf = (content: Buffer, like: string): string =>
+/** An object's id over its content, by git's rule: in the object format of the id `like`. */
+export const idOf = (content: Buffer, like: string): string =>
   new Bun.CryptoHasher(like.length === 40 ? "sha1" : "sha256")
     .update(`blob ${content.length}\0`)
     .update(content)
@@ -209,6 +210,30 @@ const mistoldIn = async (
       return !content || idOf(content, oid) !== oid;
     })
     .map(({ path }) => path);
+};
+
+/** The paths of config, by those to put back first, where a commit's tree has what none of the `trusted` ones has. */
+export type ConfigRule = (
+  tree: Tree,
+  trusted: readonly Tree[]
+) => readonly string[];
+
+/**
+ * The rule the commits of `workspace` are judged by, for those that are read
+ * elsewhere than in its repository. Undefined for one cut from no
+ * repository, a person's own folder among them: what it sends is judged
+ * nowhere.
+ */
+export const configRule = async (
+  workspace: WorkspaceRef
+): Promise<ConfigRule | undefined> => {
+  const record = await createRecordOf(workspace.id);
+  if (record?.origin === undefined && record?.pool === undefined) {
+    return;
+  }
+  const isNamed = namesOf(await rootConfigPaths(workspace));
+  return (tree, trusted) =>
+    firstOf(otherwiseIn(tree, trusted, isNamed), isNamed);
 };
 
 /** What the commits of a workspace are judged by. */

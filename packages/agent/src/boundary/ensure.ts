@@ -869,7 +869,7 @@ const armHookNow = async (
   await writeWhole(prefix, claudePrefixScript(id, held.exec), 0o755);
   await openToolDoor(id);
   await openGitDoor({ id, path: held.path });
-  await openGithubDoor(id);
+  await openGithubDoor({ id, path: held.path });
   await watchHost(id, held);
   const armed: Held = { ...held, claudeTmp, hook, policy, prefix };
   await writeWhole(
