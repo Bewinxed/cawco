@@ -39,8 +39,9 @@
  * itself for such a remote, runs the host's own git against it with the
  * host's own credential ({@link hostGitEnv}). Every push across the
  * network comes here too ({@link DOOR_PUSH}), on any host, and
- * goes on with the host's own credential. In a workspace whose origin only a
- * session named, the door reads with no credential ({@link DoorEnvs}). The door serves the workspace's
+ * goes on with the host's own credential. Any other URL than that origin, and
+ * an origin that only a session named, the door reads with no credential
+ * ({@link DoorEnvs}). The door serves the workspace's
  * own clone alone, by the repository its helper names. A workspace's gh
  * reaches GitHub's API through its GitHub door (github-door.ts) the same
  * way: on the host, signed in there.
@@ -1059,7 +1060,8 @@ const originLfsPins = async (
  * - `host`: a remote outside the hub, on any host and over any transport
  *   that crosses the network ({@link isNetworkRemote}), reached by the
  *   host's own git with the host's own credential, or with none to read
- *   where only a session named the origin ({@link DoorEnvs}). Its refs and objects are
+ *   what is not the clone's own origin, or only a session's word for it
+ *   ({@link DoorEnvs}). Its refs and objects are
  *   read, and a push goes on, carrying its large files to the repository it
  *   reaches (`origin`: whether that is the clone's own origin, whose LFS the
  *   clone names, or another, by its URL alone).
@@ -1067,9 +1069,20 @@ const originLfsPins = async (
  */
 type DoorTarget = { kind: "hub" } | { kind: "host"; origin: boolean };
 
+/** What a git URL may end in and still name the one repository: `/me/app`, `/me/app/`, `/me/app.git`. */
+const SPELLED_ENDS = /(?:\.git)?\/*$/u;
+
+/**
+ * `url` as every spelling of its repository is compared, whole: git sends the
+ * door each URL that begins as the origin does (`insteadOf`, git-config(1)), so
+ * for an origin `/me/app` it is asked for `/me/app-private` too, which is
+ * another repository.
+ */
+const asOneRemote = (url: string): string => url.replace(SPELLED_ENDS, "");
+
 const doorTarget = (ref: WorkspaceRef, url: string): DoorTarget => {
   const origin = originOf(ref.id, ref.path);
-  if (origin !== "" && url === origin) {
+  if (origin !== "" && asOneRemote(url) === asOneRemote(origin)) {
     if (isHubRemote(origin)) {
       return { kind: "hub" };
     }
@@ -1140,25 +1153,32 @@ const PORCELAIN_REF = /^([ +\-*=!])\t[^\t]*:([^\t]+)\t(.*)$/u;
 /**
  * What git runs in against a remote outside the hub. `pushes` carries this
  * machine's login for it ({@link hostGitEnv}, {@link withHostLogin}): a push is
- * judged before it goes. So does `reads`, but in a workspace whose origin only
- * a session named (core object-pool.ts `foreign`): there nothing is read but
- * what anyone may read, under whatever URL, as at its cut (git/hub-remote.ts
- * `originGitEnv`).
+ * judged before it goes. `reads` carries it for one remote alone, the clone's
+ * own origin where the person named that. Any other is a session's word: a URL
+ * that it asked the door for, and an origin that only a session named (core
+ * object-pool.ts `foreign`). `asStranger`: that one is read as anyone reads it
+ * (git/hub-remote.ts `originGitEnv`).
  */
 interface DoorEnvs {
-  readonly foreign: boolean;
+  readonly asStranger: boolean;
   readonly pushes: Record<string, string>;
   readonly reads: Record<string, string>;
 }
 
-/** {@link DoorEnvs} of the clone of `ref` for the remote at `url`. */
+/** {@link DoorEnvs} of the clone of `ref` for the remote at `url`; `isOrigin`, whether that is the clone's own. */
 const doorEnvsOf = async (
   ref: WorkspaceRef,
-  url: string
+  url: string,
+  isOrigin: boolean
 ): Promise<DoorEnvs> => {
-  const foreign = (await createRecordOf(ref.id))?.foreign === true;
+  const asStranger =
+    !isOrigin || (await createRecordOf(ref.id))?.foreign === true;
   const pushes = await withHostLogin(ref, url, await hostGitEnv());
-  return { foreign, pushes, reads: foreign ? originGitEnv(url, true) : pushes };
+  return {
+    asStranger,
+    pushes,
+    reads: asStranger ? originGitEnv(url, true) : pushes,
+  };
 };
 
 /**
@@ -1170,14 +1190,14 @@ const doorEnvsOf = async (
 const originLfsSides = (
   ref: WorkspaceRef,
   url: string,
-  { foreign, pushes, reads }: DoorEnvs
+  { asStranger, pushes, reads }: DoorEnvs
 ): { brings: LfsSide; sends: LfsSide } => {
   const sends = lfsSideOf(ref, async (declared) =>
     withGitConfig(pushes, await originLfsPins(url, declared))
   );
   const pins = lfsPins(lfsEndpointOf(url), false);
   return {
-    brings: foreign
+    brings: asStranger
       ? lfsSideOf(ref, () => Promise.resolve(withGitConfig(reads, pins)))
       : sends,
     sends,
@@ -1637,7 +1657,7 @@ const serveConnection = (ref: WorkspaceRef, socket: Socket): void => {
     // is made only for a command whose refs mark large files ({@link LfsSide}).
     const target =
       named.kind === "host"
-        ? { ...named, envs: await doorEnvsOf(ref, url) }
+        ? { ...named, envs: await doorEnvsOf(ref, url, named.origin) }
         : named;
     socket.write("ok\n");
     answered = true;
