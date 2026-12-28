@@ -20,6 +20,8 @@
   import { detach } from "@cawco/core/detach";
   import { chipVariants } from "#lib/components/ui/chip/index.js";
   import { IconFolder } from "#lib/icons.js";
+  import { failureWords } from "#lib/platform/hub-read.js";
+  import { deskAskOf } from "./caw-panel.svelte";
   import CawPanel from "./home/CawPanel.svelte";
   import { liveFeed } from "./home/caw-feed.svelte";
   import { liveAnswers } from "./home/chat-asks.svelte";
@@ -29,7 +31,6 @@
   import { projectsStore } from "./stores/projects.svelte";
   import type { HeldSend } from "./stores/session-start.svelte";
   import Composer from "./transcript/Composer.svelte";
-  import { ComposerDraft } from "./transcript/composer-draft.svelte";
   import { composerFleet } from "./transcript/composer-fleet";
   import { projectOfTab } from "./workspace/tabs";
   import { workspace } from "./workspace/workspace.svelte";
@@ -59,24 +60,21 @@
   const project = $derived(
     projectId && !homeInFront ? projectsStore.project(projectId) : null
   );
-  const draft = new ComposerDraft();
-  let sending = $state(false);
-  let refused = $state<string | undefined>(undefined);
+  const asking = $derived(project && deskAskOf(project.id));
 
   /**
    * The person's words to the project's Caw, the conversation that has them
-   * opened in front. Refused, they stand back in the field (`takeBack`).
+   * opened in front. Refused, they stand back in the field (`takeBack`) with
+   * why, whether or not the panel still stands.
    */
-  async function ask(text: string): Promise<void> {
-    if (!project) {
-      return;
-    }
-    sending = true;
-    refused = undefined;
+  async function ask(to: string, text: string): Promise<void> {
+    const said = deskAskOf(to);
+    said.sending = true;
+    said.refused = undefined;
     let held: HeldSend[] = [];
     try {
       await sendToCaw(
-        project.id,
+        to,
         text,
         {},
         undefined,
@@ -85,12 +83,12 @@
           held = withdrawn;
         }
       );
-      draft.settle();
+      said.draft.settle();
     } catch (error) {
-      takeBack(draft, text, {}, held);
-      refused = error instanceof Error ? error.message : String(error);
+      takeBack(said.draft, text, {}, held);
+      said.refused = failureWords(error);
     } finally {
-      sending = false;
+      said.sending = false;
     }
   }
 </script>
@@ -123,20 +121,20 @@
       quiet={cawQuiet()}
     />
   </div>
-  {#if project}
+  {#if project && asking}
     <div class="flex-none p-inset" data-slot="caw-ask">
       <Composer
         agentName="Caw"
         attach={false}
-        {draft}
+        draft={asking.draft}
         fleet={composerFleet}
         flush
         lead={scope}
         mentionsFrom={null}
         onstop={() => undefined}
-        onsubmit={(text) => detach(ask(text), "askCaw")}
-        sendError={refused}
-        {sending}
+        onsubmit={(text) => detach(ask(project.id, text), "askCaw")}
+        sendError={asking.refused}
+        sending={asking.sending}
       />
     </div>
   {/if}
