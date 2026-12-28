@@ -36,7 +36,7 @@
   import { startApp } from "#lib/cawco/start.js";
   import { firstRun } from "#lib/cawco/stores/first-run.svelte.js";
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
-  import { composerPast } from "#lib/cawco/transcript/composer-presence.svelte.js";
+  import { composersUnder } from "#lib/cawco/transcript/composer-presence.svelte.js";
   import { startUpdateWatch } from "#lib/cawco/updates/update-notice.svelte.js";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
@@ -78,21 +78,28 @@
 
   /**
    * On a desk a composer can reach under the corner, its Send there, so the
-   * toasts stand a step over the highest one on screen that does, on
-   * whatever page (composer-presence.svelte.ts). One that ends short of the
-   * toasts leaves them in the corner.
+   * toasts stand a step over those they would overlap, on whatever page
+   * (composer-presence.svelte.ts), and never past the window's top: with no
+   * room over a composer, they are read over it.
    */
   // sonner's own TOAST_WIDTH and VIEWPORT_OFFSET (svelte-sonner Toaster.svelte).
-  const TOASTS_FROM_RIGHT = 356 + 24;
+  const TOAST_WIDTH = 356;
+  const TOASTS_REST = 24;
+  /** How tall the toasts on screen stand, px. */
+  let toastsTall = $state(0);
   const composerLift = $derived(
     innerWidth.current === undefined
       ? 0
-      : composerPast(innerWidth.current - TOASTS_FROM_RIGHT)
+      : composersUnder({
+          from: innerWidth.current - TOAST_WIDTH - TOASTS_REST,
+          rest: TOASTS_REST,
+          tall: toastsTall,
+        })
   );
   const toastOffset = $derived(
     composerLift > 0
       ? {
-          bottom: `calc(${composerLift}px + var(--spacing-items))`,
+          bottom: `max(${TOASTS_REST}px, min(${composerLift}px + var(--spacing-items), 100dvh - ${toastsTall + TOASTS_REST}px))`,
         }
       : undefined
   );
@@ -203,6 +210,7 @@
   data-safe-bottom
   expand
   offset={toastOffset}
+  bind:tall={toastsTall}
   position={narrowToasts.current ? "top-center" : "bottom-right"}
 />
 {#if pairing}

@@ -7,14 +7,13 @@
  * has to clear it rather than land on its Send button. Each composer reports
  * its own place while it is on screen, whatever page draws it: a tab, a
  * project's panel, a decision page's note, Caw's panel. An overlay rises
- * above the highest of those that reach under it, and stands in its corner
- * over one that ends short of it (a composer centred in a wide window, or
- * beside the side panel) or stands in the window's upper half, where the
- * corner never reaches (New project's, a view's ask).
+ * above those it would overlap ({@link composersUnder}), and stands in its
+ * corner beside one that ends short of it (a composer centred in a wide
+ * window, or beside the side panel) or under one that stands higher than it
+ * reaches (New project's, a view's ask).
  */
 import type { Attachment } from "svelte/attachments";
 import { SvelteMap } from "svelte/reactivity";
-import { innerHeight } from "svelte/reactivity/window";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 
 /** A composer as it stands on screen, px. */
@@ -86,14 +85,30 @@ export const composerStands =
     };
   };
 
-/** How high over the window's foot the highest composer in its corner stands, the corner reaching from `start` px from the window's left; 0 with none there. */
-export function composerPast(start: number): number {
-  const corner = (innerHeight.current ?? 0) / 2;
-  let highest = 0;
-  for (const { end, foot, height } of standing.values()) {
-    if (end > start && foot < corner) {
-      highest = Math.max(highest, foot + height);
+/** The corner of the window an overlay stands in, px. */
+interface Corner {
+  /** Its left edge, from the window's left. */
+  from: number;
+  /** What it keeps under it at rest. */
+  rest: number;
+  /** How tall it stands. */
+  tall: number;
+}
+
+/**
+ * How high over the window's foot the composers in an overlay's way reach; 0
+ * with none in it. One is in its way where the two would overlap: the lowest
+ * is cleared first, and from there the next one the overlay then meets.
+ */
+export function composersUnder({ from, rest, tall }: Corner): number {
+  let clear = 0;
+  for (const { end, foot, height } of [...standing.values()].toSorted(
+    (a, b) => a.foot - b.foot
+  )) {
+    const top = foot + height;
+    if (end > from && top > clear && foot < clear + rest + tall) {
+      clear = top;
     }
   }
-  return highest;
+  return clear;
 }

@@ -29,13 +29,23 @@
     type ToasterProps as SonnerProps,
   } from "svelte-sonner";
   import { Spinner } from "#lib/components/ui/spinner/index.js";
+  import { frameObserver } from "#lib/platform/frame-observer.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur } from "#lib/platform/motion/curves.svelte.js";
   import { pageDirection } from "#lib/platform/page-direction.js";
   import { theme } from "#lib/theme.svelte.js";
   import { overFloats, raise, topLayer } from "../top-layer.js";
 
-  let { ...restProps }: SonnerProps = $props();
+  let {
+    tall = $bindable(0),
+    ...restProps
+  }: SonnerProps & {
+    /** How tall the toasts seen stand, one over another, px; 0 with none. */
+    tall?: number;
+  } = $props();
+
+  /** What stands between two toasts, px: sonner's own default, said here for {@link tall}. */
+  const GAP = 14;
 
   let layer = $state<HTMLDivElement>();
 
@@ -77,7 +87,27 @@
         }, dur(length))
       );
     };
+    // Read on the layout of the frame a toast mounts in, before it is drawn.
+    let read = 0;
+    const take = () => {
+      tall = read;
+    };
+    const sizes = frameObserver(take, {
+      read: () => {
+        const seen = [
+          ...(layer?.querySelectorAll<HTMLElement>(
+            '[data-sonner-toast][data-visible="true"]'
+          ) ?? []),
+        ];
+        read = seen.reduce(
+          (sum, toast, at) => sum + toast.offsetHeight + (at > 0 ? GAP : 0),
+          0
+        );
+      },
+      first: () => take,
+    });
     const enter = (toast: HTMLElement) => {
+      sizes.observe(toast);
       markFor(toast, "entering", "--duration-slow");
     };
     // The first toast arrives inside the list sonner draws for it, so an
@@ -133,6 +163,7 @@
     });
     return () => {
       arrivals.disconnect();
+      sizes.disconnect();
       for (const timers of Object.values(marked)) {
         for (const timer of timers.values()) {
           clearTimeout(timer);
@@ -187,6 +218,7 @@
     data-sonner-group
     class="group"
     style="--normal-bg: var(--ground-float); --normal-text: var(--color-tx); --normal-border: var(--color-ui-2); --toast-svg-margin-start: 0px; --toast-svg-margin-end: 0px;"
+    gap={GAP}
     theme={theme.current}
     {...restProps}
     dir={restProps.dir && restProps.dir !== "auto"
