@@ -3,11 +3,13 @@
  * every call GitHub documents that moves a branch or a tag, makes a commit on
  * one, merges into one or makes another branch the default one, in REST
  * (github.com/github/rest-api-description) and in GraphQL
- * (docs.github.com/public/fpt/schema.docs.graphql). Any other call puts none
+ * (docs.github.com/public/fpt/schema.docs.graphql), and by the tools of its MCP
+ * server (core github-calls.ts `COMMITTING_TOOLS`). Any other call puts none
  * there: a commit or a tree made by itself is on no branch until one of these
  * names it.
  */
 import { posix } from "node:path";
+import type { CommittingTool } from "@cawco/core/github-calls";
 import { Effect, Predicate } from "effect";
 import {
   type DocumentNode,
@@ -28,6 +30,8 @@ type Fields = Record<string, unknown>;
 /** A file a call writes into the commit it makes, its content in Base64; one with none is taken away. */
 export interface Edit {
   content?: string;
+  /** Its mode where the call sets it; else it keeps the one it has. */
+  mode?: string;
   path: string;
 }
 
@@ -468,4 +472,88 @@ export const restAsked = (
       puts: (reads) => puts(reads, repo, fields),
     },
   ],
+});
+
+const inBase64 = (text: string): string => Buffer.from(text).toString("base64");
+
+/** The pull request that field `name` of a tool's call numbers. */
+const numbered = (
+  reads: GitHubReads,
+  repo: string,
+  fields: Fields,
+  name: string
+) => {
+  const number = Number(fields[name]);
+  return Number.isInteger(number)
+    ? reads.pullAt(repo, String(number))
+    : Effect.fail(new Untold({ why: `it names no ${name}` }));
+};
+
+/** `push_files`: a commit of ordinary files, on a branch that begins at the default one where it isn't there yet. */
+const pushesFiles: RestPuts = Effect.fnUntraced(
+  function* (_reads, repo, fields) {
+    const edits: Edit[] = [];
+    for (const one of listIn(fields.files)) {
+      edits.push({
+        content: inBase64(String(one.content)),
+        mode: "100644",
+        path: treePath(yield* textIn(one, "path")),
+      });
+    }
+    return [{ at: yield* textIn(fields, "branch"), edits, repo }];
+  }
+);
+
+/** What each tool of GitHub's MCP server that puts commits on a branch puts there, by its arguments. */
+const TOOLS: Readonly<Record<CommittingTool, RestPuts>> = {
+  create_branch: (_reads, repo, fields) =>
+    maybeTextIn(fields, "from_branch").pipe(Effect.map((at) => [{ at, repo }])),
+  create_or_update_file: (reads, repo, fields) =>
+    Effect.gen(function* () {
+      const content = inBase64(yield* textIn(fields, "content"));
+      const path = yield* textIn(fields, "path");
+      return yield* writesFile(path, false)(reads, repo, {
+        ...fields,
+        content,
+      });
+    }),
+  delete_file: (reads, repo, fields) =>
+    textIn(fields, "path").pipe(
+      Effect.flatMap((path) => writesFile(path, true)(reads, repo, fields))
+    ),
+  enable_pull_request_auto_merge: (reads, repo, fields) =>
+    numbered(reads, repo, fields, "pull_number").pipe(
+      Effect.flatMap((pull) => mergeOf(pull, fields, "expected_head_sha"))
+    ),
+  merge_pull_request: (reads, repo, fields) =>
+    numbered(reads, repo, fields, "pullNumber").pipe(
+      Effect.flatMap((pull) => mergeOf(pull, fields, "expectedHeadSha"))
+    ),
+  push_files: pushesFiles,
+  update_pull_request_branch: (reads, repo, fields) =>
+    numbered(reads, repo, fields, "pullNumber").pipe(
+      Effect.map(({ base }) => [{ at: base, repo }])
+    ),
+};
+
+/** The call of `tool` with `input`, which sets the fields that hold it in `held`. */
+export const toolCall = (
+  tool: CommittingTool,
+  input: Fields,
+  held: Record<string, string>
+): Call => ({
+  hold: (field, commit) => {
+    held[field] = commit;
+  },
+  name: `\`${tool}\``,
+  puts: (reads) =>
+    Effect.gen(function* () {
+      const names = Object.keys(input).map((one) => one.toLowerCase());
+      if (new Set(names).size < names.length) {
+        return yield* new Untold({ why: "it names a field twice" });
+      }
+      const owner = yield* textIn(input, "owner");
+      const repo = yield* textIn(input, "repo");
+      return yield* TOOLS[tool](reads, repoPath(`${owner}/${repo}`), input);
+    }),
 });

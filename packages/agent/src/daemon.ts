@@ -82,6 +82,7 @@ import {
 import { keepFoldersPrivate } from "@cawco/core/folders";
 import { CONTROL_FORGE_READ } from "@cawco/core/forge-read";
 import { CONTROL_GIT_POST } from "@cawco/core/git-post";
+import { CONTROL_JUDGE_GITHUB_TOOL } from "@cawco/core/github-calls";
 import {
   type HandoverCommand,
   type HandoverEvent,
@@ -355,6 +356,7 @@ import { forgeRead, gitPost } from "./forges/forge";
 import { folderState } from "./fs";
 import { setHubCredential } from "./git/hub-credential";
 import { setHubGitOrigins } from "./git-credential";
+import { judgedTool } from "./github-judge";
 import { type Harness, isServerHarness } from "./harness";
 import { moveHarnessRecords } from "./harness-records-move";
 import { harness, harnesses } from "./harnesses";
@@ -3894,6 +3896,13 @@ const startDaemon = (rediscover = false) =>
     // A session's forge write, or a landing's pull or merge request
     // (forges/forge.ts): made here with this machine's own sign-in.
     supervisor.declareControl(CONTROL_GIT_POST, gitPost);
+    // A GitHub connection's tool call that puts commits on a branch, judged
+    // before the hub makes it (github-judge.ts): each in a lane of its own.
+    supervisor.declareControl(
+      CONTROL_JUDGE_GITHUB_TOOL,
+      judgedTool,
+      (control) => `${CONTROL_JUDGE_GITHUB_TOOL}:${control.requestId}`
+    );
     // A pull request or an issue as its forge says it now, and which forge a
     // repository is on (forges/forge.ts): read here with this machine's own
     // sign-in.

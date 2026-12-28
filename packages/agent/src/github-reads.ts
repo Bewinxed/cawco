@@ -1,13 +1,21 @@
 /**
- * What GitHub holds of a commit, read through its API with the host's own
- * sign-in: which commit a name is, where it leaves the default branch, its
- * tree. It is what a call at the GitHub door is judged by (github-judge.ts),
- * as the commits it puts on a branch may be nowhere but there.
+ * What GitHub holds, read through its API with the host's own sign-in: which
+ * commit a name is, and, for a repository this host has no pool of, what a
+ * commit brings to it. A call that puts commits on a branch is judged by it
+ * (github-judge.ts). Each read is a round trip, so those that need nothing of
+ * each other go at once; the commits of a workspace's own origin are read
+ * here on disk instead (origin-commits.ts).
  */
+import { OLD_HISTORY } from "@cawco/core/rewritten-history";
+import { gitDoorWords } from "@cawco/core/words/git-door";
 import { answerOf } from "@cawco/providers/github/answer";
-import type { GitHubClient } from "@cawco/providers/github/client";
-import { Effect, Schema } from "effect";
-import { LINK, type Tree } from "./default-branch";
+import {
+  type GitHubClient,
+  githubApiOf,
+  githubTokenClient,
+} from "@cawco/providers/github/client";
+import { Effect, Predicate, Schema } from "effect";
+import { EMPTY, LINK, type Standing, type Tree } from "./default-branch";
 import { fromPromise, type Rejected } from "./rejected";
 
 /** What GitHub was asked and could not say, in words: nothing that turns on it goes. */
@@ -33,7 +41,6 @@ export const repoPath = (nameWithOwner: string): string =>
   `repos/${nameWithOwner.split("/").map(encodeURIComponent).join("/")}`;
 
 const Repo = Schema.Struct({
-  default_branch: Schema.String,
   full_name: Schema.String,
   node_id: Schema.String,
   parent: Schema.optional(Schema.Struct({ full_name: Schema.String })),
@@ -88,7 +95,7 @@ const NODE = `query ($id: ID!) {
 }`;
 
 /** A commit's id, or a tag's own. */
-const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
+export const OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/iu;
 const FULL_REF = /^refs\//u;
 
 /** What GitHub answers for a name it has no commit by: no such repository or commit, one in a repository that holds none yet, a name that is none. */
@@ -97,11 +104,22 @@ const NO_COMMIT: ReadonlySet<number | undefined> = new Set([404, 409, 422]);
 /** How many links' texts one query asks for. */
 const LINKS_AT_ONCE = 100;
 
-/** The {@link GitHubReads} of `client`. */
-export const readsOf = (client: GitHubClient) => {
+/** The {@link GitHubReads} made with the host's `token`. */
+export const readsOf = (token: string | undefined) => {
+  /** Made when something is first asked: a call may need nothing of GitHub. */
+  const signedIn = (): GitHubClient => {
+    if (token === undefined) {
+      throw new Error("this machine's gh is not signed in to GitHub");
+    }
+    return githubTokenClient({
+      api: githubApiOf("github.com"),
+      token,
+      userAgent: "CawCo",
+    });
+  };
   const ask = (path: string, accept?: string) =>
-    fromPromise((signal) =>
-      client.request(`GET /${path}`, {
+    fromPromise(async (signal) =>
+      signedIn().request(`GET /${path}`, {
         ...(accept === undefined ? {} : { headers: { accept } }),
         request: { signal },
       })
@@ -130,8 +148,8 @@ export const readsOf = (client: GitHubClient) => {
     what: string,
     schema: Schema.Codec<A, I>
   ): Effect.Effect<A, Untold> =>
-    fromPromise((signal) =>
-      client.graphql(text, { ...variables, request: { signal } })
+    fromPromise(async (signal) =>
+      signedIn().graphql(text, { ...variables, request: { signal } })
     ).pipe(
       Effect.flatMap(Schema.decodeUnknownEffect(schema)),
       Effect.mapError(untold(what))
@@ -147,8 +165,7 @@ export const readsOf = (client: GitHubClient) => {
       )
     );
 
-  const repoAt = (repo: string) =>
-    read(repo, "which branch is the default one", Repo);
+  const repoAt = (repo: string) => read(repo, "which repository it is", Repo);
 
   /** The commit GitHub reads `name` as in `repo`. */
   const named = (repo: string, name: string) =>
@@ -282,6 +299,65 @@ export const readsOf = (client: GitHubClient) => {
     } satisfies Tree;
   });
 
+  /** `commit` in `repo`, or the default branch's own, and what it brings: asked too where `isChanged` on top of it. */
+  const standing = Effect.fnUntraced(function* (
+    repo: string,
+    at: string | undefined,
+    isChanged: boolean
+  ): Effect.fn.Return<Standing, Untold> {
+    const { found, tip, of } = yield* Effect.all(
+      {
+        found:
+          at === undefined ? Effect.succeed(undefined) : commitAt(repo, at),
+        of: repoAt(repo),
+        tip: named(repo, "HEAD"),
+      },
+      { concurrency: "unbounded" }
+    );
+    const name = of.full_name;
+    if (at !== undefined && found === undefined && !isChanged) {
+      return yield* new Untold({ why: `${name} has no commit ${at}` });
+    }
+    // A branch that isn't there yet begins at the default one.
+    const commit = found ?? tip;
+    if (commit === undefined) {
+      return { name, own: { tree: EMPTY, trusted: [] } };
+    }
+    const { base, isHeld }: { base?: string; isHeld: boolean } =
+      tip === undefined || commit === tip
+        ? { isHeld: commit === tip }
+        : yield* leaves(repo, tip, commit);
+    if (isHeld && !isChanged) {
+      return { commit, name };
+    }
+    const treeOf = (one: string) => treeAt(repo, of.node_id, one);
+    const { old, tree, trusted } = yield* Effect.all(
+      {
+        old: isHeld
+          ? Effect.succeed({ base: undefined })
+          : leaves(repo, OLD_HISTORY, commit),
+        tree: treeOf(commit),
+        trusted: Effect.forEach(
+          [...new Set([tip, base])].filter(Predicate.isNotUndefined),
+          treeOf,
+          { concurrency: "unbounded" }
+        ),
+      },
+      { concurrency: "unbounded" }
+    );
+    return {
+      commit,
+      name,
+      own: {
+        tree,
+        trusted,
+        ...(old.base === OLD_HISTORY
+          ? { refused: gitDoorWords.oldHistory }
+          : {}),
+      },
+    };
+  });
+
   const pullAt = (repo: string, number: string): Effect.Effect<Pull, Untold> =>
     read(
       `${repo}/pulls/${encodeURIComponent(number)}`,
@@ -310,7 +386,7 @@ export const readsOf = (client: GitHubClient) => {
     } satisfies Named;
   });
 
-  return { commitAt, leaves, nodeAt, pullAt, repoAt, treeAt };
+  return { commitAt, nodeAt, pullAt, repoAt, standing };
 };
 
 /** What GitHub is asked before a call goes to it. */

@@ -144,6 +144,7 @@ import {
   string,
   union,
 } from "valibot";
+import type { judgesConnectionCall } from "./connection-judge";
 import { readsOnly } from "./connection-writes";
 import {
   type AppFacts,
@@ -357,6 +358,8 @@ export interface ConnectionsDeps {
   };
   /** The origin a sign-in's redirect uses when its caller names none. */
   readonly hubOrigin: () => string;
+  /** A session's call judged before it goes, with the input it then goes with (connection-judge.ts). */
+  readonly judged: ReturnType<typeof judgesConnectionCall>;
   readonly lifetime: HubLifetimeShape;
   readonly projectExists: (id: string) => boolean;
   /**
@@ -1850,7 +1853,7 @@ export const createConnections = (deps: ConnectionsDeps) => {
     return `${connectionToolsFor(roleOf(actor))}:${listing.join(",")}`;
   };
 
-  /** A session's `conn__<name>__<tool>` call: run as the hub when its type or project grants it. */
+  /** A session's `conn__<name>__<tool>` call: run as the hub when its type or project grants it, once it is judged ({@link ConnectionsDeps.judged}). */
   const callAs = async (
     actor: InstanceRow,
     name: string,
@@ -1879,12 +1882,22 @@ export const createConnections = (deps: ConnectionsDeps) => {
         `${name} isn't available here: this session reads the outside world, so it gets only a connection's read-only tools.`
       );
     }
+    const judged = await deps.judged(
+      actor,
+      row(parsed.connection),
+      tool.name,
+      args
+    );
+    if ("refused" in judged) {
+      return misfit(judged.refused);
+    }
+    const { input } = judged;
     console.info(
       `[connections] ${actor.id} calls ${parsed.connection}/${tool.name}`
     );
-    const result = await callConnection(parsed.connection, tool.name, args);
+    const result = await callConnection(parsed.connection, tool.name, input);
     if (!(readsOnly(tool) || result.isError)) {
-      deps.wrote(actor, answerParts(result), tool.name, args);
+      deps.wrote(actor, answerParts(result), tool.name, input);
     }
     return result;
   };

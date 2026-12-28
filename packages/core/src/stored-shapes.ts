@@ -4110,6 +4110,22 @@ const GitChangesShape = /* @__PURE__ */ builtOnUse(() =>
 export const GitChangesSchema = GitChangesShape;
 export type GitChangesOutput = z.output<typeof GitChangesShape>;
 
+const GithubToolVerdictShape = /* @__PURE__ */ builtOnUse(() =>
+  declared(
+    z.union([
+      z.object({
+        held: z.record(z.string(), z.string()),
+        kind: z.literal("sent"),
+      }),
+      z.object({ kind: z.literal("refused"), why: z.string() }),
+    ]),
+    "GithubToolVerdict",
+    "packages/core/src/github-calls.ts"
+  )
+);
+export const GithubToolVerdictSchema = GithubToolVerdictShape;
+export type GithubToolVerdictOutput = z.output<typeof GithubToolVerdictShape>;
+
 const GoneStoreShape = /* @__PURE__ */ builtOnUse(() =>
   declared(
     z.object({ harness: HarnessKindShape.unwrap(), root: z.string() }),

@@ -90,6 +90,7 @@ import type {
   StoredFrame,
 } from "@cawco/core/frames";
 import { CONTROL_GIT_POST, type ForgeAsk } from "@cawco/core/git-post";
+import { CONTROL_JUDGE_GITHUB_TOOL } from "@cawco/core/github-calls";
 import type { HandoverCommand, HandoverEvent } from "@cawco/core/handover";
 import type { HarnessReport, NamedHarnessReport } from "@cawco/core/harness";
 import {
@@ -433,6 +434,7 @@ import {
   PREVIEW_PORTS,
 } from "./config";
 import { createConnectAsks, type FleetMcpTook } from "./connect-asks";
+import { judgesConnectionCall } from "./connection-judge";
 import { connectionRoutes, createConnections } from "./connections";
 import { createContextReads } from "./context-reads";
 import { createContinuations } from "./continuations";
@@ -12658,6 +12660,18 @@ export const createServer = (
         );
       }
     },
+    judged: judgesConnectionCall({
+      judge: (machineId, workspace, call) =>
+        hubRead(
+          machineId,
+          CONTROL_JUDGE_GITHUB_TOOL,
+          [workspace, call],
+          "the judge of a connection's call"
+        ),
+      machineName,
+      silentWords,
+      workspaceOf: sessionWorkspace,
+    }),
     hubOrigin: hubHttpUrl,
     projectExists: (id) => Boolean(db.project(id)),
     areaExists: (id) => db.areas.get(id) !== undefined,

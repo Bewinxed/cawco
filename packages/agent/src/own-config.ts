@@ -24,8 +24,10 @@ import { ownConfigWords } from "@cawco/core/words/own-config";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
 import type { Bytes } from "./byte-names";
 import {
+  basesOf,
   contentsOf,
   defaultTip,
+  EMPTY,
   type Entry,
   type Git,
   gitWith,
@@ -43,8 +45,6 @@ export const OWN_OBJECTS = { GIT_NO_REPLACE_OBJECTS: "1" } as const;
 /** `text` as a disk may take it that tells neither letters' case nor their form apart. */
 const folded = (text: string): string =>
   text.normalize("NFD").toUpperCase().toLowerCase();
-
-const EMPTY: Tree = { entries: new Map(), links: new Map() };
 
 /** Every folder over `path`, the outermost first, and `path` itself. */
 const downTo = (path: string): string[] =>
@@ -268,30 +268,6 @@ const judgeOf = async (workspace: WorkspaceRef): Promise<Judge | undefined> => {
     : undefined;
 };
 
-/** The default branch's commit, and those of its history that the own commits of `commit` begin at; none for a commit it holds. */
-const basesOf = async (
-  { pool, poolFirst: git }: Judge,
-  commit: string
-): Promise<string[]> => {
-  const tip = await defaultTip(pool);
-  if (tip === undefined) {
-    throw new Error(`${pool} no longer holds its origin's default branch`);
-  }
-  const listed = (await git(["rev-list", "--boundary", commit, "--not", tip]))
-    .split("\n")
-    .filter(Boolean);
-  return listed.length === 0
-    ? []
-    : [
-        ...new Set([
-          tip,
-          ...listed
-            .filter((line) => line.startsWith("-"))
-            .map((line) => line.slice(1)),
-        ]),
-      ];
-};
-
 /** What {@link judged} found: the paths, and the trees it read. */
 interface Found {
   paths: string[];
@@ -300,7 +276,7 @@ interface Found {
 }
 
 const judged = async (judge: Judge, commit: string): Promise<Found> => {
-  const bases = await basesOf(judge, commit);
+  const bases = await basesOf(judge.pool, judge.poolFirst, commit);
   if (bases.length === 0) {
     return { paths: [], tree: EMPTY, trusted: [] };
   }

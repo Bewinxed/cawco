@@ -49,6 +49,7 @@ import type {
   ControlName,
 } from "./control-table";
 import { TRANSCRIPT_AUTHORS, TRANSCRIPT_PLACE_KINDS } from "./find";
+import { COMMITTING_TOOLS } from "./github-calls";
 import { AGY_METHODS } from "./harness/agy-account";
 import { HARNESSES, isEffortLevel } from "./harness/kinds";
 import { WIRE_PERMISSION_MODES } from "./harness/modes";
@@ -817,6 +818,13 @@ const SCHEMAS = {
   ghRepo: tuple([text]),
   ghToken: tuple([text, text]),
   forgeRead: tuple([strictObject({ url: text })]),
+  judgeGithubTool: tuple([
+    WorkspaceRef,
+    object({
+      input: record(string(), unknown()),
+      tool: picklist(COMMITTING_TOOLS),
+    }),
+  ]),
   gitPost: tuple([storedAs(ForgeAskSchema, controlWords.meant.forgeWrite)]),
 
   // Skills and harness settings read off a machine.

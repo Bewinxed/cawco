@@ -10,7 +10,8 @@
  * restrictive declaration wins" (docs.gitlab.com/user/ai-governance/tool-governance).
  *
  * A session's write tool goes out as the hub calls it (connections.ts
- * `callAs`), with the connection's own credential.
+ * `callAs`), with the connection's own credential; one that puts commits on a
+ * branch of GitHub's is judged first (connection-judge.ts).
  */
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 

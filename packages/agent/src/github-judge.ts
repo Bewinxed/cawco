@@ -1,19 +1,28 @@
 /**
- * What a workspace's call to GitHub's API is judged by, before the GitHub
- * door (github-door.ts) sends it: what its pushes are judged by
- * (own-config.ts, core rewritten-history.ts), for the commits the call puts
- * on a branch (github-calls.ts). A push is judged in the workspace's own
- * repository; these commits are read from GitHub (github-reads.ts), each held
- * against the default branch of the repository it goes to. As with git, where
- * a push is judged and a fetch is not, a call that only reads goes as it is.
+ * What a workspace's call to GitHub is judged by before it goes: what its
+ * pushes are judged by (own-config.ts, core rewritten-history.ts), for the
+ * commits the call puts on a branch (github-calls.ts). A call goes through
+ * the GitHub door (github-door.ts), or is a GitHub connection's tool, which
+ * the hub makes and asks this machine about first (hub connection-judge.ts).
+ *
+ * A push is judged in the workspace's own repository. The commits of a call
+ * are GitHub's: those of the workspace's origin are read in the pool this host
+ * fetched from it (origin-commits.ts), and those of any other repository from
+ * GitHub (github-reads.ts), each held against the default branch of the
+ * repository it goes to. As with git, where a push is judged and a fetch is
+ * not, a call that only reads goes as it is.
  */
-import { OLD_HISTORY, wasTakenOut } from "@cawco/core/rewritten-history";
+import type {
+  GithubToolCall,
+  GithubToolVerdict,
+} from "@cawco/core/github-calls";
+import { wasTakenOut } from "@cawco/core/rewritten-history";
 import { gitDoorWords } from "@cawco/core/words/git-door";
-import { ownConfigWords } from "@cawco/core/words/own-config";
+import { githubCallWords, ownConfigWords } from "@cawco/core/words/own-config";
 import type { WorkspaceRef } from "@cawco/core/workspace/controls";
-import { githubApiOf, githubTokenClient } from "@cawco/providers/github/client";
 import { Effect, Predicate } from "effect";
-import { LINK, type Tree } from "./default-branch";
+import { runPromise } from "./daemon-runtime";
+import { LINK, type Standing, type Tree } from "./default-branch";
 import {
   type Asked,
   type Call,
@@ -22,12 +31,13 @@ import {
   type Put,
   restAsked,
   restCall,
+  toolCall,
 } from "./github-calls";
-import { type GitHubReads, readsOf, Untold } from "./github-reads";
+import { type GitHubReads, OBJECT_ID, readsOf, Untold } from "./github-reads";
+import { hostGhToken } from "./host-gh";
+import { type OriginCommits, originCommits } from "./origin-commits";
 import { type ConfigRule, configRule, idOf } from "./own-config";
 import { fromPromise } from "./rejected";
-
-const EMPTY: Tree = { entries: new Map(), links: new Map() };
 
 const LINE_BREAKS = /[\r\n]/gu;
 
@@ -42,7 +52,7 @@ const givenId = (content: string, like: string): string => {
 const withEdits = (tree: Tree, edits: readonly Edit[], like: string): Tree => {
   const entries = new Map(tree.entries);
   const links = new Map(tree.links);
-  for (const { content, path } of edits) {
+  for (const { content, mode: given, path } of edits) {
     if (content === undefined) {
       for (const name of [...entries.keys()]) {
         if (name === path || name.startsWith(`${path}/`)) {
@@ -51,82 +61,145 @@ const withEdits = (tree: Tree, edits: readonly Edit[], like: string): Tree => {
         }
       }
     } else {
-      const mode = entries.get(path)?.mode ?? "100644";
+      const mode = given ?? entries.get(path)?.mode ?? "100644";
       entries.set(path, { mode, oid: givenId(content, like) });
       if (mode === LINK) {
         links.set(path, Buffer.from(content, "base64").toString());
+      } else {
+        links.delete(path);
       }
     }
   }
   return { entries, links };
 };
 
-/** Why `put`, of the call `name`, does not go, undefined where it may; and the commit it was judged at. */
-const judgedPut = Effect.fnUntraced(function* (
+/** What the commits of a call are judged by. */
+interface Judge {
+  /** The workspace's own origin, where this host holds it. */
+  origin: OriginCommits | undefined;
+  reads: GitHubReads;
+  rule: ConfigRule;
+}
+
+/** What `put` puts on a branch of the workspace's own `origin`, whose commits this host has or fetches. */
+const standingOnOrigin = Effect.fnUntraced(function* (
+  origin: OriginCommits,
   reads: GitHubReads,
-  rule: ConfigRule,
-  name: string,
   { at, edits = [], repo }: Put
 ) {
-  const { default_branch, full_name, node_id } = yield* reads.repoAt(repo);
-  const tip = yield* reads.commitAt(repo, `refs/heads/${default_branch}`);
-  const commit = at === undefined ? tip : yield* reads.commitAt(repo, at);
-  if (commit === undefined && edits.length === 0) {
-    return yield* new Untold({ why: `${full_name} has no commit ${at}` });
+  const name = repo.slice("repos/".length);
+  const isChanged = edits.length > 0;
+  // An id is its commit's or its tag's here as there; a name only GitHub knows.
+  const id =
+    at === undefined || OBJECT_ID.test(at)
+      ? at
+      : yield* reads.commitAt(repo, at);
+  const commit =
+    id === undefined
+      ? undefined
+      : yield* fromPromise(() => origin.commitOf(id));
+  if (
+    commit === undefined &&
+    (id !== undefined || !(at === undefined || isChanged))
+  ) {
+    return yield* new Untold({ why: `${name} gave no commit ${at}` });
   }
-  const { base, isHeld }: { base?: string; isHeld: boolean } =
-    tip === undefined || commit === undefined || commit === tip
-      ? { isHeld: commit === tip }
-      : yield* reads.leaves(repo, tip, commit);
-  if (isHeld && edits.length === 0) {
-    return { commit };
-  }
-  const treeAt = (one: string) => reads.treeAt(repo, node_id, one);
-  const trusted = [...new Set([tip, base])].filter(Predicate.isNotUndefined);
-  const { held, old, tree } = yield* Effect.all(
-    {
-      held: Effect.forEach(trusted, treeAt, { concurrency: "unbounded" }),
-      old:
-        isHeld || commit === undefined
-          ? Effect.succeed({ base: undefined })
-          : reads.leaves(repo, OLD_HISTORY, commit),
-      tree: commit === undefined ? Effect.succeed(EMPTY) : treeAt(commit),
-    },
-    { concurrency: "unbounded" }
-  );
-  if (old.base === OLD_HISTORY) {
-    return { commit, why: gitDoorWords.oldHistoryCall(name) };
-  }
-  const made = withEdits(tree, edits, commit ?? "0".repeat(40));
-  if ([...made.entries.values()].some(({ oid }) => wasTakenOut(oid))) {
-    return { commit, why: gitDoorWords.takenOutCall(name) };
-  }
-  const paths = rule(made, held);
-  return paths.length > 0
-    ? { commit, why: ownConfigWords.refusedCall(name, full_name, paths) }
-    : { commit };
+  return {
+    name,
+    ...(yield* fromPromise(() => origin.standing(commit, isChanged))),
+  } satisfies Standing;
 });
 
-/** Why `call` does not go; undefined for one that may, held then to the commits it was judged by. */
-const refusalOf = Effect.fnUntraced(
-  function* (reads: GitHubReads, rule: ConfigRule, call: Call) {
-    for (const put of yield* call.puts(reads)) {
-      const { commit, why } = yield* judgedPut(reads, rule, call.name, put);
-      if (why !== undefined) {
-        return why;
-      }
-      if (put.heldBy !== undefined && commit !== undefined) {
-        call.hold(put.heldBy, commit);
-      }
+/** Why `put` does not go, by what it stands on; undefined where it may. */
+const refusedOn = (
+  { rule }: Judge,
+  { edits = [] }: Put,
+  { commit, name, own }: Standing
+): { isConfig: boolean; why: string } | undefined => {
+  if (!own) {
+    return;
+  }
+  if (own.refused !== undefined) {
+    return { isConfig: false, why: own.refused };
+  }
+  const made = withEdits(own.tree, edits, commit ?? "0".repeat(40));
+  if ([...made.entries.values()].some(({ oid }) => wasTakenOut(oid))) {
+    return { isConfig: false, why: gitDoorWords.takenOut };
+  }
+  const paths = rule(made, own.trusted);
+  return paths.length > 0
+    ? { isConfig: true, why: ownConfigWords.refusedAt(name, paths) }
+    : undefined;
+};
+
+/** Why `put` does not go, undefined where it may; and the commit it was judged at. */
+const judgedPut = Effect.fnUntraced(function* (judge: Judge, put: Put) {
+  const { origin, reads } = judge;
+  if (origin?.repo !== put.repo.toLowerCase()) {
+    const standing = yield* reads.standing(
+      put.repo,
+      put.at,
+      (put.edits ?? []).length > 0
+    );
+    return {
+      commit: standing.commit,
+      refused: refusedOn(judge, put, standing),
+    };
+  }
+  const look = standingOnOrigin(origin, reads, put);
+  let standing = yield* look;
+  let refused = refusedOn(judge, put, standing);
+  if (refused?.isConfig) {
+    // Asked once more of origin before anything is found, as a push is.
+    yield* fromPromise(origin.refresh);
+    standing = yield* look;
+    refused = refusedOn(judge, put, standing);
+  }
+  return { commit: standing.commit, refused };
+});
+
+/** Why `call` does not go; undefined where it may, held then to the commits it was judged by. */
+const refusedCall = Effect.fnUntraced(function* (judge: Judge, call: Call) {
+  for (const put of yield* call.puts(judge.reads)) {
+    const { commit, refused } = yield* judgedPut(judge, put);
+    if (refused) {
+      return refused.why;
     }
-  },
-  (judging, _reads, _rule, call) =>
-    judging.pipe(
-      Effect.catchTag("Untold", ({ why }) =>
-        Effect.succeed(ownConfigWords.unknownCall(call.name, why))
+    if (put.heldBy !== undefined && commit !== undefined) {
+      call.hold(put.heldBy, commit);
+    }
+  }
+});
+
+/** Why one of `calls` of `workspace` does not go by `rule`, in the words its session reads; undefined where all may, held then to the commits they were judged by. GitHub is asked with the host's `token`. */
+const refusalOf = Effect.fnUntraced(function* (
+  workspace: WorkspaceRef,
+  rule: ConfigRule,
+  token: string | undefined,
+  calls: readonly Call[]
+) {
+  if (calls.length === 0) {
+    return;
+  }
+  const judge: Judge = {
+    origin: yield* fromPromise(() => originCommits(workspace)),
+    reads: readsOf(token),
+    rule,
+  };
+  for (const call of calls) {
+    const why = yield* refusedCall(judge, call).pipe(
+      Effect.catchTag("Untold", ({ why: untold }) =>
+        Effect.succeed(githubCallWords.unknown(untold))
+      ),
+      Effect.catchTag("Rejected", ({ message }) =>
+        Effect.succeed(githubCallWords.unknown(message))
       )
-    )
-);
+    );
+    if (why !== undefined) {
+      return githubCallWords.refused(call.name, why);
+    }
+  }
+});
 
 /** A body's fields; undefined for one that is no JSON object. */
 const fieldsOf = (text: string): Record<string, unknown> | undefined => {
@@ -209,24 +282,34 @@ export const judgedWrite = Effect.fnUntraced(function* (
   if (!asked) {
     return {
       kind: "refused",
-      why: ownConfigWords.unknownCall(
+      why: githubCallWords.refused(
         `\`${write.method} ${write.url.pathname}\``,
-        "its body can't be read"
+        githubCallWords.unknown("its body can't be read")
       ),
     } satisfies Judged;
   }
-  const reads = readsOf(
-    githubTokenClient({
-      api: githubApiOf("github.com"),
-      token,
-      userAgent: "CawCo",
+  const why = yield* refusalOf(workspace, rule, token, asked.calls);
+  return why === undefined
+    ? ({ body: asked.body(), kind: "sent" } satisfies Judged)
+    : ({ kind: "refused", why } satisfies Judged);
+});
+
+/** A call of a GitHub connection's tool by a session of `workspace`, judged before the hub makes it. */
+export const judgedTool = (
+  workspace: WorkspaceRef,
+  { input, tool }: GithubToolCall
+): Promise<GithubToolVerdict> =>
+  runPromise(
+    Effect.gen(function* () {
+      const held: Record<string, string> = {};
+      const rule = yield* fromPromise(() => configRule(workspace));
+      const why =
+        rule &&
+        (yield* refusalOf(workspace, rule, yield* fromPromise(hostGhToken), [
+          toolCall(tool, input, held),
+        ]));
+      return why === undefined
+        ? { held, kind: "sent" as const }
+        : { kind: "refused" as const, why };
     })
   );
-  for (const call of asked.calls) {
-    const why = yield* refusalOf(reads, rule, call);
-    if (why !== undefined) {
-      return { kind: "refused", why } satisfies Judged;
-    }
-  }
-  return { body: asked.body(), kind: "sent" } satisfies Judged;
-});

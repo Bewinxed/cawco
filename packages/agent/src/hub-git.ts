@@ -1045,7 +1045,7 @@ const DOOR_LFS: [string, string][] = [["lfs.locksverify", "false"]];
  * it into the clone's config). Both keys are scoped to github.com's URL, so
  * no other host's credential changes.
  */
-const hostGitEnv = async (): Promise<Record<string, string>> => {
+export const hostGitEnv = async (): Promise<Record<string, string>> => {
   const gh = await hostGh();
   const key = "credential.https://github.com.helper";
   return withGitConfig(

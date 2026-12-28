@@ -10,13 +10,15 @@ type RunGit = (
  * Why a push of `sources` (each anything git reads as a revision) does not
  * run: one stands on the history from before the rewrite, or brings a file
  * back that it took out (core rewritten-history.ts). Undefined when neither
- * does. The commits read are those `origin` has no branch with, as the clone
- * last fetched it. When git can't list them, the push is refused in its words:
- * what goes out was not looked at.
+ * does. The commits read are those `held` doesn't reach, as git-rev-list(1)
+ * takes it: the branches of `origin`, as the clone last fetched it. When git
+ * can't list them, the push is refused in its words: what goes out was not
+ * looked at.
  */
 export const oldHistoryIn = async (
   sources: readonly string[],
-  run: RunGit
+  run: RunGit,
+  held = "--remotes=origin"
 ): Promise<string | undefined> => {
   for (const source of sources) {
     // 0: it descends from it; 1: it doesn't; 128: this clone has no such commit.
@@ -39,7 +41,7 @@ export const oldHistoryIn = async (
     "--no-object-names",
     ...sources,
     "--not",
-    "--remotes=origin",
+    held,
   ]);
   if (going.code !== 0) {
     return going.err.trim() || `git rev-list exited ${going.code}`;

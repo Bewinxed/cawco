@@ -11,7 +11,7 @@ import { detach } from "@cawco/core/detach";
 import { createRecordOf } from "@cawco/core/object-pool";
 import { SAFE_GIT_ENV, safeGitArgv } from "@cawco/core/safe-git";
 import { hostEnvironment } from "@cawco/core/session-env";
-import { type Bytes, runBytes } from "./byte-names";
+import { type ByteRan, type Bytes, runBytes } from "./byte-names";
 import { hubGitEnv, isHubRemote } from "./git/hub-remote";
 import { poolFirst } from "./object-pool";
 import { textName } from "./text-names";
@@ -28,27 +28,57 @@ export interface Tree {
   links: ReadonlyMap<string, string>;
 }
 
+/** A commit and what is asked of it before it goes on a branch. */
+export interface Standing {
+  /** Undefined for a repository that holds none yet. */
+  commit?: string;
+  /** Its repository, as `<owner>/<name>`. */
+  name: string;
+  /** What it brings; undefined where the default branch holds it, and nothing is changed on top of it. */
+  own?: {
+    /** Why it goes nowhere, whatever config it changes. */
+    refused?: string;
+    tree: Tree;
+    /** The default branch's tree, and those of its commits that the own ones begin at. */
+    trusted: readonly Tree[];
+  };
+}
+
+/** A tree of nothing. */
+export const EMPTY: Tree = { entries: new Map(), links: new Map() };
+
 export type Git = (args: readonly string[], input?: Bytes) => Promise<Bytes>;
 
-/** git with the repository at `gitDir`, and the objects at `lent` after its own; no replacement of one object by another (git-replace(1)). */
+/** A run of git with the repository at `gitDir`, and the objects at `lent` after its own, however it ended; no replacement of one object by another (git-replace(1)). */
+export const gitRan = (
+  gitDir: string,
+  args: readonly string[],
+  { input, lent }: { input?: Bytes; lent?: string } = {}
+): Promise<ByteRan> =>
+  runBytes(
+    safeGitArgv(["--no-replace-objects", `--git-dir=${gitDir}`, ...args]),
+    {
+      cwd: gitDir,
+      env: {
+        ...hostEnvironment(),
+        ...SAFE_GIT_ENV,
+        ...(lent === undefined
+          ? {}
+          : // Quoted: a colon in it would end it (git(1)).
+            { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(lent) }),
+      },
+      ...(input === undefined ? {} : { input }),
+    }
+  );
+
+/** {@link gitRan} for what it writes: throws where it failed. */
 export const gitWith =
   (gitDir: string, lent?: string): Git =>
   async (args, input) => {
-    const ran = await runBytes(
-      safeGitArgv(["--no-replace-objects", `--git-dir=${gitDir}`, ...args]),
-      {
-        cwd: gitDir,
-        env: {
-          ...hostEnvironment(),
-          ...SAFE_GIT_ENV,
-          ...(lent === undefined
-            ? {}
-            : // Quoted: a colon in it would end it (git(1)).
-              { GIT_ALTERNATE_OBJECT_DIRECTORIES: JSON.stringify(lent) }),
-        },
-        ...(input === undefined ? {} : { input }),
-      }
-    );
+    const ran = await gitRan(gitDir, args, {
+      ...(input === undefined ? {} : { input }),
+      ...(lent === undefined ? {} : { lent }),
+    });
     if (ran.code !== 0) {
       throw new Error(
         `git ${args[0]} failed in ${gitDir}: ${ran.stderr.trim() || `exit ${ran.code}`}`
@@ -130,6 +160,35 @@ export const defaultTip = (pool: string): Promise<string | undefined> =>
     (tip) => tip.trim(),
     () => undefined
   );
+
+/**
+ * The default branch's commit in `pool`, and those of its history that the
+ * own commits of `commit` begin at, as `git` reads them; none for a commit it
+ * holds.
+ */
+export const basesOf = async (
+  pool: string,
+  git: Git,
+  commit: string
+): Promise<string[]> => {
+  const tip = await defaultTip(pool);
+  if (tip === undefined) {
+    throw new Error(`${pool} no longer holds its origin's default branch`);
+  }
+  const listed = (await git(["rev-list", "--boundary", commit, "--not", tip]))
+    .split("\n")
+    .filter(Boolean);
+  return listed.length === 0
+    ? []
+    : [
+        ...new Set([
+          tip,
+          ...listed
+            .filter((line) => line.startsWith("-"))
+            .map((line) => line.slice(1)),
+        ]),
+      ];
+};
 
 /** origin's default branch fetched into `pool`, which workspace `id` borrows from, as it is now; one that can't be reached leaves it as last fetched, which the log says, with who goes by that copy (`goesBy`). */
 export const refreshDefaultBranch = async (
