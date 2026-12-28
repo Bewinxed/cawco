@@ -166,6 +166,27 @@ export class RecordSeek {
   /** The ask this transcript is seeking, until it has arrived. */
   taking: string | null = null;
 
+  /** The pages before the record sought are being read. */
+  #reading: boolean;
+
+  /**
+   * The reader scrolls while the pages before find's place are read: they
+   * are elsewhere, and the place is let go. In the few frames the view is
+   * put at a place it stands to be read at, the seek has it: a trackpad's
+   * momentum as Next is pressed would undo the press.
+   */
+  readerLeft(): void {
+    const { findHere } = this.#host.finder;
+    if (!this.#reading || findHere.sought !== this.seeking) {
+      return;
+    }
+    openAt.delete(this.#host.session.instanceId);
+    findHere.sought = null;
+    this.taking = null;
+    this.seeking = null;
+    this.#host.keeper.resume = null;
+  }
+
   /** The seek is over: the record is in view, drawn by the row at `index`, and marked, or it is said why not (`unfound`). */
   arrived(docId: string, index: number | "gone" | "unread"): void {
     this.taking = null;
@@ -232,6 +253,7 @@ export class RecordSeek {
 
   constructor(host: RecordSeekHost) {
     this.#host = host;
+    this.#reading = false;
 
     // An ask is the view's until a transcript of it has arrived at it: one
     // unmounted mid-seek (its pane's state changing under it while the newest
@@ -250,6 +272,7 @@ export class RecordSeek {
     // around it take to measure (`restore`, as the reveal does).
     $effect(() => {
       const docId = this.seeking;
+      this.#reading = false;
       if (!(docId && this.#host.shown && this.#host.visible)) {
         return;
       }
@@ -261,6 +284,7 @@ export class RecordSeek {
       if (untrack(this.#host.keeper.anchorIndex) < 0) {
         const ended = this.#host.keeper.reachBack(own);
         if (ended === "reading") {
+          this.#reading = true;
           return;
         }
         // The view stays where the reader has it, and the dock says why.

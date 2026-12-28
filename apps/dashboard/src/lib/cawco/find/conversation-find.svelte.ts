@@ -398,6 +398,12 @@ export class ConversationFind {
   readonly #reading = new Set<string>();
   /** The step (`stepped`) whose place is still to be sought, its window being read; null with none. */
   #unsought: number | null = null;
+  /**
+   * The person has scrolled since they last asked for a place (typed, opened
+   * find, picked whose words, stepped): what the hub answers after that is
+   * listed and moves nothing they read.
+   */
+  #elsewhere: boolean;
 
   readonly #ask: AskPlaces;
   readonly #agent: () => string;
@@ -411,6 +417,7 @@ export class ConversationFind {
   constructor(viewId: string, ask: AskPlaces, agent: () => string) {
     this.viewId = viewId;
     this.#ask = ask;
+    this.#elsewhere = false;
     this.#agent = agent;
   }
 
@@ -728,6 +735,7 @@ export class ConversationFind {
       this.landed = false;
       this.#openedAt = this.stepped;
       this.listOpen = true;
+      this.#elsewhere = false;
       if (this.words.trim()) {
         this.#askNewest();
       }
@@ -764,6 +772,7 @@ export class ConversationFind {
     this.words = words;
     this.#stood = null;
     this.#unsought = null;
+    this.#elsewhere = false;
     this.#placing = false;
     this.#abort?.abort(LET_GO);
     this.#windows.abort(LET_GO);
@@ -1021,11 +1030,16 @@ export class ConversationFind {
     );
   }
 
-  /** The newest place said before the live turn: where find starts. */
+  /** The newest place said before the live turn: where find starts, the conversation brought to it unless the person has scrolled off since they asked. */
   #first(): void {
     for (let index = this.total - 1; index >= 0; index -= 1) {
-      if (!this.placeAt(index)?.live) {
-        this.goTo(index);
+      const place = this.placeAt(index);
+      if (!place?.live) {
+        if (this.#elsewhere) {
+          this.#stood = { index, place };
+        } else {
+          this.goTo(index);
+        }
         return;
       }
     }
@@ -1039,6 +1053,7 @@ export class ConversationFind {
     const was = this.#stood ? this.current : null;
     const index = this.#where?.index ?? 0;
     this.whose = whose;
+    this.#elsewhere = false;
     if (was !== null && (whose === "all" || was.whose === whose)) {
       this.#stood = { index, place: was };
       const { n } = was;
@@ -1119,6 +1134,7 @@ export class ConversationFind {
 
   /** `stood` stepped to: its place sought, or read first where only its position is known. */
   #stepTo(stood: Stood): void {
+    this.#elsewhere = false;
     this.#stood = stood;
     this.stepped += 1;
     this.#unsought = stood.place ? null : this.stepped;
@@ -1166,9 +1182,11 @@ export class ConversationFind {
     return { tail: true };
   }
 
-  /** The reader moved on from the place find closed at: its wash goes. */
-  leave(): void {
+  /** The reader scrolled: the wash of a place find closed at goes, and a place still being read for is stood at and no longer sought. */
+  movedOn(): void {
     this.landed = false;
+    this.#unsought = null;
+    this.#elsewhere = true;
   }
 }
 

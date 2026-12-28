@@ -41,6 +41,9 @@ export interface TranscriptFindHost {
   readonly rowDraw: {
     readonly renderedRows: Row[];
   };
+  readonly seek: {
+    readonly readerLeft: () => void;
+  };
   readonly session: SessionState;
 }
 
@@ -125,13 +128,14 @@ export class TranscriptFind {
    * The reader moves on from the place find closed at: its wash goes, and the
    * way back with it. Any scroll of theirs is that, a drag of the scrollbar
    * included (ScrollPin `whoseScroll`), and so is a wheel, a touch or a
-   * scroll key that finds nothing left to scroll.
+   * scroll key that finds nothing left to scroll. A place find is still
+   * reading for is let go too: found once they are elsewhere, it took them
+   * back from where they had scrolled to.
    */
   movedOn = (): void => {
     this.holds = false;
-    if (this.findHere.landed) {
-      this.findHere.leave();
-    }
+    this.findHere.movedOn();
+    this.#host.seek.readerLeft();
   };
 
   /**
