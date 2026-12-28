@@ -211,13 +211,14 @@ const coldCostCalls = ({
    * its context written again, and the first turn of a new session of its
    * type and harness, each as `delegate_list` shows it (delegation-tree.ts
    * `turnCost` and `freshStarts`). Null where a size, a price or a recorded
-   * first turn is missing, and for a session of no delegate type.
+   * first turn is missing. A session of no delegate type (Caw's, a person's)
+   * is weighed against its harness's first turns of every type.
    */
   coldCosts: (id: string): { fresh: number | null; wake: number | null } => {
     const [row] = db.getInstancesByIds([id]);
     const facts = turnFacts(id, Date.now());
     return {
-      fresh: row?.delegateType
+      fresh: row
         ? (db.turnUsage.firstTurnUsd(row.delegateType, row.harness, false)
             ?.usd ?? null)
         : null,

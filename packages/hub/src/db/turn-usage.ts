@@ -20,14 +20,16 @@ export interface TurnUsageDb {
   /**
    * What a new session of `delegateType` on `harness` pays for its first
    * turn, dollars: the median of what every recorded session of that type
-   * and harness, forked as `forked` says, paid for its own. A session
+   * and harness, forked as `forked` says, paid for its own; with no type,
+   * of what every one of the harness did, whatever its type, a
+   * continuation's summariser aside. A session
    * counts when it started since the oldest turn kept (so its first turn is
    * kept too) and its first turn that is no keep-alive was priced, the
    * turn's rows of every model summed; with how many sessions it rests on.
    * Null when none counts.
    */
   readonly firstTurnUsd: (
-    delegateType: string,
+    delegateType: string | null,
     harness: HarnessKind,
     forked: boolean
   ) => { sessions: number; usd: number } | null;
@@ -143,8 +145,8 @@ export const turnUsageDb = (db: BunSQLiteDatabase): TurnUsageDb => ({
             ) as n
           from ${instances}
           cross join ${turnUsage} on ${turnUsage.instanceId} = ${instances.id}
-          where ${instances.delegateType} = ${delegateType}
-            and ${instances.harness} = ${harness}
+          where ${instances.harness} = ${harness}
+            ${delegateType === null ? sql`and ${instances.kind} <> 'summariser'` : sql`and ${instances.delegateType} = ${delegateType}`}
             and (${instances.forkedFrom} is not null) = ${forked ? 1 : 0}
             and ${instances.createdAt} >= (select min(${turnUsage.at}) from ${turnUsage})
             and ${turnUsage.keepAlive} = 0

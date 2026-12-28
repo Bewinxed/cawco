@@ -1,0 +1,1 @@
+CREATE INDEX `instances_harness_created` ON `instances` (`harness`,`created_at`);

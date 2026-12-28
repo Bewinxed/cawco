@@ -4313,6 +4313,13 @@
       "when": 1798446520886,
       "tag": "0623_last_request_served",
       "breakpoints": true
+    },
+    {
+      "idx": 624,
+      "version": "6",
+      "when": 1798446656173,
+      "tag": "0624_harness_first_turns",
+      "breakpoints": true
     }
   ]
 }

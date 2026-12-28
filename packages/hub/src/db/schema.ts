@@ -1727,6 +1727,9 @@ export const instances = sqliteTable(
     index("instances_delegate_type")
       .on(table.delegateType, table.harness)
       .where(sql`${table.delegateType} is not null`),
+    // What a session of no type on a harness pays for its first turn: the
+    // harness's sessions of late (db/turn-usage.ts `firstTurnUsd`).
+    index("instances_harness_created").on(table.harness, table.createdAt),
     // The sessions whose type a project's catalog held, moved as it folds
     // into another (db/fold-project.ts).
     index("instances_delegate_type_project")

@@ -1501,7 +1501,7 @@ function coldRefusalText(
   }
   const size =
     row.contextTokens === null
-      ? "size not recorded"
+      ? "how large it is isn't known: its size was never recorded and couldn't be read"
       : `about ${(row.contextTokens < 1000 ? row.contextTokens : Math.round(row.contextTokens / 1000) * 1000).toLocaleString("en-US")} tokens as of its last request`;
   const unreadLine = unread
     ? ` Its workspace could not be read (${unread}), so it may hold work that is on no remote.`
