@@ -45,6 +45,7 @@ import { type BrowserPorts, wakeBrowser } from "./browser/browsers";
 import { cdpView } from "./browser/shield";
 import { type BrowserRecord, portsOf, readBrowser } from "./browser/state";
 import { letGo, runFork, runPromise, runSync } from "./daemon-runtime";
+import { HMR_PROTOCOL, LateUpdates } from "./late-updates";
 import {
   closeBridge,
   portServed,
@@ -180,7 +181,6 @@ const machineRoute = (pathname: string): string | undefined => {
  * naming it is dropped; every other frame, HMR's own among them, goes on.
  */
 const MACHINE_EVENT = "__devtools-kit-vite-messaging-event-key__";
-const HMR_PROTOCOL = "vite-hmr";
 
 /** Whether `message`, sent up a Vite HMR socket, is a custom event naming {@link MACHINE_EVENT}. */
 const machineEvent = (message: string | Buffer): boolean => {
@@ -195,11 +195,22 @@ const machineEvent = (message: string | Buffer): boolean => {
   }
 };
 
-/** The relay's socket handler, with a Vite HMR socket's {@link MACHINE_EVENT} frames dropped. */
-const listenerSocket: WebSocketHandler<PreviewSocket> = {
+const isHmr = ({ data }: { data: PreviewSocket }): boolean =>
+  data.protocol === HMR_PROTOCOL;
+
+/** The relay's socket handler, with a Vite HMR socket's {@link MACHINE_EVENT} frames dropped and a loaded page told what it missed (late-updates.ts). */
+const listenerSocket = (
+  late: LateUpdates
+): WebSocketHandler<PreviewSocket> => ({
   ...previewWebSocket,
+  open(socket) {
+    if (isHmr(socket)) {
+      late.opened(socket);
+    }
+    previewWebSocket.open(socket);
+  },
   message(socket, message) {
-    if (socket.data.protocol === HMR_PROTOCOL && machineEvent(message)) {
+    if (isHmr(socket) && machineEvent(message)) {
       previewFailed(
         "agent listener",
         socket.data.instanceId,
@@ -207,9 +218,15 @@ const listenerSocket: WebSocketHandler<PreviewSocket> = {
       );
       return;
     }
-    previewWebSocket.message(socket, message);
+    if (!(isHmr(socket) && late.told(socket, String(message)))) {
+      previewWebSocket.message(socket, message);
+    }
   },
-};
+  close(socket, code, reason) {
+    late.closed(socket);
+    previewWebSocket.close(socket, code, reason);
+  },
+});
 
 /** What a request its hub didn't relay gets: CawCo's refusal, named as such. */
 const notRelayed = (): Response =>
@@ -750,6 +767,13 @@ async function start(
   runSync(
     Scope.addFinalizer(scope, previewEnded(instanceId).pipe(Effect.orDie))
   );
+  const late = new LateUpdates();
+  runSync(
+    Scope.addFinalizer(
+      scope,
+      Effect.sync(() => late.close())
+    )
+  );
   // A workspace no boundary runs refuses the preview in so many words. A
   // sheet's stage or a served preview's server is woken by its first
   // request (`staged`), which starts the boundary it runs in: a boundary
@@ -976,6 +1000,17 @@ async function start(
       return downResponse("reach", 502, causeOf(error), { request });
     }
     const at = `${url.pathname}${url.search}`;
+    // A page's load begins with Vite's client: its server is heard from here on, for what the page misses until its own socket hears it.
+    const base =
+      request.method === "GET" ? LateUpdates.baseOf(url.pathname) : null;
+    const askedAt = Date.now();
+    if (base !== null) {
+      asked.delete("if-none-match");
+      late.asked(
+        serverSocket(upstream, served.port, base),
+        `localhost:${served.port}`
+      );
+    }
     if (request.headers.get("upgrade")?.toLowerCase() === "websocket") {
       const ws = serverSocket(upstream, served.port, at);
       const socketRefused = await upgradePreview(request, server, ws, asked, {
@@ -1096,6 +1131,13 @@ async function start(
     let body:
       ReadableStream<Uint8Array> | string | Uint8Array<ArrayBuffer> | null =
       response.body;
+    if (base !== null && response.ok) {
+      body = LateUpdates.client(await response.text(), askedAt);
+      // Each load's own: when it was asked for is in it.
+      headers.set("cache-control", "no-store");
+      headers.delete("etag");
+      headers.delete("content-length");
+    }
     if (page !== null) {
       // A served preview's page: each element stamped with its place in the file it is, where it is one (served-stamp.ts).
       const files = viewed ? null : servedFiles(source);
@@ -1117,7 +1159,7 @@ async function start(
     Bun.serve<PreviewSocket>({
       hostname: "0.0.0.0",
       port: 0,
-      websocket: listenerSocket,
+      websocket: listenerSocket(late),
       // Each request but the ping is held from here until its answer's head:
       // the ping says how long the oldest has waited ({@link pinged}).
       fetch: (request, server) =>
