@@ -202,13 +202,21 @@ export function dock(node: HTMLElement, id: string) {
     // Moved, never appended: the pane's frames (a pick's live directions,
     // its preview's stage) keep their pages across the layout's line.
     moveInto(into, node);
+    // Every box's place read before any is written: each `scrollHeight`
+    // read after another box's scroll was written laid the page out again
+    // (a split: a forced layout a box that had scrolled, 49ms in one, the
+    // live dashboard, 2026-12-29). Read together, the page is laid out once.
+    const back: [HTMLElement, number, number][] = [];
     for (const [el, at] of scrolled) {
-      if (!el.isConnected) {
+      if (el.isConnected) {
+        back.push([el, at.tail ? el.scrollHeight : at.top, at.left]);
+      } else {
         scrolled.delete(el);
-        continue;
       }
-      el.scrollTop = at.tail ? el.scrollHeight : at.top;
-      el.scrollLeft = at.left;
+    }
+    for (const [el, top, left] of back) {
+      el.scrollTop = top;
+      el.scrollLeft = left;
     }
     if (focused?.isConnected && document.activeElement !== focused) {
       focused.focus({ preventScroll: true });

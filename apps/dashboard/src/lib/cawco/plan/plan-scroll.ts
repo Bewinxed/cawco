@@ -20,8 +20,14 @@ export const scrollsBack: Attachment<HTMLElement> = (scroller) => {
   if (!(list instanceof HTMLElement)) {
     return;
   }
-  /** Where it is scrolled to, and how tall its list was last laid out. */
-  let top = scroller.scrollTop;
+  /**
+   * Where it is scrolled to, and how tall its list was last laid out. A
+   * list mounts at its top, and every scroll after that is heard
+   * (`onscroll`), a place put back by its pane's move too (workspace/dock):
+   * read here, as the plan mounted in a split's update, it laid the whole
+   * page out in that update (42ms, the live dashboard, 2026-12-29).
+   */
+  let top = 0;
   let tall = 0;
   /** Where the list ends now, while it is on its way there in the room it had. */
   let end: number | null = null;
