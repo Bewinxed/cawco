@@ -7,6 +7,7 @@
 
 import type { AvailableCommand } from "@cawco/core/fleet";
 import { flushSync, untrack } from "svelte";
+import { whenIdle } from "#lib/platform/idle-build.svelte.js";
 import { track } from "#lib/platform/track.js";
 import { cleanDetail } from "../command-detail";
 import type MentionField from "../find/MentionField.svelte";
@@ -194,16 +195,27 @@ export class SlashMenu {
   /** What the list last drew. */
   #drawn: Entry[] = [];
   /**
+   * Every command, as the kept list holds them while it is away: taken in
+   * while the page is idle after they change, never in the update that
+   * changed them. A group's one composer is lent to whichever conversation
+   * is in front, and two conversations rarely offer the same commands (279
+   * and 291 of them, every row's place moved, measured on the live
+   * dashboard 2026-12-29), so taken in at once, every tab switch built the
+   * whole list again, out of sight, in the switch's own update. A `/` typed
+   * before the idle has come opens on its matches, built as it opens.
+   */
+  #kept = $state.raw<Entry[]>([]);
+  /**
    * What the kept list draws (Composer's `data-slot="menu"`): the matches
    * while it is open; what it last drew while it folds back into the pill,
-   * so its rows hold still; and every command once it is away, so a `/`
-   * alone opens on rows already built.
+   * so its rows hold still; and every command once it is away (`#kept`),
+   * so a `/` alone opens on rows already built.
    */
   readonly listed = $derived.by((): Entry[] => {
     if (this.open) {
       this.#drawn = this.entries;
     } else if (!this.#parts.shown()) {
-      this.#drawn = this.#rows;
+      this.#drawn = this.#kept;
     }
     return this.#drawn;
   });
@@ -264,6 +276,14 @@ export class SlashMenu {
 
   constructor(parts: SlashMenuParts) {
     this.#parts = parts;
+
+    // The commands taken into the kept list once the page is idle (`#kept`).
+    $effect(() => {
+      const rows = this.#rows;
+      return whenIdle(() => {
+        this.#kept = rows;
+      });
+    });
 
     /**
      * A composer handed another conversation's draft starts that draft with

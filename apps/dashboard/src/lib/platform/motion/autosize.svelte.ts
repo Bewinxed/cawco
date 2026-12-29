@@ -142,12 +142,17 @@ export function heightRunOf(field: HTMLElement): Animation | null {
  * a scroll container, which its grip needs, and is not marked.
  *
  * A change no key made (a draft handed in wholesale, a fold turning, the
- * field let go) is measured in the next frame's callbacks instead, its
- * height written there: whoever reads the fitted field in that frame (a
- * queued message lifted into it, flying to the height it grows to) finds
- * it fitted. A field handed a different text wholesale (a group's one
- * composer, lent to whichever conversation its swipe lands on) glides to
- * the new text's size as it does for a typed line. Only the first fit, on
+ * field let go) goes into the twin in the next frame's callbacks too, and
+ * is read in that same frame's delivery, on the layout the frame has just
+ * done, its height written there: that frame paints it fitted, and whoever
+ * reads the fitted field after it (a queued message lifted into it, flying
+ * to the height it grows to) finds it fitted. Read in the callbacks
+ * instead, before that layout, each draft a tab switch lent the composer
+ * laid the whole page out there, under the pane just shown (153ms in one
+ * switch, the live dashboard, 2026-12-29). A field handed a different text
+ * wholesale (a group's one composer, lent to whichever conversation its
+ * swipe lands on) glides to the new text's size as it does for a typed
+ * line. Only the first fit, on
  * mount, lands still. It is begun in the delivery of the frame the field
  * mounts in, never in the task that mounted it: the field is read on the
  * layout that frame has just done, and among the delivery's writes the twin
@@ -414,6 +419,8 @@ export function autosize(
     const inFrame = !deliveringNow();
     /** Cancels the frame that gives the first fit's transition back. */
     let unstill: (() => void) | undefined;
+    /** A change no key made has its text in the twin, to be fitted inside this frame's delivery (`framed`). */
+    let framing = false;
     /** The first fit: the field at its text's height, no one watching it come. */
     const landStill = (now: Seen) => {
       unstill = still(node, () => fit(now.natural, now.field.cap, false));
@@ -503,6 +510,10 @@ export function autosize(
         // next frame fits the field again only if it differs.
         inside: () => {
           const now = seen;
+          if (framing) {
+            framing = false;
+            return now?.at === wrote && !mount ? fitFramed(now) : undefined;
+          }
           if (!(mount && now && inFrame && !twinWritten) || held()) {
             return;
           }
@@ -552,15 +563,36 @@ export function autosize(
       if (textNow() === written && fold(natural) === wasFolded) {
         return;
       }
-      const field = readField();
-      shape(field);
+      // Written only: the field and the twin are read in this frame's
+      // delivery (`read`) and the field fitted there (`fitFramed`).
+      if (seen) {
+        shape(seen.field);
+      }
       writeText();
-      seen = { at: wrote, field, natural: twin.offsetHeight };
-      // It fits the field's whole text, a key's change in it too.
-      fitted = wrote;
-      typed = false;
-      fit(seen.natural, field.cap, true);
+      if (sizes.readInFrame()) {
+        framing = true;
+      } else {
+        sizes.readNext();
+      }
     });
+    /**
+     * The write of a change no key made, from the delivery's read: the twin
+     * shaped for a new width or face is read again first (a refit, no one
+     * watching it); else the field is fitted to its whole text, a key's
+     * change in it too, watched.
+     */
+    function fitFramed(now: Seen): () => void {
+      return () => {
+        if (shape(now.field)) {
+          refit = true;
+          sizes.readNext();
+          return;
+        }
+        fitted = now.at;
+        typed = false;
+        fit(now.natural, now.field.cap, true);
+      };
+    }
     $effect(() => {
       value();
       // Read for what the fold hangs on (the field's focus): a fold turning
