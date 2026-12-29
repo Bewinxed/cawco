@@ -27,6 +27,18 @@ const quoted = (text: string): string => {
   return `\`${line.length > CODE_LONGEST ? `${line.slice(0, CODE_LONGEST - 1).trimEnd()}…` : line}\``;
 };
 
+/** Rules or classes of the project's own as a reason names them: the first quoted, a second too, more than that counted. */
+const firstOf = ([first = "", second, ...more]: readonly string[]): string => {
+  const others =
+    more.length > 0 ? `${more.length + 1} more` : second && quoted(second);
+  return `${quoted(first)}${others ? ` and ${others}` : ""}`;
+};
+const otherElements = (count: number): string =>
+  `${count} other ${count === 1 ? "element" : "elements"}`;
+/** Where a reason holds: on others than the chosen element, or on that one, which goes unsaid. */
+const onOthers = (count: number): string =>
+  count === 0 ? "" : ` on ${otherElements(count)}`;
+
 export const tuneWords = {
   /** The class is built by code the trace can't follow (a template with parts, data, a spread). */
   computed: (built: string, at: string) =>
@@ -83,9 +95,12 @@ export const tuneWords = {
   unseen: "Something this page can't read sets this.",
   /** The change would stand where Tune can't prove it wins (a class whose rule has a shape of its own). */
   unproven: "Can't prove this change wins here.",
-  /** A class whose place in the stylesheet the page can't tell (Tailwind v3 prints its utilities in no layer), on an element another class rule gives the value. */
-  mayBeBeaten: (by: string) =>
-    `Can't tell whether this change wins over ${quoted(by)}.`,
+  /** A class whose place in the stylesheet can't be told against `over`, the rule that gives the value: on the chosen element (`others` 0), or on others the change lands on. */
+  mayBeBeaten: (over: readonly string[], others: number) =>
+    `Can't tell whether this change wins over ${firstOf(over)}${onOthers(others)}.`,
+  /** The same, where Tailwind prints some of the property's steps before `over` and others after it. */
+  losesAtSteps: (over: readonly string[], others: number) =>
+    `At some steps, ${firstOf(over)} ${over.length === 1 ? "wins" : "win"} over this change${onOthers(others)}.`,
   /** The change is written for other widths than the one drawn now. */
   outOfBand: "This change doesn't reach this width.",
   /** Its rule is in a sheet of another origin, which a page can't read. */
@@ -107,12 +122,16 @@ export const tuneWords = {
   /** A kit component that keeps its own class beside a passed one. */
   kitJoins: (component: string, token: string) =>
     `${component} keeps its own ${quoted(token)} beside a class you pass.`,
+  /** The function that puts the element's classes together drops a class added here for one after it. */
+  keptOver: (token: string) =>
+    `${quoted(token)} comes after a class added here and replaces it.`,
   /** Two classes of one property stand side by side, unmerged: Tailwind's order picks, and it picks the old one. */
   joined: (token: string) =>
     `${quoted(token)} stays beside the new class and wins by Tailwind's order.`,
-  /** The page drew the change and the element didn't move: something beats it. */
-  beaten: (by: string) =>
-    `${by ? quoted(by) : "Another rule"} overrides this change.`,
+  /** A rule or a style that wins over the change on the element, by its name. */
+  beaten: (by: string) => `${quoted(by)} overrides this change.`,
+  /** What the change writes, measured or drawn, leaves the element's value as it was, and no rule is known to win over it. */
+  unmoved: (property: string) => `This change leaves its ${property} as it is.`,
   /** Elements a write moves that WebKit can't be read on without restyling their whole subtrees, past what one read of Tune's may stall the page for (a listener the page added after it styled them). */
   unmarkedHere: (count: number) =>
     `Can't read ${count} ${count === 1 ? "element" : "elements"} this moves without stalling the page.`,
@@ -122,6 +141,16 @@ export const tuneWords = {
   /** Elements at a written class list's places, of whose classes the page can't tell whether they come from it. */
   takesUntold: (count: number) =>
     `Can't tell whether ${count} other ${count === 1 ? "element takes" : "elements take"} this change.`,
+  /** A class written under a width that would win on other elements where the one it stands beside sets nothing (a merge dropped it for theirs): `over`, what sets the property there. */
+  overridesOwn: (over: readonly string[], count: number) =>
+    over.length === 0
+      ? `Once written, this also changes ${otherElements(count)}.`
+      : `Once written, this overrides ${firstOf(over)}${onOthers(count)}.`,
+  /** The same of a use the source shows, drawn on this page or not: `over` null where the class it gives can't be read. */
+  overridesAt: (over: string | null, at: string) =>
+    over === null
+      ? `Can't tell whether this overrides a class given at ${at}.`
+      : `Once written, this overrides ${quoted(over)} at ${at}.`,
   /** A write in an `@utility`'s body that moves it past another class of elements it is on, which then show that one's value, or the utility's in its place. */
   turnsOrder: (by: string, over: string, count: number) =>
     `Once written, ${quoted(by)} wins over ${quoted(over)} on ${count} ${count === 1 ? "element" : "elements"}.`,
@@ -134,8 +163,13 @@ export const tuneWords = {
   /** The element carries a class its line's class doesn't give: code sets its classes, and a class added on the line wouldn't stay. */
   classedByCode: (token: string, at: string) =>
     `Code puts ${quoted(token)} on this element, not ${at}, so a class added there wouldn't stay.`,
+  /** A rule a change is drawn over, gone from the page's sheets since the element was chosen, or standing there more than once. */
+  ruleStrayed: (selector: string) =>
+    `${quoted(selector)} changed. Choose the element again.`,
   /** The span a keep writes changed since the element was chosen. */
   changed: (at: string) => `${at} changed. Choose the element again.`,
+  /** What a waiting change is of, edited in its file since the person set it: theirs would write over the edit. */
+  editedSince: (at: string) => `${at} changed after you set this.`,
   /** The file kept changing under the write (Save's words). */
   keptChanging: (file: string) => `Save failed. ${file} kept changing.`,
   /** A change written over several lines, in a file that takes one-line changes only (a script, a template). */
@@ -221,6 +255,9 @@ export const tuneWords = {
   /** The rule the page named isn't in the file its sheet names. */
   noRule: (selector: string, file: string) =>
     `${quoted(selector)} isn't in ${file}.`,
+  /** A CSS Module's class, served under a name its bundler made that leads back to none the file writes. */
+  moduleUntold: (selector: string, file: string) =>
+    `Can't tell which class of ${file} ${quoted(selector)} is.`,
   /** The rule the page named sets the value by a class it applies (`body { @apply text-tx; }`), which Tune doesn't write. */
   appliedRule: (selector: string, name: string, at: string) =>
     `${quoted(selector)} sets it with ${quoted(`@apply ${name}`)} at ${at}.`,
@@ -250,6 +287,9 @@ export const tuneWords = {
   /** A place read off React's fibers in a file edited since the page loaded: the fiber may keep the old code's place. */
   placeOld: (file: string) =>
     `${file} changed since the page loaded, so where React says this element is written may be old. Reload the page to tune it.`,
+  /** An element React kept through an update of its component's code and names no line for since. */
+  lineOld: (tag: string) =>
+    `The code that draws this <${tag}> changed since the page loaded, so where it is written isn't known. Reload the page to tune it.`,
   /** The element above it whose class sets the value, React's fiber of it kept from code hot-updated since the page loaded: its place may be the old code's. */
   bearerOld: (tag: string) =>
     `The <${tag}> whose class sets this changed since the page loaded, so where it is written may be old. Reload the page to tune it.`,
@@ -355,11 +395,16 @@ export const tuneWords = {
   /** This line, where an object the tag spreads can give it a class of its own in place of one written there. */
   replaced: (spread: string, at: string) =>
     `${quoted(spread)} at ${at} can replace a class written there.`,
-  /** A border whose line style is none draws no width. */
-  noLineStyle: "Its border-style is none, so a width shows nothing.",
-  /** The file as the change would leave it doesn't parse, or its stylesheet no longer builds. */
+  /** A border or an outline whose line style (`style`, its property) is none draws no width. */
+  noLineStyle: (style: string) =>
+    `Its ${style} is none, so a width shows nothing.`,
+  /** The file as the change would leave it doesn't parse, its stylesheet no longer builds, or it reads as other than the change means. */
   breaks: (file: string, why: string) =>
     `This change breaks ${file}: ${oneLine(why)}`,
+  /** Why it does, where its parser reads something else there: a class or a declaration it was to leave, one it was not, or what stands beside it. */
+  notReadAs: (text: string) => `${quoted(text)} wouldn't be read.`,
+  readsAsMore: (text: string) => `it would also write ${quoted(text)}.`,
+  readsRound: "the code round it would read differently.",
   /** A place a use site passes in (a `class` at the component's use): what it is, beside where. */
   passedIn: "passed in",
   /** The condition a variant option applies under: `size: small`. */
@@ -607,10 +652,13 @@ export const tuneFaceWords = {
     }
     return from ? `${value} from ${from}` : value;
   },
-  /** Ask the agent sent. */
-  asked: "Sent to the agent.",
+  /** Changes sent to the agent: each whose write was offered as Keep was pressed said with why ({@link handed}). */
+  asked: (handed: readonly string[] = []) =>
+    handed.length > 0 ? handed.join(" ") : "Sent to the agent.",
   /** A change waiting on the agent's edit, to a reader. */
   withAgent: "With the agent",
+  /** A change not drawn yet: what else it moves is still being read. */
+  checking: "Checking what else this changes.",
   /** After the agent's or a place's edit reached the page: whether this element shows it. */
   reached: (what: string) => `The ${what.toLowerCase()} change shows here.`,
   notReached: (what: string) =>
@@ -640,7 +688,7 @@ export const tuneFaceWords = {
   /** A keep whose write the page shows once a generator runs: what it wrote, and what shows it (core words `rebuild`). */
   keptRebuild: (files: string[], shows: string) =>
     `Kept in ${files.join(", ")}. ${shows} Agent asked to run it.`,
-  /** A change the hub refused to write in a keep that wrote others: its field and sides, and why. */
+  /** A change that goes to the agent though its write was offered: its field and sides, and why. */
   handed: (what: string, why: string) => `${what} went to the agent: ${why}`,
   /** A kept change that didn't show on every element it should move. */
   missed: (what: string, missed: number) =>

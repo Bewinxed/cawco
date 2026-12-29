@@ -469,6 +469,8 @@ export interface Hit {
   shared: Shared | null;
   /** The class's own span. */
   start: number;
+  /** It stands in for a prop its use leaves out (setter/setters.ts `LiteralSpan.unpassed`). */
+  unpassed: boolean;
   /** The conditions it applies under, as a person reads them (`size: small`; setter/setters.ts `LiteralSpan.choices`). */
   when: string[];
 }

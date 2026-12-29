@@ -16,8 +16,11 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Flow } from "@cawco/core/flow";
+import { isColorProperty, type TuneProperty } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
 import { type CssNode, parse } from "css-tree/dist/csstree.esm";
+import { givesLonghand } from "./shorthand";
 import type {
   Candidate,
   DesignSystem,
@@ -730,6 +733,12 @@ export const writtenBy = (
   return out;
 };
 
+/** Every declaration a class prints, those of the elements it holds with its own (`space-y-4`'s, on each child); none for a class Tailwind does not make. */
+export const printedBy = (tw: Tailwind, candidate: string): Written[] => {
+  const css = cssOf(tw, candidate);
+  return css ? declarationsOf(css) : [];
+};
+
 /** What a class writes in a rule that lists it in an `@apply`: its own rule's declarations. One under a state or a width is a rule of its own there too. */
 export const writtenPlainly = (tw: Tailwind, candidate: string): Written[] =>
   (writtenBy(tw, candidate) ?? []).filter(
@@ -910,9 +919,10 @@ const fromV4 = (system: V4System): DesignSystem => ({
     const within = [...value.matchAll(VAR_IN)].flatMap(([, token]) =>
       token ? [token] : []
     );
-    const shadow = reaches(written.property, "box-shadow")
-      ? themeShadowOf(system, candidate)
-      : null;
+    const shadow =
+      written.property === "box-shadow"
+        ? themeShadowOf(system, candidate)
+        : null;
     // An `@theme inline` class reads its token by value; a multiplier's (`p-4`'s `calc(var(--spacing) * 4)`, `py-1`'s minified `var(--spacing)`) stands on its numbered step: the step it stands on.
     const inlined =
       inlinedToken(system, candidate, value) ??
@@ -1049,15 +1059,24 @@ export function stepClass(
   candidate: string,
   token: string,
   property: string,
+  /** The flow of the element it goes on, for a longhand the class writes by a logical name. */
+  flow: Flow,
   /** Whether a utility may read the token by an arbitrary value (`p-(--space-3)`) where no theme key names it: never for a type size, whose roles are classes of their own. */
   arbitrary = true
 ): string | null {
   const { step } = cacheOf(tw);
-  const key = `${candidate}\0${token}\0${property}\0${arbitrary ? "1" : "0"}`;
+  const key = [candidate, token, property, flow, arbitrary].join("\0");
   if (step.has(key)) {
     return step.get(key) ?? null;
   }
-  const computed = computeStepClass(tw, candidate, token, property, arbitrary);
+  const computed = computeStepClass(
+    tw,
+    candidate,
+    token,
+    property,
+    flow,
+    arbitrary
+  );
   step.set(key, computed);
   return computed;
 }
@@ -1067,6 +1086,7 @@ function computeStepClass(
   candidate: string,
   token: string,
   property: string,
+  flow: Flow,
   arbitrary: boolean
 ): string | null {
   const { base, variants } = baseOf(candidate);
@@ -1080,11 +1100,14 @@ function computeStepClass(
   const wholeOf = (one: string): string => `${variants}${lead}${one}${bang}`;
   const made = (one: string): string | null => {
     const whole = wholeOf(one);
-    return readsToken(tw, whole, token, property) ? whole : null;
+    return readsToken(tw, whole, token, property, flow) ? whole : null;
   };
   const multiple = multipleOf(tw.system, token);
   if (multiple) {
-    return multipleClass(tw, parsed, multiple, wholeOf, base, property);
+    return multipleClass(tw, parsed, multiple, wholeOf, base, {
+      flow,
+      property,
+    });
   }
   if (parsed.kind === "arbitrary") {
     return made(`[${parsed.property}:var(${token})]`);
@@ -1107,8 +1130,9 @@ function computeStepClass(
   return (
     siblings
       .map(made)
-      .find((one) => one !== null && givesToken(tw, one, token, property)) ??
-    null
+      .find(
+        (one) => one !== null && givesToken(tw, one, token, property, flow)
+      ) ?? null
   );
 }
 
@@ -1125,7 +1149,7 @@ function multipleClass(
   multiple: { namespace: string; times: string },
   wholeOf: (one: string) => string,
   base: string,
-  property: string
+  { flow, property }: { flow: Flow; property: string }
 ): string | null {
   let one: string | null = null;
   if (parsed.kind === "arbitrary") {
@@ -1138,7 +1162,7 @@ function multipleClass(
   }
   const whole = wholeOf(one);
   cssOfMany(tw, [whole]);
-  return writesProperty(tw, whole, property) ? whole : null;
+  return writesProperty(tw, whole, property, flow) ? whole : null;
 }
 
 /** A class's modifier as written (`/50`), or nothing. */
@@ -1190,11 +1214,12 @@ const readsToken = (
   tw: Tailwind,
   candidate: string,
   token: string,
-  property: string
+  property: string,
+  flow: Flow
 ): boolean =>
   (writtenBy(tw, candidate) ?? []).some(
     (one) =>
-      reaches(one.property, property) &&
+      givesLonghand(one.property, property, flow) &&
       tokensOf(tw, candidate, one).within.includes(token)
   );
 
@@ -1229,11 +1254,12 @@ const givesToken = (
   tw: Tailwind,
   candidate: string,
   token: string,
-  property: string
+  property: string,
+  flow: Flow
 ): boolean =>
   (writtenBy(tw, candidate) ?? []).some(
     (one) =>
-      reaches(one.property, property) &&
+      givesLonghand(one.property, property, flow) &&
       tokensOf(tw, candidate, one).within.includes(token) &&
       standsWhole(one.value, token)
   );
@@ -1242,10 +1268,11 @@ const givesToken = (
 const writesProperty = (
   tw: Tailwind,
   candidate: string,
-  property: string
+  property: string,
+  flow: Flow
 ): boolean =>
   (writtenBy(tw, candidate) ?? []).some((one) =>
-    reaches(one.property, property)
+    givesLonghand(one.property, property, flow)
   );
 
 /** Whether class `candidate` writes `token` in any declaration: the step a written class stands for. */
@@ -1257,99 +1284,6 @@ export const readsStep = (
   (writtenBy(tw, candidate) ?? []).some((one) =>
     tokensOf(tw, candidate, one).within.includes(token)
   );
-
-/** Whether a declaration of `written` sets longhand `longhand`: itself, a shorthand of it, or a logical name of it. */
-export const reaches = (written: string, longhand: string): boolean =>
-  written === longhand || (NAMES_OF[longhand] ?? []).includes(written);
-
-/** Shorthands and logical names whose declaration reaches `longhand`. */
-export const shorthandsOf = (longhand: string): readonly string[] =>
-  NAMES_OF[longhand] ?? [];
-
-/**
- * Each longhand Tune reads, with every name a declaration can set it
- * under in a horizontal writing mode (its shorthands and logical names),
- * as the cascade gives them; a vertical writing mode's logical names are
- * the page's to map (stage-tune `across`).
- */
-const NAMES_OF: Record<string, string[]> = {
-  "padding-top": ["padding", "padding-block", "padding-block-start"],
-  "padding-bottom": ["padding", "padding-block", "padding-block-end"],
-  "padding-left": ["padding", "padding-inline", "padding-inline-start"],
-  "padding-right": ["padding", "padding-inline", "padding-inline-end"],
-  "margin-top": ["margin", "margin-block", "margin-block-start"],
-  "margin-bottom": ["margin", "margin-block", "margin-block-end"],
-  "margin-left": ["margin", "margin-inline", "margin-inline-start"],
-  "margin-right": ["margin", "margin-inline", "margin-inline-end"],
-  "row-gap": ["gap"],
-  "column-gap": ["gap"],
-  "border-top-left-radius": ["border-radius", "border-start-start-radius"],
-  "border-top-right-radius": ["border-radius", "border-start-end-radius"],
-  "border-bottom-right-radius": ["border-radius", "border-end-end-radius"],
-  "border-bottom-left-radius": ["border-radius", "border-end-start-radius"],
-  "font-size": ["font"],
-  color: [],
-  "background-color": ["background"],
-  "border-top-width": [
-    "border",
-    "border-width",
-    "border-top",
-    "border-block-width",
-    "border-block-start-width",
-  ],
-  "border-right-width": [
-    "border",
-    "border-width",
-    "border-right",
-    "border-inline-width",
-    "border-inline-end-width",
-  ],
-  "border-bottom-width": [
-    "border",
-    "border-width",
-    "border-bottom",
-    "border-block-width",
-    "border-block-end-width",
-  ],
-  "border-left-width": [
-    "border",
-    "border-width",
-    "border-left",
-    "border-inline-width",
-    "border-inline-start-width",
-  ],
-  "border-top-color": [
-    "border",
-    "border-color",
-    "border-top",
-    "border-block-color",
-    "border-block-start-color",
-  ],
-  "border-right-color": [
-    "border",
-    "border-color",
-    "border-right",
-    "border-inline-color",
-    "border-inline-end-color",
-  ],
-  "border-bottom-color": [
-    "border",
-    "border-color",
-    "border-bottom",
-    "border-block-color",
-    "border-block-end-color",
-  ],
-  "border-left-color": [
-    "border",
-    "border-color",
-    "border-left",
-    "border-inline-color",
-    "border-inline-start-color",
-  ],
-  "outline-width": ["outline"],
-  "outline-color": ["outline"],
-  "box-shadow": [],
-};
 
 /**
  * The properties class `made` declares that another of `classes` (the
@@ -1432,6 +1366,17 @@ export function ownVariablesIn(
   return out + value.slice(at);
 }
 
+/** The colour a class is tried with. */
+export const COLOUR_SAMPLE = "#123456";
+
+/** A value of `property` a class can be tried with: what one typed by hand stands for. */
+export const sampleOf = (property: TuneProperty): string => {
+  if (isColorProperty(property)) {
+    return COLOUR_SAMPLE;
+  }
+  return property === "box-shadow" ? "0 1px 2px #123456" : "13px";
+};
+
 /**
  * Whether `next` stands after `before` in the stylesheet Tailwind writes
  * (its own class order): a class that is joined, not merged, beside
@@ -1471,7 +1416,7 @@ export function rootSwapped(
   tw: Tailwind,
   candidate: string,
   root: string,
-  longhands: readonly string[],
+  { flow, longhands }: { flow: Flow; longhands: readonly string[] },
   at: number | null
 ): string | null {
   const { base } = baseOf(candidate);
@@ -1494,7 +1439,7 @@ export function rootSwapped(
   }
   const valueAt = (list: Written[], longhand: string): string | null =>
     servedAt(
-      list.filter((one) => reaches(one.property, longhand)),
+      list.filter((one) => givesLonghand(one.property, longhand, flow)),
       at
     )?.value ?? null;
   return longhands.every((longhand) => {

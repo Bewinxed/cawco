@@ -11,8 +11,9 @@
  * that back.
  */
 
+import { FLOWS } from "@cawco/core/flow";
 import { styleOf } from "@cawco/core/realm";
-import { FLOWS, logicalNamesOf, shorthandsOf } from "./tune-cascade-names";
+import { logicalNamesOf, shorthandsOf } from "./tune-cascade-names";
 
 /** What a style declares under a name: no value where it has none there. */
 interface Said {

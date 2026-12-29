@@ -15,6 +15,9 @@
  *   a use site the page never names (Astro renders on the server).
  * - Each `<style>` Astro extracts (not `is:inline`) is a style block, in
  *   the order its sheets are indexed, scoped unless `is:global`.
+ * - A value written with no quotes (`class=px-4`) is an attribute's text,
+ *   as HTML's is: the compiler gives a string for it, and no quotes stand
+ *   round it.
  * - A file the compiler reports an error in is refused with its words.
  */
 
@@ -117,10 +120,21 @@ function styleBlocks(body: Node, text: string): StyleBlock[] {
   return out;
 }
 
-/** Marks each class attribute (`class`, `class:list`) as one Astro joins into the tag's class. */
-function markClasses(body: Node): void {
+const QUOTES = new Set(['"', "'"]);
+
+/** Reads each attribute as the walk takes it: a class one (`class`, `class:list`) as one Astro joins into the tag's class, a value with no quotes as text. */
+function attributesRead(body: Node, text: string): void {
   for (const element of elementsIn(body)) {
     for (const attribute of attributesOf(element)) {
+      const { value } = attribute;
+      if (
+        isNode(value) &&
+        value.type === "Literal" &&
+        !QUOTES.has(text[value.start] ?? "")
+      ) {
+        const { end, start } = value;
+        attribute.value = [{ type: "Text", start, end, data: value.value }];
+      }
       const name = nameOfAttribute(attribute);
       if (
         attribute.type === "JSXAttribute" &&
@@ -155,7 +169,7 @@ export function astroCode(file: string, text: string, parse: AstroParse): Code {
   for (const program of programs) {
     settled(program, text);
   }
-  markClasses(template);
+  attributesRead(template, text);
   return {
     file,
     text,

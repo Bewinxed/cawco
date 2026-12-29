@@ -19,9 +19,12 @@ import { Effect, Option, Schema } from "effect";
 import { type Code, type Node, nameOf, nodeAt, nodesAt } from "../source";
 import { sourceText } from "../text";
 import { TuneProject } from "./project";
+import { callKindOf } from "./tables";
 
 /** A package's export: the package as it names itself, the subpath, the export's name. */
 export interface PackageExport {
+  /** The file of the installed package an import of it loads, absolute. */
+  file: string;
   name: string;
   package: string;
   /** `.` for the package's main entry, else `./lite`, `./config`. */
@@ -149,7 +152,7 @@ function subpathOf(exports: unknown, own: string): string | null {
 function packageOf(
   file: string,
   specifier: string
-): Omit<PackageExport, "name"> | null {
+): Omit<PackageExport, "file" | "name"> | null {
   if (!file.includes(NODE_MODULES)) {
     return null;
   }
@@ -172,7 +175,7 @@ function packageOf(
 }
 
 /** The name an import specifier imports: its own, `default`, or `*` for a namespace. */
-function importedName(specifier: Node): string {
+export function importedName(specifier: Node): string {
   if (specifier.type === "ImportNamespaceSpecifier") {
     return "*";
   }
@@ -181,6 +184,27 @@ function importedName(specifier: Node): string {
     ? (nameOf(imported) ?? String(imported?.value))
     : "default";
 }
+
+/** The files a module's imports and re-exports name, a type's aside: what it runs with. */
+export const importsOfModule = Effect.fnUntraced(function* (
+  code: Code
+): Effect.fn.Return<string[], never, TuneProject> {
+  const project = yield* TuneProject;
+  const sources = code.programs
+    .flatMap((program) => nodesAt(program, "body"))
+    .filter(
+      (one) =>
+        (one.type.startsWith("Import") || one.type.startsWith("Export")) &&
+        one.importKind !== "type" &&
+        one.exportKind !== "type"
+    )
+    .map((one) => nodeAt(one, "source")?.value)
+    .filter((one) => typeof one === "string");
+  const found = yield* Effect.forEach(new Set(sources), (source) =>
+    project.resolve(source, code.file)
+  );
+  return found.flatMap((one) => (one && unbundled(one)) ?? []);
+});
 
 /** An import of `name` among a file's imports: its source, and the name it imports (`default`, `*` for a namespace). */
 export function importOf(
@@ -237,8 +261,8 @@ export const imported = Effect.fnUntraced(function* (
     };
   }
   const pkg = packageOf(target, source);
-  if (pkg) {
-    return { kind: "package", of: { ...pkg, name } };
+  if (pkg && !(project.packages && callKindOf({ ...pkg, name }) === null)) {
+    return { kind: "package", of: { ...pkg, file: target, name } };
   }
   const code = yield* project.read(target).pipe(
     Effect.map((read): Code | string => read),

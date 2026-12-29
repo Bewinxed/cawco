@@ -5,8 +5,8 @@
  * restyles the whole document for any added `@container` rule
  * (StyleInvalidator `shouldDirtyAllStyle`), so its probe sheet carries no
  * container wrapper and each condition is a token a pick writes into a
- * mark's value where it holds (tune-cascade.ts); drawing asks it (tune-proofs.ts
- * `appliesOn`), and so does the judge of where a write's declarations count
+ * mark's value where it holds (tune-cascade.ts); who a written class moves is drawn by it (tune-lands.ts
+ * `classWins`), and so does the judge of where a write's declarations count
  * in every engine (tune-holds.ts), for the given measures, the drawing and
  * the check after a keep.
  *

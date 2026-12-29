@@ -4,7 +4,8 @@
  * export's name; never by the local name a file gives it.
  *
  * Read from the packages themselves on 2026-12-14 (C8): tailwind-merge 3
- * (`src/index.ts`), tailwind-variants 4.1 (`dist/index.js`, `dist/lite.js`,
+ * (`src/index.ts`), tailwind-variants 4.1, and 4.2's `/merge` and `/config`
+ * entries on 2026-12-29 (`dist/index.js`, `dist/lite.js`,
  * `chunk-SRPN2IPX.js` `defaultConfig`), cn 0.5 (`dist/index.d.ts`,
  * `dist/config.d.ts`), class-variance-authority 0.7, clsx 2, classnames 2.
  */
@@ -52,25 +53,35 @@ const TABLE = new Map<string, CallKind>([
   [keyOf("tailwind-merge", ".", "twJoin"), JOIN],
   [keyOf("tailwind-merge", ".", "extendTailwindMerge"), MAKES_MERGE],
   [keyOf("tailwind-merge", ".", "createTailwindMerge"), MAKES_MERGE],
-  // tailwind-variants, main entry: its own merge engine, on by default.
-  [
-    keyOf("tailwind-variants", ".", "tv"),
-    { kind: "recipe", shape: "tv", merges: "unless-false" },
-  ],
-  [
-    keyOf("tailwind-variants", ".", "createTV"),
-    { kind: "makes-recipe", shape: "tv", merges: "unless-false" },
-  ],
-  [keyOf("tailwind-variants", ".", "cn"), MERGE],
-  [keyOf("tailwind-variants", ".", "twMerge"), MERGE],
-  [
-    keyOf("tailwind-variants", ".", "cnMerge"),
-    { kind: "curried", merges: "unless-false" },
-  ],
-  [keyOf("tailwind-variants", ".", "twJoin"), JOIN],
-  [keyOf("tailwind-variants", ".", "cx"), JOIN],
-  [keyOf("tailwind-variants", ".", "clsx"), JOIN],
-  [keyOf("tailwind-variants", ".", "default"), JOIN],
+  // tailwind-variants, main entry and its configured one: its own merge engine, on by default.
+  ...[".", "./config"].flatMap((entry): [string, CallKind][] => [
+    [
+      keyOf("tailwind-variants", entry, "tv"),
+      { kind: "recipe", shape: "tv", merges: "unless-false" },
+    ],
+    [
+      keyOf("tailwind-variants", entry, "createTV"),
+      { kind: "makes-recipe", shape: "tv", merges: "unless-false" },
+    ],
+    [
+      keyOf("tailwind-variants", entry, "cnMerge"),
+      { kind: "curried", merges: "unless-false" },
+    ],
+  ]),
+  ...[".", "./config", "./merge"].flatMap((entry): [string, CallKind][] => [
+    [keyOf("tailwind-variants", entry, "cn"), MERGE],
+    [keyOf("tailwind-variants", entry, "twMerge"), MERGE],
+    [keyOf("tailwind-variants", entry, "twJoin"), JOIN],
+    [keyOf("tailwind-variants", entry, "cx"), JOIN],
+    [keyOf("tailwind-variants", entry, "clsx"), JOIN],
+    [keyOf("tailwind-variants", entry, "default"), JOIN],
+  ]),
+  ...["createTailwindMerge", "createTwMerge", "extendTailwindMerge"].map(
+    (name): [string, CallKind] => [
+      keyOf("tailwind-variants", "./config", name),
+      MAKES_MERGE,
+    ]
+  ),
   // tailwind-variants/lite: no merger of its own; merges only with a function given.
   [
     keyOf("tailwind-variants", "./lite", "tv"),
@@ -116,7 +127,7 @@ const TABLE = new Map<string, CallKind>([
 ]);
 
 /** What calling `of` does to classes; null for an export neither table holds. */
-export const callKindOf = (of: PackageExport): CallKind | null =>
+export const callKindOf = (of: Omit<PackageExport, "file">): CallKind | null =>
   TABLE.get(keyOf(of.package, of.subpath, of.name)) ?? null;
 
 /** A package export as one line: `tailwind-variants/lite#createTV`. */

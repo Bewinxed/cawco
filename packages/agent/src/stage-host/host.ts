@@ -833,6 +833,9 @@ function tunePipeline(): CssPipeline | null {
   return {
     dir: server.config.cacheDir,
     load: (id) => pluginContainer.load(id),
+    served: async (id) =>
+      (await server?.environments.client.transformRequest(addressOf(id)))
+        ?.code ?? null,
     transform: (code, id) => pluginContainer.transform(code, id),
   };
 }
@@ -5910,13 +5913,17 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
       }
       // An element whose class is written alike at several places: each traced as its own (tune/text-places.ts).
       return tracedAtPlaces(ask, (one) =>
-        // Places of a text written since open no tag to confirm: where they stand now is what is asked.
-        tuneTraced(root, one.since ? one : confirmedAsk(root, one), {
-          resolve: resolved,
-          package: projectPackage,
-          pipeline: tunePipeline,
-          customElement: stamper.customElement,
-        })
+        // Places of a text written since, and a CSS Module's names, open no tag to confirm: what they are now is what is asked.
+        tuneTraced(
+          root,
+          one.since || one.modules ? one : confirmedAsk(root, one),
+          {
+            resolve: resolved,
+            package: projectPackage,
+            pipeline: tunePipeline,
+            customElement: stamper.customElement,
+          }
+        )
       );
     })
     .then(

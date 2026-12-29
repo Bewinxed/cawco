@@ -15,6 +15,8 @@ import { frameDocument, framesOf, isFrame } from "./frames";
 
 /** Where an element stood as it was chosen. */
 export interface Stood {
+  /** What stands round it, from its document down ({@link aroundOf}): the same round the one at its path, the page put nothing in or out on the way there. Null for one in a shadow root. */
+  around: string | null;
   /** The class text it carried. */
   classes: string | null;
   /** Once its window has left the document it stood in: where the frame that window is of stands, by its place and each outer frame's from the page's document down (none for the page's own), so it is found in the document that frame shows now. Null while that document stands. */
@@ -41,6 +43,23 @@ export const pathOf = (el: Element): number[] => {
     path.unshift([...at.parentElement.children].indexOf(at));
   }
   return path;
+};
+
+/** What stands round `el` at each level, from its document down: the tag and the id of the one on the way to it, or, for one with no id, its place among those of its tag there and how many they are. */
+export const aroundOf = (el: Element): string => {
+  const levels: string[] = [];
+  for (let at: Element | null = el; at; at = at.parentElement) {
+    const { id, localName, parentElement } = at;
+    const alike = [...(parentElement?.children ?? [])].filter(
+      (one) => one.localName === localName
+    );
+    levels.unshift(
+      id
+        ? `${localName}#${id}`
+        : `${localName}:${alike.indexOf(at)}/${alike.length}`
+    );
+  }
+  return levels.join(">");
 };
 
 /** The element standing at `path` in `doc`; null where none does. */
@@ -97,6 +116,7 @@ export const stoodAt = (
   el: Element,
   { key, uses }: Pick<Stood, "key" | "uses">
 ): Stood => ({
+  around: isA(el.getRootNode(), "Document") ? aroundOf(el) : null,
   classes: el.getAttribute("class"),
   frames: null,
   id: el.id,
@@ -162,6 +182,7 @@ const stoodFrom = (value: Partial<Stood> | null | undefined): Stood | null =>
   Array.isArray(value.uses) &&
   value.uses.every(isText)
     ? {
+        around: isText(value.around) ? value.around : null,
         classes: value.classes,
         frames: value.frames,
         id: value.id,

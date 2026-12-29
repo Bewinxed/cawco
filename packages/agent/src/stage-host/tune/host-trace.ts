@@ -18,6 +18,7 @@ import {
 import { type HostParts, parsersFrom } from "./parsers";
 import { warmServed } from "./pipeline";
 import { forgetScales, manifestTailwind } from "./scale";
+import { forgetComponentUses } from "./setter/component-uses";
 import { forgetCode, type Parsers } from "./source";
 import {
   forgetTailwind,
@@ -66,6 +67,7 @@ export const tuneMoved = (file: string): void => {
   }
   if (SOURCE_CHANGED.test(file)) {
     forgetCallers(file);
+    forgetComponentUses();
   }
 };
 

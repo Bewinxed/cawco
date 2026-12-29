@@ -28,6 +28,7 @@
  */
 
 import { isAbsolute, relative, resolve } from "node:path";
+import type { Flow } from "@cawco/core/flow";
 import {
   longhandOf,
   TUNE_SIDES,
@@ -36,11 +37,13 @@ import {
 import { baseOf } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import type { CssParse } from "../css-source";
+import { givesLonghand } from "../shorthand";
 import { type Code, type Node, offsetAt } from "../source";
-import { reaches, shorthandsOf, type Tailwind, writtenBy } from "../tailwind";
+import { type Tailwind, writtenBy } from "../tailwind";
 import { variantsPlaced } from "../variants";
 import {
   appliesOn,
+  everyTaken,
   excludes,
   type Hidden,
   hiddenIn,
@@ -49,13 +52,15 @@ import {
   placementOf,
   writtenAt,
 } from "./eliminate";
-import { TuneProject } from "./project";
+import { AT_PROPERTY, droppedFor, type Merge, setBy } from "./merged";
+import { inPackages, TuneProject } from "./project";
 import type { Use } from "./scope";
 import {
   attributeNamed,
   classKeysOf,
   elementPathAt,
   type JsxClass,
+  tagNameOf,
   tagPathAtOffset,
   touchedByCode,
 } from "./tags";
@@ -121,6 +126,8 @@ type SetterDeclared =
  */
 export interface SetterWinner {
   declared: SetterDeclared;
+  /** Which way its element's text runs: what side each logical name is (core stage-tune `TuneAsk.flow`). */
+  flow: Flow;
   /** A physical longhand (`padding-left`). */
   longhand: string;
   property: TuneProperty;
@@ -166,6 +173,8 @@ export interface LiteralSpan {
   start: number;
   /** The class's own span in it. */
   token: { at: number; name: string };
+  /** It stands in for a prop a use of the component leaves out: another use of the line may pass classes that read the same. */
+  unpassed: boolean;
 }
 
 /**
@@ -221,8 +230,8 @@ interface NotProven {
 interface LineMerges {
   /** As the last argument of the tag's own call; null where the tag's class is no call. */
   call: boolean | null;
-  /** At each use-site prop of `LineFacts.props`, in order. */
-  props: (boolean | null)[];
+  /** At each use-site prop of `LineFacts.props`, in order; `later` where they merge and the setter stands after what the prop gives, so it is the one kept. */
+  props: (boolean | "later" | null)[];
 }
 
 export type SetterAnswer =
@@ -285,6 +294,8 @@ export interface LineFacts {
   key: string;
   /** The functions that put the element's classes together whose merging isn't in their code: one more class passed through one is its own to keep or drop. */
   mergers: Open[];
+  /** What the merging calls its class passes go through: the project's own mergers, null for one that can't be called. */
+  merges: (Merge | null)[];
   /** Whether the tag is the element's own; false for its nearest project use site. */
   own: boolean;
   /** The use-site props the reach passes, innermost use first: a class at that use site's attribute reaches the element. */
@@ -419,13 +430,10 @@ const placeOf = Effect.fnUntraced(function* (
 
 /* --- Facts -------------------------------------------------------------------- */
 
-/** Every name a Tune property's longhands are written under: themselves, their shorthands and logical names. */
-const ownNames = (property: TuneProperty): Set<string> =>
-  new Set(
-    TUNE_SIDES[property].flatMap((side) => {
-      const longhand = longhandOf(property, side);
-      return [longhand, ...shorthandsOf(longhand)];
-    })
+/** Whether a declaration of `name` sets a longhand of Tune property `property`: every side of it is one, whichever way text runs. */
+const setsProperty = (name: string, property: TuneProperty): boolean =>
+  TUNE_SIDES[property].some((side) =>
+    givesLonghand(name, longhandOf(property, side), "lt")
   );
 
 /** What a shorthand of a Tune property's longhands sets besides them: `border` its style and colour too. */
@@ -452,9 +460,6 @@ const SHORTHAND_PARTS: Record<string, readonly string[]> = {
   ],
 };
 
-/** `@property` descriptors Tailwind prints beside a class's rule: not properties of the element. */
-const AT_PROPERTY = new Set(["syntax", "inherits", "initial-value"]);
-
 /**
  * The properties declarations named `written` set besides Tune property
  * `property`'s own. A custom property counts where a declaration of
@@ -469,16 +474,16 @@ function othersOf(
   property: TuneProperty,
   reads: Readonly<Record<string, readonly string[]>>
 ): string[] {
-  const own = ownNames(property);
+  const own = (name: string) => setsProperty(name, property);
   const others = new Set<string>();
   for (const name of written) {
     const readers = name.startsWith("--") ? (reads[name] ?? []) : null;
-    if (AT_PROPERTY.has(name) || readers?.every((reader) => own.has(reader))) {
+    if (AT_PROPERTY.has(name) || readers?.every(own)) {
       continue;
     }
-    const parts = own.has(name) ? (SHORTHAND_PARTS[name] ?? []) : [name];
+    const parts = own(name) ? (SHORTHAND_PARTS[name] ?? []) : [name];
     for (const part of parts) {
-      if (!own.has(part)) {
+      if (!own(part)) {
         others.add(part);
       }
     }
@@ -497,7 +502,7 @@ const removeOf = (
 });
 
 /** What a class writes, by name. */
-const writtenNames = (tw: Tailwind, token: string): string[] =>
+export const writtenNames = (tw: Tailwind, token: string): string[] =>
   (writtenBy(tw, token) ?? []).map((one) => one.property);
 
 /** Whether all of `routes` pass `test`: true; none: false; some: null. */
@@ -529,24 +534,12 @@ function standsOf(
   return useTags.some(inside) ? "use" : "shared";
 }
 
-/** Whether a merge drops class `name` where one of `others` is given after it: one that sets what it sets in the same states. */
-function droppedFor(
-  tw: Tailwind,
-  name: string,
-  others: ReadonlySet<string>
-): boolean {
-  const sets = new Set(
-    writtenNames(tw, name).filter((one) => !one.startsWith("--"))
-  );
-  const own = baseOf(name).variants;
-  return [...others].some(
-    (each) =>
-      baseOf(each).variants === own &&
-      writtenNames(tw, each).some(
-        (one) => sets.has(one) || [...sets].some((had) => reaches(one, had))
-      )
-  );
-}
+/** What each of the merging calls `ids` goes through; every one of the reach's, for none named. */
+const mergesOf = (
+  { merges }: Pick<Reach, "merges">,
+  ids: readonly string[] = [...merges.keys()]
+): (Merge | null)[] =>
+  ids.length > 0 ? ids.map((id) => merges.get(id) ?? null) : [null];
 
 /** Each literal's {@link LiteralSpan.lasting}, told once a walk. */
 const lastingKept = new WeakMap<Literal, string[]>();
@@ -561,9 +554,13 @@ function lastingOf(tw: Tailwind, literal: Literal, reach: Reach): string[] {
           : one.tokens.map((each) => each.name)
       )
     );
-    lasting = literal.routes.every((one) => one.merges.length === 0)
-      ? names
-      : names.filter((name) => !droppedFor(tw, name, others));
+    const through = literal.routes.flatMap((one) => one.merges);
+    lasting =
+      through.length === 0
+        ? names
+        : names.filter(
+            (name) => !droppedFor(mergesOf(reach, through), tw, name, others)
+          );
     lastingKept.set(literal, lasting);
   }
   return lasting;
@@ -594,6 +591,9 @@ const spanOf = (
     at: literal.start,
     name: token,
   },
+  unpassed: literal.routes.every(({ choices }) =>
+    choices.some((one) => one.unpassed === true)
+  ),
 });
 
 /** The expression a class attribute holds (`class={…}`, `className={…}`); null for text or a JSX string. */
@@ -714,6 +714,7 @@ function lineFacts(
     file: code.file,
     key,
     mergers: reach.opens.filter((one) => one.merger),
+    merges: mergesOf(reach),
     own: !start.drawnByLibrary,
     tag: { start: tag.start, end: tag.end },
     attribute,
@@ -722,6 +723,17 @@ function lineFacts(
     strays,
   };
 }
+
+/** The literals that stand after what `passage` gives in a call that merges both: of two classes that set one thing in the same states, the merge keeps theirs. */
+const keptOver = (passage: Passage, { literals }: Reach): Literal[] =>
+  literals.filter(
+    (one, at) =>
+      at >= passage.met &&
+      !writtenAt(one, passage) &&
+      one.routes.some((route) =>
+        route.merges.some((id) => passage.merges.includes(id))
+      )
+  );
 
 /** Whether a class added at each This-line place merges with literal setter `setter`: a merging call that covers both. */
 function lineMergesOf(
@@ -749,11 +761,15 @@ function lineMergesOf(
         (one) =>
           one.file === prop.file && one.tag === prop.tag && one.key === prop.key
       );
-      return passage
-        ? allOf(setter.routes, (route) =>
-            route.merges.some((id) => passage.merges.includes(id))
-          )
-        : null;
+      if (!passage) {
+        return null;
+      }
+      const covers = allOf(setter.routes, (route) =>
+        route.merges.some((id) => passage.merges.includes(id))
+      );
+      return covers && keptOver(passage, reach).includes(setter)
+        ? "later"
+        : covers;
     }),
   };
 }
@@ -805,13 +821,13 @@ const classesWriting = (
   tw: Tailwind,
   css: CssParse | null,
   declared: RuleWinner & { classes: readonly string[] },
-  longhand: string
+  asked: Pick<SetterWinner, "flow" | "longhand">
 ): string[] =>
   declared.classes.filter((one) =>
     css
-      ? printsWinner(tw, css, one, declared, longhand)
+      ? printsWinner(tw, css, one, declared, asked)
       : (writtenBy(tw, one) ?? []).some((each) =>
-          reaches(each.property, longhand)
+          givesLonghand(each.property, asked.longhand, asked.flow)
         )
   );
 
@@ -823,6 +839,7 @@ const utilityAnswer = Effect.fnUntraced(function* (
 ): Effect.fn.Return<SetterAnswer> {
   const found = yield* utilitySetter({
     entry: ctx.entry,
+    flow: winner.flow,
     longhand: winner.longhand,
     parse: ctx.css,
     token,
@@ -899,6 +916,7 @@ const appliedRuleAnswer = Effect.fnUntraced(function* (
 ): Effect.fn.Return<SetterAnswer> {
   const found = yield* ruleBodySetter({
     entry: ctx.entry,
+    flow: winner.flow,
     longhand: winner.longhand,
     parse: ctx.css,
     tw: ctx.tw,
@@ -927,17 +945,16 @@ function hidesOf(
   setter: { literal: Literal; token: string }
 ): Extract<SetterAnswer, { kind: "literal" }>["hides"] {
   const { token } = setter;
-  const names = ownNames(property);
   const { variants } = baseOf(token);
   const hides = (name: string): boolean =>
     name !== token &&
     baseOf(name).variants === variants &&
-    writtenNames(ctx.tw, name).some((one) => names.has(one));
+    setBy(ctx.tw, name).some((one) => setsProperty(one.property, property));
   return hiddenIn(
     reach,
     setter,
     hides,
-    (name) => droppedFor(ctx.tw, name, ctx.listed),
+    (name) => droppedFor(mergesOf(reach), ctx.tw, name, ctx.listed),
     ctx.listed,
     ctx.onElement
   ).map((one) => ({
@@ -1005,7 +1022,10 @@ function literalAnswer(
         {
           holders: holders.map((one) => one.span),
           applying: holders.flatMap((one) =>
-            !one.span.conditional || active.has(one.literal.id)
+            active.has(one.literal.id) ||
+            one.literal.routes.some(
+              (route) => !route.optional && everyTaken(route)
+            )
               ? [one.span]
               : []
           ),
@@ -1067,7 +1087,7 @@ const answerOf = Effect.fnUntraced(function* (
       ? notProven(longhand, null, "tailwind", ctx.twSaid)
       : { kind: "not-a-class", longhand };
   }
-  const writing = classesWriting(tw, css, declared, longhand);
+  const writing = classesWriting(tw, css, declared, winner);
   const [token] = writing;
   if (!token) {
     // A rule of the project's that names no class of the element may still set it by a class it applies, read as a utility's body is.
@@ -1145,7 +1165,7 @@ const tailwindFor = (entry: string | null) =>
   });
 
 /** An element's class walked: where the walk started, its reach (null for one not asked for, or where it started nowhere), and what the answers read of the element. */
-const walked = Effect.fnUntraced(function* (
+export const walked = Effect.fnUntraced(function* (
   element: SetterElement,
   utilities: string | null,
   { reads, rules }: { reads: Context["reads"]; rules: boolean }
@@ -1191,7 +1211,7 @@ export interface WritePlace {
   use: { adds: string; key: string; tag: number } | null;
 }
 
-/** Whether the element walked takes a class added at a use site, by the `passages` it was walked through that prop by: the prop reaches its class, and no merge on the way drops the class for one of the element's that the prop didn't give, which may come after it. */
+/** Whether the element walked takes a class added at a use site, by the `passages` it was walked through that prop by: the prop reaches its class, and no merge on the way drops the class for one that stands after it ({@link keptOver}), or for one of the element's no literal is known to give, which may. */
 function takesAdded(
   passages: readonly Passage[],
   adds: string,
@@ -1206,11 +1226,38 @@ function takesAdded(
   ) {
     return landing;
   }
-  const given = new Set(
-    passages.flatMap(({ attribute, file }) => classesIn(reach, file, attribute))
+  const through = mergesOf(
+    reach,
+    passages.flatMap(({ merges }) => merges)
   );
-  const others = new Set([...listed].filter((name) => !given.has(name)));
-  return droppedFor(tw, adds, others) ? "unsure" : "yes";
+  const drops = (names: Iterable<string>): boolean =>
+    droppedFor(
+      through,
+      tw,
+      adds,
+      new Set([...names].filter((name) => listed.has(name)))
+    );
+  const after = passages.map((passage) => keptOver(passage, reach));
+  const known = new Set(
+    reach.literals.flatMap(({ tokens }) => tokens.map(({ name }) => name))
+  );
+  if (
+    after.every((literals) =>
+      literals.some(({ tokens }) => {
+        const names = tokens.map(({ name }) => name);
+        return names.every((name) => listed.has(name)) && drops(names);
+      })
+    )
+  ) {
+    return "no";
+  }
+  return drops(
+    after.flatMap((literals) =>
+      literals.flatMap(({ tokens }) => tokens.map(({ name }) => name))
+    )
+  ) || drops([...listed].filter((name) => !known.has(name)))
+    ? "unsure"
+    : "yes";
 }
 
 /** Whether the element walked takes a write at `place`: into a literal that gives it its classes, whether or not it has them all (a merge may have dropped one for another, and another literal may have given it the same), or into a use site's prop ({@link takesAdded}). */
@@ -1242,7 +1289,7 @@ function takesAt(
   const applies = given.map((literal) =>
     appliesOn(reach, literal, {
       absence: !start.drawnByLibrary,
-      droppable: (name) => droppedFor(tw, name, listed),
+      droppable: (name) => droppedFor(mergesOf(reach), tw, name, listed),
       listed,
       onElement,
     })
@@ -1281,7 +1328,99 @@ const bringsBack = (
   });
 
 /**
- * Whether `element` takes a write at one of `places` ({@link takesAt});
+ * The class of a library's element as its own component gives it: walked in
+ * the source it is written in, a package's file or one a plugin makes, up
+ * to the project's use site at `use`. Null where that can't be read, or no
+ * tag opens at the element's place there.
+ */
+const insideLibrary = Effect.fnUntraced(function* (
+  { place, uses }: SetterElement,
+  use: Use
+): Effect.fn.Return<Reach | null, never, TuneProject> {
+  if (!place) {
+    return null;
+  }
+  const project = yield* TuneProject;
+  const { root } = project;
+  const file = fileOf(root, place);
+  const code =
+    project.made(place.file) ??
+    (file.includes(NODE_MODULES) ? yield* readOrNull(file) : null);
+  const path =
+    code && elementPathAt(code, offsetAt(code.text, place.line, place.column));
+  const within: Use[] = [];
+  for (const each of uses) {
+    const one = yield* useOf(root, each);
+    if (!one) {
+      return null;
+    }
+    if (one.file === use.file && one.offset === use.offset) {
+      return code && path
+        ? yield* inPackages(
+            reachOf({ code, drawnByLibrary: false, path, uses: within })
+          )
+        : null;
+    }
+    within.push(one);
+  }
+  return null;
+});
+
+/**
+ * Whether the class given at the nearest project use site of a library's
+ * element is put on that element: its component gives it to one of those it
+ * draws (an icon to its `<svg>`, not to the `<path>` in it). Told by the
+ * component's own source ({@link insideLibrary}); where that can't be read,
+ * by the classes the use gives now, which the element that takes them
+ * carries. Neither (`unsure`) where the use gives none, or something on the
+ * element may have dropped them in a merge.
+ */
+const landsOn = Effect.fnUntraced(function* (
+  element: SetterElement,
+  { code, path }: Start,
+  reach: Reach,
+  { listed, onElement, tw }: Pick<Context, "listed" | "onElement" | "tw">
+): Effect.fn.Return<Hidden["applies"], never, TuneProject> {
+  const { jsx } = yield* TuneProject;
+  const tag = path.at(-1) as Node;
+  const inside = yield* insideLibrary(element, {
+    file: code.file,
+    offset: tag.start,
+  });
+  if (inside) {
+    const { key } = classKeysOf(code, tag, jsx);
+    const given = inside.unplaced.filter((one) => one.key === key);
+    const landing = lands(
+      given.map((one) => ({ ...one, attribute: null, file: "" })),
+      inside,
+      onElement
+    );
+    if (landing === "yes" || inside.opens.every((one) => one.prop)) {
+      return landing;
+    }
+  }
+  const given = reach.literals
+    .filter(({ routes }) =>
+      routes.some((route) => !route.optional && everyTaken(route))
+    )
+    .flatMap(({ tokens }) => tokens.map(({ name }) => name));
+  const missing = given.filter((name) => !listed.has(name));
+  if (given.length === 0) {
+    return "unsure";
+  }
+  if (missing.length === 0) {
+    return "yes";
+  }
+  return tw &&
+    missing.every((name) => droppedFor(mergesOf(reach), tw, name, listed))
+    ? "unsure"
+    : "no";
+});
+
+/**
+ * Whether `element` takes a write at one of `places` ({@link takesAt}), and
+ * for a library's, whether its component puts what its use gives on it
+ * ({@link landsOn}; `alike` where nothing tells);
  * `hides` where it does, and a class taken out there brings back one the
  * page can't name ({@link bringsBack}). Told by the element's own walk;
  * null where it doesn't start or end, or a branch the place stands in isn't
@@ -1291,7 +1430,7 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
   places: readonly WritePlace[],
   element: SetterElement,
   utilities: string | null
-): Effect.fn.Return<boolean | "hides" | null, never, TuneProject> {
+): Effect.fn.Return<boolean | "alike" | "hides" | null, never, TuneProject> {
   const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
   const { reach, start, tw } = ctx;
   if (!(reach && start && tw)) {
@@ -1300,8 +1439,18 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
   const taken = anyApplies(
     places.map((place) => takesAt(place, ctx, start, reach, tw))
   );
-  if (taken !== "yes") {
-    return taken === "unsure" ? null : false;
+  const landing =
+    taken !== "no" && start.drawnByLibrary
+      ? yield* landsOn(element, start, reach, ctx)
+      : "yes";
+  if (taken === "no" || landing === "no") {
+    return false;
+  }
+  if (taken === "unsure") {
+    return null;
+  }
+  if (landing === "unsure") {
+    return "alike";
   }
   return places.some((place) => bringsBack(place, { ...ctx, tw }, reach))
     ? "hides"
@@ -1328,12 +1477,22 @@ export const settersOf = Effect.fn("settersOf")(function* (
   for (const winner of ask.winners) {
     winners.push(yield* answerOf(ctx, winner));
   }
+  const line =
+    start && reach ? lineFacts(start, reach, project.jsx, ctx.onElement) : null;
+  if (
+    line &&
+    start?.drawnByLibrary &&
+    reach &&
+    (yield* landsOn(ask.element, start, reach, ctx)) === "no"
+  ) {
+    // The library's component puts it on another element: a class written at the use never reaches this one.
+    const component = tagNameOf(start.code, start.path.at(-1) as Node);
+    line.props = [];
+    line.strays = [{ component, lands: "no" }];
+  }
   return {
     placed: placed.kind === "start" ? placed.placed : "none",
-    line:
-      start && reach
-        ? lineFacts(start, reach, project.jsx, ctx.onElement)
-        : null,
+    line,
     winners,
   };
 });

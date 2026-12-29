@@ -58,6 +58,7 @@
  *    copy, and the media a layer was first declared under.
  */
 
+import { FLOWS, type Flow, flowOf } from "@cawco/core/flow";
 import { isA } from "@cawco/core/realm";
 import { isFamilyStep } from "@cawco/core/stage-tune";
 import { engine } from "./engine";
@@ -66,9 +67,6 @@ import {
   ANY_KEY,
   BODY_STAND,
   classKey,
-  FLOWS,
-  type Flow,
-  flowOf,
   idKey,
   isLogical,
   isLonghand,
@@ -98,7 +96,7 @@ import {
   supportsSelector,
   wholeOf,
 } from "./tune-cascade-selectors";
-import { type ClassTest, ClassTests } from "./tune-class-text";
+import { attributesIn, type ClassTest, ClassTests } from "./tune-class-text";
 import { referTo } from "./tune-container";
 import { nextFrame } from "./tune-frames";
 import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
@@ -232,6 +230,8 @@ interface Stand {
 export interface Built {
   /** Every custom property a page rule declares, tracked or not: a project without Tailwind takes its steps from these. */
   allCustoms: string[];
+  /** Every attribute the page's selectors test. */
+  attributes: ReadonlySet<string>;
   /** The conditions of `<body>`'s stand-in's twins (WebKit's containers). */
   bodyConditions: Condition[];
   /** Copied entries by every tracked name they declare (WebKit): what a read of an element Tune doesn't mark asks by selector alone. */
@@ -650,6 +650,7 @@ const layerIn = (parent: string, name: string): string =>
 
 /** The walk's first pass: every rule with relevant items, in page order, and every layer declaration. */
 class Walk {
+  readonly attributes = new Set<string>();
   readonly classTests = new ClassTests();
   readonly found: Found[] = [];
   /** Whether a page rule styles a highlight. */
@@ -738,6 +739,9 @@ class Walk {
     const items = itemsOf(rule.style);
     if (items.length === 0) {
       return;
+    }
+    for (const name of attributesIn(whole)) {
+      this.attributes.add(name);
     }
     this.classTests.add(
       whole,
@@ -2070,6 +2074,7 @@ function* finish(options: {
     parts: writing.parts,
     built: {
       allCustoms: [...writing.allCustoms],
+      attributes: walk.attributes,
       bodyConditions: writing.bodyConditions,
       classTests: walk.classTests.all(),
       byName: writing.byName,
@@ -2430,17 +2435,24 @@ export function standValues(
 
 const STAND_ATTRIBUTE = /^data-cawco-(?:\d+-)?s\d+$/u;
 
-/** `sheets` taken off `root`'s adopted list, each where it stands, the list itself never assigned. */
+/** `sheets` taken off `root`'s adopted list where they stand, the list itself never assigned: those side by side in one splice, as each splice takes off and puts back every sheet behind it. */
 function drop(root: Root, sheets: readonly CSSStyleSheet[]): void {
   if (sheets.length === 0) {
     return;
   }
   const gone = new Set(sheets);
   const list = root.adoptedStyleSheets;
-  for (let at = list.length - 1; at >= 0; at -= 1) {
-    if (gone.has(list[at] as CSSStyleSheet)) {
-      list.splice(at, 1);
+  const stood = [...list];
+  let end = stood.length;
+  for (let at = stood.length - 1; at >= -1; at -= 1) {
+    const one = stood[at];
+    if (one && gone.has(one)) {
+      continue;
     }
+    if (end > at + 1) {
+      list.splice(at + 1, end - at - 1);
+    }
+    end = at;
   }
 }
 

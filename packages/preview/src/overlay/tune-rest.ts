@@ -29,11 +29,11 @@
  * with the drawing off.
  */
 
+import { FLOWS } from "@cawco/core/flow";
 import { styleOf } from "@cawco/core/realm";
 import { type Built, type Entry, type Root, readsIn } from "./tune-cascade";
 import {
   CURRENTCOLOR_INITIAL,
-  FLOWS,
   inheritsLonghand,
   logicalNamesOf,
   shownOf,

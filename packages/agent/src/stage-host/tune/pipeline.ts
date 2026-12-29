@@ -42,6 +42,8 @@ export interface CssPipeline {
   /** Vite's `cacheDir`, absolute: its watcher ignores what is in it. */
   dir: string;
   load: (id: string) => Promise<string | { code: string } | null | undefined>;
+  /** Module `id`, a file with any query it is imported under, as the dev server serves it to a page. */
+  served: (id: string) => Promise<string | null>;
   transform: (code: string, id: string) => Promise<{ code: string } | null>;
 }
 

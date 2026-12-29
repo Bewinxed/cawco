@@ -12,14 +12,33 @@
  * design system loaded once more with a twin of the utility as the keep
  * leaves it, and of every utility that applies it, each named so it sorts
  * by its name as the first does.
+ *
+ * And where a class a write adds stands to each class its elements carry
+ * ({@link placesOf}), which decides between two that nothing else tells
+ * apart: one in a class list that joins wins only where it is printed later.
  */
 
-import type { TuneOrderAsk, TuneTurned } from "@cawco/core/stage-tune";
+import type { Flow } from "@cawco/core/flow";
+import {
+  manualStep,
+  planKeyOf,
+  planOf,
+  type TuneClassPlace,
+  type TuneMerged,
+  type TuneMergedAsk,
+  type TuneOrderAsk,
+  type TunePlacedAsk,
+  type TunePlan,
+  type TuneTurned,
+} from "@cawco/core/stage-tune";
 import { baseOf, utilityName } from "@cawco/core/tailwind-class";
 import type { CssParse } from "./css-source";
+import { droppedFor } from "./setter/merged";
+import { mergeNamed } from "./setter/merger";
 import { utilitiesOf } from "./setter/utility";
 import { longhandsOf } from "./shorthand";
 import {
+  sampleOf,
   type Tailwind,
   tailwindOf,
   type Written,
@@ -107,14 +126,18 @@ async function bodiesAfter(
   return out;
 }
 
-/** Whether two classes set a longhand in common that the later of them wins: neither's alone important. */
-const contend = (a: readonly Written[], b: readonly Written[]): boolean =>
+/** Whether two classes set a longhand in common on an element of `flow` that the later of them wins: neither's alone important. */
+const contend = (
+  a: readonly Written[],
+  b: readonly Written[],
+  flow: Flow
+): boolean =>
   a.some((one) =>
     b.some(
       (other) =>
         BANG.test(one.value) === BANG.test(other.value) &&
-        longhandsOf(one.property).some((longhand) =>
-          longhandsOf(other.property).includes(longhand)
+        longhandsOf(one.property, flow).some((longhand) =>
+          longhandsOf(other.property, flow).includes(longhand)
         )
     )
   );
@@ -123,13 +146,14 @@ const contend = (a: readonly Written[], b: readonly Written[]): boolean =>
 function turnedBy(
   mine: string,
   other: string,
-  { after, before, twin }: Orders
+  { after, before, twin }: Orders,
+  flow: Flow
 ): TuneTurned | null {
   const own = [
     ...(writtenBy(before, mine) ?? []),
     ...(writtenBy(after, twin(mine)) ?? []),
   ];
-  if (other === mine || !contend(own, writtenBy(before, other) ?? [])) {
+  if (other === mine || !contend(own, writtenBy(before, other) ?? [], flow)) {
     return null;
   }
   const wins = writtenAfter(after, twin(other), twin(mine));
@@ -179,10 +203,10 @@ export async function ordersTurned(
     before,
     twin: (name) => (moves(name) ? twinOf(name) : name),
   };
-  return lists.map((list) => {
-    for (const mine of list.filter(moves)) {
-      for (const other of list) {
-        const turned = turnedBy(mine, other, orders);
+  return lists.map(({ classes, flow }) => {
+    for (const mine of classes.filter(moves)) {
+      for (const other of classes) {
+        const turned = turnedBy(mine, other, orders, flow);
         if (turned) {
           return turned;
         }
@@ -190,4 +214,131 @@ export async function ordersTurned(
     }
     return null;
   });
+}
+
+/** The class lists a write adds, one for each of its steps and for a value typed by hand; of its one step for a Remove's. */
+function listsAdded({ plan, step }: TunePlacedAsk): string[][] {
+  const change = planOf(plan);
+  if (!change) {
+    return [];
+  }
+  const typed = planKeyOf(change, manualStep(sampleOf(change.property)));
+  const keys =
+    step === undefined
+      ? [...Object.values(change.keys), ...(typed === null ? [] : [typed])]
+      : [change.keys[step] ?? ""];
+  return keys
+    .map((key) => key.match(WORDS) ?? [])
+    .filter((list) => list.length > 0);
+}
+
+/**
+ * How the class a write adds stands to each of `classes`: printed after it,
+ * or before, by one ask of Tailwind's own order (`getClassOrder` numbers a
+ * list against itself). A merge that drops a class for the added one leaves
+ * that one alone on the element, wherever it is printed.
+ */
+export function placesOf(
+  tw: Tailwind,
+  asked: TunePlacedAsk,
+  flow: Flow
+): TuneClassPlace[] {
+  const { classes, plan } = asked;
+  const { mergers = [], merges = null } = planOf(plan) ?? {};
+  const through = mergers.length > 0 ? mergers.map(mergeNamed) : [null];
+  const lists = listsAdded(asked);
+  const ranks = new Map(
+    tw.system.getClassOrder([...new Set([...classes, ...lists.flat()])])
+  );
+  const standsTo = (added: string, other: string): boolean | null => {
+    const [mine, theirs] = [ranks.get(added), ranks.get(other)];
+    if (typeof mine !== "bigint" || typeof theirs !== "bigint") {
+      return null;
+    }
+    const after = added === other || mine > theirs;
+    if (merges === false || !droppedFor(through, tw, other, new Set([added]))) {
+      return after;
+    }
+    return merges || after ? true : null;
+  };
+  /** The class of one step that sets something `other` does; the first where none is told to. */
+  const against = (list: readonly string[], other: string): string =>
+    list.find((one) =>
+      contend(writtenBy(tw, one) ?? [], writtenBy(tw, other) ?? [], flow)
+    ) ??
+    list[0] ??
+    "";
+  return classes.map((other) => {
+    const told = new Set(
+      lists.map((list) => standsTo(against(list, other), other))
+    );
+    const [first = null] = told;
+    if (told.size <= 1) {
+      return first;
+    }
+    return told.has(null) ? null : "steps";
+  });
+}
+
+/** A class list as a write leaves it before its merge: its class in the place of the one it replaces, right after the one it goes in beside, else last. */
+function listWith(
+  { from, scope, text }: TunePlan,
+  list: readonly string[],
+  added: readonly string[]
+): string[] {
+  const old: readonly string[] = text.match(WORDS) ?? [];
+  const at = list.findIndex((one) => old.includes(one));
+  if (at !== -1) {
+    return [
+      ...list.slice(0, at),
+      ...added,
+      ...list.slice(at).filter((one) => !old.includes(one)),
+    ];
+  }
+  const beside = scope === "every" ? list.indexOf(from) : -1;
+  const end = beside === -1 ? list.length : beside + 1;
+  return [...list.slice(0, end), ...added, ...list.slice(end)];
+}
+
+/** What each list of `asked` loses to the project's own mergers once its write stands in it (core `TuneMergedAsk`): the merge of the list as it is, less the merge of it written. */
+export function listsMerged(
+  tw: Tailwind,
+  { lists, plan: text }: TuneMergedAsk
+): TuneMerged {
+  const plan = planOf(text);
+  const through = (plan?.mergers ?? []).flatMap((key) => mergeNamed(key) ?? []);
+  if (!plan || through.length === 0) {
+    return { lost: lists.map(() => ({})), sets: {} };
+  }
+  const typed = planKeyOf(plan, manualStep(sampleOf(plan.property)));
+  const steps = Object.entries({
+    ...plan.keys,
+    ...(typed === null ? {} : { "": typed }),
+  }).map(([token, key]) => [token, key.match(WORDS) ?? []] as const);
+  const keeps = (list: readonly string[]): readonly string[] =>
+    through.reduce<readonly string[]>(
+      (kept, { of }) => of(kept.join(" "))?.match(WORDS) ?? kept,
+      list
+    );
+  const gone = new Set<string>(plan.text.match(WORDS));
+  const lost = lists.map((list) => {
+    const before = keeps(list).filter((one) => !gone.has(one));
+    return Object.fromEntries(
+      steps.flatMap(([token, added]) => {
+        const after = new Set(keeps(listWith(plan, list, added)));
+        const loses = before.filter((one) => !after.has(one));
+        return loses.length > 0 ? [[token, loses]] : [];
+      })
+    );
+  });
+  const names = new Set(lost.flatMap((each) => Object.values(each).flat()));
+  return {
+    lost,
+    sets: Object.fromEntries(
+      [...names].map((name) => [
+        name,
+        [...new Set((writtenBy(tw, name) ?? []).map((one) => one.property))],
+      ])
+    ),
+  };
 }

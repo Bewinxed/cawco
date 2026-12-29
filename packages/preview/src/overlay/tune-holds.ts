@@ -7,7 +7,7 @@
  * selector, the class put as `:scope`, matched by the browser with every
  * pick state away; each `@media` and `@supports` round it as the element's
  * window takes it; each `@container` by Tune's one judge of container
- * conditions (tune-container.ts, which the cascade read and `appliesOn`
+ * conditions (tune-container.ts, which the cascade read and `classWins`
  * ask too). A declaration of a rule that doesn't hold is none of the
  * element's: it is neither measured, drawn, read at rest nor checked after
  * a keep. One under a container condition the judge leaves undecided is

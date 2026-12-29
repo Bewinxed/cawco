@@ -86,7 +86,7 @@ export const autoImports = (file: string, tag: string): boolean =>
   registeredNames(file).has(pascal(tag).replace(LAZY, ""));
 
 /** The names an auto-import registers a component file under: its own, and with the folders below `components/` before it (Nuxt's). */
-function registeredNames(file: string): Set<string> {
+export function registeredNames(file: string): Set<string> {
   const own = pascal(basename(file).replace(VUE_FILE, ""));
   const names = new Set([own]);
   const parts = dirname(file).split(sep);

@@ -276,6 +276,15 @@ const waitingPast = (
     )
   );
 
+/** Whether change `now` sets a side of what `was` set. */
+const writesOver = (now: TuneChange, was: TuneChange): boolean =>
+  now.property === was.property &&
+  now.sides.some((side) => was.sides.includes(side));
+
+/** The part a change made for a keep is of: its element, field and sides. */
+const partOf = ({ at, change, key }: Keeping): string =>
+  [at, key, change.sides.join()].join("\0");
+
 const PX_FRACTION = /(-?\d*\.\d+)px/gu;
 const PX_END = /px$/u;
 
@@ -710,6 +719,8 @@ const nearestStep = (steps: TuneStep[], value: string): TuneStep | null => {
   return best ?? steps[0] ?? null;
 };
 
+/** How long the page may take to draw a change before its field says it is being checked. Ours: a drawing answers within a few frames, and a line that came and went with each would flicker. */
+const CHECKED_SOON_MS = 300;
 /** How long a keep waits for the page to read an element again before it hands a change over with the brief of its pick. Ours: a trace answers within a second on a large page. */
 const READ_AGAIN_MS = 3000;
 /** How long a keep waits for the page to have read what its check compares with, before it writes all the same (a page loading again, or gone). Ours: the 181 elements a colour moves at every use take WebKit under a second. */
@@ -720,10 +731,16 @@ export class TuneSession {
   #ask = 1;
   /** Each keep the page was told of, by its ask: the writes it answers for. */
   readonly #checks = new Map<number, Check>();
-  /** The ask of a read again after a keep, by the element's line: its answer keeps the element chosen. */
+  /** The element each read again after a keep is of, by its ask: its answer keeps the element chosen. */
   readonly #rereads = new Map<number, string>();
   /** The elements the page read again on its own account while a keep was writing: read once more after it. */
   readonly #overlooked = new Set<string>();
+  /** The elements a keep wrote on, their offers read before it: the page's next read of one takes it out ({@link #caughtUp}). */
+  readonly #behind = new Set<string>();
+  /** Each element's read again under way. */
+  readonly #reads = new Map<string, Promise<TuneSelection | null>>();
+  /** The element of each check whose writes are being put back, by its ask. */
+  readonly #undoing = new Map<number, string>();
   /** Reads again a keep waits on, by their ask: each answered with the element's selection as the page reads it now, or null. */
   readonly #awaited = new Map<
     number,
@@ -732,9 +749,9 @@ export class TuneSession {
 
   /** The Tune tool is on: a click on the page chooses an element. */
   on = $state(false);
-  /** Every element he chose, by the line that draws it. */
+  /** Every element he chose, by the id the page first said it under: an edit moves the lines of several at once, so none is filed by its line. */
   held = $state<Record<string, Held>>({});
-  /** The element on the face, by its line; null before a click. */
+  /** The element on the face, by its key in {@link held}; null before a click. */
   current = $state<string | null>(null);
   /** Why the last click chose nothing (the page's words); null after one that did. */
   refusal = $state<string | null>(null);
@@ -742,11 +759,13 @@ export class TuneSession {
   reading = $state<string | null>(null);
   /** A step pointed at in a field's menu: drawn until the pointing ends. */
   pointing = $state<{ key: FieldKey; step: string } | null>(null);
+  /** The elements whose newest drawing the page still hasn't answered {@link CHECKED_SOON_MS} on: what else a change moves is being read, and nothing of it is drawn yet. */
+  checking = $state<ReadonlySet<string>>(new Set());
   /** A keep under way: from the press of Keep, through the page's answer to every drawing it waits on, to its writes. */
   keeping = $state(false);
   /** What a keep writes while it writes, once every answer it waited on came; null while none does. */
   #writing: readonly Keeping[] | null = null;
-  /** The ask of each element's newest drawing the page has answered, by its line ({@link #previewed}). */
+  /** The ask of each element's newest drawing the page has answered ({@link #previewed}). */
   readonly #answered = new Map<string, number>();
   /** Each wait for the page's answers ({@link #answersIn}), told whenever one may have come. */
   readonly #hearing = new Set<() => void>();
@@ -758,6 +777,8 @@ export class TuneSession {
   lost = $state<TuneStatus | null>(null);
   /** Each press that changes what waits or keeps it, counted ({@link #pressed}). */
   #press = 0;
+  /** What he chose for the elements let go since the last edit, by line: the scope, and the place where several are listed. An edit moves lines, so none outlives one. */
+  readonly #chose = new Map<string, Pick<Held, "scope" | "sources">>();
   /** The artifact whose page stands in the frame. */
   #artifact: string | null = null;
   /** The last files written on Tune's word, as the page was told of them: said again to one that loads after. */
@@ -889,13 +910,21 @@ export class TuneSession {
   loaded(artifact: string | null) {
     const again = artifact === this.#artifact;
     this.#artifact = artifact;
+    const before = Object.entries(this.held);
+    const waits = ({ fields }: Held) => Object.keys(fields).length > 0;
     this.held = Object.fromEntries(
-      Object.entries(this.held).flatMap(([at, one]) =>
-        again && Object.keys(one.fields).length > 0
-          ? [[at, { ...one, failed: {}, moved: null }]]
-          : []
+      before.flatMap(([at, one]) =>
+        again && waits(one) ? [[at, { ...one, failed: {}, moved: null }]] : []
       )
     );
+    if (again) {
+      // The page looks for each it was left with till it is told.
+      for (const [, one] of before) {
+        if (!waits(one)) {
+          this.#letsGo(one.selection.id);
+        }
+      }
+    }
     if (this.current !== null && !this.held[this.current]) {
       this.current = null;
     }
@@ -904,16 +933,20 @@ export class TuneSession {
     this.pointing = null;
     if (!again) {
       this.#checks.clear();
+      this.#behind.clear();
       this.#wrote = null;
       this.lost = null;
     }
+    this.#chose.clear();
     this.#rereads.clear();
     this.#overlooked.clear();
+    this.#reads.clear();
     for (const done of this.#awaited.values()) {
       done(null);
     }
     this.#awaited.clear();
     this.#answered.clear();
+    this.checking = new Set();
     this.#told();
     for (const { told } of this.#checks.values()) {
       this.#post(TUNE_KEPT, { ...told });
@@ -994,34 +1027,132 @@ export class TuneSession {
     );
   }
 
-  /** The line the page says element `own` anew under on its own account, where that is taken: not of one let go since, and one read anew while a keep writes on it is read once more after that. */
+  /** The element the page says anew on its own account (`own`), where that is taken: not of one let go since, and one read anew while a keep writes on it is read once more after that. */
   #takes(own: string, { id }: TuneSelection): string | undefined {
-    const at = Object.keys(this.held).find(
-      (each) => this.held[each]?.selection.id === own
-    );
-    if (at !== undefined && own !== id && this.#written(at)) {
+    const at = this.#keyOf(own);
+    if (at === undefined) {
+      this.#letsGo(own);
+      return undefined;
+    }
+    if (own !== id && this.#written(at)) {
       this.#overlooked.add(at);
       return undefined;
     }
     return at;
   }
 
-  /** The element held at line `from` held at line `to`, where an edit moved it: what waits on it with it. */
-  #movesLine(from: string, to: string) {
+  /** The element the page says as `id`. */
+  #keyOf(id: string): string | undefined {
+    return Object.keys(this.held).find(
+      (each) => this.held[each]?.selection.id === id
+    );
+  }
+
+  /** The page told that what it read as `id` is held no more. */
+  #letsGo(id: string) {
+    this.#post(TUNE_CLEAR, { ask: this.#next(), gone: true, id });
+  }
+
+  /** Each element's line put where the page says it stands now (`lines`, by the page's id for it), all at once: two that change places never stand on one. */
+  #stands(lines: Record<string, string>) {
+    const moved = Object.entries(this.held).flatMap(([key, one]) => {
+      const at = lines[one.selection.id];
+      return at === undefined || at === one.selection.at
+        ? []
+        : [[key, { ...one, selection: { ...one.selection, at } }] as const];
+    });
+    if (moved.length > 0) {
+      this.#chose.clear();
+      this.held = { ...this.held, ...Object.fromEntries(moved) };
+    }
+  }
+
+  /** The elements the page says stand on line `at` now (`lines`, by its id for each). */
+  #onLine(at: string, lines: Record<string, string>): string[] {
+    return Object.entries(this.held).flatMap(([key, { selection }]) =>
+      lines[selection.id] === at ? [key] : []
+    );
+  }
+
+  /** The element held as `from` held as one with `to`, whose line it is written on too: what waits on either waits, `to`'s own over the other's. */
+  #joins(from: string, to: string) {
     const { [from]: one, ...rest } = this.held;
-    if (!one || from === to) {
+    const onto = rest[to];
+    if (!(one && onto)) {
       return;
     }
-    this.held = { ...rest, [to]: one };
+    const { scope, sources } = Object.keys(onto.fields).length > 0 ? onto : one;
+    this.held = {
+      ...rest,
+      [to]: {
+        ...onto,
+        alike: { ...one.alike, ...onto.alike },
+        fields: { ...one.fields, ...onto.fields },
+        pending: { ...one.pending, ...onto.pending },
+        scope,
+        sources,
+      },
+    };
     if (this.current === from) {
       this.current = to;
     }
-    this.#drawn.delete(from);
-    this.#answered.delete(from);
+    this.#forgets(from);
+    if (this.#behind.delete(from)) {
+      this.#behind.add(to);
+    }
     for (const [ask, check] of this.#checks) {
       if (check.at === from) {
         this.#checks.set(ask, { ...check, at: to });
       }
+    }
+    for (const asks of [this.#rereads, this.#undoing]) {
+      for (const [ask, at] of asks) {
+        if (at === from) {
+          asks.set(ask, to);
+        }
+      }
+    }
+    this.#letsGo(one.selection.id);
+  }
+
+  /** What was asked of the page of element `at`'s drawing, waited on no more. */
+  #forgets(at: string) {
+    this.#drawn.delete(at);
+    this.#answered.delete(at);
+    this.#isChecking(at, false);
+  }
+
+  /** Whether element `at` is held for nothing: off the face, with no change that waits, and none a keep or the agent has in hand. */
+  #isIdle(at: string, { fields, pending }: Held): boolean {
+    return !(
+      at === this.current ||
+      Object.keys(fields).length > 0 ||
+      Object.keys(pending).length > 0 ||
+      this.#writing !== null ||
+      this.#reads.has(at) ||
+      [...this.#checks.values()].some((check) => check.at === at) ||
+      [...this.#undoing.values(), ...this.#rereads.values()].includes(at)
+    );
+  }
+
+  /** Every element held for nothing let go, here and on the page, but what he chose for its line. */
+  #letsIdleGo() {
+    const idle = Object.entries(this.held).filter(([at, one]) =>
+      this.#isIdle(at, one)
+    );
+    if (idle.length === 0) {
+      return;
+    }
+    const gone = new Set(idle.map(([at]) => at));
+    this.held = Object.fromEntries(
+      Object.entries(this.held).filter(([at]) => !gone.has(at))
+    );
+    for (const [at, { scope, selection, sources }] of idle) {
+      this.#chose.set(selection.at, { scope, sources });
+      this.#behind.delete(at);
+      this.#overlooked.delete(at);
+      this.#forgets(at);
+      this.#letsGo(selection.id);
     }
   }
 
@@ -1050,7 +1181,11 @@ export class TuneSession {
     if (own && "refusal" in said) {
       this.#loses(own, said.refusal.words);
     } else if (selection) {
-      this.#holds(selection, own, reread);
+      this.#holds(selection, {
+        lines: "lines" in said ? said.lines : {},
+        own,
+        reread,
+      });
     } else if (reread === undefined) {
       // A read again that found nothing leaves the element as it was.
       if ("refusal" in said) {
@@ -1080,48 +1215,75 @@ export class TuneSession {
     this.#told();
   }
 
-  /** What the page read of an element held: chosen by a press; or read again, on its own account (`own`, the id it had) or as asked of the one at line `reread`, and then held as that one was, on the face where it was. */
+  /** What the page read of an element: chosen by a press; or read again, on its own account (`own`, the id it had) or as asked of the one held as `reread`, and then held as that one was, on the face where it was. `lines`: where the others it holds stand now. */
   #holds(
     selection: TuneSelection,
-    own: string | undefined,
-    reread: string | undefined
+    {
+      lines,
+      own,
+      reread,
+    }: {
+      lines: Record<string, string>;
+      own: string | undefined;
+      reread: string | undefined;
+    }
   ) {
-    const { at } = selection;
     const from = own ? this.#takes(own, selection) : reread;
     if (own && from === undefined) {
+      if (own !== selection.id) {
+        this.#letsGo(selection.id);
+      }
       return;
     }
     const chosen = from === undefined || this.current === from;
-    if (from !== undefined) {
-      this.#movesLine(from, at);
-    }
-    const was = this.held[at];
-    if (was && was.selection.id !== selection.id) {
-      this.#post(TUNE_CLEAR, { ask: this.#next(), id: was.selection.id });
-    }
-    // A change waiting on the agent is in progress until the page reads its edit, whatever this read says.
-    this.held = {
-      ...this.held,
-      [at]: {
-        selection,
-        scope: was?.scope ?? "line",
-        fields: was?.fields ?? {},
-        sources: was?.sources ?? {},
-        failed: {},
-        moved: null,
-        pending: was?.pending ?? {},
-        still: new Set(),
-        alike: {},
-      },
-    };
+    this.#stands(lines);
+    const at = from ?? this.#onLine(selection.at, lines)[0] ?? selection.id;
+    this.#behind.delete(at);
+    this.held = { ...this.held, [at]: this.#heldAs(at, selection) };
     if (!own && chosen) {
       this.current = at;
     }
-    this.#preview(at);
+    this.#preview(this.#asOne(at, lines));
     if (this.reading === null) {
       this.refusal = null;
       this.#mark();
     }
+  }
+
+  /** Element `at` as it is held once read as `selection`: what waited on it waits, at the scope and the places he chose; what the page read of it before let go. */
+  #heldAs(at: string, selection: TuneSelection): Held {
+    const was = this.held[at];
+    if (was && was.selection.id !== selection.id) {
+      this.#letsGo(was.selection.id);
+    }
+    if (was && was.selection.at !== selection.at) {
+      this.#chose.clear();
+    }
+    const chose = was ?? this.#chose.get(selection.at);
+    // A change waiting on the agent is in progress until the page reads its edit, whatever this read says.
+    return {
+      selection,
+      scope: chose?.scope ?? "line",
+      fields: was?.fields ?? {},
+      sources: chose?.sources ?? {},
+      failed: {},
+      moved: null,
+      pending: was?.pending ?? {},
+      still: new Set(),
+      alike: {},
+    };
+  }
+
+  /** Element `at` and every other held on its line held as one, the one on the face where one of them is ({@link #joins}); which that is. */
+  #asOne(at: string, lines: Record<string, string>): string {
+    const line = this.held[at]?.selection.at ?? "";
+    return this.#onLine(line, lines)
+      .filter((other) => other !== at)
+      .reduce((one, other) => {
+        const [to, from] = other === this.current ? [other, one] : [one, other];
+        this.#joins(from, to);
+        return to;
+      }, at);
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
@@ -1135,6 +1297,7 @@ export class TuneSession {
     }
     const [at, one] = entry;
     this.#answered.set(at, ask);
+    this.#isChecking(at, false);
     const words: Partial<Record<FieldKey, string>> = {};
     for (const miss of failed) {
       const key = drawn.keys[miss.change];
@@ -1375,6 +1538,7 @@ export class TuneSession {
       changed: mine !== undefined,
       fallback: fallbackOf(property, parts, removed),
       lines: [
+        ...this.#checkingLine(at, mine ?? pointed),
         ...(apart ? [valueOfSides(property, shown)] : []),
         ...linesOf(
           property,
@@ -1655,7 +1819,7 @@ export class TuneSession {
       this.#writeOver(at, key);
     }
     this.#pressed();
-    this.#preview(at);
+    this.#preview(at, key);
     this.#mark();
   }
 
@@ -1964,8 +2128,8 @@ export class TuneSession {
     });
   }
 
-  /** An element's changes drawn on the page, replacing what it drew of them. */
-  #preview(at: string) {
+  /** An element's changes drawn on the page, replacing what it drew of them; `set`, the field the person has just set. */
+  #preview(at: string, set?: FieldKey) {
     const one = this.held[at];
     if (!(one && this.on)) {
       return;
@@ -1982,7 +2146,38 @@ export class TuneSession {
       keys: made.map((each) => each.key),
       of: movedBy(changes),
     });
-    this.#post(TUNE_PREVIEW, { ask, id: one.selection.id, changes });
+    this.#post(TUNE_PREVIEW, {
+      ask,
+      id: one.selection.id,
+      changes,
+      ...(set === undefined
+        ? {}
+        : { set: made.flatMap(({ key }, n) => (key === set ? [n] : [])) }),
+    });
+    setTimeout(() => {
+      if (this.on && this.#drawn.get(at)?.ask === ask) {
+        this.#isChecking(at, this.#answered.get(at) !== ask);
+      }
+    }, CHECKED_SOON_MS);
+  }
+
+  /** What a field says of its change `step` while it isn't drawn yet ({@link checking}). */
+  #checkingLine(at: string | null, step: string | undefined): string[] {
+    return at && step !== undefined && this.checking.has(at)
+      ? [tuneFaceWords.checking]
+      : [];
+  }
+
+  /** Element `at` said to be checked, or no more, its handles on the page with it. */
+  #isChecking(at: string, checking: boolean) {
+    if (this.checking.has(at) === checking) {
+      return;
+    }
+    const others = [...this.checking].filter((one) => one !== at);
+    this.checking = new Set(checking ? [...others, at] : others);
+    if (at === this.current) {
+      this.#mark();
+    }
   }
 
   /** The face's element marked on the page, or none. */
@@ -2012,6 +2207,7 @@ export class TuneSession {
       }
     }
     this.#post(TUNE_MARK, { ...mark });
+    this.#letsIdleGo();
   }
 
   /** Who the marks outline: the first moved field's first part at its source, else the first part its scope can write. */
@@ -2180,7 +2376,12 @@ export class TuneSession {
     this.held = held;
     // A keep that wrote files keeps its own status, which says the agent was told: the hand-off adds to it.
     if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
-      this.status = { kind: "asked", words: tuneFaceWords.asked };
+      this.status = {
+        kind: "asked",
+        words: tuneFaceWords.asked(
+          [...why].map(([one, said]) => this.#handedSaid(one, said))
+        ),
+      };
     }
   }
 
@@ -2201,7 +2402,12 @@ export class TuneSession {
       }, READ_AGAIN_MS);
     });
     this.#post(TUNE_SELECT, { ask, id: element.selection.id });
-    return answer;
+    this.#reads.set(at, answer);
+    return answer.finally(() => {
+      if (this.#reads.get(at) === answer) {
+        this.#reads.delete(at);
+      }
+    });
   }
 
   /** What the agent is asked for drawn no more: its element is read again for the brief as the page has it. */
@@ -2257,15 +2463,28 @@ export class TuneSession {
   /**
    * Whether an element's newest drawing waits for the page's answer: what
    * it shows already, which of its sources the drawing proved wrong, and
-   * how many it moves. None waits while Tune is off: nothing is drawn.
+   * how many it moves. None waits while Tune is off: nothing is drawn. Or
+   * whether one a change waits on is still to be read of the keep before:
+   * its check, or what the check has put back.
    */
   #unanswered(): boolean {
+    return Object.entries(this.held).some(([at, one]) => {
+      const drawn = this.#drawn.get(at);
+      return (
+        (this.on &&
+          drawn !== undefined &&
+          this.#answered.get(at) !== drawn.ask) ||
+        (Object.keys(one.fields).length > 0 && this.#lands(at))
+      );
+    });
+  }
+
+  /** Whether an earlier keep's write on element `at` is still to be read by the page, or is being put back. A source write its generator is still to be run for is waited for by no keep. */
+  #lands(at: string): boolean {
     return (
-      this.on &&
-      Object.keys(this.held).some((at) => {
-        const drawn = this.#drawn.get(at);
-        return drawn !== undefined && this.#answered.get(at) !== drawn.ask;
-      })
+      [...this.#checks.values()].some(
+        (check) => check.at === at && check.by === "tune"
+      ) || [...this.#undoing.values()].includes(at)
     );
   }
 
@@ -2307,20 +2526,54 @@ export class TuneSession {
   }
 
   /**
+   * Once what waits is offered from its files as they stand: a second change
+   * made on an element right after a keep of it waits for that keep's check,
+   * then for the element read again, as the line it was offered to write is
+   * the one the keep wrote. One the page doesn't read again is asked for
+   * once more, and past that the hub says what became of its line.
+   */
+  async #caughtUp(): Promise<void> {
+    const asked = new Set<string>();
+    for (;;) {
+      await this.#answersIn();
+      const behind = [...this.#behind].filter(
+        (at) =>
+          !asked.has(at) && Object.keys(this.held[at]?.fields ?? {}).length > 0
+      );
+      if (behind.length === 0) {
+        return;
+      }
+      await Promise.all(
+        behind.map((at) => {
+          const reading = this.#reads.get(at);
+          if (!reading) {
+            asked.add(at);
+          }
+          return reading ?? this.#readAgain(at);
+        })
+      );
+    }
+  }
+
+  /**
    * One Keep: every waiting change on every element written (or handed to
    * the agent where its offer is the agent's), the page told, and each
    * written element read again. Pressed before the page has answered a
    * change's drawing, it waits for that answer and writes only what the
    * answer leaves: a change the element shows already is no change, and a
-   * source its drawing proved wrong is the agent's.
+   * source its drawing proved wrong is the agent's. Pressed before an
+   * earlier keep of the same element is on the page, it waits for that too
+   * ({@link #caughtUp}).
    */
   async keep() {
-    if (this.#keepings().length === 0 || this.keeping) {
+    const offered = this.#keepings();
+    if (offered.length === 0 || this.keeping) {
       return;
     }
     this.keeping = true;
     this.lost = null;
-    await this.#answersIn();
+    this.#pressed();
+    await this.#caughtUp();
     const keeping = this.#keepings();
     if (keeping.length === 0) {
       // Every change waiting was one the element shows already: its field says so, and nothing is written.
@@ -2333,6 +2586,15 @@ export class TuneSession {
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
     const handed = keeping.filter((one) => !writing.includes(one));
+    // Why each change the agent gets goes to it, where the face didn't say so as Keep was pressed: its offer turned while the keep waited, or the hub refuses its write (its line changed since the pick).
+    const agents = new Set(
+      offered.filter((one) => one.kind === "agent").map(partOf)
+    );
+    const why = new Map(
+      handed
+        .filter((one) => one.why && !agents.has(partOf(one)))
+        .map((one) => [one, one.why])
+    );
     // The page told first, and heard: its check is made on the page as it stood before the write, and a dev server that reloads the page for it (Next) has it read the files once they land.
     const told = this.#tellKept(writing, since, press);
     await this.#checksMade(told.keys());
@@ -2365,8 +2627,6 @@ export class TuneSession {
       this.#lookAgain();
       return;
     }
-    // A write the hub refused (its line changed since the pick) is the agent's, with why.
-    const why = new Map<Keeping, string>();
     for (const no of written.refused) {
       const one = writing[no.change];
       if (one) {
@@ -2447,7 +2707,7 @@ export class TuneSession {
     };
   }
 
-  /** A change the hub refused to write, as the keep's status says it: its field and sides, and why. */
+  /** A change that goes to the agent though the face offered its write, as the keep's status says it: its field and sides, and why. */
   #handedSaid(one: Keeping, why: string): string {
     return tuneFaceWords.handed(sidesWords(one.change), why);
   }
@@ -2469,6 +2729,7 @@ export class TuneSession {
       held = { ...held, [one.at]: { ...element, fields } };
       // What the page still draws of it is written now: its check speaks for it.
       this.#drawn.delete(one.at);
+      this.#behind.add(one.at);
       byElement.set(one.at, [...(byElement.get(one.at) ?? []), one]);
     }
     this.held = held;
@@ -2508,6 +2769,9 @@ export class TuneSession {
         continue;
       }
       const rebuild = Boolean(first.rebuild);
+      if (rebuild) {
+        this.#replaces(first.at, group);
+      }
       const ask = this.#next();
       const beside = [...byElement.values()].flatMap((other) => {
         const id = other[0] && this.held[other[0].at]?.selection.id;
@@ -2533,6 +2797,23 @@ export class TuneSession {
       });
     }
     return asks;
+  }
+
+  /** What an earlier keep wrote on element `at` for a generator still to be run, checked no more where `group` writes the same: the generator builds the newer value alone. */
+  #replaces(at: string, group: readonly Keeping[]) {
+    for (const [ask, check] of this.#checks) {
+      if (check.at !== at || check.by !== "rebuild") {
+        continue;
+      }
+      const kept = check.kept.filter(
+        ({ change }) => !group.some((one) => writesOver(one.change, change))
+      );
+      if (kept.length === 0) {
+        this.#checks.delete(ask);
+      } else {
+        this.#checks.set(ask, { ...check, kept });
+      }
+    }
   }
 
   /** A check asked of the page, held till it answers. */
@@ -2635,13 +2916,18 @@ export class TuneSession {
         });
       });
     }
-    // Read again: the written line is the element's now, and what waits is drawn on it.
-    if (element) {
-      const again = this.#next();
-      this.#rereads.set(again, check.at);
-      this.#post(TUNE_SELECT, { ask: again, id: element.selection.id });
+    // Read again: the written line is the element's now, and what waits is drawn on it. Once what it put back is written, where it put any back.
+    if (!this.#undoing.has(ask)) {
+      this.#rereadAfter(check.at);
     }
     this.#mark();
+  }
+
+  /** Element `at` read again now a write on it is on the page, or put back, and a keep that waits for it told. */
+  #rereadAfter(at: string) {
+    this.#behind.add(at);
+    this.#readAgain(at).catch(() => undefined);
+    this.#told();
   }
 
   /** A keep whose read on the page failed: said, and each write told to the session. */
@@ -2725,6 +3011,8 @@ export class TuneSession {
     moved: string[]
   ) {
     const since = Date.now();
+    const { ask } = check.told;
+    this.#undoing.set(ask, check.at);
     this.#deps
       .keep({ changes: [], undo: [...undo.keys()] })
       .then((written) => {
@@ -2757,6 +3045,11 @@ export class TuneSession {
           kind: "failed",
           words: tuneFaceWords.keepFailed(failureWords(error)),
         });
+      })
+      .finally(() => {
+        const at = this.#undoing.get(ask) ?? check.at;
+        this.#undoing.delete(ask);
+        this.#rereadAfter(at);
       });
   }
 }

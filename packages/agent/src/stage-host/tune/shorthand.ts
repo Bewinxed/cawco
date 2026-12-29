@@ -7,11 +7,13 @@
  * longhand of every declaration it touched: anything else that would move
  * refuses it.
  *
- * Longhands are named physically, a logical name mapped as a horizontal,
- * left-to-right writing mode gives it (`padding-inline-start` is
- * `padding-left`), as Tune's own sides are (tailwind.ts `reaches`).
+ * Longhands are named physically, as Tune's own sides are: a logical name
+ * is the side it stands for in the element's own flow (core flow.ts:
+ * `padding-inline-start` is `padding-right` where its text runs right to
+ * left).
  */
 
+import { type Flow, isLogicalName, physicalIn } from "@cawco/core/flow";
 import {
   type CssNode,
   lexer,
@@ -54,41 +56,17 @@ const TWO = [
   [0, 1],
 ] as const;
 
-/** A logical longhand's physical one, across and left to right. */
-const PHYSICAL: Record<string, string> = {
-  "inline-start": "left",
-  "inline-end": "right",
-  "block-start": "top",
-  "block-end": "bottom",
-};
-const LOGICAL_SIDE = /-(inline|block)-(start|end)(?=-|$)/u;
-const LOGICAL_CORNER: Record<string, string> = {
-  "border-start-start-radius": "border-top-left-radius",
-  "border-start-end-radius": "border-top-right-radius",
-  "border-end-end-radius": "border-bottom-right-radius",
-  "border-end-start-radius": "border-bottom-left-radius",
-};
-
 /** Whether a declaration's name is a custom property (`--card-pad`): its own one value, which a write at it replaces whole. */
 export const isCustomProperty = (name: string): boolean =>
   name.startsWith("--");
 
-/** A longhand's physical name: `padding-inline-start` is `padding-left`, `inset-block-start` is `top`. */
-const physical = (name: string): string => {
-  if (isCustomProperty(name)) {
-    return name;
-  }
-  const corner = LOGICAL_CORNER[name];
-  if (corner) {
-    return corner;
-  }
-  const side = LOGICAL_SIDE.exec(name);
-  if (!side) {
-    return name;
-  }
-  const to = PHYSICAL[`${side[1]}-${side[2]}`] ?? "";
-  return name.startsWith("inset-") ? to : name.replace(LOGICAL_SIDE, `-${to}`);
-};
+/** A property's name as CSS compares it: in lower case, whatever case it is written in, a custom property's as it is. */
+export const propertyName = (name: string): string =>
+  isCustomProperty(name) ? name : name.toLowerCase();
+
+/** A longhand's physical name in `flow`: its own, where it is no logical one. */
+const physical = (name: string, flow: Flow): string =>
+  physicalIn(name, flow) ?? name;
 
 /** How a shorthand's value gives its longhands. */
 type Grammar =
@@ -188,7 +166,7 @@ const pair = (first: string, second: string): Grammar => ({
   longhands: [first, second],
 });
 
-/** Every shorthand Tune can reach, by name. */
+/** Every shorthand Tune can reach, by name: a logical one gives logical longhands. */
 const GRAMMARS: Record<string, Grammar> = {
   padding: box("padding-"),
   margin: box("margin-"),
@@ -196,18 +174,36 @@ const GRAMMARS: Record<string, Grammar> = {
   "border-width": box("border-", "-width"),
   "border-style": box("border-", "-style"),
   "border-color": box("border-", "-color"),
-  "padding-inline": pair("padding-left", "padding-right"),
-  "padding-block": pair("padding-top", "padding-bottom"),
-  "margin-inline": pair("margin-left", "margin-right"),
-  "margin-block": pair("margin-top", "margin-bottom"),
-  "inset-inline": pair("left", "right"),
-  "inset-block": pair("top", "bottom"),
-  "border-inline-width": pair("border-left-width", "border-right-width"),
-  "border-block-width": pair("border-top-width", "border-bottom-width"),
-  "border-inline-style": pair("border-left-style", "border-right-style"),
-  "border-block-style": pair("border-top-style", "border-bottom-style"),
-  "border-inline-color": pair("border-left-color", "border-right-color"),
-  "border-block-color": pair("border-top-color", "border-bottom-color"),
+  "padding-inline": pair("padding-inline-start", "padding-inline-end"),
+  "padding-block": pair("padding-block-start", "padding-block-end"),
+  "margin-inline": pair("margin-inline-start", "margin-inline-end"),
+  "margin-block": pair("margin-block-start", "margin-block-end"),
+  "inset-inline": pair("inset-inline-start", "inset-inline-end"),
+  "inset-block": pair("inset-block-start", "inset-block-end"),
+  "border-inline-width": pair(
+    "border-inline-start-width",
+    "border-inline-end-width"
+  ),
+  "border-block-width": pair(
+    "border-block-start-width",
+    "border-block-end-width"
+  ),
+  "border-inline-style": pair(
+    "border-inline-start-style",
+    "border-inline-end-style"
+  ),
+  "border-block-style": pair(
+    "border-block-start-style",
+    "border-block-end-style"
+  ),
+  "border-inline-color": pair(
+    "border-inline-start-color",
+    "border-inline-end-color"
+  ),
+  "border-block-color": pair(
+    "border-block-start-color",
+    "border-block-end-color"
+  ),
   gap: pair("row-gap", "column-gap"),
   "border-radius": { kind: "radius" },
   border: line("border", SIDES, ["border-image"]),
@@ -215,12 +211,12 @@ const GRAMMARS: Record<string, Grammar> = {
   "border-right": line("border", ["right"]),
   "border-bottom": line("border", ["bottom"]),
   "border-left": line("border", ["left"]),
-  "border-inline": line("border", ["left", "right"]),
-  "border-block": line("border", ["top", "bottom"]),
-  "border-inline-start": line("border", ["left"]),
-  "border-inline-end": line("border", ["right"]),
-  "border-block-start": line("border", ["top"]),
-  "border-block-end": line("border", ["bottom"]),
+  "border-inline": line("border", ["inline-start", "inline-end"]),
+  "border-block": line("border", ["block-start", "block-end"]),
+  "border-inline-start": line("border", ["inline-start"]),
+  "border-inline-end": line("border", ["inline-end"]),
+  "border-block-start": line("border", ["block-start"]),
+  "border-block-end": line("border", ["block-end"]),
   outline: line("outline", []),
   font: {
     kind: "terms",
@@ -230,11 +226,11 @@ const GRAMMARS: Record<string, Grammar> = {
   background: { kind: "background" },
 };
 
-/** The longhands a declaration named `name` sets, physical; a name no grammar here holds is its own longhand. */
-export function longhandsOf(name: string): readonly string[] {
+/** The longhands a declaration named `name` sets, by its own kind of name; a name no grammar here holds is its own longhand. */
+function namesIn(name: string): readonly string[] {
   const grammar = GRAMMARS[name];
   if (!grammar) {
-    return [physical(name)];
+    return [name];
   }
   switch (grammar.kind) {
     case "sides":
@@ -247,12 +243,35 @@ export function longhandsOf(name: string): readonly string[] {
   }
 }
 
-/** Whether a declaration of `name` gives `longhand`: itself, a shorthand of it, a logical name of it, or `all`, which gives every one but a custom property. */
-export const givesLonghand = (name: string, longhand: string): boolean =>
-  longhandsOf(name).includes(longhand) ||
-  (name === "all" && !isCustomProperty(longhand));
+/** The longhands a declaration named `name` sets on an element of `flow`, physical. */
+export const longhandsOf = (name: string, flow: Flow): readonly string[] =>
+  namesIn(name).map((one) => physical(one, flow));
 
-const LOGICAL_NAME = /-(?:inline|block)(?:-|$)/u;
+/** Which of the `count` values a box shorthand named `name` is written with gives `longhand` on an element of `flow`, by CSS's rule; null where it takes no such count, or gives no such longhand. */
+export function placeInBox(
+  name: string,
+  longhand: string,
+  count: number,
+  flow: Flow
+): number | null {
+  const all = longhandsOf(name, flow);
+  const at = all.indexOf(longhand);
+  if (all.length === 1) {
+    return at === 0 && count === 1 ? 0 : null;
+  }
+  const table = all.length === 4 ? FOUR : TWO;
+  return table[at]?.[count - 1] ?? null;
+}
+
+/** Whether a declaration of `name` gives `longhand` on an element of `flow`: itself, a shorthand of it, a logical name of it, or `all`, which gives every one but a custom property. */
+export const givesLonghand = (
+  name: string,
+  longhand: string,
+  flow: Flow
+): boolean =>
+  name === longhand ||
+  longhandsOf(name, flow).includes(longhand) ||
+  (name === "all" && !isCustomProperty(longhand));
 
 /**
  * The declarations that set exactly `offered`, written beside a
@@ -263,9 +282,9 @@ const LOGICAL_NAME = /-(?:inline|block)(?:-|$)/u;
 export function declarationsFor(offered: readonly string[]): string[] {
   const want = new Set(offered);
   const one = Object.keys(GRAMMARS).find((name) => {
-    const all = longhandsOf(name);
+    const all = namesIn(name);
     return (
-      !LOGICAL_NAME.test(name) &&
+      !isLogicalName(name) &&
       all.length === want.size &&
       all.every((longhand) => want.has(longhand))
     );
@@ -273,16 +292,43 @@ export function declarationsFor(offered: readonly string[]): string[] {
   return one ? [one] : [...offered];
 }
 
+/**
+ * What a write into the value of a declaration named `name` declares, where
+ * the component it goes in gives `longhands` on an element of `flow`: the
+ * declaration itself where that is all it sets, else those longhands alone,
+ * by its own kind of name (`padding-inline-start` in a `padding-inline`,
+ * which each element reads in its own direction). What the rest of the
+ * value gives is another change's to say: a keep may move or remove it
+ * beside this one.
+ */
+export function declaredIn(
+  name: string,
+  longhands: readonly string[],
+  flow: Flow
+): string[] {
+  const own = namesIn(name);
+  if (longhands.length === own.length) {
+    return [name];
+  }
+  return isLogicalName(name)
+    ? own.filter((one) => longhands.includes(physical(one, flow)))
+    : declarationsFor(longhands);
+}
+
 /** Every longhand this reader knows: each one a shorthand here gives, and the two Tune writes that none does. */
 const LONGHANDS = new Set([
-  ...Object.keys(GRAMMARS).flatMap((name) => longhandsOf(name)),
+  ...Object.keys(GRAMMARS).flatMap((name) => longhandsOf(name, "lt")),
   "color",
   "box-shadow",
 ]);
 
 /** Whether a declaration of `name` sets longhands this reader can't tell apart: a name that is neither a shorthand here nor a longhand it knows (`flex`, `transition`, `grid-area`). */
 const unreadShorthand = (name: string): boolean =>
-  !(GRAMMARS[name] || isCustomProperty(name) || LONGHANDS.has(physical(name)));
+  !(
+    GRAMMARS[name] ||
+    isCustomProperty(name) ||
+    LONGHANDS.has(physical(name, "lt"))
+  );
 
 /** A node of the lexer's match: a term of the grammar with its own terms, or a token of the value. */
 type MatchNode = SyntaxMatchNode & { token?: string };
@@ -486,7 +532,7 @@ const CSS_WIDE = new Set([
  * any number of components), a value its grammar doesn't match, or a
  * shorthand this reader holds no grammar for.
  */
-function readValue(name: string, value: string): ReadValue | null {
+function readValue(name: string, value: string, flow: Flow): ReadValue | null {
   const grammar = GRAMMARS[name];
   if (!grammar) {
     if (unreadShorthand(name)) {
@@ -494,7 +540,7 @@ function readValue(name: string, value: string): ReadValue | null {
     }
     const start = value.length - value.trimStart().length;
     const end = value.trimEnd().length;
-    const longhand = physical(name);
+    const longhand = physical(name, flow);
     return {
       components: [
         { start, end, text: value.slice(start, end), longhands: [longhand] },
@@ -508,7 +554,7 @@ function readValue(name: string, value: string): ReadValue | null {
   } catch {
     return null;
   }
-  const all = longhandsOf(name);
+  const all = longhandsOf(name, flow);
   const reading = new Reading(value);
   if (CSS_WIDE.has(said(value).toLowerCase())) {
     const start = value.length - value.trimStart().length;
@@ -529,7 +575,7 @@ function readValue(name: string, value: string): ReadValue | null {
         readSides(
           reading,
           root.match.filter((one) => !isDelimiter(one)),
-          grammar.longhands
+          all
         );
         return {
           components: reading.components,
@@ -544,7 +590,12 @@ function readValue(name: string, value: string): ReadValue | null {
       case "terms":
         for (const term of root.match) {
           if (!isDelimiter(term)) {
-            readTerms(reading, term, grammar.termOf);
+            readTerms(
+              reading,
+              term,
+              (one) =>
+                grammar.termOf(one)?.map((each) => physical(each, flow)) ?? null
+            );
           }
         }
         return {
@@ -578,10 +629,11 @@ function readValue(name: string, value: string): ReadValue | null {
 export function componentOf(
   name: string,
   value: string,
-  offered: readonly string[]
+  offered: readonly string[],
+  flow: Flow
 ): Component | null {
   const want = new Set(offered);
-  const all = longhandsOf(name);
+  const all = longhandsOf(name, flow);
   const trimmed = value.trim();
   if (
     !unreadShorthand(name) &&
@@ -596,7 +648,7 @@ export function componentOf(
       longhands: [...all],
     };
   }
-  const read = readValue(name, value);
+  const read = readValue(name, value, flow);
   if (!read) {
     return null;
   }
@@ -624,7 +676,8 @@ export function fedBy(
   name: string,
   value: string,
   variable: string,
-  given: string
+  given: string,
+  flow: Flow
 ): string[] | null {
   let ast: CssNode;
   try {
@@ -655,7 +708,7 @@ export function fedBy(
     only &&
     value.slice(only.start, only.end) === value.trim()
   ) {
-    return [...longhandsOf(name)];
+    return [...longhandsOf(name, flow)];
   }
   // The variable's value in each place, its spans in the value it makes.
   let made = "";
@@ -668,7 +721,7 @@ export function fedBy(
     from = span.end;
   }
   made += value.slice(from);
-  const read = readValue(name, made);
+  const read = readValue(name, made, flow);
   if (!read) {
     return null;
   }
@@ -692,15 +745,16 @@ export function movedBeside(
   name: string,
   before: string,
   after: string,
-  offered: readonly string[]
+  offered: readonly string[],
+  flow: Flow
 ): string[] | null {
   const want = new Set(offered);
-  const all = longhandsOf(name);
+  const all = longhandsOf(name, flow);
   if (!unreadShorthand(name) && all.every((one) => want.has(one))) {
     return [];
   }
-  const was = readValue(name, before);
-  const now = readValue(name, after);
+  const was = readValue(name, before, flow);
+  const now = readValue(name, after, flow);
   if (!(was && now)) {
     return null;
   }
@@ -710,54 +764,4 @@ export function movedBeside(
       (was.longhands.get(longhand) ?? "") !==
         (now.longhands.get(longhand) ?? "")
   );
-}
-
-/**
- * The names of the declarations a stretch of CSS writes (a rule of its
- * own, or declarations after a `;`), in order; null where any of it isn't
- * a declaration. A declaration's own value is never read here (css-tree
- * keeps a custom property's as raw text); an at-rule's block css-tree
- * keeps raw (`@media … { font-size: … }`, nested in a style rule) is read
- * again as declarations.
- */
-export function declaredIn(css: string): string[] | null {
-  const text = css.trim();
-  const rule = text.includes("{");
-  return declarationsOf(
-    rule ? text : text.replace(LEADING_SEMI, ""),
-    rule ? "stylesheet" : "declarationList"
-  );
-}
-const LEADING_SEMI = /^;/u;
-
-function declarationsOf(
-  text: string,
-  context: "stylesheet" | "declarationList"
-): string[] | null {
-  let ast: CssNode;
-  try {
-    ast = parse(text, { context });
-  } catch {
-    return null;
-  }
-  const names: string[] = [];
-  let unread = false;
-  walk(ast, function visit(node) {
-    if (node.type === "Declaration") {
-      names.push(node.property);
-      return;
-    }
-    if (node.type !== "Raw" || this.declaration || node.value.trim() === "") {
-      return;
-    }
-    const inner = this.atrule
-      ? declarationsOf(node.value, "declarationList")
-      : null;
-    if (inner) {
-      names.push(...inner);
-    } else {
-      unread = true;
-    }
-  });
-  return unread ? null : names;
 }

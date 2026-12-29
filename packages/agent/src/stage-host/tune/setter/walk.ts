@@ -46,6 +46,8 @@ import {
   textOf,
 } from "../source";
 import { autoImports } from "../vue-uses";
+import type { Merge } from "./merged";
+import { type MergerSource, mergerOf } from "./merger";
 import { exported, imported, type PackageExport } from "./modules";
 import { TuneProject } from "./project";
 import {
@@ -88,6 +90,8 @@ export interface Choice {
   taken?: boolean;
   /** What a conditional tests, where that is one name: two on one name take the same branch. */
   test?: string;
+  /** Of a prop and what stands where it is left out (its default, the other side of `a ?? b` and `a || b`): whether this is the one that stands in. Absent for any other choice. */
+  unpassed?: boolean;
 }
 
 /** One way the walk reached a literal. */
@@ -134,6 +138,10 @@ export interface Open {
   line: number;
   /** Set where a function that puts classes together stopped the walk ({@link Walk.mergeUnproven}): any class passed through it is its own to keep or drop. */
   merger?: true;
+  /** How many literals the walk had met before it: where what stopped it stands among them. */
+  met: number;
+  /** Set where it is a component's prop no use site was given for ({@link Reach.unplaced}). */
+  prop?: true;
   /** What the class comes from, for the person, where the binding that stopped the walk says it (Astro's `Astro.props`). */
   said?: string;
   text: string;
@@ -149,6 +157,8 @@ interface CallMet {
   /** What the callee resolved to. */
   identity: string;
   line: number;
+  /** What merges there, where the project's own merger is told ({@link Reach.merges}). */
+  merger: MergerSource | null;
   /** Whether it merges; null where the walk could not tell. */
   merges: boolean | null;
   /** Its id as a route names it, when it merges. */
@@ -168,24 +178,40 @@ export interface Replacing {
   text: string;
 }
 
+/** A component of the project's: a component file, or a function in a script. */
+export interface Component {
+  /** Its file, absolute. */
+  file: string;
+  /** Its function (JSX); null for a component file (`.svelte`, `.vue`, `.astro`). */
+  fn: Node | null;
+}
+
+/** A component prop a class is read from: whose it is, by what key, and how it reaches the element. */
+export interface PropRead {
+  /** The choices on the way from the element's class to the prop: the class it gives reaches the element where each takes its branch. */
+  choices: Choice[];
+  key: string;
+  /** The merging calls between the prop's value and the element (as a route names them). */
+  merges: string[];
+  /** How many literals the walk had met before it: where its classes stand among them. */
+  met: number;
+  /** The component whose prop it is. */
+  of: Component;
+  /** It passes an `a && b` on the way ({@link Route}). */
+  optional: boolean;
+}
+
 /** A component prop the walk read at a use site: where a class added at that use site goes in. */
-export interface Passage {
+export interface Passage extends PropRead {
   /** Its attribute on the use-site tag; null where the tag passes it by a spread or not at all. */
   attribute: { end: number; start: number } | null;
   /** The use site binds it (`bind:open`), so the component or the page may change it. */
   bound: boolean;
   /** Its value is what reaches the element's class: false for a prop whose value is an object the element's tag spreads (`{...triggerData}`), of which a key may. */
   carriesClass: boolean;
-  /** The choices on the way from the element's class to the prop: the class it gives reaches the element where each takes its branch. */
-  choices: Choice[];
   /** The component the use site calls, as its tag names it. */
   component: string;
   file: string;
-  key: string;
-  /** The merging calls between the prop's value and the element (as a route names them). */
-  merges: string[];
-  /** It passes an `a && b` on the way ({@link Route}). */
-  optional: boolean;
   /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
   replaced: Replacing | null;
   /** Where the use-site tag starts in its file. */
@@ -198,16 +224,20 @@ export interface Passage {
 export interface Reach {
   calls: CallMet[];
   literals: Literal[];
+  /** Each merging call by its id (as a route names it), with the project's merger it goes through; null for one that can't be called. */
+  merges: ReadonlyMap<string, Merge | null>;
   opens: Open[];
   passages: Passage[];
   /** The spread on the start tag that can give its class in place of one written there; null for none. */
   replaced: Replacing | null;
+  /** The component props a class is read from that no use site was given for. */
+  unplaced: PropRead[];
 }
 
 /* --- The walk's state ------------------------------------------------------- */
 
 /** Where the walk stands: the scope an expression is read in, and the route so far. */
-interface Ctx {
+export interface Ctx {
   choices: Choice[];
   depth: number;
   /** Whether each `a && b` on the way holds ({@link Route}). */
@@ -233,8 +263,17 @@ interface Recipe {
   call: Node;
   ctx: Ctx;
   identity: string;
+  /** The merger its classes go through; null for one that joins them. */
+  merger: MergerSource | null;
   merges: boolean | null;
   shape: "tv" | "cva";
+}
+
+/** One config object of a recipe: its fields, where its values are read, and whether it is `tv`'s. */
+interface Config {
+  at: Ctx;
+  fields: Map<string, Node>;
+  tv: boolean;
 }
 
 /** A recipe called with its props (`styles({ look })`), whose slots are then called. */
@@ -245,7 +284,7 @@ interface Instance {
 }
 
 /** What an expression can evaluate to, as far as the walk follows it. */
-type Value =
+export type Value =
   | { ctx: Ctx; node: Node }
   /** A Svelte attribute's value: true, an expression tag, or text and expression tags. */
   | { ctx: Ctx; parts: unknown }
@@ -269,23 +308,37 @@ interface Constant {
 /** What calling a value does. */
 type Callee =
   | { identity: string; kind: "join" }
-  | { identity: string; kind: "merge" }
+  | { identity: string; kind: "merge"; merger: MergerSource | null }
   | {
       identity: string;
       kind: "maker";
+      /** The package's own (`tv`), or what `createTV(options)` makes. */
+      of: PackageExport;
       options: Value | null;
       rule: MergeRule;
       shape: "tv" | "cva";
     }
-  | { identity: string; kind: "makes-recipe"; rule: MergeRule; shape: "tv" }
-  | { identity: string; kind: "makes-merge" }
-  | { identity: string; kind: "makes-joiner"; rule: MergeRule }
-  | { identity: string; kind: "curried"; rule: MergeRule }
+  | {
+      identity: string;
+      kind: "makes-recipe";
+      of: PackageExport;
+      rule: MergeRule;
+      shape: "tv";
+    }
+  | { identity: string; kind: "makes-merge"; of: PackageExport }
+  | {
+      identity: string;
+      kind: "makes-joiner";
+      of: PackageExport;
+      rule: MergeRule;
+    }
+  | { identity: string; kind: "curried"; of: PackageExport; rule: MergeRule }
   | {
       identity: string;
       inner: Node;
       innerCtx: Ctx;
       kind: "curried-result";
+      of: PackageExport;
       rule: MergeRule;
     }
   | { kind: "recipe"; recipe: Recipe }
@@ -402,11 +455,27 @@ function fieldsOf(node: Node): Map<string, Node> {
   return out;
 }
 
+/** An object literal's own properties, in order; none for any other value. */
+const entriesOf = (node: Node | undefined): [string, Node][] =>
+  node?.type === "ObjectExpression" ? [...fieldsOf(node)] : [];
+
 /** The object literals of an array literal (a config's `compoundVariants`), each as its properties. */
 const objectsIn = (list: Node | undefined): Map<string, Node>[] =>
   listAt(list ?? null, "elements")
     .filter((one) => one.type === "ObjectExpression")
     .map((one) => fieldsOf(one));
+
+/** Whether `key` is one a recipe takes a class by. */
+const isClassKey = (key: string): boolean =>
+  CLASS_KEYS.some((one) => one === key);
+
+/** The variant options a compound asks for, by group: each it names one of; one of several isn't told apart. */
+const optionsOf = (compound: Map<string, Node>): [string, string][] =>
+  [...compound].flatMap(([group, { type, value }]): [string, string][] =>
+    type.endsWith("Literal") && !isClassKey(group) && value !== undefined
+      ? [[group, String(value)]]
+      : []
+  );
 
 /** A recipe entry's or a call's class: its `class`, else its `className`. */
 const classField = (fields: Map<string, Node>): Node | undefined =>
@@ -610,6 +679,7 @@ class Walk {
   readonly literals = new Map<string, Literal>();
   readonly opens: Open[] = [];
   readonly passages: Passage[] = [];
+  readonly unplaced: PropRead[] = [];
   /** The spread on the start tag that can give its class in place of one written there. */
   replaced: Replacing | null = null;
   readonly #project: TuneProject["Service"];
@@ -642,10 +712,11 @@ class Walk {
     ctx: Ctx,
     why: string,
     said?: string,
-    merger = false
+    kind?: "merger" | "prop"
   ): void {
     const { code } = ctx.scope;
     this.opens.push({
+      met: this.literals.size,
       ...(node
         ? {
             file: code.file,
@@ -655,7 +726,7 @@ class Walk {
           }
         : { file: code.file, line: 0, text: "", why }),
       ...(said ? { said } : {}),
-      ...(merger ? { merger } : {}),
+      ...(kind ? { [kind]: true } : {}),
     });
   }
 
@@ -669,7 +740,7 @@ class Walk {
         (one) => one.file === code.file && one.line === line && one.why === why
       )
     ) {
-      this.open(at, ctx, why, words.mergeUnproven(name), true);
+      this.open(at, ctx, why, words.mergeUnproven(name), "merger");
     }
   }
 
@@ -1072,10 +1143,9 @@ class Walk {
   ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
       const id = this.choiceId(node, ctx);
-      const test =
-        node.type === "ConditionalExpression" ? nodeAt(node, "test") : null;
-      const taken = test ? yield* this.taken(test, ctx) : null;
-      const named = test ? this.testName(test, ctx) : null;
+      const taken = yield* this.takesFirst(node, ctx);
+      const named = this.testName(node, ctx);
+      const isEither = node.type === "LogicalExpression";
       for (const [at, branch] of branches.entries()) {
         if (branch) {
           const choice: Choice = {
@@ -1084,6 +1154,7 @@ class Walk {
             of: branches.length,
             ...(taken === null ? {} : { taken: taken === (at === 0) }),
             ...(named ? { test: named } : {}),
+            ...(isEither ? { unpassed: at === 1 } : {}),
           };
           yield* each(branch, { ...ctx, choices: [...ctx.choices, choice] });
         }
@@ -1091,9 +1162,35 @@ class Walk {
     });
   }
 
-  /** What a conditional tests, where that is one name bound in the file: the name's own key, in this call. */
-  testName(test: Node, ctx: Ctx): string | null {
-    const name = test.type === "Identifier" ? nameOf(test) : null;
+  /** Whether a conditional, `a ?? b` or `a || b` takes its first branch, where what says so is a constant for this element ({@link constantOf}); null where it may change while the page runs, and for any other node. */
+  takesFirst(node: Node, ctx: Ctx): Walked<boolean | null> {
+    const test =
+      node.type === "ConditionalExpression" ? nodeAt(node, "test") : null;
+    if (test) {
+      return this.taken(test, ctx);
+    }
+    const left =
+      node.type === "LogicalExpression" ? nodeAt(node, "left") : null;
+    if (!left) {
+      return Effect.succeed(null);
+    }
+    return this.constantOf(left, ctx).pipe(
+      Effect.map((one) => {
+        if (!one) {
+          return null;
+        }
+        return node.operator === "??"
+          ? one.is !== null && one.is !== undefined
+          : Boolean(one.is);
+      })
+    );
+  }
+
+  /** What a conditional tests, where that is one name bound in the file: the name's own key, in this call; null for any other node. */
+  testName(node: Node, ctx: Ctx): string | null {
+    const test =
+      node.type === "ConditionalExpression" ? nodeAt(node, "test") : null;
+    const name = test?.type === "Identifier" ? nameOf(test) : null;
     const found = name ? lookup(ctx.scope, name) : null;
     return found
       ? `${ctx.instance}|${found.scope.code.file}:${name}:${frameId(found.scope.frames.at(-1))}`
@@ -1176,12 +1273,14 @@ class Walk {
       // Asked aloud, so what the walk can't follow is heard, then forgotten: the test gives the element no class.
       const opened = this.opens.length;
       const passed = this.passages.length;
+      const unplaced = this.unplaced.length;
       const [value, ...more] = yield* this.valuesOf(test, ctx);
       const unsure =
         this.opens.length > opened ||
         this.passages.slice(passed).some((one) => one.bound);
       this.opens.length = opened;
       this.passages.length = passed;
+      this.unplaced.length = unplaced;
       if (unsure || more.length > 0) {
         return null;
       }
@@ -1251,6 +1350,26 @@ class Walk {
     );
   }
 
+  /** The merging calls met, each with the project's merger it goes through; a function of the project's own merges in what it calls, and is none of them. */
+  mergesMet(): Walked<Reach["merges"]> {
+    return Effect.gen({ self: this }, function* () {
+      const out = new Map<string, Merge | null>();
+      for (const { merger, merges, merging } of this.calls) {
+        if (merging && merger) {
+          out.set(
+            merging,
+            yield* mergerOf(merger, (node, ctx) =>
+              this.valuesOf(node, { ...ctx, depth: 0 }, true)
+            )
+          );
+        } else if (merging && merges === null) {
+          out.set(merging, null);
+        }
+      }
+      return out;
+    });
+  }
+
   /** Call `node` met: recorded, and the merging calls a class passed into it stands under. */
   met(
     node: Node,
@@ -1258,7 +1377,10 @@ class Walk {
     ctx: Ctx,
     identity: string,
     merges: boolean | null,
-    takes: CallMet["takes"] = null
+    {
+      merger = null,
+      takes = null,
+    }: Partial<Pick<CallMet, "merger" | "takes">> = {}
   ): string[] {
     const { code } = ctx.scope;
     const merging = `${ctx.instance}|merge:${code.file}:${node.start}`;
@@ -1268,6 +1390,7 @@ class Walk {
       file: code.file,
       line: lineAt(code.text, node.start),
       identity,
+      merger: merges === false ? null : merger,
       merges,
       merging: merges === false ? null : merging,
       takes,
@@ -1286,15 +1409,20 @@ class Walk {
     const record = (
       identity: string,
       merges: boolean | null,
+      merger: MergerSource | null,
       takes: CallMet["takes"] = "argument"
-    ) => this.met(node, callee, ctx, identity, merges, takes);
+    ) => this.met(node, callee, ctx, identity, merges, { merger, takes });
     const named = textOf(ctx.scope.code, callee);
     switch (kind.kind) {
       case "join":
+        return this.eachClass(args.map(spreadOf), {
+          ...ctx,
+          merges: record(kind.identity, false, null),
+        });
       case "merge":
         return this.eachClass(args.map(spreadOf), {
           ...ctx,
-          merges: record(kind.identity, kind.kind === "merge"),
+          merges: record(kind.identity, true, kind.merger),
         });
       case "curried-result":
         return this.mergeRule(kind.rule, args[0] ?? null, ctx).pipe(
@@ -1312,7 +1440,11 @@ class Walk {
               instance: ctx.instance,
               held: ctx.held,
               optional: ctx.optional,
-              merges: record(kind.identity, said),
+              merges: record(kind.identity, said, {
+                configs: [args[0] ? { node: args[0], ctx } : null],
+                how: "curried",
+                of: kind.of,
+              }),
             })
           )
         );
@@ -1329,6 +1461,7 @@ class Walk {
             merges: record(
               kind.recipe.identity,
               kind.recipe.merges,
+              kind.recipe.merger,
               "class-key"
             ),
           }
@@ -1342,6 +1475,7 @@ class Walk {
           merges: record(
             `${kind.instance.recipe.identity} slot ${kind.slot}`,
             kind.instance.recipe.merges,
+            kind.instance.recipe.merger,
             "class-key"
           ),
         });
@@ -1352,7 +1486,7 @@ class Walk {
           kind.ctx,
           args,
           ctx,
-          record,
+          (identity, merges) => record(identity, merges, null),
           named
         );
       case "list-method":
@@ -1374,7 +1508,7 @@ class Walk {
       case "unknown":
         return Effect.sync(() =>
           this.unfollowed(node, kind, ctx, (identity, merges) =>
-            record(identity, merges, null)
+            record(identity, merges, null, null)
           )
         );
     }
@@ -1488,22 +1622,16 @@ class Walk {
     return Effect.gen({ self: this }, function* () {
       const { recipe } = instance;
       const id = `${ctx.instance}|recipe:${instance.ctx.scope.code.file}:${instance.call.start}`;
-      yield* this.recipeConfig(
-        recipe,
-        slot,
-        id,
-        {
-          ...recipe.ctx,
-          choices: ctx.choices,
-          instance: ctx.instance,
-          held: ctx.held,
-          optional: ctx.optional,
-          merges: ctx.merges,
-          trail: ctx.trail,
-          depth: ctx.depth,
-        },
-        new Set()
-      );
+      yield* this.recipeConfig(recipe, slot, id, {
+        ...recipe.ctx,
+        choices: ctx.choices,
+        instance: ctx.instance,
+        held: ctx.held,
+        optional: ctx.optional,
+        merges: ctx.merges,
+        trail: ctx.trail,
+        depth: ctx.depth,
+      });
       if (asked) {
         yield* this.passedClass(asked, ctx);
       }
@@ -1537,143 +1665,186 @@ class Walk {
     return slot === "base" ? this.classes(classes, ctx) : Effect.void;
   }
 
-  /** A recipe's config literals for one slot, its `extend`s followed. */
+  /** A recipe's config literals for one slot, its `extend`s followed, in the order `tv` gives their classes: every base, then each variant group's options, then the compounds, an extended recipe's before the one that extends it. */
   recipeConfig(
     recipe: Recipe,
     slot: string,
     id: string,
-    ctx: Ctx,
-    seen: Set<Node>
+    ctx: Ctx
   ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
+      const [first] = listAt(recipe.call, "arguments");
+      if (recipe.shape === "cva" && first) {
+        yield* this.classes(first, ctx);
+      }
+      const configs = yield* this.configsOf(recipe, ctx, new Set());
+      const slotted = configs.some(({ fields }) => fields.has("slots"));
+      for (const { at, fields, tv } of configs) {
+        yield* this.baseFields(fields, slot, slotted, tv, at);
+      }
+      yield* this.variantFields(configs, slot, slotted, id);
+      for (const config of configs) {
+        yield* this.compoundFields(config, slot, slotted, id);
+      }
+    });
+  }
+
+  /** A recipe's config objects, those of the recipes it extends before its own. */
+  configsOf(recipe: Recipe, ctx: Ctx, seen: Set<Node>): Walked<Config[]> {
+    return Effect.gen({ self: this }, function* () {
       if (seen.has(recipe.call)) {
-        return;
+        return [];
       }
       seen.add(recipe.call);
       const [first, second] = listAt(recipe.call, "arguments");
       const configNode = recipe.shape === "cva" ? second : first;
-      if (recipe.shape === "cva" && first) {
-        yield* this.classes(first, ctx);
-      }
+      const out: Config[] = [];
       const configs = configNode ? yield* this.valuesOf(configNode, ctx) : [];
       for (const value of configs) {
         if (!("node" in value) || value.node.type !== "ObjectExpression") {
           this.open(null, value.ctx, "a recipe config the walk can't read");
           continue;
         }
-        yield* this.configFields(
-          recipe,
-          fieldsOf(value.node),
-          slot,
-          id,
-          value.ctx,
-          seen
+        const fields = fieldsOf(value.node);
+        out.push(
+          ...(yield* this.extended(fields.get("extend"), value.ctx, seen)),
+          {
+            at: value.ctx,
+            fields,
+            tv: recipe.shape === "tv",
+          }
         );
       }
+      return out;
     });
   }
 
-  /** One recipe config object's class positions for one slot. */
-  configFields(
-    recipe: Recipe,
-    fields: Map<string, Node>,
-    slot: string,
-    id: string,
-    at: Ctx,
-    seen: Set<Node>
-  ): Walked<void> {
-    const slotted = fields.has("slots");
-    const slots = fields.get("slots");
-    const tv = recipe.shape === "tv";
-    return Effect.all(
-      [
-        // tv: the base slot's `base`, and the slot's own entry in `slots`.
-        tv && slot === "base"
-          ? this.forSlot(fields.get("base"), slot, slotted, at)
-          : Effect.void,
-        this.eachClass(
-          [
-            tv && slots?.type === "ObjectExpression"
-              ? (fieldsOf(slots).get(slot) ?? null)
-              : null,
-          ],
-          at
-        ),
-        this.variantFields(fields.get("variants"), slot, slotted, id, at),
-        Effect.forEach(
-          objectsIn(fields.get("compoundVariants")),
-          (entry) => this.forSlot(classField(entry), slot, slotted, at),
-          { discard: true }
-        ),
-        this.eachClass(
-          objectsIn(fields.get("compoundSlots")).map((entry) =>
-            listAt(entry.get("slots") ?? null, "elements").some(
-              (one) => one.value === slot
-            )
-              ? (classField(entry) ?? null)
-              : null
-          ),
-          at
-        ),
-        this.extendField(fields.get("extend"), slot, id, at, seen),
-      ],
-      { discard: true }
-    );
-  }
-
-  /** Each variant group's options for one slot: the options of one group are branches of one choice. */
-  variantFields(
-    variants: Node | undefined,
-    slot: string,
-    slotted: boolean,
-    id: string,
-    at: Ctx
-  ): Walked<void> {
-    const options = [
-      ...(variants?.type === "ObjectExpression" ? fieldsOf(variants) : []),
-    ].flatMap(([group, each]) =>
-      [...(each.type === "ObjectExpression" ? fieldsOf(each) : [])].map(
-        ([option, classes]) => ({ group, option, classes })
-      )
-    );
-    return Effect.forEach(
-      options,
-      ({ group, option, classes }) =>
-        this.forSlot(classes, slot, slotted, {
-          ...at,
-          choices: [...at.choices, { id: `${id}:${group}`, branch: option }],
-        }),
-      { discard: true }
-    );
-  }
-
-  /** A recipe's `extend`: the recipe it extends, its config read for the same slot. */
-  extendField(
+  /** The config objects of the recipe a config's `extend` names. */
+  extended(
     extend: Node | undefined,
-    slot: string,
-    id: string,
     at: Ctx,
     seen: Set<Node>
-  ): Walked<void> {
+  ): Walked<Config[]> {
     if (!extend) {
-      return Effect.void;
+      return Effect.succeed([]);
     }
     return Effect.gen({ self: this }, function* () {
       const parent = yield* this.calleeOfValue(
         yield* this.valuesOf(extend, at)
       );
       if (parent.kind === "recipe") {
-        yield* this.recipeConfig(
+        return yield* this.configsOf(
           parent.recipe,
-          slot,
-          id,
           { ...at, scope: parent.recipe.ctx.scope },
           seen
         );
-      } else {
-        this.open(extend, at, "a recipe's `extend` the walk can't follow");
       }
+      this.open(extend, at, "a recipe's `extend` the walk can't follow");
+      return [];
     });
+  }
+
+  /** One config object's base for one slot: `tv`'s `base` for the base slot, and the slot's own entry in `slots`. */
+  baseFields(
+    fields: Config["fields"],
+    slot: string,
+    slotted: boolean,
+    tv: boolean,
+    at: Ctx
+  ): Walked<void> {
+    const slots = tv ? fields.get("slots") : undefined;
+    return Effect.all(
+      [
+        tv && slot === "base"
+          ? this.forSlot(fields.get("base"), slot, slotted, at)
+          : Effect.void,
+        this.eachClass(
+          [
+            slots?.type === "ObjectExpression"
+              ? (fieldsOf(slots).get(slot) ?? null)
+              : null,
+          ],
+          at
+        ),
+      ],
+      { discard: true }
+    );
+  }
+
+  /** One config object's `compoundVariants` and `compoundSlots` for one slot, each on the options it asks for: branches of their groups' choices, as the options are ({@link variantFields}). */
+  compoundFields(
+    { at, fields }: Pick<Config, "at" | "fields">,
+    slot: string,
+    slotted: boolean,
+    id: string
+  ): Walked<void> {
+    const on = (entry: Map<string, Node>): Ctx => ({
+      ...at,
+      choices: [
+        ...at.choices,
+        ...optionsOf(entry).map(([group, branch]) => ({
+          branch,
+          id: `${id}:${group}`,
+        })),
+      ],
+      held: null,
+      optional: true,
+    });
+    return Effect.all(
+      [
+        Effect.forEach(
+          objectsIn(fields.get("compoundVariants")),
+          (entry) => this.forSlot(classField(entry), slot, slotted, on(entry)),
+          { discard: true }
+        ),
+        Effect.forEach(
+          objectsIn(fields.get("compoundSlots")).filter((entry) =>
+            listAt(entry.get("slots") ?? null, "elements").some(
+              (one) => one.value === slot
+            )
+          ),
+          (entry) => this.eachClass([classField(entry) ?? null], on(entry)),
+          { discard: true }
+        ),
+      ],
+      { discard: true }
+    );
+  }
+
+  /** Each variant group's options for one slot: the options of one group are branches of one choice. A recipe's own groups come before those only the recipe it extends has. */
+  variantFields(
+    configs: readonly Config[],
+    slot: string,
+    slotted: boolean,
+    id: string
+  ): Walked<void> {
+    const options = configs.flatMap(({ at, fields }) =>
+      entriesOf(fields.get("variants")).flatMap(([group, each]) =>
+        entriesOf(each).map(([option, classes]) => ({
+          at,
+          classes,
+          group,
+          option,
+        }))
+      )
+    );
+    const groups = new Set(
+      configs
+        .toReversed()
+        .flatMap(({ fields }) => entriesOf(fields.get("variants")))
+        .map(([group]) => group)
+    );
+    return Effect.forEach(
+      [...groups].flatMap((group) =>
+        options.filter((one) => one.group === group)
+      ),
+      ({ at, classes, group, option }) =>
+        this.forSlot(classes, slot, slotted, {
+          ...at,
+          choices: [...at.choices, { id: `${id}:${group}`, branch: option }],
+        }),
+      { discard: true }
+    );
   }
 
   /** The class a recipe call passes in its props (`{ class }`, `{ className }`); the variant picks beside it are not classes. */
@@ -1806,22 +1977,30 @@ class Walk {
         return {
           kind: "maker",
           identity,
+          of: pkg,
           shape: kind.shape,
           rule: kind.merges,
           options: null,
         };
       case "join":
+        return { kind: "join", identity };
       case "merge":
+        return {
+          kind: "merge",
+          identity,
+          merger: { configs: [], how: "call", of: pkg },
+        };
       case "makes-merge":
-        return { kind: kind.kind, identity };
+        return { kind: "makes-merge", identity, of: pkg };
       case "curried":
-        return { kind: "curried", identity, rule: kind.merges };
+        return { kind: "curried", identity, of: pkg, rule: kind.merges };
       case "makes-joiner":
-        return { kind: "makes-joiner", identity, rule: kind.merges };
+        return { kind: "makes-joiner", identity, of: pkg, rule: kind.merges };
       case "makes-recipe":
         return {
           kind: "makes-recipe",
           identity,
+          of: pkg,
           rule: kind.merges,
           shape: kind.shape,
         };
@@ -1882,10 +2061,14 @@ class Walk {
         const identities = new Set(
           each.map((one) => ("identity" in one ? one.identity : ""))
         );
-        return {
-          kind: first.kind,
-          identity: [...identities].join(" or "),
-        } as const;
+        const identity = [...identities].join(" or ");
+        return first.kind === "merge"
+          ? ({
+              kind: "merge",
+              identity,
+              merger: identities.size === 1 ? first.merger : null,
+            } as const)
+          : ({ kind: "join", identity } as const);
       }
       return { kind: "unknown", why: "one of several functions" } as const;
     });
@@ -1896,30 +2079,29 @@ class Walk {
     return Effect.gen({ self: this }, function* () {
       const made = yield* this.calleeOf(nodeAt(node, "callee") as Node, ctx);
       const [first, second] = listAt(node, "arguments");
+      const madeBy = (of: PackageExport): MergerSource => ({
+        configs: listAt(node, "arguments").map((one) => ({ node: one, ctx })),
+        how: "made",
+        of,
+      });
       switch (made.kind) {
         case "makes-recipe":
           return {
             kind: "maker",
             identity: `${made.identity}(…)`,
+            of: made.of,
             shape: made.shape,
             rule: made.rule,
             options: first ? { node: first, ctx } : null,
           } as const;
-        case "maker": {
-          const own = made.shape === "tv" ? second : undefined;
-          const merges = yield* this.recipeMerges(
-            made,
-            own ? { node: own, ctx } : null
-          );
-          const { code } = ctx.scope;
-          const identity = `${made.shape} recipe ${short(code.file)}:${lineAt(code.text, node.start)} (${made.identity})`;
-          return {
-            kind: "recipe",
-            recipe: { call: node, ctx, shape: made.shape, merges, identity },
-          } as const;
-        }
+        case "maker":
+          return yield* this.recipeBy(made, node, second, ctx);
         case "makes-merge":
-          return { kind: "merge", identity: `${made.identity}(…)` } as const;
+          return {
+            kind: "merge",
+            identity: `${made.identity}(…)`,
+            merger: madeBy(made.of),
+          } as const;
         case "makes-joiner": {
           const merges = yield* this.mergeRule(made.rule, first ?? null, ctx);
           if (merges === null) {
@@ -1929,7 +2111,11 @@ class Walk {
             } as const;
           }
           return merges
-            ? ({ kind: "merge", identity: `${made.identity}(…)` } as const)
+            ? ({
+                kind: "merge",
+                identity: `${made.identity}(…)`,
+                merger: madeBy(made.of),
+              } as const)
             : ({ kind: "join", identity: `${made.identity}(…)` } as const);
         }
         case "curried":
@@ -1938,6 +2124,7 @@ class Walk {
             identity: made.identity,
             inner: node,
             innerCtx: ctx,
+            of: made.of,
             rule: made.rule,
           } as const;
         case "recipe":
@@ -1958,6 +2145,36 @@ class Walk {
             why: `the result of a call (${made.kind})`,
           } as const;
       }
+    });
+  }
+
+  /** The recipe `maker` makes by call `node`, its own options `options` (`tv(config, options)`). */
+  recipeBy(
+    maker: Extract<Callee, { kind: "maker" }>,
+    node: Node,
+    options: Node | undefined,
+    ctx: Ctx
+  ): Walked<Callee> {
+    return Effect.gen({ self: this }, function* () {
+      const own =
+        maker.shape === "tv" && options ? { node: options, ctx } : null;
+      const merges = yield* this.recipeMerges(maker, own);
+      const { code } = ctx.scope;
+      return {
+        kind: "recipe",
+        recipe: {
+          call: node,
+          ctx,
+          identity: `${maker.shape} recipe ${short(code.file)}:${lineAt(code.text, node.start)} (${maker.identity})`,
+          merger: {
+            configs: maker.options ? [maker.options, own] : [own],
+            how: maker.options ? "tv-made" : "tv",
+            of: maker.of,
+          },
+          merges,
+          shape: maker.shape,
+        },
+      } as const;
     });
   }
 
@@ -2277,7 +2494,9 @@ class Walk {
             kind.fn,
             kind.ctx,
             (identity, merges) =>
-              this.met(node, callee, ctx, identity, merges, "argument"),
+              this.met(node, callee, ctx, identity, merges, {
+                takes: "argument",
+              }),
             textOf(ctx.scope.code, callee)
           );
         }
@@ -2909,6 +3128,10 @@ class Walk {
    * is the first tag in it that calls the component, its name resolved as
    * any name is (D2): a provider in the component's own file can wrap the
    * whole tree (shadcn's `sidebar.tsx`).
+   *
+   * The two are the branches of one choice, as `a ?? b`'s are: the default
+   * is on the elements whose use passes nothing, and on no other its line
+   * draws.
    */
   propValues(
     key: string,
@@ -2918,25 +3141,82 @@ class Walk {
     quiet: boolean,
     component: Node | null
   ): Walked<Value[]> {
-    const fallbackValues = fallback
-      ? this.valuesOf(fallback, at, quiet)
-      : Effect.succeed<Value[]>([]);
+    const id = `${at.instance}|default:${at.scope.code.file}:${fallback?.start}`;
+    const point = { id, of: 2 };
+    /** The default's values, `taken` where the use is known to pass nothing. */
+    const fallbackValues = (taken: Pick<Choice, "taken">) =>
+      fallback
+        ? this.valuesOf(
+            fallback,
+            {
+              ...at,
+              choices: [
+                ...at.choices,
+                { ...point, ...taken, branch: "1", unpassed: true },
+              ],
+            },
+            quiet
+          )
+        : Effect.succeed<Value[]>([]);
     return Effect.gen({ self: this }, function* () {
       const index = yield* this.useSiteOf(at, component);
       if (index === null) {
-        this.openUnless(
-          quiet,
-          node,
-          at,
-          `\`${key}\` comes from where the component is used, and the page names no one use site`
-        );
-        return yield* fallbackValues;
+        if (!quiet) {
+          this.open(
+            node,
+            at,
+            `\`${key}\` comes from where the component is used, and the page names no one use site`,
+            undefined,
+            "prop"
+          );
+          if (at.spread !== true) {
+            this.unplaced.push(this.readOf(key, at, component));
+          }
+        }
+        return yield* fallbackValues({});
       }
-      const passed = yield* this.useSiteValues(index, key, node, at, quiet);
-      return passed.passed
-        ? passed.values
-        : [...passed.values, ...(yield* fallbackValues)];
+      const opened = this.opens.length;
+      const { passed, values } = yield* this.useSiteValues(
+        index,
+        key,
+        node,
+        at,
+        quiet,
+        component
+      );
+      if (passed || !fallback) {
+        return values;
+      }
+      // Asked quietly, what the walk can't follow is not heard, so a use that seems to pass nothing may.
+      const isLeftOut =
+        !quiet && values.length === 0 && this.opens.length === opened;
+      return [
+        // What a spread on the use may pass.
+        ...values.map((one) => ({
+          ...one,
+          ctx: {
+            ...one.ctx,
+            choices: [
+              ...one.ctx.choices,
+              { ...point, branch: "0", unpassed: false },
+            ],
+          },
+        })),
+        ...(yield* fallbackValues(isLeftOut ? { taken: true } : {})),
+      ];
     });
+  }
+
+  /** A prop of `component` as the walk reads it here. */
+  readOf(key: string, at: Ctx, component: Node | null): PropRead {
+    return {
+      choices: at.choices,
+      key,
+      merges: at.merges,
+      met: this.literals.size,
+      of: { file: at.scope.code.file, fn: component },
+      optional: at.optional,
+    };
   }
 
   /** What use site `index` of the scope's chain passes for prop `key`, recorded as a passage the reach makes. */
@@ -2945,7 +3225,8 @@ class Walk {
     key: string,
     node: Node | null,
     at: Ctx,
-    quiet: boolean
+    quiet: boolean,
+    component: Node | null
   ): Walked<{ passed: boolean; values: Value[] }> {
     return Effect.gen({ self: this }, function* () {
       const { uses } = at.scope;
@@ -2975,19 +3256,22 @@ class Walk {
       const found = yield* this.passedAt(tag, key, { ...at, scope }, quiet);
       if (!quiet) {
         this.passages.push({
+          ...this.readOf(key, at, component),
           use: index,
           bound: found.attribute?.type === "BindDirective",
-          choices: at.choices,
+          // A class written where the prop is left out makes the prop the one that stands.
+          choices: at.choices.map(({ taken, ...one }) =>
+            taken === undefined || one.unpassed === false
+              ? one
+              : { ...one, taken }
+          ),
           component: tagNameOf(code, tag),
-          optional: at.optional,
           carriesClass: at.spread !== true,
           file: code.file,
           tag: tag.start,
-          key,
           attribute: found.attribute
             ? { start: found.attribute.start, end: found.attribute.end }
             : null,
-          merges: at.merges,
           replaced: found.replaced,
         });
       }
@@ -3095,7 +3379,7 @@ class Walk {
         ? this.valuesOf(value as Node, ctx, quiet)
         : Effect.succeed([]);
     }
-    if (attribute.type !== "JSXAttribute") {
+    if (attribute.type !== "JSXAttribute" || Array.isArray(value)) {
       return Effect.succeed([{ parts: value, ctx }]);
     }
     const node = value as Node | null;
@@ -3272,7 +3556,9 @@ class Walk {
           scope: scopeAt(code, path, []),
         });
         if (
-          called.some((one) => (component ? one === component : one === owner))
+          called.some(({ file, fn }) =>
+            component ? fn === component : !fn && file === owner
+          )
         ) {
           return index;
         }
@@ -3291,30 +3577,29 @@ class Walk {
     });
   }
 
-  /** What a component tag calls: the component's function (through `forwardRef`/`memo`), or a `.svelte` file's path. */
-  componentsOfTag(tag: Node, at: Ctx): Walked<(Node | string)[]> {
+  /** What a component tag calls: the component's function (through `forwardRef`/`memo`), or a component file. */
+  componentsOfTag(tag: Node, at: Ctx): Walked<Component[]> {
+    return this.drawnByTag(tag, at).pipe(
+      Effect.map((drawn) => drawn.filter((one) => one !== null))
+    );
+  }
+
+  /** What a tag draws by: each component it may call, null for one the walk can't tell; none for a tag that names an element (`<Comp>` of `const Comp = href ? "a" : "button"` too). */
+  drawnByTag(tag: Node, at: Ctx): Walked<(Component | null)[]> {
     const head = calledName(at.scope.code, tag).split(".")[0] ?? "";
     if (!isComponentTag(tag) || head[0] === head[0]?.toLowerCase()) {
       return Effect.succeed([]);
     }
     return this.tagValues(tag, at).pipe(
       Effect.map((values) =>
-        values.flatMap((value): (Node | string)[] => {
-          if ("svelte" in value) {
-            return [value.svelte.file];
-          }
-          if (!("node" in value)) {
-            return [];
-          }
-          if (isFunction(value.node)) {
-            return [value.node];
-          }
-          const wrapped =
-            value.node.type === "CallExpression"
-              ? listAt(value.node, "arguments")[0]
-              : undefined;
-          return wrapped && isFunction(wrapped) ? [wrapped] : [];
-        })
+        values.length === 0
+          ? [null]
+          : values.flatMap((value): (Component | null)[] => {
+              if ("svelte" in value) {
+                return [{ file: value.svelte.file, fn: null }];
+              }
+              return "node" in value ? componentIn(value) : [null];
+            })
       )
     );
   }
@@ -3330,6 +3615,26 @@ class Walk {
       })
     );
   }
+}
+
+/** The component a value is: a function, one a wrapper holds (`memo(Card)`), or, in a package, whatever its file makes there (Vue's `defineComponent({ … })`); none for an element's name, null where it can't be told. */
+function componentIn({
+  ctx,
+  node,
+}: Extract<Value, { node: Node }>): (Component | null)[] {
+  const { file } = ctx.scope.code;
+  if (typeof node.value === "string") {
+    return [];
+  }
+  if (isFunction(node)) {
+    return [{ file, fn: node }];
+  }
+  const wrapped =
+    node.type === "CallExpression" ? listAt(node, "arguments")[0] : undefined;
+  if (wrapped && isFunction(wrapped)) {
+    return [{ file, fn: wrapped }];
+  }
+  return [file.includes(NODE_MODULES) ? { file, fn: null } : null];
 }
 
 /** Node kinds a function hands back as classes of their own, joining nothing it is passed. */
@@ -3452,6 +3757,88 @@ export interface Start {
   uses: Use[];
 }
 
+/** What a walk found. */
+const foundBy = (walk: Walk): Walked<Reach> =>
+  walk.mergesMet().pipe(
+    Effect.map((merges) => ({
+      literals: [...walk.literals.values()],
+      merges,
+      opens: walk.opens,
+      calls: walk.calls,
+      passages: walk.passages,
+      replaced: walk.replaced,
+      unplaced: walk.unplaced,
+    }))
+  );
+
+/** Where a walk begins: at the last node of `path` in `code`, on no condition. */
+const beginsAt = ({
+  code,
+  path,
+  uses,
+}: Omit<Start, "drawnByLibrary">): Ctx => ({
+  scope: scopeAt(code, path, uses),
+  choices: [],
+  held: true,
+  merges: [],
+  optional: false,
+  depth: 0,
+  instance: "",
+  trail: [],
+});
+
+/** The classes given for prop `key` where a component is called: by the tag `path` ends with, or, where it is called by code, by the value `given` there. */
+export const givenTo = Effect.fnUntraced(function* (
+  start: Omit<Start, "drawnByLibrary">,
+  key: string,
+  given: Node | null
+): Effect.fn.Return<Reach, never, TuneProject> {
+  const { path } = start;
+  const walk = new Walk(yield* TuneProject);
+  const ctx = beginsAt(start);
+  if (given) {
+    yield* walk.classes(given, ctx);
+    return yield* foundBy(walk);
+  }
+  const { values } = yield* walk.passedAt(path.at(-1) as Node, key, ctx, false);
+  for (const value of values) {
+    yield* walk.classesOfValue(value);
+  }
+  return yield* foundBy(walk);
+});
+
+/** The components the tag `path` ends with calls; none where the walk can't tell. */
+export const calledAt = Effect.fnUntraced(function* ({
+  code,
+  path,
+}: Pick<Start, "code" | "path">): Effect.fn.Return<
+  Component[],
+  never,
+  TuneProject
+> {
+  const walk = new Walk(yield* TuneProject);
+  return yield* walk.componentsOfTag(
+    path.at(-1) as Node,
+    beginsAt({ code, path, uses: [] })
+  );
+});
+
+/** What the tag `path` ends with draws by ({@link Walk.drawnByTag}). */
+export const drawnAt = Effect.fnUntraced(function* ({
+  code,
+  path,
+}: Pick<Start, "code" | "path">): Effect.fn.Return<
+  (Component | null)[],
+  never,
+  TuneProject
+> {
+  const walk = new Walk(yield* TuneProject);
+  return yield* walk.drawnByTag(
+    path.at(-1) as Node,
+    beginsAt({ code, path, uses: [] })
+  );
+});
+
 /**
  * The reach of the element whose tag ends `start.path`: every literal its
  * class can come from, every place the walk could not follow, the calls it
@@ -3463,16 +3850,7 @@ export const reachOf = Effect.fnUntraced(function* (
   const project = yield* TuneProject;
   const walk = new Walk(project);
   const tag = start.path.at(-1) as Node;
-  const ctx: Ctx = {
-    scope: scopeAt(start.code, start.path, start.uses),
-    choices: [],
-    held: true,
-    merges: [],
-    optional: false,
-    depth: 0,
-    instance: "",
-    trail: [],
-  };
+  const ctx = beginsAt(start);
   const merged = mergedBy(start.path);
   if (merged) {
     walk.open(tag, ctx, merged);
@@ -3491,11 +3869,5 @@ export const reachOf = Effect.fnUntraced(function* (
     );
   }
   yield* walk.tagClasses(tag, ctx, classKeysOf(start.code, tag, project.jsx));
-  return {
-    literals: [...walk.literals.values()],
-    opens: walk.opens,
-    calls: walk.calls,
-    passages: walk.passages,
-    replaced: walk.replaced,
-  };
+  return yield* foundBy(walk);
 });

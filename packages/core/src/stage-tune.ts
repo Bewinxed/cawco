@@ -53,6 +53,7 @@ import {
   tupleWithRest,
   union,
 } from "valibot";
+import { FLOWS, type Flow } from "./flow";
 import { baseOf } from "./tailwind-class";
 import { editedText, placedEdits } from "./tune-edits";
 
@@ -231,7 +232,7 @@ export const SCALE_OF: Record<TuneProperty, TuneScale> = {
  * line draws, the pitch's "This line"), or every use of the place the value
  * is set (a class in a variants file, a rule, a token's declaration).
  */
-const TUNE_SCOPES = ["line", "every"] as const;
+export const TUNE_SCOPES = ["line", "every"] as const;
 export type TuneScope = (typeof TUNE_SCOPES)[number];
 
 /** Where an element is written: its file (as its dev build names it), line and column, 1-based. */
@@ -375,12 +376,12 @@ export type TuneWinner = InferOutput<typeof WINNER>;
 /**
  * What the page asks, before it offers a change its host says sorts
  * ({@link TuneSource.sorts}): the changes as a keep writes them, and each
- * class list of the elements they stand on. The answer is the trace's
+ * class list of the elements they stand on, with the flow of each. The answer is the trace's
  * `orders`, and nothing else is traced.
  */
 const ORDERS = object({
   changes: array(object({ plan: string(), step: string() })),
-  lists: array(array(string())),
+  lists: array(object({ classes: array(string()), flow: picklist(FLOWS) })),
 });
 export type TuneOrderAsk = InferOutput<typeof ORDERS>;
 /** Two classes of an element that change places in Tailwind's order once a change is written: `by` comes to win over `over`. */
@@ -403,6 +404,40 @@ const WALKED = object({
  */
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
+
+/**
+ * What the page asks of a write that adds a class: how it stands, in the
+ * sheet Tailwind prints, to each of `classes`, those the elements it lands
+ * on carry, or what they stand in does. `step` the one step it writes, where
+ * it is a Remove's; every step of its plan where absent. The answer is the
+ * trace's `placed`, and nothing else is traced.
+ */
+const PLACED = object({
+  classes: array(string()),
+  plan: string(),
+  step: optional(string()),
+});
+export type TunePlacedAsk = InferOutput<typeof PLACED>;
+/** Whether an added class is written after another, or a merge drops that one for it, so it wins where nothing else tells them apart: `steps` where only some of its steps are; null for a class Tailwind doesn't make, or where that can't be told. */
+const PLACE = nullable(union([boolean(), literal("steps")]));
+export type TuneClassPlace = InferOutput<typeof PLACE>;
+
+/**
+ * What the page asks of a class write that goes through a merger of the
+ * project's ({@link TunePlan.mergers}): what each class list it lands on
+ * loses by it beside the class it takes the place of (tailwind-merge drops
+ * `leading-none` for a later `text-base`). The answer is the trace's
+ * `merged`, and nothing else is traced.
+ */
+const MERGED = object({ lists: array(array(string())), plan: string() });
+export type TuneMergedAsk = InferOutput<typeof MERGED>;
+const MERGED_SAID = object({
+  /** For each list, the classes it loses by each step's token, the empty one for a value typed by hand; none for a step that loses none. */
+  lost: array(record(string(), array(string()))),
+  /** Each class lost, with the properties it sets. */
+  sets: record(string(), array(string())),
+});
+export type TuneMerged = InferOutput<typeof MERGED_SAID>;
 
 /** The texts a trace read, each file by its absolute path with the version it had: what the places and plans of its answer are of. The page hands them back as they are. */
 const TEXTS = record(string(), string());
@@ -427,8 +462,8 @@ const ASK = object({
   attributeClasses: nullable(array(string())),
   /** The width it is drawn at, px: its frame's on a stage, the window's in a preview. */
   width: number(),
-  /** Its writing mode runs across (`horizontal-tb`): `padding-inline` is its left and right. */
-  across: boolean(),
+  /** Which way its text and lines run, as computed: what side each logical name is (`padding-inline-start`; flow.ts). */
+  flow: picklist(FLOWS),
   winners: array(WINNER),
   /** The custom properties the page's sheets declare: a project without Tailwind takes its steps from these. */
   declared: array(string()),
@@ -440,8 +475,18 @@ const ASK = object({
   orders: optional(ORDERS),
   /** Which elements take a write ({@link TAKES}), in place of a trace. */
   takes: optional(TAKES),
+  /** How an added class stands to others ({@link PLACED}), in place of a trace. */
+  placed: optional(PLACED),
+  /** What the class lists a write lands on lose to its merge ({@link MERGED}), in place of a trace. */
+  merged: optional(MERGED),
+  /** The plans of writes that put a class beside another ({@link ADDED}), asked whether each would win over a class a use sets the property with itself, wherever the project draws it, in place of a trace. The answer is the trace's `elsewhere`. */
+  elsewhere: optional(array(string())),
   /** Where places it holds stand now ({@link SINCE}), in place of a trace. */
   since: optional(SINCE),
+  /** The sheets of CSS Modules, as the page names each, whose classes' names are asked for as they are served now, in place of a trace: a bundler may name them by the module's text. The answer is the trace's `modules`. */
+  modules: optional(array(string())),
+  /** The source of each file its places name that is no file on disk, by that name: a module a plugin of the page's server makes (`~icons/logos/claude-icon.svelte`), as the page is served it. */
+  sources: optional(record(string(), string())),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
@@ -549,6 +594,14 @@ const ADDED = optional(
 );
 
 /**
+ * Whether a reach's literal stands in for a prop its element's use leaves
+ * out (a component's default class). Another use of the line may pass
+ * classes that read the same, which the write doesn't touch: the host says
+ * which of the elements that carry them take it ({@link TAKES}).
+ */
+const UNPASSED = optional(boolean());
+
+/**
  * Who a source moves, as the page finds them:
  * - `stamp`: every element line `stamp` draws (the clicked element's, or
  *   the ancestor's it inherits from) that carries every class of
@@ -573,6 +626,7 @@ const REACH_RULE = union([
     stamp: STAMP,
     signature: array(string()),
     added: ADDED,
+    unpassed: UNPASSED,
   }),
   /**
    * The elements drawn at `stamp` from the use site `call`: the clicked
@@ -592,6 +646,7 @@ const REACH_RULE = union([
     stamp: STAMP,
     signature: array(string()),
     added: ADDED,
+    unpassed: UNPASSED,
     adds: optional(boolean()),
     literal: optional(array(string())),
   }),
@@ -601,6 +656,7 @@ const REACH_RULE = union([
     token: string(),
     signature: array(string()),
     added: ADDED,
+    unpassed: UNPASSED,
     except: array(object({ stamp: STAMP, any: array(string()) })),
   }),
   object({ kind: literal("rule"), taken: optional(TAKEN) }),
@@ -641,8 +697,8 @@ const GIVES: GenericSchema<TuneGives> = tupleWithRest(
  *   a file, a token's declaration);
  * - `inline`: a rule over every other for the reach alone, as a style on
  *   the element is;
- * - `utilities`: a class added to the element, drawn where Tailwind would
- *   write it: at the end of the page's utilities (`css`).
+ * - `utilities`: a class added to the element (`css`), drawn on each one it
+ *   wins on where Tailwind prints it ({@link PLACED}).
  *
  * `steps` holds, for each step's token, the declarations the written
  * change gives (`[name, value]`, Tailwind's own CSS for a class, each of a
@@ -894,14 +950,25 @@ const TRACED = object({
   ),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
-  /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; null where that can't be told. */
-  takes: optional(array(nullable(union([boolean(), literal("hides")])))),
+  /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; `alike` for a library's element whose component's source can't be read, at a use that gives no class to know its takers by: the chosen one is taken for its use's on that same footing, and so is the one standing where it does; null where that can't be told. */
+  takes: optional(
+    array(nullable(union([boolean(), literal("alike"), literal("hides")])))
+  ),
+  /** For an ask of `placed`: for each of its classes, how the added one stands to it. */
+  placed: optional(array(PLACE)),
+  /** For an ask of `merged`: what each of its lists loses. */
+  merged: optional(MERGED_SAID),
+  /** For an ask of `elsewhere`: for each of its plans, why it isn't written; null for one that wins over no use's own class. */
+  elsewhere: optional(array(nullable(string()))),
+  /** By the sheet the page names each by, the CSS Modules among its rules: each class it serves, and the one its file writes. */
+  modules: optional(record(string(), record(string(), string()))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),
   /**
    * For an ask of `since`: the files written since their texts were read,
-   * each with when (epoch ms by its machine's clock) and the version it has
-   * now, which the places are of from here on; and each place as the
+   * each with when (epoch ms by its machine's clock), whether someone but a
+   * keep wrote in it (`edited`), and the version it has now, which the
+   * places are of from here on; and each place as the
    * files stand, with whether someone but a keep wrote in its start tag
    * meanwhile, or null where an edit took it away or left which it is
    * untold. Null while one of the files doesn't parse: someone is typing in it.
@@ -910,7 +977,12 @@ const TRACED = object({
     nullable(
       object({
         files: array(
-          object({ at: number(), file: string(), version: string() })
+          object({
+            at: number(),
+            edited: boolean(),
+            file: string(),
+            version: string(),
+          })
         ),
         places: array(nullable(object({ stamp: STAMP, touched: boolean() }))),
       })
@@ -1292,6 +1364,8 @@ export type TuneSelected =
       ask: number;
       /** The element held already that this reads or offers anew on the page's own account, by the id it was last said under: it changes what is said of that one, its line too where an edit moved it, never which is chosen. */
       own?: string;
+      /** Where each other element the page holds stands now, by its id: an edit moves the lines of several, and one said at another's old line would be taken for it. One whose line isn't known to be of the text as it is isn't among them. */
+      lines: Record<string, string>;
       selection: TuneSelection | null;
     }
   | {
@@ -1304,6 +1378,8 @@ export interface TunePreview {
   ask: number;
   changes: TuneChange[];
   id: string;
+  /** Which of them, by their place, the person has just set: they stand on the element as it is now, whatever was edited before. */
+  set?: number[];
 }
 export interface TunePreviewed {
   ask: number;
@@ -1324,8 +1400,11 @@ export interface TunePreviewed {
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];
 }
+/** A chosen element's drawing taken off, or every one's (a null id). */
 export interface TuneClear {
   ask: number;
+  /** The panel holds that element no more: the page lets go of all it read of it. */
+  gone?: true;
   id: string | null;
 }
 export interface TuneKeptMessage {
@@ -1655,6 +1734,7 @@ const SELECTED = union([
   object({
     ask: number(),
     own: optional(string()),
+    lines: record(string(), string()),
     selection: nullable(SELECTION),
   }),
   object({ ask: number(), own: optional(string()), refusal: REFUSAL }),
@@ -1728,9 +1808,12 @@ export const tunePreviewOf = (value: unknown): TunePreview | null => {
   }
   const ask = askOf(value);
   const changes = changesOf(value.changes);
+  const set = Array.isArray(value.set)
+    ? value.set.filter((one) => typeof one === "number")
+    : [];
   return ask === null || changes === null
     ? null
-    : { ask, id: value.id, changes };
+    : { ask, id: value.id, changes, set };
 };
 
 /** A clear, as the page reads it. */
@@ -1740,7 +1823,7 @@ export const tuneClearOf = (value: unknown): TuneClear | null => {
   }
   const ask = askOf(value);
   return ask !== null && (typeof value.id === "string" || value.id === null)
-    ? { ask, id: value.id }
+    ? { ask, id: value.id, ...(value.gone === true ? { gone: true } : {}) }
     : null;
 };
 
@@ -1807,9 +1890,15 @@ export interface TunePlan extends TunePlanned {
   /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
   css: boolean;
   file: string;
+  /** The flow of the element it was made for, by which a logical name in what it writes is read ({@link TuneAsk.flow}). */
+  flow: Flow;
   from: string;
   /** Each step's token, and the text it writes for `{step}`. */
   keys: Record<string, string>;
+  /** The project's mergers it goes through, by their names in the stage host that made it (agent setter/merger.ts); empty for one that can't be called. */
+  mergers?: string[];
+  /** Whether what a class is added to merges it with the element's others; null, or absent, where that isn't known. */
+  merges?: boolean | null | undefined;
   /** For a class added at a component's use, whose tag `anchor` is: the prop it goes in. */
   prop?: string;
   property: TuneProperty;
@@ -1853,8 +1942,11 @@ const PLAN = object({
   at: string(),
   anchor: object({ start: number(), end: number(), text: string() }),
   typed: string(),
+  flow: picklist(FLOWS),
   keys: record(string(), string()),
   from: string(),
+  merges: optional(nullable(boolean())),
+  mergers: optional(array(string())),
   prop: optional(string()),
   property: picklist(TUNE_PROPERTIES),
   sides: array(picklist(TUNE_SIDE_NAMES)),

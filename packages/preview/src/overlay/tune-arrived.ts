@@ -27,24 +27,19 @@
 
 import type { Built } from "./tune-cascade";
 import { classKey } from "./tune-cascade-names";
+import { declares } from "./tune-declared";
 import type { Written } from "./tune-owed";
 
-/** `value` as a style writes `name`'s back: what the page's own declarations are compared with. */
-const asWritten = (name: string, value: string): string => {
-  const { style } = document.createElement("div");
-  style.setProperty(name, value);
-  return style.getPropertyValue(name);
-};
-
-/** Whether `style` declares every one of `declares`, and none of those taken away. */
+/** Whether `style` declares every one of `list`, and none of those taken away. */
 const declaresAll = (
   style: CSSStyleDeclaration | undefined,
-  declares: Written["declares"]
+  list: Written["declares"]
 ): boolean =>
-  declares.length > 0 &&
-  declares.every(
-    ([name, value]) =>
-      (style?.getPropertyValue(name) ?? "") === asWritten(name, value)
+  list.length > 0 &&
+  list.every(([name, value]) =>
+    value === ""
+      ? !style?.getPropertyValue(name)
+      : style !== undefined && declares(style, name, value)
   );
 
 /** Whether an element is still given the class a write takes out, or all of those it puts there: neither, and a state of its own gives it other ones now. Always so for a write that takes none out. */
@@ -62,7 +57,7 @@ export const ruled = ({ classes }: Written, built: Built): boolean =>
 
 /** Whether a write's text stands on `on`, the element it writes on with its own style as the page set it (null where the element read is another), or in the page's sheets as `built` read them. */
 export function textStands(
-  { classes, declares, rule }: Written,
+  { classes, declares: list, rule }: Written,
   on: { el: Element; style: CSSStyleDeclaration | undefined } | null,
   built: Built
 ): boolean {
@@ -74,18 +69,18 @@ export function textStands(
     );
   }
   if (rule === null) {
-    return on !== null && declaresAll(on.style, declares);
+    return on !== null && declaresAll(on.style, list);
   }
   const rules = new Set(
     built.declarations
       .filter(({ entry }) => entry.whole === rule)
       .map(({ entry }) => entry.rule)
   );
-  const taken = declares.every(([, value]) => value === "");
+  const taken = list.every(([, value]) => value === "");
   // A declaration taken away may take its rule with it, where it was the rule's only one.
   return taken && rule !== ""
-    ? [...rules].every((one) => declaresAll(one?.style, declares))
-    : [...rules].some((one) => declaresAll(one?.style, declares));
+    ? [...rules].every((one) => declaresAll(one?.style, list))
+    : [...rules].some((one) => declaresAll(one?.style, list));
 }
 
 /** One update a dev server sent this page. */
@@ -128,6 +123,10 @@ const modulesIn = (payload: unknown): Update["modules"] => {
     );
   });
 };
+
+/** Whether an update by its payload replaces `file`'s module. */
+export const replacesModule = (payload: unknown, file: string): boolean =>
+  modulesIn(payload).some(({ path }) => sameFile(path, file));
 
 /** The updates Vite's client says it was sent (`vite:beforeUpdate`) and applied (`vite:afterUpdate`), each with every module it brought: several can be on their way at once, and one landing says nothing of another. */
 export class ServerUpdates {

@@ -27,7 +27,8 @@ import {
 import { COMPONENT_FILE, STYLESHEET } from "@cawco/core/tune-files";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { type Step, stepCss, stepsOf } from "./scale";
-import { reaches, readsStep, type Tailwind, writtenBy } from "./tailwind";
+import { givesLonghand } from "./shorthand";
+import { readsStep, type Tailwind, writtenBy } from "./tailwind";
 
 /** Whether a written change may span lines in `file`: a stylesheet's rule under a band, a component's style block. */
 const takesLines = (file: string): boolean =>
@@ -87,7 +88,7 @@ const setsProperty = (
     allMade(tw, key) &&
     plan.sides.every((side) =>
       written.some((one) =>
-        reaches(one.property, longhandOf(plan.property, side))
+        givesLonghand(one.property, longhandOf(plan.property, side), plan.flow)
       )
     )
   );

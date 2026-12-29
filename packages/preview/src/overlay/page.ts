@@ -3153,13 +3153,13 @@ function tuneAsks(): Record<string, (message: HostMessage) => void> {
     [TUNE_PREVIEW]: (message) => {
       const said = tunePreviewOf(message);
       if (said) {
-        tune.preview(said.id, said.changes, said.ask);
+        tune.preview(said);
       }
     },
     [TUNE_CLEAR]: (message) => {
       const said = tuneClearOf(message);
       if (said) {
-        tune.clear(said.id);
+        tune.clear(said);
       }
     },
     [TUNE_KEPT]: (message) => {

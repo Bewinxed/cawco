@@ -11,17 +11,18 @@
  *   covers the element now;
  * - among the utilities (`utilities`): a plain one-class
  *   rule is read from the slot, at the end of their block or, in a page
- *   with none (Tailwind v3's), at the weakest place it may stand; a rule of the winner's own shape is true by
- *   the read, as above; any other shape is not proven;
+ *   with none (Tailwind v3's), at the weakest place it may stand; a rule of
+ *   the winner's own shape is true by the read, as above; any other shape is
+ *   not proven. Who else such a class wins on, and the chosen element once
+ *   more, is read by where Tailwind prints it (tune-lands.ts), before its
+ *   first drawing;
  * - the style attribute (`inline`): true unless an `!important` rule sets
  *   the value on that element.
  */
 
 import { isA } from "@cawco/core/realm";
 import type { TunePreviewRule } from "@cawco/core/stage-tune";
-import type { Entry } from "./tune-cascade";
 import type { Link, Read, Setter } from "./tune-cascade-read";
-import { Containers } from "./tune-container";
 
 /** Why a write is not proven to win: what beats it (`beaten`), what may (`untold`, a class whose place in the sheet the page can't tell), a band that misses the element now, a rule of a shape the slot can't stand for, or no slot in the root. */
 export type Win =
@@ -173,7 +174,7 @@ const shapeOf = (path: string[], classes: ReadonlySet<string>): string =>
     .join("\u0001");
 
 /** The classes a selector names, unescaped. */
-const classesIn = (selector: string): string[] =>
+export const selectorClasses = (selector: string): string[] =>
   [...selector.matchAll(CLASS_TOKEN)].map((one) =>
     (one[1] ?? "").replace(ESCAPE, "$1")
   );
@@ -210,90 +211,35 @@ export function itWins(input: {
   return utilityWins(input, preview.css[step], read.trials.get(target));
 }
 
+/** The one declaring rule a step's class is printed as; null for CSS of any other shape. */
+export function printedRule(css: string, doc: Document): StepRule | null {
+  const rules = stepRulesOf(doc, css);
+  return rules?.length === 1 ? (rules[0] ?? null) : null;
+}
+
 /** A step's class as its one declaring rule: its frames that place it in the cascade on `target` ({@link bareOf}), and whether it is important; null for CSS of any other shape. */
 function stepRuleOf(
   css: string,
   target: Element
 ): { bare: string[] | null; important: boolean } | null {
-  const rules = stepRulesOf(target.ownerDocument, css);
-  const [rule] = rules ?? [];
-  return rule && rules?.length === 1
-    ? {
-        bare: bareOf(fromUtilities(rule.path) ?? rule.path, target),
-        important: rule.important,
-      }
-    : null;
+  const rule = printedRule(css, target.ownerDocument);
+  return (
+    rule && {
+      bare: bareOf(fromUtilities(rule.path) ?? rule.path, target),
+      important: rule.important,
+    }
+  );
 }
 
 /** Whether a rule stands in no state and no container: its one class alone. */
 const isPlain = (bare: string[]): boolean =>
   bare.length === 1 && ONE_CLASS.test(bare[0] ?? "");
 
-/** How a setter stands among the page's utilities: a class with no variant (`rounded-md`), which Tailwind prints before every one that has one; a class with one (`md:rounded-md`), whose place among those isn't the page's to tell; null for any other setter. */
-export function utilityOf(setter: Setter | null): "plain" | "variant" | null {
-  if (setter?.kind !== "rule") {
-    return null;
-  }
-  const { entry } = setter.declaration;
-  const inner = fromUtilities(
-    entry.kind === "style" ? [...entry.path, entry.selector] : entry.path
-  );
-  if (!inner) {
-    return null;
-  }
-  return isPlain(inner) ? "plain" : "variant";
-}
-
-/** Whether a step's class (`css`) applies now on every element that carries it, whatever its state: what the slot stands for. */
-export const appliesPlain = (css: string, target: Element): boolean => {
-  const bare = stepRuleOf(css, target)?.bare;
-  return bare ? isPlain(bare) : false;
-};
-
-/**
- * Whether a step's class (`css`) applies on `el` once it carries it: its
- * width and support conditions now, and each container query it stands in
- * judged on `el` by the rule the read's own conditions are judged by
- * (tune-container.ts); null where it stands in a state, under a selector of
- * more than its class, or in a query that rule leaves undecided.
- */
-export function appliesOn(css: string, el: Element): boolean | null {
-  const bare = stepRuleOf(css, el)?.bare;
-  if (bare === undefined) {
-    return null;
-  }
-  if (bare === null) {
-    return false;
-  }
-  const judge = new Containers();
-  let holds: boolean | null = true;
-  for (const frame of bare) {
-    if (frame.startsWith("@container")) {
-      const verdict = judge.decide(el, frame.slice("@container".length).trim());
-      if ("holds" in verdict && !verdict.holds) {
-        return false;
-      }
-      if ("undecided" in verdict) {
-        holds = null;
-      }
-    } else if (!ONE_CLASS.test(frame)) {
-      return null;
-    }
-  }
-  return holds;
-}
-
 /** Whether a class `el` carries is what sets it: a rule whose selector names one. */
 export const setByClass = (el: Element, setter: Setter | null): boolean =>
   setter?.kind === "rule" &&
-  classesIn(setter.declaration.entry.whole).some((name) =>
+  selectorClasses(setter.declaration.entry.whole).some((name) =>
     el.classList.contains(name)
-  );
-
-/** Whether `el` carries each class rule `entry` names that `as` carries: the rule then stands on it wherever its state holds. */
-export const carriesAs = (el: Element, as: Element, entry: Entry): boolean =>
-  classesIn(entry.whole).every(
-    (name) => !as.classList.contains(name) || el.classList.contains(name)
   );
 
 /** A class added at the end of the utilities (3.2 g): a plain one read from the slot, one of the winner's shape true by the read, any other shape not proven. */
@@ -330,7 +276,7 @@ function utilityWins(
 }
 
 /** A step rule's frames from the utilities layer in, the media and supports conditions that hold now left out (they place nothing in the cascade); null where one fails now (the write misses this width). */
-function bareOf(inner: string[], target: Element): string[] | null {
+export function bareOf(inner: string[], target: Element): string[] | null {
   const view = target.ownerDocument.defaultView;
   const bare: string[] = [];
   for (const frame of inner) {
@@ -366,7 +312,7 @@ function winnersShape(
     new Set(
       frames
         .filter((one) => !one.startsWith("@"))
-        .flatMap((one) => classesIn(one))
+        .flatMap((one) => selectorClasses(one))
     );
   const own = named(standing);
   const step = named(bare);

@@ -65,6 +65,10 @@ type GenerateRules = (
 const TAILWIND = "tailwindcss";
 /** The stylesheet text that makes a v3 entry: its directives, its `@config`, or an import of Tailwind's own sheets. */
 const V3_ENTRY = /@tailwind\b|@config\b|@import\s+["']tailwindcss\//u;
+/** Each place a v3 entry prints a group of classes at, in the order it writes them. */
+const V3_PLACE = /@tailwind\s+(\w+)|@import\s+["']tailwindcss\/(\w+)/gu;
+/** The groups v3 sorts its classes by, first printed first (`lib/lib/offsets`); its variants go to the sheet's end where no place names them. */
+const V3_GROUPS = ["base", "components", "utilities", "variants"];
 const AT_CONFIG = /@config\s+(["'])(.*?)\1/u;
 /** The config files v3's plugin looks for (`lib/util/resolveConfigPath`), in its order. */
 const CONFIG_NAMES = [
@@ -302,9 +306,21 @@ function utilityValue(
   };
 }
 
-/** The design system of a v3 project's context. */
+/** Whether a v3 entry prints its groups in the order v3 sorts classes by: a class's place in that order is then its place in the sheet. */
+const printsInOrder = (text: string): boolean => {
+  const places = [...text.matchAll(V3_PLACE)].flatMap(([, own, imported]) => {
+    const name = own ?? imported ?? "";
+    // Its older name.
+    const at = V3_GROUPS.indexOf(name === "screens" ? "variants" : name);
+    return at < 0 ? [] : [at];
+  });
+  return places.every((at, index) => at >= (places[index - 1] ?? 0));
+};
+
+/** The design system of a v3 project's context, its classes `sorted` in its sheet as v3 sorts them. */
 function designSystem(
   context: Context,
+  sorted: boolean,
   generateRules: GenerateRules,
   flatten: (colors: unknown) => Record<string, unknown>,
   split: (input: string, separator: string) => string[]
@@ -417,9 +433,15 @@ function designSystem(
       (context.getClassList?.() ?? []).map((one) =>
         Array.isArray(one) ? one[0] : one
       ),
-    getClassOrder: (classes) =>
-      context.getClassOrder?.(classes) ??
-      classes.map((one) => [one, rankOf(generateRules, context, one)]),
+    getClassOrder: (classes) => {
+      if (!sorted) {
+        return classes.map((one) => [one, null]);
+      }
+      return (
+        context.getClassOrder?.(classes) ??
+        classes.map((one) => [one, rankOf(generateRules, context, one)])
+      );
+    },
     parseCandidate: (candidate) => {
       const one = parse(candidate);
       return one ? [one.candidate] : [];
@@ -548,6 +570,12 @@ export function loadTailwind3(
     })
   );
   return {
-    system: designSystem(context, generateRules, flatten, splitAtTopLevelOnly),
+    system: designSystem(
+      context,
+      printsInOrder(text),
+      generateRules,
+      flatten,
+      splitAtTopLevelOnly
+    ),
   };
 }

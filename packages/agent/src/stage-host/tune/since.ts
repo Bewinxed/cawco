@@ -314,6 +314,53 @@ function linesIn(text: string): { lines: string[]; starts: number[] } {
   return { lines, starts };
 }
 
+/** What parts the words of a start tag: white space, and what quotes or holds a value. */
+const TAG_BREAKS = /[\s"'`{}<>=,[\]()]/u;
+
+/** Where `text` stands in `tag`, a start tag, as whole words of it; null where it does nowhere, or more than once. */
+function wordsAt(tag: string, text: string): number | null {
+  const isEdge = (at: number): boolean =>
+    at < 0 || at >= tag.length || TAG_BREAKS.test(tag[at] ?? "");
+  const found: number[] = [];
+  for (let at = tag.indexOf(text); at !== -1; at = tag.indexOf(text, at + 1)) {
+    if (
+      (isEdge(at - 1) || TAG_BREAKS.test(text[0] ?? "")) &&
+      (isEdge(at + text.length) || TAG_BREAKS.test(text.at(-1) ?? ""))
+    ) {
+      found.push(at);
+    }
+  }
+  return found.length === 1 ? (found[0] ?? null) : null;
+}
+
+/**
+ * A stretch of a start tag someone else wrote in, `one` from the tag's own
+ * start, in the tag as it is now: its own words where they stand there still
+ * (`px-4` where `gap-y-6` beside it was changed); a place between two, by
+ * the word before it, or by all of the tag up to it. Null where the edit
+ * wrote in it, or which it is now can't be told.
+ */
+function withinTag(was: string, now: string, one: Stretch): Stretch | null {
+  const text = was.slice(one.start, one.end);
+  if (text !== "") {
+    const [before, after] = [wordsAt(was, text), wordsAt(now, text)];
+    return before === one.start && after !== null
+      ? { start: after, end: after + text.length }
+      : null;
+  }
+  const head = was.slice(0, one.start);
+  if (now.startsWith(head) && now[head.length] === was[head.length]) {
+    return one;
+  }
+  let from = one.start;
+  while (from > 0 && !TAG_BREAKS.test(was[from - 1] ?? "")) {
+    from -= 1;
+  }
+  const word = from < one.start ? { start: from, end: one.start } : null;
+  const to = word && withinTag(was, now, word);
+  return to && { start: to.end, end: to.end };
+}
+
 /** A stretch of one of a file's texts in the next, its text as it was; null where someone wrote in it, or where it went can't be told. */
 function stretchAcross(
   file: string,
@@ -345,7 +392,21 @@ function stretchAcross(
       { at: holder.start, touched: false },
       parsers
     );
-    return to && !to.touched ? stands(to.at + one.start - holder.start) : null;
+    if (!to?.touched) {
+      return to && stands(to.at + one.start - holder.start);
+    }
+    const tag = tagsOf(file, now, parsers)?.find(
+      (each) => each.start === to.at
+    );
+    const inside =
+      tag &&
+      withinTag(holder.open, tag.open, {
+        start: one.start - holder.start,
+        end: one.end - holder.start,
+      });
+    return inside
+      ? { start: to.at + inside.start, end: to.at + inside.end }
+      : null;
   }
   const alone = [was, now].map(({ text: whole }) => {
     const first = whole.indexOf(text);
@@ -405,6 +466,17 @@ export const filesSince = (read: Readonly<Record<string, string>>): string[] =>
     isWrittenSince(file, version) ? [file] : []
   );
 
+/** Whether someone but a keep wrote in `file` since version `version` of it, or it can't be told. */
+export function isEditedSince(file: string, version: string): boolean {
+  try {
+    const { had } = hadOf(file, sourceText(file));
+    const from = had.findLastIndex((one) => one.version === version);
+    return from === -1 || had.slice(from + 1).some(({ edits }) => !edits);
+  } catch {
+    return true;
+  }
+}
+
 /** The element that started at `line` and `column` of `file` as version `version` had it, as the file stands; null where it can't be told, "unread" while the file doesn't parse (someone is typing in it). */
 export function elementSince(
   file: string,
@@ -442,6 +514,40 @@ export function elementSince(
       touched: one.touched,
     }
   );
+}
+
+/**
+ * The words in the start tag that holds offset `at` of `file` as version
+ * `version` had it that someone else put there since: a class beside the
+ * one a write is for may set what the write does. Null where it can't be
+ * told.
+ */
+export function wordsPutIn(
+  file: string,
+  { at, version }: { at: number; version: string },
+  text: string,
+  parsers: Parsers
+): string[] | null {
+  const pairs = pairsSince(file, version, text, parsers);
+  const [first] = pairs?.[0] ?? [];
+  const last = pairs?.at(-1)?.[1];
+  const holder =
+    first &&
+    tagsOf(file, first, parsers)?.find(
+      ({ openEnd, start }) => start <= at && at <= openEnd
+    );
+  if (!(pairs && last && holder)) {
+    return pairs?.length === 0 ? [] : null;
+  }
+  let one: Followed | null = { at: holder.start, touched: false };
+  for (const pair of pairs) {
+    one = one && tagAcross(file, pair, one, parsers);
+  }
+  const now = tagsOf(file, last, parsers)?.find((tag) => tag.start === one?.at);
+  const had = new Set(holder.open.split(TAG_BREAKS));
+  return now
+    ? now.open.split(TAG_BREAKS).filter((word) => word && !had.has(word))
+    : null;
 }
 
 /**

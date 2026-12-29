@@ -25,6 +25,7 @@ import {
   sameSelector,
   wholeSelector,
 } from "@cawco/core/css-compare";
+import type { Flow } from "@cawco/core/flow";
 import { utilityName } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import {
@@ -34,13 +35,8 @@ import {
   foundAt,
   sheetOrder,
 } from "../css-source";
-import {
-  classAs,
-  classOf,
-  cssOfMany,
-  reaches,
-  type Tailwind,
-} from "../tailwind";
+import { givesLonghand } from "../shorthand";
+import { classAs, classOf, cssOfMany, type Tailwind } from "../tailwind";
 import { sourceText } from "../text";
 
 type CssNode = ReturnType<CssParse>;
@@ -434,11 +430,13 @@ const winnerPlaced = (winner: RuleWinner): Placed => ({
 function winnerIn(
   list: readonly Placed[],
   winner: RuleWinner,
-  longhand: string
+  { flow, longhand }: Pick<Ask, "flow" | "longhand">
 ): number | "none" | "otherwise" {
   const place = winnerPlaced(winner);
   const there = list.flatMap((one, at) =>
-    sameRules(one, place) && reaches(one.property, longhand) ? [at] : []
+    sameRules(one, place) && givesLonghand(one.property, longhand, flow)
+      ? [at]
+      : []
   );
   const important = there.some((at) => list[at]?.important);
   const last = there
@@ -463,9 +461,9 @@ export const printsWinner = (
   parse: CssParse,
   candidate: string,
   winner: RuleWinner,
-  longhand: string
+  asked: Pick<Ask, "flow" | "longhand">
 ): boolean =>
-  winnerIn(printed(tw, parse, candidate) ?? [], winner, longhand) !== "none";
+  winnerIn(printed(tw, parse, candidate) ?? [], winner, asked) !== "none";
 
 /** A chain of style rules past class `name`'s own, as its body writes them: the class made `&`, and a bare `&` left out. */
 export function pastClass(chain: readonly string[], name: string): string[] {
@@ -481,6 +479,8 @@ const relativeTo =
 
 interface Ask {
   entry: string;
+  /** The flow of the element, by which a logical name gives the longhand. */
+  flow: Flow;
   longhand: string;
   parse: CssParse;
   token: string;
@@ -504,7 +504,7 @@ export const utilitySetter = Effect.fnUntraced(function* (
   }
   // The winner among the declarations Tailwind prints for the class as the element carries it (its variants with it).
   const asCarried = printed(tw, parse, token) ?? [];
-  const index = winnerIn(asCarried, ask.winner, ask.longhand);
+  const index = winnerIn(asCarried, ask.winner, ask);
   if (typeof index === "string") {
     const why =
       index === "none"
@@ -608,7 +608,7 @@ function sheetCandidates(
 export const ruleBodySetter = Effect.fnUntraced(function* (
   ask: Omit<Ask, "token">
 ): Effect.fn.Return<UtilitySetter | UtilityRefusal | null> {
-  const { parse, tw, entry, longhand } = ask;
+  const { parse, tw, entry, flow, longhand } = ask;
   const place = winnerPlaced(ask.winner);
   const utilities = yield* Effect.sync(() => utilitiesOf(parse, entry));
   const selector = wholeSelector(place.chain);
@@ -618,7 +618,10 @@ export const ruleBodySetter = Effect.fnUntraced(function* (
     const bodies = yield* Effect.sync(() => sheetCandidates(tw, parse, file));
     const body = bodies.get(selector) ?? [];
     for (const one of body) {
-      if (reaches(one.property, longhand) && sameRules(one, place)) {
+      if (
+        givesLonghand(one.property, longhand, flow) &&
+        sameRules(one, place)
+      ) {
         there.push({ body, file, one });
       }
     }

@@ -405,8 +405,15 @@ function elementNode(reading: Reading, element: VueNode): Node {
       fragment: { nodes },
     };
   }
-  // A `<slot>` or a `<template>`: no element of its own.
-  return { type: "Fragment", ...span, nodes };
+  // A `<slot>` or a `<template>`: no element of its own. What a slot hands on to the content it is given stands in its attributes.
+  return tag === "slot"
+    ? {
+        type: "SlotTag",
+        ...span,
+        attributes: attributesOf(reading, element),
+        fragment: { nodes },
+      }
+    : { type: "Fragment", ...span, nodes };
 }
 
 /** A template node in Svelte's shape: an element (in its `v-for`), else nothing Tune reads. */

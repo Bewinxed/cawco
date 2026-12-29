@@ -8,6 +8,7 @@
  */
 
 import { sep } from "node:path";
+import type { Flow } from "@cawco/core/flow";
 import type {
   TuneTaken,
   TuneTakenAt,
@@ -23,8 +24,9 @@ import {
   type CssParse,
   sheetOrder,
 } from "./css-source";
+import { givesLonghand } from "./shorthand";
 import type { StyleBlock } from "./source";
-import { reaches, type Tailwind, writtenPlainly } from "./tailwind";
+import { type Tailwind, writtenPlainly } from "./tailwind";
 import { fileStamp, sourceText } from "./text";
 
 /** A file that may hold an `@apply`: a stylesheet, one Sass or Less reads first, a component's style blocks. */
@@ -161,33 +163,37 @@ const applyingOfName = (
       : []
   );
 
-/** Whether a declaration of `name` sets one of `longhands`. */
-const setsOne = (name: string, longhands: readonly string[]): boolean =>
-  longhands.some((longhand) => name === longhand || reaches(name, longhand));
+/** The longhands asked of, and the flow of the element they are asked for. */
+interface Sides {
+  flow: Flow;
+  longhands: readonly string[];
+}
 
-/** Whether a block declares one of `longhands` again after its `@apply`: it keeps its own value. */
-const keepsOwn = (one: Applying, longhands: readonly string[]): boolean =>
-  one.after.some((declared) => setsOne(declared, longhands));
+/** Whether a declaration of `name` sets one of the longhands. */
+const setsOne = (name: string, { flow, longhands }: Sides): boolean =>
+  longhands.some((longhand) => givesLonghand(name, longhand, flow));
 
-/** What a block declares of `longhands` beside utility `name`'s body (core `TuneTakenAt.beneath`): its own declaration before the `@apply`, or, untold, another class's it applies. */
+/** Whether a block declares one of the longhands again after its `@apply`: it keeps its own value. */
+const keepsOwn = (one: Applying, sides: Sides): boolean =>
+  one.after.some((declared) => setsOne(declared, sides));
+
+/** What a block declares of the longhands beside utility `name`'s body (core `TuneTakenAt.beneath`): its own declaration before the `@apply`, or, untold, another class's it applies. */
 function beneathOf(
   { tw }: Styles,
   one: Applying,
   name: string,
-  longhands: readonly string[]
+  sides: Sides
 ): TuneTakenAt["beneath"] {
   const others = one.beside.filter((each) => !isWrittenBy(each, name));
   if (
     tw &&
     others.some((each) =>
-      writtenPlainly(tw, each).some(({ property }) =>
-        setsOne(property, longhands)
-      )
+      writtenPlainly(tw, each).some(({ property }) => setsOne(property, sides))
     )
   ) {
     return null;
   }
-  return one.before.findLast(([declared]) => setsOne(declared, longhands));
+  return one.before.findLast(([declared]) => setsOne(declared, sides));
 }
 
 /**
@@ -215,13 +221,13 @@ const holdersOf = (
 /**
  * The rules that have the body of `names` in them beside its own: every
  * utility that does, and every other rule, as the page finds it among its
- * own (core `TuneTaken`). A rule that declares one of `longhands` again
+ * own (core `TuneTaken`). A rule that declares one of the longhands again
  * after its `@apply` is left out.
  */
 export function bodyTakenBy(
   styles: Styles,
   names: readonly string[],
-  longhands: readonly string[]
+  sides: Sides
 ): TuneTaken {
   const { tw, v3 } = styles;
   const entry = tw?.entry;
@@ -236,7 +242,7 @@ export function bodyTakenBy(
     // What stands beneath in the utility it came through comes after what stands beneath here.
     const beneath =
       of.beneath === undefined
-        ? beneathOf(styles, one, of.name, longhands)
+        ? beneathOf(styles, one, of.name, sides)
         : of.beneath;
     const said = beneath === undefined ? {} : { beneath };
     const holders = holdersOf(one, v3);
@@ -266,7 +272,7 @@ export function bodyTakenBy(
     for (const { applying, file } of applyingOfName(styles, of.name)) {
       unread ||= applying === null;
       for (const one of applying ?? []) {
-        if (!keepsOwn(one, longhands)) {
+        if (!keepsOwn(one, sides)) {
           take(file, one, of);
         }
       }

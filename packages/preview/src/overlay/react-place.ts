@@ -33,9 +33,10 @@
  * element stood at its index then. The element it was last rendered from
  * holds the new one's, and stands in the props of the fiber round it
  * ({@link elementOf}): it is read there. One a component returns itself is
- * kept nowhere, so it has no place of its own until it is made again, and a
- * use site keeps its old one, which the host refuses as its file has
- * changed.
+ * kept nowhere: its line is the one it had, told by where the old code
+ * wrote it, once that is followed to where the file has it now
+ * ({@link reactPlaceReader} `follow`), and none till then. A use site keeps
+ * its old one, which the host refuses as its file has changed.
  *
  * Each module's map is fetched once and kept until that module's hot
  * update; a read waits at most {@link PLACE_DEADLINE_MS} for its maps and
@@ -683,6 +684,22 @@ const nameAbove = (fiber: Fiber): string | undefined =>
     .map(nameOf)
     .find((name) => name !== undefined);
 
+const framesSaid = new WeakMap<object, string>();
+/** Where the code a stack was captured in creates its element, as text: the module by its address, its version with it, and the place in it. Empty for a stack that says none. */
+const frameSaid = (stack: unknown): string => {
+  const kept =
+    typeof stack === "object" && stack ? framesSaid.get(stack) : undefined;
+  if (kept !== undefined) {
+    return kept;
+  }
+  const frame = creationFrame(stack);
+  const said = frame ? `${frame.url}:${frame.line}:${frame.column}` : "";
+  if (typeof stack === "object" && stack) {
+    framesSaid.set(stack, said);
+  }
+  return said;
+};
+
 /** What a holder's read stands at: its place, none, or still reading. */
 type Read = ReactPlace | null | "pending";
 
@@ -690,10 +707,13 @@ type Read = ReactPlace | null | "pending";
  * React elements' places, each holder's (a fiber's or a server
  * component's) read once and kept with it. A place still being read is
  * `"pending"`, and `arrived` runs once reads end, for whatever showed one
- * to read it again. Null for an element React didn't render.
+ * to read it again. Null for an element React didn't render. `followed` is
+ * where the lines of code since replaced stand now, each by the frame that
+ * wrote it ({@link frameSaid}).
  */
 export function reactPlaces(
-  arrived: () => void
+  arrived: () => void,
+  followed: ReadonlyMap<string, ReactPlace> = new Map()
 ): (el: Element) => ReactPlaces | "pending" | null {
   const reads = new WeakMap<object, Read>();
   /** Each place found, by the frame that names it. */
@@ -722,7 +742,7 @@ export function reactPlaces(
     }
     // Every render makes its elements anew, each with a stack of its own that names the frame the last one's did.
     const frame = creationFrame(stack);
-    const said = frame && `${frame.url}:${frame.line}:${frame.column}`;
+    const said = frameSaid(stack);
     const known = said ? byFrame.get(said) : undefined;
     if (known) {
       reads.set(key, known);
@@ -774,7 +794,8 @@ export function reactPlaces(
     }
     const placed = placedFor(el);
     const { current, old, place } = placed(fiber);
-    const own = old ? null : place;
+    const kept = old ? followed.get(frameSaid(fiber._debugStack)) : undefined;
+    const own = old ? (kept ?? null) : place;
     const component = nameAbove(fiber);
     const uses = ownersOf(fiber).map((owner) => ({
       name: nameOf(owner),
@@ -785,7 +806,7 @@ export function reactPlaces(
       return "pending";
     }
     return {
-      current,
+      current: current || kept !== undefined,
       own,
       uses: uses.flatMap((use) =>
         use.place && use.place !== "pending" && use.name
@@ -809,18 +830,24 @@ export const settledReactPlaces = (): ((
 /**
  * React elements' places, read now or waited for, through one kept read:
  * `now` answers at once (`"pending"` while a holder's read is under way),
- * `settled` waits for the element's reads to end.
+ * `settled` waits for the element's reads to end. `follow` tells where the
+ * line that drew an element React keeps no place of stands now, for it and
+ * every other the same code drew; `letGo` forgets those of the files an
+ * update replaced again.
  */
 export function reactPlaceReader(): {
+  follow: (el: Element, place: ReactPlace) => void;
+  letGo: (replaced: (file: string) => boolean) => void;
   now: (el: Element) => ReactPlaces | "pending" | null;
   settled: (el: Element) => Promise<ReactPlaces | null>;
 } {
   const waiting = new Set<() => void>();
+  const followed = new Map<string, ReactPlace>();
   const read = reactPlaces(() => {
     for (const wake of [...waiting]) {
       wake();
     }
-  });
+  }, followed);
   const ended = () =>
     new Promise<void>((done) => {
       const wake = () => {
@@ -830,6 +857,19 @@ export function reactPlaceReader(): {
       waiting.add(wake);
     });
   return {
+    follow: (el, place) => {
+      const said = reactStale(el) ? frameSaid(fiberOf(el)?._debugStack) : "";
+      if (said) {
+        followed.set(said, place);
+      }
+    },
+    letGo: (replaced) => {
+      for (const [said, { file }] of followed) {
+        if (replaced(file)) {
+          followed.delete(said);
+        }
+      }
+    },
     now: read,
     settled: async (el) => {
       let got = read(el);

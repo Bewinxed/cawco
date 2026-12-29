@@ -1,15 +1,12 @@
 /**
  * The names Tune's cascade read tracks (tune-cascade.ts), how a logical
- * name reaches a physical longhand in each flow, and the attributes and
- * properties the probe sheet is written with.
- *
- * A flow is an element's writing mode and direction, reduced to what the
- * logical properties need: the physical side the inline axis starts on and
- * the side the block axis starts on. Six flows cover every writing mode and
- * direction; each is a two-letter token (`lt`: inline starts left, block
- * starts top, horizontal-tb ltr). The token is a marking attribute's value,
- * so a probe rule for a logical declaration can require it.
+ * name reaches a physical longhand in each flow (core flow.ts), and the
+ * attributes and properties the probe sheet is written with. A flow's token
+ * is a marking attribute's value, so a probe rule for a logical declaration
+ * can require it.
  */
+
+import { type Flow, physicalIn } from "@cawco/core/flow";
 
 /** The 28 physical longhands Tune reads (core stage-tune `TUNE_FIELDS` through `longhandOf`). */
 export const LONGHANDS = [
@@ -67,102 +64,19 @@ export const CURRENTCOLOR_INITIAL: ReadonlySet<string> = new Set([
   "outline-color",
 ]);
 
-type Side = "top" | "right" | "bottom" | "left";
-const OPPOSITE: Record<Side, Side> = {
-  top: "bottom",
-  bottom: "top",
-  left: "right",
-  right: "left",
-};
-const LETTER: Record<Side, string> = {
-  top: "t",
-  right: "r",
-  bottom: "b",
-  left: "l",
-};
-const SIDE_OF: Record<string, Side> = {
-  t: "top",
-  r: "right",
-  b: "bottom",
-  l: "left",
-};
-
-/** The six flows: inline-start side then block-start side. */
-export const FLOWS = ["lt", "rt", "tr", "br", "tl", "bl"] as const;
-export type Flow = (typeof FLOWS)[number];
-
-/** An element's flow from its computed writing mode and direction. */
-export function flowOf(writingMode: string, direction: string): Flow {
-  const rtl = direction === "rtl";
-  let inline: Side;
-  let block: Side;
-  switch (writingMode) {
-    case "vertical-rl":
-    case "sideways-rl":
-    case "tb-rl":
-    case "tb":
-      inline = rtl ? "bottom" : "top";
-      block = "right";
-      break;
-    case "vertical-lr":
-      inline = rtl ? "bottom" : "top";
-      block = "left";
-      break;
-    case "sideways-lr":
-      inline = rtl ? "top" : "bottom";
-      block = "left";
-      break;
-    default:
-      inline = rtl ? "right" : "left";
-      block = "top";
-  }
-  return `${LETTER[inline]}${LETTER[block]}` as Flow;
-}
-
-const sidesOf = (flow: Flow): Record<string, Side> => {
-  const inlineStart = SIDE_OF[flow[0] ?? "l"] ?? "left";
-  const blockStart = SIDE_OF[flow[1] ?? "t"] ?? "top";
-  return {
-    "inline-start": inlineStart,
-    "inline-end": OPPOSITE[inlineStart],
-    "block-start": blockStart,
-    "block-end": OPPOSITE[blockStart],
-  };
-};
-
-const BOX = /^(padding|margin)-((?:inline|block)-(?:start|end))$/u;
-const BORDER = /^border-((?:inline|block)-(?:start|end))-(width|color)$/u;
-const CORNER = /^border-(start|end)-(start|end)-radius$/u;
-
 /**
- * The physical longhand a logical longhand is in `flow`, or null when
- * `name` is not a logical longhand of a tracked one: padding, margin,
- * border width, border colour and radius.
+ * The physical longhand a logical longhand is in `flow` (core flow.ts), or
+ * null when `name` is not a logical longhand of a tracked one: padding,
+ * margin, border width, border colour and radius.
  */
 export function physicalOf(name: string, flow: Flow): Longhand | null {
-  const sides = sidesOf(flow);
-  const box = BOX.exec(name);
-  if (box) {
-    return `${box[1]}-${sides[box[2] ?? ""]}` as Longhand;
-  }
-  const border = BORDER.exec(name);
-  if (border) {
-    return `border-${sides[border[1] ?? ""]}-${border[2]}` as Longhand;
-  }
-  const corner = CORNER.exec(name);
-  if (corner) {
-    const block = sides[`block-${corner[1]}`] ?? "top";
-    const inline = sides[`inline-${corner[2]}`] ?? "left";
-    const vertical = block === "top" || block === "bottom" ? block : inline;
-    const horizontal = block === "left" || block === "right" ? block : inline;
-    return `border-${vertical}-${horizontal}-radius` as Longhand;
-  }
-  return null;
+  const physical = physicalIn(name, flow);
+  return physical !== null && isLonghand(physical) ? physical : null;
 }
 
 /** Whether `name` is a logical longhand that reaches a tracked longhand in some flow. */
 export const isLogical = (name: string): boolean =>
-  BOX.test(name) || BORDER.test(name) || CORNER.test(name);
+  physicalOf(name, "lt") !== null;
 
 const LOGICAL_LONGHANDS: readonly string[] = [
   ...["padding", "margin"].flatMap((p) =>

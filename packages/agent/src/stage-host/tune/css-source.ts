@@ -23,27 +23,49 @@ import {
   sameSelector,
   wholeSelector,
 } from "@cawco/core/css-compare";
+import type { Flow } from "@cawco/core/flow";
 import { parse as postcssParse } from "postcss";
-import { givesLonghand } from "./shorthand";
+import { givesLonghand, propertyName } from "./shorthand";
 import { sourceText } from "./text";
 
 /** What Tune uses of a PostCSS node. */
-interface CssNode {
+export interface CssNode {
   important?: boolean;
   name?: string;
   nodes?: CssNode[];
   params?: string;
   parent?: CssNode;
   prop?: string;
-  raws: { between?: string; value?: { raw: string } };
+  raws: {
+    afterName?: string;
+    between?: string;
+    params?: { raw: string };
+    selector?: { raw: string };
+    value?: { raw: string };
+  };
   selector?: string;
   source?: { end?: { offset: number }; start?: { offset: number } };
   type: string;
   value?: string;
 }
 
-/** The project's PostCSS `parse`. */
+/** The project's PostCSS `parse`, each declaration named as CSS compares it ({@link propertyName}). */
 export type CssParse = (text: string, options: { from: string }) => CssNode;
+
+/** `parse` with every property's name in lower case, as every lookup of a declaration names it: `PADDING: 8PX` is a rule's padding. */
+const lowerNamed =
+  (parse: CssParse): CssParse =>
+  (text, options) => {
+    const visit = (node: CssNode): void => {
+      if (node.type === "decl" && node.prop) {
+        node.prop = propertyName(node.prop);
+      }
+      node.nodes?.forEach(visit);
+    };
+    const root = parse(text, options);
+    visit(root);
+    return root;
+  };
 
 /**
  * The project's own PostCSS: its own install, else the one its Vite
@@ -71,13 +93,13 @@ export async function projectPostcss(root: string): Promise<CssParse> {
       };
       const parse = module.parse ?? module.default?.parse;
       if (parse) {
-        return parse;
+        return lowerNamed(parse);
       }
     } catch {
       // Not resolvable from here: the next.
     }
   }
-  return postcssParse as unknown as CssParse;
+  return lowerNamed(postcssParse as unknown as CssParse);
 }
 
 /** A declaration found: where its value is, and what stands round it. */
@@ -162,7 +184,7 @@ function layoutOf(
  * `end.offset` is past it in 8.5 and at it before, so the brace is found
  * either side of the offset given.
  */
-const endOf = (text: string, at: number): number =>
+export const endOf = (text: string, at: number): number =>
   text[at - 1] === "}" ? at : Math.min(at + 1, text.length);
 /** The span in `text` of the block `node` stands in, its head and braces with it; `offset`, where the sheet it was parsed from starts there. */
 export const blockRound = (
@@ -322,6 +344,8 @@ export function warmCssSheet(parse: CssParse, entry: string): void {
  */
 export interface Asked {
   conditions: string[];
+  /** The flow of the element it is asked for, by which a logical name gives the longhand. */
+  flow: Flow;
   longhand: string;
   nested: string[];
   selector: string;
@@ -410,7 +434,9 @@ export function declarationsIn(
 ): Found[] {
   const rule = ruleNamed(indexSheet(parse, file, text, offset), asked);
   const gives = underGroups(
-    rule.filter(({ node }) => givesLonghand(node.prop ?? "", asked.longhand)),
+    rule.filter(({ node }) =>
+      givesLonghand(node.prop ?? "", asked.longhand, asked.flow)
+    ),
     asked
   );
   const blocks = new Set(gives.map(({ node }) => node.parent));
@@ -505,20 +531,29 @@ function roundOf(node: CssNode): Pick<Applying, "after" | "before" | "beside"> {
 const IMPORTANT = /^\s*!\s*important/iu;
 const SEMI = /^\s*;/u;
 
-/** Where a declaration's text ends in `text`, its `!important` and its `;` with it, and whether it has the `;`: read off the text, as PostCSS's `end.offset` is past it in 8.5 and at it before. */
-function declarationEnd(
+/** Where a declaration's text ends in `text`, its `!important` with it and its `;` left out. */
+export function writtenEnd(
   text: string,
   offset: number,
   decl: CssNode
-): { at: number; closed: boolean } {
+): number {
   const value = decl.raws.value?.raw ?? decl.value ?? "";
-  let at =
+  const at =
     (decl.source?.start?.offset ?? 0) +
     offset +
     (decl.prop?.length ?? 0) +
     (decl.raws.between?.length ?? 0) +
     value.length;
-  at += text.slice(at).match(IMPORTANT)?.[0].length ?? 0;
+  return at + (text.slice(at).match(IMPORTANT)?.[0].length ?? 0);
+}
+
+/** {@link writtenEnd} with the declaration's `;`, and whether it has one: read off the text, as PostCSS's `end.offset` is past it in 8.5 and at it before. */
+function declarationEnd(
+  text: string,
+  offset: number,
+  decl: CssNode
+): { at: number; closed: boolean } {
+  const at = writtenEnd(text, offset, decl);
   const semi = text.slice(at).match(SEMI)?.[0].length;
   return semi === undefined
     ? { at, closed: false }
@@ -666,6 +701,8 @@ export function rootDeclaration(
   return at
     ? declarationIn(parse, file, text, text, 0, {
         ...at,
+        // A custom property is no side's.
+        flow: "lt",
         longhand: property,
         nested: [],
       })
@@ -697,21 +734,3 @@ export function valueParts(value: string): { at: number; text: string }[] {
   }
   return parts;
 }
-
-/**
- * Which part of a 1-to-4-value box shorthand (`padding`, `margin`,
- * `border-radius` without its slash) gives each side: CSS's own rule, the
- * missing ones copied from their opposites.
- */
-export const BOX_SIDES = {
-  top: [0, 0, 0, 0],
-  right: [0, 1, 1, 1],
-  bottom: [0, 0, 2, 2],
-  left: [0, 1, 1, 3],
-  "top-left": [0, 0, 0, 0],
-  "top-right": [0, 1, 1, 1],
-  "bottom-right": [0, 0, 2, 2],
-  "bottom-left": [0, 1, 1, 3],
-  row: [0, 0, 0, 0],
-  column: [0, 1, 1, 1],
-} as const;

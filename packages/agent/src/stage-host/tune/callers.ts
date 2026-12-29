@@ -90,7 +90,8 @@ export function walkFiles(
   return into;
 }
 
-function sourceFiles(root: string): string[] {
+/** Every source file under `root`, listed once until one comes, goes or changes. */
+export function sourceFiles(root: string): string[] {
   let list = filesByRoot.get(root);
   if (!list) {
     list = walkFiles(root, SOURCE);
@@ -99,7 +100,8 @@ function sourceFiles(root: string): string[] {
   return list;
 }
 
-const textOfFile = (file: string): string => {
+/** A source file's text, read once per change. */
+export const textOfFile = (file: string): string => {
   const mtime = statSync(file).mtimeMs;
   const had = kept.get(file);
   if (had?.mtime === mtime) {
@@ -110,11 +112,11 @@ const textOfFile = (file: string): string => {
   return text;
 };
 
-/** Whether `specifier` imports `targetName`, returning its local identifier name; null otherwise. */
-function matchingImportLocal(
+/** The name `specifier` imports and the one it is read by here, where that is one of `names`; null otherwise. */
+function matchingImport(
   specifier: Node,
-  targetName: string
-): string | null {
+  names: ReadonlySet<string>
+): { imported: string; local: string } | null {
   if (specifier.type !== "ImportSpecifier" || specifier.importKind === "type") {
     return null;
   }
@@ -122,16 +124,20 @@ function matchingImportLocal(
   const importedName =
     nameOf(imported) ??
     (typeof imported?.value === "string" ? imported.value : null);
-  return importedName === targetName
-    ? nameOf(nodeAt(specifier, "local"))
+  const local = nameOf(nodeAt(specifier, "local"));
+  return importedName && local && names.has(importedName)
+    ? { imported: importedName, local }
     : null;
 }
 
-/** Whether `source` imported from `importer` resolves to `(targetFile, targetName)` directly or through a barrel re-export. */
+/** Whether `name` of `source`, imported from `importer`, is `(targetFile, targetName)`, directly or through a barrel's re-export. */
 async function resolvesToExport(
   reader: Reader,
-  importer: string,
-  source: string,
+  {
+    importer,
+    name,
+    source,
+  }: { importer: string; name: string; source: string },
   targetFile: string,
   targetName: string
 ): Promise<boolean> {
@@ -145,20 +151,16 @@ async function resolvesToExport(
   if (resolved.includes("/node_modules/")) {
     return false;
   }
-  try {
-    const hit = await resolveExport(reader, reader.read(resolved), targetName);
-    return hit?.code.file === targetFile && hit.name === targetName;
-  } catch {
-    return false;
-  }
+  return await exportsAs(reader, resolved, name, targetFile, targetName);
 }
 
-/** The local identifier `code` imports `targetName` from `targetFile` under (directly or through a barrel re-export); null if it does not import it. */
+/** The local identifier `code` imports `targetName` from `targetFile` under, by one of the names it is exported by (directly or through a barrel re-export); null if it does not import it. */
 async function importedAs(
   reader: Reader,
   code: Code,
   targetFile: string,
-  targetName: string
+  targetName: string,
+  names: ReadonlySet<string>
 ): Promise<string | null> {
   const imports = code.programs
     .flatMap((program) => nodesAt(program, "body"))
@@ -170,24 +172,84 @@ async function importedAs(
     if (typeof source?.value !== "string") {
       continue;
     }
-    const local = nodesAt(statement, "specifiers")
-      .map((spec) => matchingImportLocal(spec, targetName))
-      .find((one): one is string => one !== null);
+    const found = nodesAt(statement, "specifiers")
+      .map((spec) => matchingImport(spec, names))
+      .find((one) => one !== null);
     if (
-      local &&
+      found &&
       (await resolvesToExport(
         reader,
-        code.file,
-        source.value,
+        { importer: code.file, name: found.imported, source: source.value },
         targetFile,
         targetName
       ))
     ) {
-      return local;
+      return found.local;
     }
   }
   return null;
 }
+
+/** Any of `names`, as a word of a file's text. */
+const wordOf = (names: Iterable<string>): RegExp =>
+  new RegExp(
+    `\\b(?:${[...names].map((one) => one.replace(/[$]/gu, "\\$")).join("|")})\\b`,
+    "u"
+  );
+
+/** Every name the project exports `name` of `file` by: its own, and each a module renames it to (`export { buttonVariants as look } from …`). */
+async function exportedNames(
+  root: string,
+  reader: Reader,
+  file: string,
+  name: string
+): Promise<Set<string>> {
+  const names = new Set([name]);
+  for (let had = 0; had < names.size;) {
+    had = names.size;
+    const said = [...names].map((one) => one.replace(/[$]/gu, "\\$")).join("|");
+    const renames = new RegExp(
+      `(?<![\\w$])(?:${said})\\s+as\\s+([\\w$]+)`,
+      "gu"
+    );
+    for (const one of sourceFiles(root)) {
+      for (const [, renamed] of textOr(one).matchAll(renames)) {
+        if (!renamed || names.has(renamed)) {
+          continue;
+        }
+        if (await exportsAs(reader, one, renamed, file, name)) {
+          names.add(renamed);
+        }
+      }
+    }
+  }
+  return names;
+}
+
+/** Whether module `module`'s export `as` is binding `name` of `file`. */
+async function exportsAs(
+  reader: Reader,
+  module: string,
+  as: string,
+  file: string,
+  name: string
+): Promise<boolean> {
+  try {
+    const hit = await resolveExport(reader, reader.read(module), as);
+    return hit?.code.file === file && hit.name === name;
+  } catch {
+    return false;
+  }
+}
+
+/** A source file's text; none for one that can't be read. */
+const textOr = (file: string): string => {
+  try {
+    return textOfFile(file);
+  } catch {
+    return "";
+  }
+};
 
 async function computeCallers(
   root: string,
@@ -195,19 +257,14 @@ async function computeCallers(
   file: string,
   name: string
 ): Promise<{ files: string[]; stamps: TuneStamp[] }> {
-  const word = new RegExp(`\\b${name.replace(/[$]/gu, "\\$")}\\b`, "u");
+  const names = await exportedNames(root, reader, file, name);
+  const word = wordOf(names);
   const candidates: string[] = [];
   for (const one of sourceFiles(root)) {
     if (one === file) {
       continue;
     }
-    let text: string;
-    try {
-      text = textOfFile(one);
-    } catch {
-      continue;
-    }
-    if (word.test(text)) {
+    if (word.test(textOr(one))) {
       candidates.push(one);
     }
   }
@@ -219,7 +276,7 @@ async function computeCallers(
       } catch {
         return null;
       }
-      const local = await importedAs(reader, code, file, name);
+      const local = await importedAs(reader, code, file, name, names);
       return local ? { code, local, one, self: false } : null;
     })
   );
@@ -345,7 +402,8 @@ function derivedBindings(code: Code, name: string): Set<string> {
  * of those to a snippet (`{@render child({ props: buttonProps })}`): every
  * element a use site's snippet draws with what it is handed takes the
  * class from there, and the page names that render as each one's place
- * (Svelte's dev frames, preview overlay tune.ts `lineKeysAt`).
+ * (Svelte's dev frames, preview overlay tune.ts `lineKeysAt`). A Vue
+ * `<slot>` hands its attributes on so too.
  */
 function tagsCalling(code: Code, name: string): number[] {
   const names = [...derivedBindings(code, name)];
@@ -365,9 +423,11 @@ function tagsCalling(code: Code, name: string): number[] {
     ) {
       offsets.push(node.start);
     }
+    const hands = node.type === "RenderTag" ? [node] : [];
     if (
-      node.type === "RenderTag" &&
-      names.some((each) => mentions(code, node, each))
+      [...hands, ...(node.type === "SlotTag" ? attributesOf(node) : [])].some(
+        (one) => names.some((each) => mentions(code, one, each))
+      )
     ) {
       offsets.push(node.start);
     }

@@ -28,6 +28,8 @@ export interface ClassTest {
 /** An attribute selector on `class` with a value: `[class*="p-"]`, `[class~=x i]`. */
 const TEST =
   /\[\s*class\s*([~|^$*]?)=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s\]]+))\s*([iIsS])?\s*\]/gu;
+/** An attribute a selector tests, by its name: `[aria-checked="true"]`, `:has([data-slot=lead])`; never a bracket a class's name escapes (`.\[\&\>svg\]`). */
+const TESTED = /(?<!\\)\[\s*(?:[\w*-]*\|)?([\w-]+)/gu;
 /** A CSS escape of one character (`\:`), as a selector's value writes it. */
 const ESCAPED = /\\(.)/gu;
 const SPACE = /\s+/u;
@@ -70,6 +72,12 @@ export const turnedTests = (
   after: string
 ): ClassTest[] =>
   tests.filter((test) => passes(test, before) !== passes(test, after));
+
+/** Each attribute a selector tests, as HTML names it. */
+export const attributesIn = (selector: string): string[] =>
+  selector.includes("[")
+    ? [...selector.matchAll(TESTED)].map(([, name = ""]) => name.toLowerCase())
+    : [];
 
 /** The class tests the rules of a build make, each once with every rule that makes it. */
 export class ClassTests {

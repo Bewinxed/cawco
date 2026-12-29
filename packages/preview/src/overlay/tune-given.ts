@@ -14,6 +14,7 @@
  * it stands written.
  */
 
+import { FLOWS, type Flow, isLogicalName } from "@cawco/core/flow";
 import { styleOf } from "@cawco/core/realm";
 import {
   longhandOf,
@@ -29,9 +30,9 @@ import {
 } from "@cawco/core/stage-tune";
 import { flatParent } from "./tune-cascade";
 import {
-  type Flow,
   logicalNamesOf,
   shorthandsOf,
+  shownOf,
   varOf,
 } from "./tune-cascade-names";
 import type { Answer } from "./tune-cascade-read";
@@ -67,30 +68,44 @@ export interface Measure {
   values: readonly string[];
 }
 
-/** A measure for each job: what the element's longhand computes with its declarations, under the line style the element has (a width its style hides moves nothing there either). */
+/** What of the element says how a declaration shows on it: the line style that draws a width or hides it, and which way its text runs, by which a logical name is a side. */
+type ShownBy = Pick<
+  CSSStyleDeclaration,
+  "borderStyle" | "direction" | "outlineStyle" | "writingMode"
+>;
+
+/** A measure for each job: what the element's longhand shows with its declarations, as it stands ({@link ShownBy}). */
 export function jobMeasures(el: Element, jobs: readonly GivenJob[]): Measure[] {
-  const { borderStyle } = styleOf(el);
+  const { borderStyle, direction, outlineStyle, writingMode } = styleOf(el);
   return jobs.map((job) => ({
     key: job.key,
     longhand: job.longhand,
     values: job.declarations.map(([, value]) => value),
     place: (wrap) => {
-      const node = jobNode(wrap, borderStyle, job);
-      return () => styleOf(node).getPropertyValue(job.longhand);
+      const node = jobNode(
+        wrap,
+        { borderStyle, direction, outlineStyle, writingMode },
+        job
+      );
+      return () => shownOf(styleOf(node), job.longhand);
     },
   }));
 }
 
 function jobNode(
   wrap: HTMLElement,
-  borderStyle: string,
+  { borderStyle, direction, outlineStyle, writingMode }: ShownBy,
   job: GivenJob
 ): HTMLElement {
   const node = measureNodeIn(wrap);
+  if (job.declarations.some(([name]) => isLogicalName(name))) {
+    node.style.setProperty("direction", direction);
+    node.style.setProperty("writing-mode", writingMode);
+  }
   if (job.property === "border-width") {
     node.style.setProperty("border-style", borderStyle);
   } else if (job.property === "outline-width") {
-    node.style.setProperty("outline-style", "solid", "important");
+    node.style.setProperty("outline-style", outlineStyle);
   }
   declareOn(node, job.declarations);
   return node;
@@ -152,12 +167,30 @@ const TYPED_VALUE = "{value}";
 /** A shadow layer that paints nothing. */
 const NO_SHADOW = "0 0 #0000";
 
-/** A value typed by hand as its source writes it: the change's sides, and what its class declares beside them (`typed`), or what that says each side takes of it; null for a value the property can't take. */
+/** The names a source's own steps set the change's sides by, where those say them by the text's direction (`padding-inline-start`): each element a typed value lands on takes it on its own side, as it takes a step. None for a source that names the sides themselves. */
+const logicalNames = (
+  { preview: { steps } }: TuneSource,
+  { property, sides }: Pick<TuneChange, "property" | "sides">
+): string[] =>
+  (Object.values(steps)[0] ?? [])
+    .map(([name]) => name)
+    .filter(
+      (name) =>
+        isLogicalName(name) &&
+        sides.some((side) =>
+          FLOWS.some((flow) =>
+            namesOfSide(longhandOf(property, side), flow).has(name)
+          )
+        )
+    );
+
+/** A value typed by hand as `source` writes it: the change's sides, and what its class declares beside them (core `TunePreview.typed`), or what that says each side takes of it; null for a value the property can't take. */
 function manualDeclarations(
-  typed: readonly TuneGives[],
+  source: TuneSource,
   change: Pick<TuneChange, "property" | "sides">,
   manual: string
 ): TuneGives[] | null {
+  const { typed } = source.preview;
   const valid = validManualValue(change.property, manual);
   if (valid === null) {
     return null;
@@ -170,15 +203,15 @@ function manualDeclarations(
     value.replaceAll(TYPED_VALUE, put),
     ...when,
   ]);
-  return typed.some(([, value]) => value.includes(TYPED_VALUE))
-    ? given
-    : [
-        ...given,
-        ...change.sides.map((side): TuneGives => [
-          longhandOf(change.property, side),
-          valid,
-        ]),
-      ];
+  if (typed.some(([, value]) => value.includes(TYPED_VALUE))) {
+    return given;
+  }
+  const logical = logicalNames(source, change);
+  const names =
+    logical.length > 0
+      ? logical
+      : change.sides.map((side) => longhandOf(change.property, side));
+  return [...given, ...names.map((name): TuneGives => [name, valid])];
 }
 
 /** Two values typed by hand no element shows both of, for every property: where a source gives a side the same for each (`space-y`'s top margin, `divide-y`'s top width), no value moves it. */
@@ -266,7 +299,7 @@ export class Given {
         .some(([, value]) => value.includes(TYPED_VALUE));
     const typed = (shared ? TYPED_SAMPLES[part.property] : []).flatMap(
       (sample) => {
-        const gives = manualDeclarations(source.preview.typed, part, sample);
+        const gives = manualDeclarations(source, part, sample);
         return gives ? [jobOf(part, this.holds.on(on, gives))] : [];
       }
     );
@@ -305,9 +338,7 @@ export const stepGives = (
   if (sent) {
     return sent;
   }
-  return manual === null
-    ? null
-    : manualDeclarations(source.preview.typed, change, manual);
+  return manual === null ? null : manualDeclarations(source, change, manual);
 };
 
 /** What `part`'s side is given by a change `source` writes, as one measure. */

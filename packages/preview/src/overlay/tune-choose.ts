@@ -19,7 +19,7 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { tuneWords } from "@cawco/core/words/tune";
-import { reactPlaceReader } from "./react-place";
+import { reactPlaceReader, reactStale } from "./react-place";
 
 /** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
 export const STAMP_ATTRIBUTE = "data-insp-path";
@@ -241,6 +241,27 @@ export function callsOf(el: Element): TuneCall[] {
 /** `els`' React places read to their end (each read is bounded, ./react-place.ts): a page React didn't render answers at once. */
 export const placesRead = async (els: readonly Element[]): Promise<void> => {
   await Promise.all(els.map((el) => react.settled(el)));
+};
+
+/** Whether React's places of `el` are still being read: what it says of its line says nothing yet. */
+export const placesDue = (el: Element): boolean => react.now(el) === "pending";
+
+/** Whether no one says which line draws `el`: React kept it through a hot update of the component that returns it, and keeps nowhere where the new code writes it (./react-place.ts `reactStale`), nor has the line it had been followed there ({@link lineFollowed}). Not while its places are still being read. */
+export const lineUntold = (el: Element): boolean =>
+  !(writtenAt(el) || placesDue(el)) && reactStale(el) && !reactRead(el)?.own;
+
+/** The line that drew `el`, which React no longer names, told by where it stands in its file now: of `el`, and of every other element the same line drew. */
+export const lineFollowed = (el: Element, at: TuneStamp): void =>
+  react.follow(el, { column: at.column, file: at.file, line: at.line });
+
+/** The lines followed in the files an update replaced let go: where they stand in the new text isn't told yet. */
+export const linesLetGo = (replaced: (file: string) => boolean): void =>
+  react.letGo(replaced);
+
+/** Whether React drew `a` and `b` in one component, by its name. */
+export const sameComponent = (a: Element, b: Element): boolean => {
+  const name = reactRead(a)?.component;
+  return name !== undefined && name === reactRead(b)?.component;
 };
 
 /** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, and its use sites. Not one read off the element last rendered, which is of the code the page runs now, as a stamp is. */

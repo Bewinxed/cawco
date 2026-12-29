@@ -54,6 +54,10 @@ export type Placement =
 const holds = (literal: Literal, name: string): boolean =>
   literal.tokens.some((one) => one.name === name);
 
+/** Whether each choice a route passes is the branch taken at this use; so with none. */
+export const everyTaken = ({ choices }: Pick<Route, "choices">): boolean =>
+  choices.every(({ taken }) => taken === true);
+
 /** Whether two choices are one: made at one point, or by two conditionals on one name, which hold or don't together. */
 const sameChoice = (a: Choice, b: Choice): boolean =>
   a.id === b.id || (a.test !== undefined && a.test === b.test);
@@ -171,7 +175,10 @@ export const writtenAt = (
  * in it; else neither is proven (`unsure`).
  */
 export function lands(
-  passages: readonly Passage[],
+  passages: readonly Pick<
+    Passage,
+    "attribute" | "choices" | "file" | "optional"
+  >[],
   reach: Reach,
   onElement: ReadonlySet<string> | null
 ): "yes" | "no" | "unsure" {
@@ -238,7 +245,7 @@ function applying(
     : new Map<Literal, string>();
   for (const literal of literals) {
     const held = literal.tokens.find((one) => listed.has(one.name));
-    if (held && literal.routes.some((one) => one.choices.length === 0)) {
+    if (held && literal.routes.some(everyTaken)) {
       active.set(literal, held.name);
     }
   }

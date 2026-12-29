@@ -29,6 +29,7 @@
  * 9. Unmark.
  */
 
+import { FLOWS, type Flow, flowOf } from "@cawco/core/flow";
 import { isA } from "@cawco/core/realm";
 import { debtsOf } from "./listener-debts";
 import {
@@ -54,9 +55,6 @@ import {
 } from "./tune-cascade";
 import {
   CURRENTCOLOR_INITIAL,
-  FLOWS,
-  type Flow,
-  flowOf,
   inheritsLonghand,
   LONGHANDS,
   logicalNamesOf,
@@ -121,18 +119,6 @@ const beatsAnywhere = (won: Setter, token: "n" | "i"): boolean =>
 interface Trials {
   important: Map<string, Trial>;
   normal: Map<string, Trial>;
-}
-
-/** Whether the slot wins `longhand` by one of an element's reads; null where that can't be told. */
-export function slotWins(
-  trials: ReadonlyMap<string, Trial> | undefined,
-  longhand: string
-): boolean | null {
-  const trial = trials?.get(longhand);
-  if (!trial || (trial !== "slot" && trial.kind === "untold")) {
-    return null;
-  }
-  return trial === "slot";
 }
 
 export interface Read {
@@ -1354,6 +1340,8 @@ export interface Reached {
   answers: Map<string, Answer>;
   owns: Map<string, Setter | null>;
   runnersUp: Map<string, Link>;
+  /** Where a class is printed in the element's root, as its probe build stands (tune-cascade.ts `Built.slot`); null where it has no place told. */
+  slot: Built["slot"];
   trials: Trials | null;
 }
 
@@ -1641,7 +1629,8 @@ export const readHeldSteps = (
 interface ManyOptions {
   gone?: string | null;
   off: readonly Entry[] | null;
-  trial: boolean;
+  /** Whether the slot is tried on each. */
+  trial?: boolean;
 }
 
 /** {@link askingOf} as steps a slicer cuts apart, of `el` and what it stands in: its chain marked, the marking's restyle left to the slicer's turn ({@link restyled}), then `take`'s, the marks taken off wherever the steps end. */
@@ -1681,6 +1670,7 @@ function* readMarkedSteps(
       answers,
       owns: reader.own(el),
       runnersUp: new Map(),
+      slot: env.installedOf(rootOf(el))?.built.slot ?? null,
       trials: null,
     });
     yield;

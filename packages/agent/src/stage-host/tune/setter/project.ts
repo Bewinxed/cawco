@@ -11,9 +11,10 @@ import { isAbsolute, join, resolve } from "node:path";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { fromPromise } from "../../../rejected";
 import type { CssParse } from "../css-source";
-import { type Code, type Parsers, readCodeCached } from "../source";
+import { type Code, codeOf, type Parsers, readCodeCached } from "../source";
 import { type Tailwind, tailwindAt } from "../tailwind";
 import { sourceText } from "../text";
+import type { Merge } from "./merged";
 import type { JsxClass } from "./tags";
 
 /** A file the walk needs that can't be read or parsed. */
@@ -36,6 +37,8 @@ export class TailwindUnloaded extends Schema.TaggedError<TailwindUnloaded>()(
 
 /** What the stage host hands a trace (structurally trace.ts `TuneHost`). */
 export interface ProjectParts {
+  /** The source of each module the page's server makes of no file, by its name (core stage-tune `TuneAsk.sources`). */
+  made?: Readonly<Record<string, string>>;
   /** The project's own parsers for its component files. */
   parsers: () => Promise<Parsers>;
   postcss: () => Promise<CssParse | null>;
@@ -111,6 +114,12 @@ const jsxClassOf = (root: string): JsxClass => {
 export class TuneProject extends Context.Service<
   TuneProject,
   {
+    /** Module `name` that the page's server makes of no file, parsed; null for one the page sent no source of. */
+    readonly made: (name: string) => Code | null;
+    /** Each merger of the project's read so far, by what tells it from another (merger.ts), for the layer's life (one trace): null for one that can't be called. */
+    readonly mergers: Map<string, Merge | null>;
+    /** Whether a package's files are read as the project's own are (walk.ts `Component`): what a library's component does with a class it is given. The packages whose functions put classes together stay named (tables.ts). */
+    readonly packages: boolean;
     /** The project's root, absolute. */
     readonly root: string;
     /** How its JSX writes an element's class. */
@@ -149,6 +158,16 @@ export class TuneProject extends Context.Service<
         // One resolution per import and importer for the layer's life (one trace): a walk asks the same ones again and again.
         const resolved = new Map<string, Promise<string | null>>();
         return TuneProject.of({
+          made: (name) => {
+            const text = parts.made?.[name];
+            try {
+              return text === undefined ? null : codeOf(name, text, parsers);
+            } catch {
+              return null;
+            }
+          },
+          mergers: new Map(),
+          packages: false,
           root: parts.root,
           jsx: jsxClassOf(parts.root),
           read: (file) =>
@@ -178,3 +197,11 @@ export class TuneProject extends Context.Service<
       })
     );
 }
+
+/** `reads` with every package's files read as the project's own are ({@link TuneProject.packages}). */
+export const inPackages = <A>(
+  reads: Effect.Effect<A, never, TuneProject>
+): Effect.Effect<A, never, TuneProject> =>
+  Effect.flatMap(TuneProject, (project) =>
+    Effect.provideService(reads, TuneProject, { ...project, packages: true })
+  );
