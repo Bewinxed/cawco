@@ -16,6 +16,7 @@ import { realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { varOf } from "@cawco/core/css-compare";
 import type { Flow } from "@cawco/core/flow";
 import { isColorProperty, type TuneProperty } from "@cawco/core/stage-tune";
 import { baseOf } from "@cawco/core/tailwind-class";
@@ -217,7 +218,6 @@ const DECLARATION_TEXT = /\s*([\w-]+)\s*:\s*[^;{}]+?\s*(?:;|(?=\}))/gu;
 const AT_RULE = /^\s*(@[^{]+?)\s*\{/u;
 /** What ends a custom property's name in a `var()`. */
 const VAR_NAME_END = /[\s,)]/u;
-const VAR_OF = /^var\(\s*(--[\w-]+)\s*(?:,[^)]*)?\)$/u;
 const VAR_IN = /var\(\s*(--[\w-]+)/gu;
 const VALUE_PUNCTUATION = /\s*([(),/*+])\s*/gu;
 const SPACE_RUNS = /\s+/gu;
@@ -443,10 +443,6 @@ export const writtenIn = (css: string, name: string): Written[] =>
 const conditionsOf = (stack: readonly Block[]): string[] =>
   stack.flatMap((one) => ("at" in one ? [one.at] : []));
 
-/** The token a value is when it is one variable (`var(--radius-sm)`); null otherwise. */
-export const tokenOf = (value: string): string | null =>
-  value.trim().match(VAR_OF)?.[1] ?? null;
-
 /** A value as written, its importance, spacing and case set aside. */
 export const valueKey = (value: string): string =>
   value
@@ -549,7 +545,7 @@ function plainStep(
   value: string
 ): { multiplier: string; times: string } | null {
   const [, times] = baseOf(candidate).base.match(STEP_PLAIN) ?? [];
-  const alone = tokenOf(value);
+  const alone = varOf(value);
   if (!(times === "0" ? NOTHING.test(value.trim()) : times && alone)) {
     return null;
   }
@@ -928,7 +924,7 @@ const fromV4 = (system: V4System): DesignSystem => ({
       inlinedToken(system, candidate, value) ??
       multipliedToken(system, candidate, value);
     return {
-      whole: inlined ?? tokenOf(value),
+      whole: inlined ?? varOf(value),
       within: [
         ...new Set([
           ...within,

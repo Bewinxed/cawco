@@ -21,6 +21,7 @@
  * inserts, edits and deletes no rule and adds or removes no sheet.
  */
 
+import { varOf } from "@cawco/core/css-compare";
 import { FLOWS, type Flow, flowOf, isLogicalName } from "@cawco/core/flow";
 import {
   isA,
@@ -152,7 +153,6 @@ import {
   physicalOf,
   shorthandsOf,
   shownOf,
-  varOf,
 } from "./tune-cascade-names";
 import {
   type Answer,
@@ -1673,6 +1673,8 @@ interface Chosen {
   /** Each source's reach, by its key. */
   reaches: Map<string, Element[]>;
   read: Read;
+  /** What the host said a keep of its changes would refuse, by the changes as a keep sends them ({@link keepRefuses}). */
+  refuses: Map<string, Promise<TuneTraced | TuneRefusal>>;
   /** The toolchain root the host names files from. */
   root: string;
   /** The rules its values were read from, followed as the page's sheets change (tune-followed.ts). */
@@ -5753,6 +5755,7 @@ export function startTune(deps: TuneDeps) {
       behind: false,
       candidates: new Map(),
       demoted: new Map(),
+      refuses: new Map(),
       edited: false,
       edits: [],
       elsewhere: Promise.resolve(),
@@ -9329,6 +9332,7 @@ export function startTune(deps: TuneDeps) {
       id,
       failed: [],
       moves: null,
+      refused: [],
       still: [],
     } satisfies TunePreviewed);
 
@@ -9343,6 +9347,7 @@ export function startTune(deps: TuneDeps) {
       id,
       failed: changes.map((_, change) => ({ change, words: why })),
       moves: null,
+      refused: [],
       still: [],
     } satisfies TunePreviewed);
   };
@@ -9714,6 +9719,54 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
+  /** The step a Remove is written as where it isn't its own: the runner-up's class, added on the line (core `TuneRemoval.step`). */
+  const writtenStep = (source: TuneSource | TuneRemoval): string | null =>
+    ("step" in source && source.step) || null;
+
+  /**
+   * Each of `changes` a keep of them all wouldn't write, with why, asked of
+   * the host by the keep's own steps ({@link TuneAsk.writes}): the offer was
+   * made of the element alone, and a change may be one its file can't take,
+   * or can't stand with another that waits. Asked once of the same changes;
+   * none where the host doesn't say, and Keep's own answer tells.
+   */
+  const keepRefuses = async (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Promise<TunePreviewed["refused"]> => {
+    const written = changes.flatMap((change, at) => {
+      const p = partAtOf(one, change);
+      const removed = isRemoveStep(change.step);
+      const offered = removed
+        ? removeOfferOf(one, p, change.scope)
+        : changeOfferOf(one, p, change.scope);
+      const source = offered?.sources[change.source];
+      if (!(offered && offered.kind !== "agent" && source?.plan)) {
+        return [];
+      }
+      return [
+        { at, plan: source.plan, step: writtenStep(source) ?? change.step },
+      ];
+    });
+    if (written.length === 0 || !one.ask) {
+      return [];
+    }
+    const asked = written.map(({ plan, step }) => ({ plan, step }));
+    const key = JSON.stringify(asked);
+    const answer =
+      one.refuses.get(key) ?? traceOf({ ...one.ask, writes: asked });
+    one.refuses.set(key, answer);
+    const said = await answer;
+    if ("code" in said) {
+      one.refuses.delete(key);
+      return [];
+    }
+    return written.flatMap(({ at }, n) => {
+      const why = said.writes?.[n];
+      return why ? [{ change: at, words: why }] : [];
+    });
+  };
+
   /**
    * The page's answer to a drawing, read once it has settled: the glide
    * that eases it in has ended, and the page has drawn the frame after it,
@@ -9730,6 +9783,8 @@ export function startTune(deps: TuneDeps) {
     { failed, proofs }: Pick<Drawing, "failed" | "proofs">
   ): Promise<void> => {
     const live = () => held.get(one.id)?.ask === ask;
+    // Asked as the step is drawn: the answer is on its way while the drawing settles.
+    const refusing = keepRefuses(one, changes);
     if (!(await glided(live))) {
       return;
     }
@@ -9740,6 +9795,7 @@ export function startTune(deps: TuneDeps) {
       failed.length > 0
         ? null
         : await sliced(movesSteps(one, changes), live, frames.settled);
+    const refused = await refusing;
     if (!live()) {
       return;
     }
@@ -9748,6 +9804,7 @@ export function startTune(deps: TuneDeps) {
       id: one.id,
       failed,
       moves,
+      refused,
       still: stillNow(one, changes),
     } satisfies TunePreviewed);
   };

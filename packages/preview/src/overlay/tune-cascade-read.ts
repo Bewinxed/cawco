@@ -29,6 +29,7 @@
  * 9. Unmark.
  */
 
+import { varOf } from "@cawco/core/css-compare";
 import { FLOWS, type Flow, flowOf } from "@cawco/core/flow";
 import { isA } from "@cawco/core/realm";
 import { debtsOf } from "./listener-debts";
@@ -63,7 +64,6 @@ import {
   probeOf,
   shownOf,
   TRIAL,
-  varOf,
 } from "./tune-cascade-names";
 import { safeMatch, selectorHasClass } from "./tune-cascade-selectors";
 import { Containers } from "./tune-container";

@@ -206,11 +206,6 @@ export const writtenName = (
   shorthandsOf(longhand).find((one) => style.getPropertyValue(one) !== "") ??
   longhand;
 
-/** A value that is exactly one `var()`: its custom property's name. */
-const VAR_ONLY = /^var\(\s*(--[^\s,()]+)\s*(?:,[\s\S]*)?\)$/u;
-export const varOf = (text: string): string | null =>
-  text.trim().match(VAR_ONLY)?.[1] ?? null;
-
 /** How many copies of this reader a window's scripts have brought, in the global registry, where each counts itself in. */
 const COPIES = Symbol.for("cawco.tune.copies");
 const counted = window as Window & { [COPIES]?: number };

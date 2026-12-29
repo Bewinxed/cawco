@@ -14,6 +14,7 @@
  * it stands written.
  */
 
+import { varOf } from "@cawco/core/css-compare";
 import { FLOWS, type Flow, isLogicalName } from "@cawco/core/flow";
 import { styleOf } from "@cawco/core/realm";
 import {
@@ -32,12 +33,7 @@ import {
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { flatParent } from "./tune-cascade";
-import {
-  logicalNamesOf,
-  shorthandsOf,
-  shownOf,
-  varOf,
-} from "./tune-cascade-names";
+import { logicalNamesOf, shorthandsOf, shownOf } from "./tune-cascade-names";
 import type { Answer } from "./tune-cascade-read";
 import type { Holds } from "./tune-holds";
 import { declareOn, measureNodeIn } from "./tune-outside";

@@ -115,3 +115,26 @@ export function topLevel(text: string, by: " " | ","): string[] {
   out.push(text.slice(from));
   return out.map((one) => one.trim()).filter(Boolean);
 }
+
+const VAR_OPEN = /^var\(\s*(--[^\s,()]+)\s*[,)]/iu;
+
+/** The custom property a value is, where it is one `var()` and nothing else, whatever its fallback (`var(--a, calc(1px))`); null for any other: `var(--a, 4px) var(--b)` is two values. */
+export function varOf(value: string): string | null {
+  const text = value.trim();
+  const name = VAR_OPEN.exec(text)?.[1];
+  if (name === undefined) {
+    return null;
+  }
+  let depth = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    if (text[at] === "(") {
+      depth += 1;
+    } else if (text[at] === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return at === text.length - 1 ? name : null;
+      }
+    }
+  }
+  return null;
+}

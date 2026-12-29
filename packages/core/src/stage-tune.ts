@@ -472,6 +472,8 @@ const ASK = object({
   utilities: nullable(string()),
   /** The custom properties some rule of the page reads (`var(--x)`), each with the properties of the declarations that read it: a class setting one that a declaration of another property reads sets more than its property (plan 3.6). */
   reads: optional(record(string(), array(string()))),
+  /** Changes as a keep would send them, asked what it would refuse of them, nothing written, in place of a trace. The answer is the trace's `writes`. */
+  writes: optional(array(object({ plan: string(), step: string() }))),
   /** The order a change's write leaves asked of ({@link ORDERS}), in place of a trace. */
   orders: optional(ORDERS),
   /** Which elements take a write ({@link TAKES}), in place of a trace. */
@@ -949,6 +951,8 @@ const TRACED = object({
       })
     )
   ),
+  /** For an ask of `writes`: for each of its changes, why a keep of them all wouldn't write it; null for one it would. */
+  writes: optional(array(nullable(string()))),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
   /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; `alike` for a library's element whose component's source can't be read, at a use that gives no class to know its takers by: the chosen one is taken for its use's on that same footing, and so is the one standing where it does; null where that can't be told. */
@@ -1398,6 +1402,8 @@ export interface TunePreviewed {
    * an element it may move can't be read.
    */
   moves: number | null;
+  /** Each change drawn that a keep of them all wouldn't write, by its place in the ask, and why: the agent's, however its offer reads. */
+  refused: { change: number; words: string }[];
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];
 }
@@ -1749,6 +1755,7 @@ export const tunePreviewedOf = readAs<TunePreviewed>(
     id: string(),
     failed: array(object({ change: number(), words: string() })),
     moves: nullable(number()),
+    refused: array(object({ change: number(), words: string() })),
     still: array(number()),
   })
 );

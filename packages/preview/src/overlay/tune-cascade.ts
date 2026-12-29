@@ -58,6 +58,7 @@
  *    copy, and the media a layer was first declared under.
  */
 
+import { varOf } from "@cawco/core/css-compare";
 import { FLOWS, type Flow, flowOf } from "@cawco/core/flow";
 import { isA } from "@cawco/core/realm";
 import { isFamilyStep } from "@cawco/core/stage-tune";
@@ -84,7 +85,6 @@ import {
   standOf,
   TRIAL,
   tagKey,
-  varOf,
   writtenName,
 } from "./tune-cascade-names";
 import {

@@ -20,7 +20,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
-import { sameCondition, sameSelector } from "@cawco/core/css-compare";
+import { sameCondition, sameSelector, varOf } from "@cawco/core/css-compare";
 import type { Flow } from "@cawco/core/flow";
 import {
   arbitraryClassOf,
@@ -211,7 +211,6 @@ import {
   type Tailwind,
   tailwindAt,
   themeValueOf,
-  tokenOf,
   underVariants,
   valueKey,
   variantsBefore,
@@ -228,6 +227,7 @@ import { sourceText } from "./text";
 import { variantsPlaced } from "./variants";
 import { placedVueCalls } from "./vue-uses";
 import { givenByEach, movedElsewhere } from "./widths";
+import { writesRefused } from "./write";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
 export interface TuneHost {
@@ -1895,14 +1895,12 @@ function tokenSet(
 ): string | null {
   if (setter.kind === "class") {
     return setter.written.property === "font"
-      ? tokenOf(
-          fontSizePart(setter.written.value)?.text ?? setter.written.value
-        )
+      ? varOf(fontSizePart(setter.written.value)?.text ?? setter.written.value)
       : setter.reads;
   }
   if (setter.kind === "rule") {
     const spot = valueSpot(setter.found, winner, flow, "");
-    return spot.kind === "in" ? tokenOf(spot.text) : null;
+    return spot.kind === "in" ? varOf(spot.text) : null;
   }
   return null;
 }
@@ -2178,7 +2176,11 @@ function keepable(ctx: Ctx, source: TuneSource): TuneSource | Unkept {
     return place;
   }
   const checks = Object.keys(plan.keys).map(
-    (step) => [step, stepCheck(ctx.host.root, plan, step, ctx.tw)] as const
+    (step) =>
+      [
+        step,
+        stepCheck({ css: ctx.css, root: ctx.host.root }, plan, step, ctx.tw),
+      ] as const
   );
   const writes = new Set(
     checks.flatMap(([step, check]) => ("code" in check ? [] : [step]))
@@ -3250,7 +3252,12 @@ function runnerUpRemoval(part: Part): RemoveScoped | null {
     };
   }
   const check = plan
-    ? stepCheck(part.ctx.host.root, plan, made.step, part.ctx.tw)
+    ? stepCheck(
+        { css: part.ctx.css, root: part.ctx.host.root },
+        plan,
+        made.step,
+        part.ctx.tw
+      )
     : null;
   if (!check || "code" in check) {
     return null;
@@ -3293,8 +3300,7 @@ function ruleRunnerUp(
     return read === UNSERVED ? null : read;
   });
   // The token its value is, or the one its class serves it from (a v3 theme value is no variable).
-  const token =
-    tokenOf(value) ?? served.find((one) => one?.reads)?.reads ?? null;
+  const token = varOf(value) ?? served.find((one) => one?.reads)?.reads ?? null;
   const step = part.steps.find((one) => one.token === token);
   if (step) {
     const keys = lineKeys({ ...part, steps: [step] }, part.band);
@@ -3337,7 +3343,7 @@ function runnerUpStep(
   made: string,
   value: string
 ): string {
-  const token = tokenOf(value);
+  const token = varOf(value);
   const step =
     part.steps.find((one) => one.token === token) ??
     part.steps.find((one) => readsStep(tw, made, one.token));
@@ -6832,13 +6838,16 @@ const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
   now: Date.now(),
 });
 
-/** What is asked in place of a trace: an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, what CSS Modules serve their classes as; null for a trace. */
+/** What is asked in place of a trace: what a keep would refuse, an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, what CSS Modules serve their classes as; null for a trace. */
 async function askedAside(
   host: TuneHost,
   asked: TuneAsk,
   reader: Reader,
   parsers: Parsers
 ): Promise<Partial<TuneTraced> | null> {
+  if (asked.writes) {
+    return { writes: await writesRefused(host.root, asked.writes) };
+  }
   if (asked.orders) {
     const tw = await tailwindOf(host, asked);
     const { lists } = asked.orders;

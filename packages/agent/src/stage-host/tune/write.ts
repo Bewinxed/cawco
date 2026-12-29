@@ -30,7 +30,6 @@
 import { relative, resolve } from "node:path";
 import { DIRECTIONS, type Flow } from "@cawco/core/flow";
 import {
-  isColorProperty,
   isRemoveStep,
   longhandOf,
   planKeyOf,
@@ -81,12 +80,7 @@ import {
   type FileRead,
   type Readers,
 } from "./reading";
-import {
-  givesLonghand,
-  isCustomProperty,
-  longhandsOf,
-  movedBeside,
-} from "./shorthand";
+import { givesLonghand, longhandsOf } from "./shorthand";
 import {
   lineRead,
   stretchSince,
@@ -155,7 +149,6 @@ const SPACES = /\s+/u;
 /** What parts a declaration written after another from it. */
 /** What parts a step's write from the declaration or the `style:` directive it goes beside. */
 const PARTED = /^\s*;?\s*/u;
-const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
 
 /** Why a kept change can't be written, with the pin the agent gets in its place. */
 const refused = (
@@ -330,72 +323,6 @@ const refusedAll = (one: Checked, code: string, said: string): Refusal[] =>
     change: change.index,
     refusal: refused(code, said, change.pin),
   }));
-
-/** A value of the property's own kind, read in place of a step's `var()` when the write's declaration is read by its grammar: the step's token is on the property's scale, so it stands for one such value. */
-const probeOf = (plan: TunePlan): string =>
-  isColorProperty(plan.property) ? "#010203" : "1px";
-
-/**
- * Why a write in or beside a declaration (`at`'s `declared`, one of the
- * places `plan` writes) can't be kept: every longhand of every declaration
- * it touches is read before and after, and one it wasn't offered for moves;
- * or the value it lands in can't be read part by part. Null where only what
- * it was offered moves, and for a write that lands in no declaration (a
- * class).
- */
-function movesUnoffered(
-  plan: TunePlan,
-  at: TunePlanned,
-  made: string,
-  key: string,
-  css: CssParse
-): { code: string; said: string } | null {
-  const inside = at.declared;
-  if (!inside) {
-    return null;
-  }
-  // A variable is what a write at it is for (`--card-pad`), whole; else the sides' longhands.
-  const offered = isCustomProperty(inside.name)
-    ? [inside.name]
-    : plan.sides.map((side) => longhandOf(plan.property, side));
-  const value = inside.text.replace(IMPORTANT_TAIL, "");
-  const code = `${inside.name}: ${value.trim()}`;
-  const from = at.start - inside.start;
-  const to = at.end - inside.start;
-  if (at.end > at.start) {
-    // Into the declaration's value: its longhands read before and after.
-    if (from < 0 || to > value.length) {
-      return { code: "unread-value", said: words.unreadValue(code) };
-    }
-    const step = key.startsWith("var(")
-      ? made.replaceAll(key, probeOf(plan))
-      : made;
-    const after = `${value.slice(0, from)}${step}${value.slice(to)}`;
-    const moved = movedBeside(inside.name, value, after, offered, plan.flow);
-    if (moved === null) {
-      return { code: "unread-value", said: words.unreadValue(code) };
-    }
-    return moved.length > 0
-      ? { code: "moves", said: words.movesBeside(code, moved) }
-      : null;
-  }
-  // Beside it, or a rule after it: each declaration written sets only what was offered.
-  const names = (declaredIn(css, made) ?? []).map(({ name }) => name);
-  if (names.length === 0) {
-    return { code: "unread-value", said: words.unreadValue(made.trim()) };
-  }
-  const want = new Set(offered);
-  const moved = [
-    ...new Set(
-      names.flatMap((name) =>
-        longhandsOf(name, plan.flow).filter((one) => !want.has(one))
-      )
-    ),
-  ];
-  return moved.length > 0
-    ? { code: "moves", said: words.movesBeside(made.trim(), moved) }
-    : null;
-}
 
 /** What stands for a step's text while what is written round it is read. */
 const STEP_HELD = "cawco-step";
@@ -601,24 +528,18 @@ async function checkedStep(
   const tw = plan.tailwind
     ? await tailwindAt(root, resolve(root, plan.tailwind)).catch(() => null)
     : null;
-  const read = stepCheck(root, plan, change.step, tw);
+  const { css } = await readersOf(root);
+  const read = stepCheck({ css, root }, plan, change.step, tw);
   const pin = stepPin(plan, read.key ?? change.step);
   if ("code" in read) {
     return { change: index, refusal: refused(read.code, read.said, pin) };
   }
   const { key } = read;
-  const { css } = await readersOf(root);
   const places: TunePlanned[] = [plan, ...(plan.also ?? [])];
   const edits = places.map((at) => ({
     at,
     made: at.write.replaceAll("{step}", key),
   }));
-  for (const { at, made } of edits) {
-    const moves = movesUnoffered(plan, at, made, key, css);
-    if (moves) {
-      return { change: index, refusal: refused(moves.code, moves.said, pin) };
-    }
-  }
   return {
     abs,
     checked: {
@@ -1183,76 +1104,105 @@ const placeOfWrite = (
   { edits: [edit] }: Checked
 ): string => (edit ? placeAt(abs, file, edit.spot) : file);
 
-/** A file's writes made, on its text as it stands when it lands (made again on another writer's newer text), each refused that would leave it other than it means. */
+/** A file's writes on its text as it stands: the text, what they make of it (null where its own parser doesn't read it), and those refused, with why. */
+interface Landing {
+  made: ReturnType<typeof spliced> | null;
+  refused: Refusal[];
+  text: string;
+  /** Those that stand. */
+  writes: Checked[];
+}
+
+/** The writes `asked` of file `abs` as they would land on it now, nothing written: each refused whose place has changed, that would leave the file other than it means, or that can't stand with one asked before it. */
+function landing(
+  readers: Readers,
+  abs: string,
+  file: string,
+  asked: readonly Checked[]
+): Landing {
+  const text = sourceText(abs);
+  const breaks = (one: Checked, said: string): Refusal[] =>
+    refusedAll(one, "breaks", words.breaks(file, said));
+  const now = writesNow(abs, text, asked, readers.parsers);
+  const stale = now.stale.flatMap((one) =>
+    refusedAll(one, "changed", words.changed(placeOfWrite(abs, file, one)))
+  );
+  const read = readText(readers, abs, text);
+  if ("why" in read) {
+    // Nothing written in a file its own parser doesn't read can be read back.
+    return {
+      made: null,
+      refused: [
+        ...stale,
+        ...now.writes.flatMap((one) => breaks(one, read.why)),
+      ],
+      text,
+      writes: [],
+    };
+  }
+  const broken = breaking(readers, abs, file, read, now.writes);
+  const writes = now.writes.filter((one) => !broken.has(one));
+  const made = spliced(file, read, writes);
+  return {
+    made,
+    refused: [
+      ...stale,
+      ...[...broken].flatMap(([one, said]) => breaks(one, said)),
+      ...made.clash.flatMap((one) =>
+        refusedAll(
+          one,
+          "clash",
+          words.removeClash(placeOfWrite(abs, file, one))
+        )
+      ),
+    ],
+    text,
+    writes,
+  };
+}
+
+/** A file's writes made, on its text as it stands when it lands (made again on another writer's newer text), each refused that would leave it other than it means ({@link landing}). */
 async function writtenFile(
   root: string,
   abs: string,
-  asked: Checked[]
+  asked: readonly Checked[]
 ): Promise<{ refused: Refusal[]; tuned: TuneWrote[] }> {
   const file = relative(root, abs);
-  const broke: Refusal[] = [];
   const readers = await readersOf(root);
-  const refuse = (one: Checked, said: string): void => {
-    broke.push(...refusedAll(one, "breaks", words.breaks(file, said)));
-  };
-  let writes = asked;
-  for (let tries = 0; tries < WRITE_TRIES; tries += 1) {
-    const text = sourceText(abs);
-    const now = writesNow(abs, text, writes, readers.parsers);
-    broke.push(
-      ...now.stale.flatMap((one) =>
-        refusedAll(one, "changed", words.changed(placeOfWrite(abs, file, one)))
-      )
-    );
-    ({ writes } = now);
-    const read = readText(readers, abs, text);
-    if ("why" in read) {
-      // Nothing written in a file its own parser doesn't read can be read back.
-      for (const one of writes) {
-        refuse(one, read.why);
-      }
-      return { tuned: [], refused: broke };
+  for (let tries = 1; ; tries += 1) {
+    const {
+      made,
+      refused: no,
+      text,
+      writes,
+    } = landing(readers, abs, file, asked);
+    if (!made) {
+      return { tuned: [], refused: no };
     }
-    const breaks = breaking(readers, abs, file, read, writes);
-    for (const [one, said] of breaks) {
-      refuse(one, said);
-    }
-    writes = writes.filter((one) => !breaks.has(one));
-    const { clash, edits, out, wrote } = spliced(file, read, writes);
+    const { edits, out, wrote } = made;
     // Before the file changes: a dev server stamps its update no earlier.
     const at = Date.now();
-    if (!writeSource(abs, text, out)) {
-      continue;
+    if (writeSource(abs, text, out)) {
+      writtenSince(
+        abs,
+        text,
+        out,
+        edits.map(({ edit }) => edit)
+      );
+      return { tuned: wrote.map((one) => ({ ...one, at })), refused: no };
     }
-    writtenSince(
-      abs,
-      text,
-      out,
-      edits.map(({ edit }) => edit)
-    );
-    return {
-      tuned: wrote.map((one) => ({ ...one, at })),
-      refused: [
-        ...broke,
-        ...clash.flatMap((one) =>
-          refusedAll(
-            one,
-            "clash",
-            words.removeClash(placeOfWrite(abs, file, one))
-          )
-        ),
-      ],
-    };
+    if (tries === WRITE_TRIES) {
+      return {
+        tuned: [],
+        refused: [
+          ...no,
+          ...writes.flatMap((one) =>
+            refusedAll(one, "kept-changing", words.keptChanging(file))
+          ),
+        ],
+      };
+    }
   }
-  return {
-    tuned: [],
-    refused: [
-      ...broke,
-      ...writes.flatMap((one) =>
-        refusedAll(one, "kept-changing", words.keptChanging(file))
-      ),
-    ],
-  };
 }
 
 /** Where a write to put back stands, as its file is followed from there: the text it wrote alone, as a later keep may have written beside it; in a text this process never read, by the text round it too, which names one place. */
@@ -1788,4 +1738,23 @@ export async function tuneWritten(
     refusals.push(...done.refused);
   }
   return { tuned, refused: refusals.sort((a, b) => a.change - b.change) };
+}
+
+/** Why a keep of `changes` wouldn't write each of them, asked by the keep's own steps with nothing written; null for one it would. So the page says before Keep what Keep will do. */
+export async function writesRefused(
+  root: string,
+  changes: TuneKeep["changes"]
+): Promise<(string | null)[]> {
+  const { byFile, refusals } = await checkedWrites(root, changes);
+  const readers = await readersOf(root);
+  const all = [
+    ...refusals,
+    ...[...byFile].flatMap(
+      ([abs, writes]) =>
+        landing(readers, abs, relative(root, abs), writes).refused
+    ),
+  ];
+  return changes.map(
+    (_, at) => all.find(({ change }) => change === at)?.refusal.words ?? null
+  );
 }

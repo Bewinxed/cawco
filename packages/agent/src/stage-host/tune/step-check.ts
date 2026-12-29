@@ -13,6 +13,7 @@
 
 import { resolve } from "node:path";
 import {
+  isColorProperty,
   isManualStep,
   longhandOf,
   manualValueOf,
@@ -21,19 +22,29 @@ import {
   planWritesCssValue,
   SCALE_OF,
   type TunePlan,
+  type TunePlanned,
   type TuneScale,
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { COMPONENT_FILE, STYLESHEET } from "@cawco/core/tune-files";
 import { tuneWords as words } from "@cawco/core/words/tune";
+import type { CssParse } from "./css-source";
+import { declaredIn } from "./reading";
 import { type Step, stepCss, stepsOf } from "./scale";
-import { givesLonghand } from "./shorthand";
+import {
+  givesLonghand,
+  isCustomProperty,
+  isSubstituted,
+  longhandsOf,
+  movedBeside,
+} from "./shorthand";
 import { readsStep, type Tailwind, writtenBy } from "./tailwind";
 
 /** Whether a written change may span lines in `file`: a stylesheet's rule under a band, a component's style block. */
 const takesLines = (file: string): boolean =>
   STYLESHEET.test(file) || COMPONENT_FILE.test(file);
 const SPACES = /\s+/u;
+const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
 
 /** A step's text as its plan writes it, or why it can't be written. */
 export type StepCheck =
@@ -118,14 +129,75 @@ function offScaleProblem(
     : { code: "no-class", said: words.noClass(key) };
 }
 
+/** A value of the property's own kind, read in place of a step's `var()` when the write's declaration is read by its grammar: the step's token is on the property's scale, so it stands for one such value. */
+const probeOf = (plan: TunePlan): string =>
+  isColorProperty(plan.property) ? "#010203" : "1px";
+
 /**
- * Step `step` as `plan` writes it, or why it can't be written, each cause
- * named: the plan has no place for the step; the text spans lines in a file
- * that takes one-line changes only; the step is off the scale, or its text
- * doesn't give it; a value typed by hand isn't the property's, or names no
- * class Tailwind makes.
+ * Why a write in or beside a declaration (`at`'s `declared`, one of the
+ * places `plan` writes) can't be kept: every longhand of every declaration
+ * it touches is read before and after, and one it wasn't offered for moves;
+ * or the value it lands in can't be read part by part. Null where only what
+ * it was offered moves, and for a write that lands in no declaration (a
+ * class).
  */
-export function stepCheck(
+function movesUnoffered(
+  plan: TunePlan,
+  at: TunePlanned,
+  made: string,
+  key: string,
+  css: CssParse
+): { code: string; said: string } | null {
+  const inside = at.declared;
+  if (!inside) {
+    return null;
+  }
+  // A variable is what a write at it is for (`--card-pad`), whole; else the sides' longhands.
+  const offered = isCustomProperty(inside.name)
+    ? [inside.name]
+    : plan.sides.map((side) => longhandOf(plan.property, side));
+  const value = inside.text.replace(IMPORTANT_TAIL, "");
+  const code = `${inside.name}: ${value.trim()}`;
+  const from = at.start - inside.start;
+  const to = at.end - inside.start;
+  if (at.end > at.start) {
+    // Into the declaration's value: its longhands read before and after.
+    if (from < 0 || to > value.length) {
+      return { code: "unread-value", said: words.unreadValue(code) };
+    }
+    // A step that is a `var()` alone is one value of its property's, whatever else a `var()` may be.
+    const step = isSubstituted(key)
+      ? made.replaceAll(key, probeOf(plan))
+      : made;
+    const after = `${value.slice(0, from)}${step}${value.slice(to)}`;
+    const moved = movedBeside(inside.name, value, after, offered, plan.flow);
+    if (moved === null) {
+      return { code: "unread-value", said: words.unreadValue(code) };
+    }
+    return moved.length > 0
+      ? { code: "moves", said: words.movesBeside(code, moved) }
+      : null;
+  }
+  // Beside it, or a rule after it: each declaration written sets only what was offered.
+  const names = (declaredIn(css, made) ?? []).map(({ name }) => name);
+  if (names.length === 0) {
+    return { code: "unread-value", said: words.unreadValue(made.trim()) };
+  }
+  const want = new Set(offered);
+  const moved = [
+    ...new Set(
+      names.flatMap((name) =>
+        longhandsOf(name, plan.flow).filter((one) => !want.has(one))
+      )
+    ),
+  ];
+  return moved.length > 0
+    ? { code: "moves", said: words.movesBeside(made.trim(), moved) }
+    : null;
+}
+
+/** Step `step` as `plan` writes it, or why it is no text of the plan's or its text doesn't give it. */
+function stepMade(
   root: string,
   plan: TunePlan,
   step: string,
@@ -167,4 +239,32 @@ export function stepCheck(
   return writesStep(key, onStep, tw)
     ? { key, made }
     : { code: "not-the-step", key, said: words.notTheStep(key, step) };
+}
+
+/**
+ * Step `step` as `plan` writes it, or why it can't be written, each cause
+ * named: the plan has no place for the step; the text spans lines in a file
+ * that takes one-line changes only; the step is off the scale, or its text
+ * doesn't give it; a value typed by hand isn't the property's, or names no
+ * class Tailwind makes; written in a declaration, or beside it, it moves
+ * more than the plan is for.
+ */
+export function stepCheck(
+  host: { css: CssParse; root: string },
+  plan: TunePlan,
+  step: string,
+  tw: Tailwind | null
+): StepCheck {
+  const said = stepMade(host.root, plan, step, tw);
+  if ("code" in said) {
+    return said;
+  }
+  for (const at of [plan, ...(plan.also ?? [])]) {
+    const made = at.write.replaceAll("{step}", said.key);
+    const moves = movesUnoffered(plan, at, made, said.key, host.css);
+    if (moves) {
+      return { ...moves, key: said.key };
+    }
+  }
+  return said;
 }

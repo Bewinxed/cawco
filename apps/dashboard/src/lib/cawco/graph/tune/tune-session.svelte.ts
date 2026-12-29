@@ -117,6 +117,8 @@ interface Held {
   moved: { count: number | null; of: string } | null;
   /** Each field handed to the agent, by the change it waits on: in progress until the page reads the edit. */
   pending: Partial<Record<FieldKey, string>>;
+  /** Why a keep of the changes that wait wouldn't write one of them, by {@link stillKey}, as the host said once they were drawn: the agent's, whatever its offer. */
+  refused: ReadonlyMap<string, string>;
   scope: TuneScope;
   selection: TuneSelection;
   /** The place each part writes where its offer lists several (`places`), by {@link partKey}. */
@@ -280,10 +282,6 @@ const waitingPast = (
 const writesOver = (now: TuneChange, was: TuneChange): boolean =>
   now.property === was.property &&
   now.sides.some((side) => was.sides.includes(side));
-
-/** The part a change made for a keep is of: its element, field and sides. */
-const partOf = ({ at, change, key }: Keeping): string =>
-  [at, key, change.sides.join()].join("\0");
 
 const PX_FRACTION = /(-?\d*\.\d+)px/gu;
 const PX_END = /px$/u;
@@ -670,14 +668,42 @@ const keptOf = (group: readonly Keeping[]): Check["kept"] =>
 const propertyWords = (property: TuneProperty): string =>
   tuneFaceWords.properties[property] ?? property;
 
-/** A change as the panel names it, by the sides it is of: `Padding right`. */
+/** Sides as words: `top and bottom`. */
+const AND = new Intl.ListFormat("en", { type: "conjunction" });
+
+/** A change as the panel names it, by the sides it is of: `Padding top and bottom`. */
 const sidesWords = ({ property, sides }: TuneChange): string =>
   [
     propertyWords(property),
-    ...sidesInOrder(property, sides)
-      .filter((side) => side !== "all")
-      .map((side) => tuneFaceWords.sideNames[side].toLowerCase()),
-  ].join(" ");
+    AND.format(
+      sidesInOrder(property, sides)
+        .filter((side) => side !== "all")
+        .map((side) => tuneFaceWords.sideNames[side].toLowerCase())
+    ),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+/** The changes that go to the agent as a keep's status says them: each field with its sides, and why; the parts of one that go for one reason said once. */
+const handedSaid = (why: ReadonlyMap<Keeping, string>): string[] => {
+  const groups = new Map<string, { of: TuneChange[]; said: string }>();
+  for (const [{ at, change, key }, said] of why) {
+    const id = [at, key, said].join("\0");
+    const { of } = groups.get(id) ?? { of: [] };
+    groups.set(id, { of: [...of, change], said });
+  }
+  return [...groups.values()].flatMap(({ of, said }) => {
+    const [first] = of;
+    return first
+      ? [
+          tuneFaceWords.handed(
+            sidesWords({ ...first, sides: of.flatMap(({ sides }) => sides) }),
+            said
+          ),
+        ]
+      : [];
+  });
+};
 
 /** The kept change of `check` a page's answer is of: its property, step and sides. */
 const keptFor = (
@@ -914,7 +940,9 @@ export class TuneSession {
     const waits = ({ fields }: Held) => Object.keys(fields).length > 0;
     this.held = Object.fromEntries(
       before.flatMap(([at, one]) =>
-        again && waits(one) ? [[at, { ...one, failed: {}, moved: null }]] : []
+        again && waits(one)
+          ? [[at, { ...one, failed: {}, moved: null, refused: new Map() }]]
+          : []
       )
     );
     if (again) {
@@ -1268,6 +1296,7 @@ export class TuneSession {
       sources: chose?.sources ?? {},
       failed: {},
       moved: null,
+      refused: new Map(),
       pending: was?.pending ?? {},
       still: new Set(),
       alike: {},
@@ -1287,7 +1316,7 @@ export class TuneSession {
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
-  #previewed({ ask, failed, id, moves, still }: TunePreviewed) {
+  #previewed({ ask, failed, id, moves, refused, still }: TunePreviewed) {
     const entry = Object.entries(this.held).find(
       ([, each]) => each.selection.id === id
     );
@@ -1305,6 +1334,13 @@ export class TuneSession {
         words[key] = miss.words;
       }
     }
+    const agents = new Map(
+      refused.flatMap(({ change, words: why }) => {
+        const key = drawn.keys[change];
+        const made = drawn.changes[change];
+        return key && made ? [[stillKey(key, made), why] as const] : [];
+      })
+    );
     // A step only pointed at in another field is drawn too: what waits moves what it did.
     const counts = drawn.of === this.#waiting(one);
     const moved = counts ? { count: moves, of: drawn.of } : one.moved;
@@ -1339,6 +1375,7 @@ export class TuneSession {
         failed: words,
         fields,
         moved,
+        refused: agents,
         still: shown.length > 0 ? alike : one.still,
         alike: { ...one.alike, ...letGo },
       },
@@ -1462,8 +1499,16 @@ export class TuneSession {
         continue;
       }
       const { offer, source } = found;
+      const refused =
+        mine === undefined
+          ? undefined
+          : one.refused.get(stillKey(key, { sides: part.sides, step: mine }));
+      const { kind, why } =
+        refused === undefined
+          ? offer
+          : { kind: "agent" as const, why: refused };
       if (index === 0) {
-        change = { ...change, kind: offer.kind, why: offer.why };
+        change = { ...change, kind, why };
       }
       if (part === listed) {
         change = {
@@ -1482,10 +1527,10 @@ export class TuneSession {
         kind:
           mine !== undefined && this.#takesNothing(one, key, part, found, mine)
             ? "still"
-            : offer.kind,
+            : kind,
         rebuild: rebuildSaid(source.rebuild),
         sides: part.sides,
-        why: offer.why,
+        why,
       });
       writable.push(new Set(source.steps));
       still.push(new Set(source.still));
@@ -1684,13 +1729,17 @@ export class TuneSession {
       const left = emptied.find(({ spans }) =>
         spans.some((span) => own.has(spanKeyOf(span)))
       );
-      return left
-        ? {
-            ...each,
-            kind: "agent" as const,
-            why: tuneWords.removeEmpties(left.name),
-          }
-        : { ...each, kind: each.offer.kind, why: each.offer.why };
+      const { sides } = each.part;
+      const step =
+        each.goes.length === sides.length
+          ? removeStep()
+          : removeStep(each.goes);
+      const why = left
+        ? tuneWords.removeEmpties(left.name)
+        : one.refused.get(stillKey(key, { sides, step }));
+      return why === undefined
+        ? { ...each, kind: each.offer.kind, why: each.offer.why }
+        : { ...each, kind: "agent" as const, why };
     });
   }
 
@@ -1905,7 +1954,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       Object.entries(this.held).map(([at, one]) => [
         at,
-        { ...one, fields: {}, failed: {}, alike: {} },
+        { ...one, fields: {}, failed: {}, refused: new Map(), alike: {} },
       ])
     );
     this.pointing = null;
@@ -1923,7 +1972,7 @@ export class TuneSession {
     }
     this.held = {
       ...this.held,
-      [at]: { ...one, scope, failed: {}, alike: {} },
+      [at]: { ...one, scope, failed: {}, refused: new Map(), alike: {} },
     };
     this.#preview(at);
     this.#mark();
@@ -2047,7 +2096,7 @@ export class TuneSession {
     if (pointed) {
       fields[pointed.key] = pointed.step;
     }
-    return Object.entries(fields).flatMap(([name, step]) => {
+    const made = Object.entries(fields).flatMap(([name, step]) => {
       const key = name as FieldKey;
       if (step === undefined) {
         return [];
@@ -2080,6 +2129,12 @@ export class TuneSession {
           },
         ];
       });
+    });
+    return made.map((each) => {
+      const why = one.refused.get(stillKey(each.key, each.change));
+      return why === undefined
+        ? each
+        : { ...each, kind: "agent" as const, rebuild: null, why };
     });
   }
 
@@ -2378,9 +2433,7 @@ export class TuneSession {
     if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
       this.status = {
         kind: "asked",
-        words: tuneFaceWords.asked(
-          [...why].map(([one, said]) => this.#handedSaid(one, said))
-        ),
+        words: tuneFaceWords.asked(handedSaid(why)),
       };
     }
   }
@@ -2586,14 +2639,9 @@ export class TuneSession {
     const since = Date.now();
     const writing = keeping.filter((one) => one.kind !== "agent" && one.plan);
     const handed = keeping.filter((one) => !writing.includes(one));
-    // Why each change the agent gets goes to it, where the face didn't say so as Keep was pressed: its offer turned while the keep waited, or the hub refuses its write (its line changed since the pick).
-    const agents = new Set(
-      offered.filter((one) => one.kind === "agent").map(partOf)
-    );
+    // Why each change the agent gets goes to it: its offer's own reason, or the hub's, which refuses its write (its line changed since it was drawn).
     const why = new Map(
-      handed
-        .filter((one) => one.why && !agents.has(partOf(one)))
-        .map((one) => [one, one.why])
+      handed.filter((one) => one.why).map((one) => [one, one.why])
     );
     // The page told first, and heard: its check is made on the page as it stood before the write, and a dev server that reloads the page for it (Next) has it read the files once they land.
     const told = this.#tellKept(writing, since, press);
@@ -2637,7 +2685,7 @@ export class TuneSession {
     const byElement = this.#wroteOn(
       writing.filter((one) => !why.has(one)),
       written,
-      [...why].map(([one, said]) => this.#handedSaid(one, said))
+      handedSaid(why)
     );
     this.#checkWritten(told, writing, written);
     if (told.size > 0) {
@@ -2705,11 +2753,6 @@ export class TuneSession {
           .join(" ")
       ),
     };
-  }
-
-  /** A change that goes to the agent though the face offered its write, as the keep's status says it: its field and sides, and why. */
-  #handedSaid(one: Keeping, why: string): string {
-    return tuneFaceWords.handed(sidesWords(one.change), why);
   }
 
   /** The changes a keep wrote taken off their elements, by element; what it wrote said in the foot, with what of it the hub refused (`handed`). */

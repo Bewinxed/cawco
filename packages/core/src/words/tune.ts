@@ -660,7 +660,7 @@ export const tuneFaceWords = {
     }
     return from ? `${value} from ${from}` : value;
   },
-  /** Changes sent to the agent: each whose write was offered as Keep was pressed said with why ({@link handed}). */
+  /** Changes sent to the agent, each said with why ({@link handed}). */
   asked: (handed: readonly string[] = []) =>
     handed.length > 0 ? handed.join(" ") : "Sent to the agent.",
   /** A change waiting on the agent's edit, to a reader. */
@@ -696,7 +696,7 @@ export const tuneFaceWords = {
   /** A keep whose write the page shows once a generator runs: what it wrote, and what shows it (core words `rebuild`). */
   keptRebuild: (files: string[], shows: string) =>
     `Kept in ${files.join(", ")}. ${shows} Agent asked to run it.`,
-  /** A change that goes to the agent though its write was offered: its field and sides, and why. */
+  /** A change that goes to the agent: its field and sides, and why. */
   handed: (what: string, why: string) => `${what} went to the agent: ${why}`,
   /** A kept change that didn't show on every element it should move. */
   missed: (what: string, missed: number) =>

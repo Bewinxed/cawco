@@ -525,12 +525,104 @@ const CSS_WIDE = new Set([
   "revert-layer",
 ]);
 
+/** The functions that work out one number, length or percentage of whatever stands in them (CSS Values 4 and 5, "Mathematical Expressions"), Tailwind's own `--spacing()` with them. */
+const MATH = new Set([
+  "calc",
+  "min",
+  "max",
+  "clamp",
+  "round",
+  "mod",
+  "rem",
+  "sin",
+  "cos",
+  "tan",
+  "asin",
+  "acos",
+  "atan",
+  "atan2",
+  "pow",
+  "sqrt",
+  "hypot",
+  "log",
+  "exp",
+  "abs",
+  "sign",
+  "progress",
+  "anchor-size",
+  "--spacing",
+]);
+/** The functions that are one colour (CSS Color 4 to 6), Tailwind's own `--alpha()` with them. */
+const COLOUR =
+  /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark|contrast-color|device-cmyk|--alpha)$/u;
+/** The functions that are one image (CSS Images 4). */
+const IMAGE =
+  /^(?:(?:repeating-)?(?:linear|radial|conic)-gradient|image|image-set|cross-fade|element)$/u;
+
+/** A function of `kind` the lexer takes for one value whatever stood in it. */
+const STANDING = {
+  number: "calc(0)",
+  colour: "rgb(0 0 0)",
+  image: "linear-gradient(red, red)",
+} as const;
+
+const standsAs = (name: string): keyof typeof STANDING | null => {
+  if (MATH.has(name)) {
+    return "number";
+  }
+  if (COLOUR.test(name)) {
+    return "colour";
+  }
+  return IMAGE.test(name) ? "image" : null;
+};
+
+/**
+ * `value` parsed, each function that is one value whatever stands in it
+ * (`calc(var(--spacing) * 0.5)`, `color-mix(in oklab, var(--color-brand)
+ * 50%, transparent)`) as a plain one of its kind in its place: the lexer
+ * matches no value with a `var()` anywhere, nor every colour a browser
+ * reads. A `var()` that stands by itself is left, since it may stand for
+ * any number of values. Null for a value that doesn't parse.
+ */
+function parsed(value: string): CssNode | null {
+  let ast: CssNode;
+  try {
+    ast = parse(value, { context: "value", positions: true });
+  } catch {
+    return null;
+  }
+  if (ast.type === "Value") {
+    for (const node of ast.children.toArray()) {
+      const kind =
+        node.type === "Function" ? standsAs(node.name.toLowerCase()) : null;
+      if (node.type !== "Function" || !kind) {
+        continue;
+      }
+      const stand = parse(STANDING[kind], { context: "value" });
+      const [one] = stand.type === "Value" ? stand.children.toArray() : [];
+      if (one?.type === "Function") {
+        node.name = one.name;
+        node.children = one.children;
+      }
+    }
+  }
+  return ast;
+}
+
+/** Whether `value` is one substitution (`var(--space-4)`) and nothing else: what it stands for isn't told by it. */
+export function isSubstituted(value: string): boolean {
+  const ast = parsed(value.trim());
+  const [only, more] = ast?.type === "Value" ? ast.children.toArray() : [];
+  return only?.type === "Function" && !more && !standsAs(only.name);
+}
+
 /**
  * `value` read by the grammar of a declaration named `name`: each
  * component and the longhands it gives. Null where it can't be read with
- * certainty: a `var()` or other substitution in it (which may stand for
- * any number of components), a value its grammar doesn't match, or a
- * shorthand this reader holds no grammar for.
+ * certainty: a `var()` or other substitution that stands by itself in it
+ * (which may stand for any number of components; one inside a `calc()` or
+ * a colour doesn't, {@link parsed}), a value its grammar doesn't match, or
+ * a shorthand this reader holds no grammar for.
  */
 function readValue(name: string, value: string, flow: Flow): ReadValue | null {
   const grammar = GRAMMARS[name];
@@ -548,10 +640,8 @@ function readValue(name: string, value: string, flow: Flow): ReadValue | null {
       longhands: new Map([[longhand, said(value)]]),
     };
   }
-  let ast: CssNode;
-  try {
-    ast = parse(value, { context: "value", positions: true });
-  } catch {
+  const ast = parsed(value);
+  if (!ast) {
     return null;
   }
   const all = longhandsOf(name, flow);
