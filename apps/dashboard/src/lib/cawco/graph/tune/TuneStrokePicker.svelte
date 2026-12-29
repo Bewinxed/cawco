@@ -10,14 +10,13 @@
     manualStep,
     TUNE_PRESETS,
     type TuneStep,
-    validManualValue,
   } from "@cawco/core/stage-tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown } from "#lib/icons.js";
+  import TuneTyped from "./TuneTyped.svelte";
   import type { TuneFieldView } from "./tune-session.svelte";
 
   let {
@@ -84,15 +83,6 @@
   );
 
   const HEX6 = /^#[0-9a-f]{6}$/iu;
-  const widthDraftValid = $derived(
-    validManualValue(widthView.property, widthDraft)
-  );
-  const colorDraftValid = $derived(
-    validManualValue(colorView.property, colorDraft)
-  );
-  const pickerHex = $derived(
-    colorDraftValid && HEX6.test(colorDraftValid) ? colorDraftValid : "#2b2926"
-  );
 
   const syncDrafts = () => {
     widthDraft = widthView.apart ? "" : `${committedPx}px`;
@@ -113,45 +103,13 @@
     }
   };
 
-  const commitWidth = (event: SubmitEvent) => {
-    event.preventDefault();
-    const valid = validManualValue(widthView.property, widthDraft);
-    if (valid === null) {
-      return;
-    }
-    clearPoints();
-    onsetWidth(manualStep(valid));
-  };
-
-  const commitColor = (event: SubmitEvent) => {
-    event.preventDefault();
-    const valid = validManualValue(colorView.property, colorDraft);
-    if (valid === null) {
-      return;
-    }
-    clearPoints();
-    ensureVisibleWidth();
-    onsetColor(manualStep(valid));
-    open = false;
-  };
-
-  const widthKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      return;
-    }
-    event.stopPropagation();
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const step = event.shiftKey ? 1 : 0.5;
-      const delta = (event.key === "ArrowUp" ? 1 : -1) * step;
-      const cur = Number.parseFloat(widthDraft);
-      const next = Math.max(0, (Number.isFinite(cur) ? cur : 1) + delta);
-      widthDraft = `${Math.round(next * 100) / 100}px`;
-      const valid = validManualValue(widthView.property, widthDraft);
-      if (valid !== null) {
-        onpointWidth(manualStep(valid));
-      }
-    }
+  const nudged = (from: string, by: number, coarse: boolean) => {
+    const cur = Number.parseFloat(from);
+    const next = Math.max(
+      0,
+      (Number.isFinite(cur) ? cur : 1) + by * (coarse ? 1 : 0.5)
+    );
+    return `${Math.round(next * 100) / 100}px`;
   };
 
   const swatchRing = (selected: boolean) =>
@@ -259,89 +217,38 @@
       width="room"
     >
       {#if !widthDisabled}
-        <form
-          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
-          onsubmit={commitWidth}
-        >
-          <span class="flex-none type-meta text-tx-2">Width</span>
-          <Input
-            aria-label="Manual {label.toLowerCase()} width"
-            autocomplete="off"
-            bind:value={widthDraft}
-            aria-invalid={Boolean(
-              widthDraft.trim() && widthDraftValid === null
-            ) || undefined}
-            area={false}
-            class="min-w-0 flex-1"
-            face="mono"
-            look="cell"
-            oninput={() => {
-              const valid = validManualValue(widthView.property, widthDraft);
-              if (valid !== null) {
-                onpointWidth(manualStep(valid));
-              }
-            }}
-            onkeydown={widthKey}
-            placeholder="1.5px"
-            spellcheck="false"
-            text="meta"
-          />
-          <Button size="xs" disabled={widthDraftValid === null} type="submit">
-            Set
-          </Button>
-        </form>
+        <TuneTyped
+          name="{label.toLowerCase()} width"
+          {nudged}
+          onpoint={onpointWidth}
+          onset={(token) => {
+            clearPoints();
+            onsetWidth(token);
+          }}
+          placeholder="1.5px"
+          property={widthView.property}
+          word="Width"
+          bind:draft={widthDraft}
+        />
       {/if}
 
       {#if !colorDisabled}
-        <form
-          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
-          onsubmit={commitColor}
-        >
-          <input
-            aria-label="Pick {label.toLowerCase()} colour"
-            class="h-control-xs w-control-xs flex-none cursor-pointer rounded-sm border border-ui-2 bg-transparent p-0"
-            oninput={(event) => {
-              colorDraft = event.currentTarget.value;
-              const valid = validManualValue(colorView.property, colorDraft);
-              if (valid !== null) {
-                hoveredColor = null;
-                onpointColor(manualStep(valid));
-              }
-            }}
-            type="color"
-            value={pickerHex}
-          />
-          <Input
-            aria-label="Manual {label.toLowerCase()} colour"
-            autocomplete="off"
-            bind:value={colorDraft}
-            aria-invalid={Boolean(
-              colorDraft.trim() && colorDraftValid === null
-            ) || undefined}
-            area={false}
-            class="min-w-0 flex-1"
-            face="mono"
-            look="cell"
-            oninput={() => {
-              const valid = validManualValue(colorView.property, colorDraft);
-              if (valid !== null) {
-                hoveredColor = null;
-                onpointColor(manualStep(valid));
-              }
-            }}
-            onkeydown={(event) => {
-              if (event.key !== "Escape") {
-                event.stopPropagation();
-              }
-            }}
-            placeholder="#2b2926"
-            spellcheck="false"
-            text="meta"
-          />
-          <Button size="xs" disabled={colorDraftValid === null} type="submit">
-            Set
-          </Button>
-        </form>
+        <TuneTyped
+          name="{label.toLowerCase()} colour"
+          onpoint={(token) => {
+            hoveredColor = null;
+            onpointColor(token);
+          }}
+          onset={(token) => {
+            clearPoints();
+            ensureVisibleWidth();
+            onsetColor(token);
+            open = false;
+          }}
+          placeholder="#2b2926"
+          property={colorView.property}
+          bind:draft={colorDraft}
+        />
 
         <!-- biome-ignore lint/a11y/useSemanticElements: compact swatch group -->
         <div

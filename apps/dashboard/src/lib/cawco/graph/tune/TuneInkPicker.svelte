@@ -6,18 +6,14 @@
    * anchored swatch-grid popover. Hovering or focusing any swatch previews it
    * live on the drawing.
    */
-  import {
-    manualStep,
-    type TuneStep,
-    validManualValue,
-  } from "@cawco/core/stage-tune";
+  import { manualStep, type TuneStep } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import * as InputGroup from "#lib/components/ui/input-group/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown, IconPlus } from "#lib/icons.js";
+  import TuneTyped from "./TuneTyped.svelte";
   import { stepSaid, type TuneFieldView } from "./tune-session.svelte";
 
   let {
@@ -94,41 +90,23 @@
       ? stepSaid(view.step)
       : tuneFaceWords.offStep((view.manual ?? view.off?.code) || view.value)
   );
-  const draftValid = $derived(validManualValue(view.property, draft));
   const HEX6 = /^#[0-9a-f]{6}$/iu;
-  const pickerHex = $derived(
-    draftValid && HEX6.test(draftValid) ? draftValid : "#2b2926"
-  );
 
   const syncDraft = () => {
     draft = customPicked ?? (HEX6.test(view.value) ? view.value : "#2b2926");
-  };
-
-  const previewDraft = () => {
-    const valid = validManualValue(view.property, draft);
-    if (valid !== null) {
-      hovered = null;
-      hoveredClear = false;
-      onpoint(manualStep(valid));
-    }
-  };
-
-  const commitDraft = (event: SubmitEvent) => {
-    event.preventDefault();
-    const valid = validManualValue(view.property, draft);
-    if (valid === null) {
-      return;
-    }
-    clearPoint();
-    onset(manualStep(valid));
-    customOpen = false;
-    open = false;
   };
 
   const clearPoint = () => {
     hovered = null;
     hoveredClear = false;
     onpoint(null);
+  };
+
+  const setTyped = (token: string) => {
+    clearPoint();
+    onset(token);
+    customOpen = false;
+    open = false;
   };
 
   const swatchKey = (event: KeyboardEvent, index: number) => {
@@ -311,41 +289,19 @@
               style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
               width="room"
             >
-              <form class="flex items-center gap-inside" onsubmit={commitDraft}>
-                <input
-                  aria-label="Pick colour"
-                  class="h-control-xs w-control-xs flex-none cursor-pointer rounded-sm border border-ui-2 bg-transparent p-0"
-                  oninput={(event) => {
-                    draft = event.currentTarget.value;
-                    previewDraft();
-                  }}
-                  type="color"
-                  value={pickerHex}
-                />
-                <Input
-                  aria-label="Manual colour value"
-                  autocomplete="off"
-                  bind:value={draft}
-                  aria-invalid={Boolean(draft.trim() && draftValid === null) ||
-                    undefined}
-                  area={false}
-                  class="min-w-0 flex-1"
-                  face="mono"
-                  look="cell"
-                  oninput={previewDraft}
-                  onkeydown={(event) => {
-                    if (event.key !== "Escape") {
-                      event.stopPropagation();
-                    }
-                  }}
-                  placeholder="#2b2926"
-                  spellcheck="false"
-                  text="meta"
-                />
-                <Button size="xs" disabled={draftValid === null} type="submit">
-                  Set
-                </Button>
-              </form>
+              <TuneTyped
+                name="colour value"
+                onpoint={(token) => {
+                  hovered = null;
+                  hoveredClear = false;
+                  onpoint(token);
+                }}
+                onset={setTyped}
+                parted={false}
+                placeholder="#2b2926"
+                property={view.property}
+                bind:draft
+              />
             </Popover.Content>
           </Popover.Root>
         </div>
@@ -431,44 +387,18 @@
         style="--pop-w: var(--spacing-tune-ink-picker-pop-w)"
         width="room"
       >
-        <form
-          class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
-          onsubmit={commitDraft}
-        >
-          <input
-            aria-label="Pick colour"
-            class="h-control-xs w-control-xs flex-none cursor-pointer rounded-sm border border-ui-2 bg-transparent p-0"
-            oninput={(event) => {
-              draft = event.currentTarget.value;
-              previewDraft();
-            }}
-            type="color"
-            value={pickerHex}
-          />
-          <Input
-            aria-label="Manual colour value"
-            autocomplete="off"
-            bind:value={draft}
-            aria-invalid={Boolean(draft.trim() && draftValid === null) ||
-              undefined}
-            area={false}
-            class="min-w-0 flex-1"
-            face="mono"
-            look="cell"
-            oninput={previewDraft}
-            onkeydown={(event) => {
-              if (event.key !== "Escape") {
-                event.stopPropagation();
-              }
-            }}
-            placeholder="#2b2926"
-            spellcheck="false"
-            text="meta"
-          />
-          <Button size="xs" disabled={draftValid === null} type="submit">
-            Set
-          </Button>
-        </form>
+        <TuneTyped
+          name="colour value"
+          onpoint={(token) => {
+            hovered = null;
+            hoveredClear = false;
+            onpoint(token);
+          }}
+          onset={setTyped}
+          placeholder="#2b2926"
+          property={view.property}
+          bind:draft
+        />
         <!-- biome-ignore lint/a11y/useSemanticElements: <fieldset> carries browser-default chrome inside a compact popover grid -->
         <div aria-label={label} class="flex flex-wrap gap-items" role="group">
           {#each view.steps as one (one.token)}

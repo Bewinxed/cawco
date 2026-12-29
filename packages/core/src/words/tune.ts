@@ -148,8 +148,14 @@ export const tuneWords = {
   noStepLike: (set: string, property: string) =>
     `No class like ${quoted(set)} gives a ${property} step.`,
   /** A value typed by hand that the property doesn't take. */
-  notAValue: (value: string, property: string) =>
-    `${quoted(value)} isn't a ${property} value.`,
+  notAValue: (value: string, property: string) => {
+    if (property.endsWith("color")) {
+      return `${quoted(value)} isn't a colour.`;
+    }
+    return property === "box-shadow"
+      ? `${quoted(value)} isn't a valid box-shadow.`
+      : `${quoted(value)} isn't a ${property} value.`;
+  },
   /** A value typed by hand whose class Tailwind doesn't make. */
   noClass: (written: string) => `Tailwind makes no ${quoted(written)} class.`,
   /** A keep named a value that is none of the property's steps. */

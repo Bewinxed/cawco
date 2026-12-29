@@ -9,12 +9,11 @@
     manualStep,
     TUNE_PRESETS,
     type TuneStep,
-    validManualValue,
   } from "@cawco/core/stage-tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import { IconChevronDown, IconTick } from "#lib/icons.js";
+  import TuneTyped from "./TuneTyped.svelte";
   import type { TuneFieldView } from "./tune-session.svelte";
 
   let {
@@ -31,6 +30,7 @@
 
   /** A shadow written as CSS, as the field takes one: its placeholder. */
   const SHADOW_EXAMPLE = "0 4px 12px rgb(0 0 0 / 0.14)";
+  const NONE = manualStep("none");
 
   interface ShadowOption {
     css: string;
@@ -103,8 +103,6 @@
     return view.manual ?? view.value;
   });
 
-  const draftValid = $derived(validManualValue("box-shadow", draft));
-
   const syncDraft = () => {
     if (view.typed) {
       draft = view.typed;
@@ -137,31 +135,11 @@
     onpoint(null);
   };
 
-  const previewDraft = () => {
-    const valid = validManualValue("box-shadow", draft);
-    if (valid !== null) {
-      hovered = null;
-      hoveredNone = valid === "none";
-      onpoint(manualStep(valid));
-    }
-  };
-
-  const commitDraft = (event: SubmitEvent) => {
-    event.preventDefault();
-    const valid = validManualValue("box-shadow", draft);
-    if (valid === null) {
-      return;
-    }
-    clearPoint();
-    onset(manualStep(valid));
-    open = false;
-  };
-
   const stepAt = (by: number) => {
     if (disabled || options.length === 0) {
       return;
     }
-    const tokens = [manualStep("none"), ...options.map((one) => one.token)];
+    const tokens = [NONE, ...options.map((one) => one.token)];
     const cur = noneSelected
       ? 0
       : Math.max(0, tokens.indexOf(selectedOption?.token ?? ""));
@@ -237,34 +215,22 @@
       style="--pop-w: var(--spacing-tune-shadow-picker-pop-w)"
       width="room"
     >
-      <form
-        class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
-        onsubmit={commitDraft}
-      >
-        <Input
-          aria-label="Manual CSS box-shadow"
-          autocomplete="off"
-          bind:value={draft}
-          aria-invalid={Boolean(draft.trim() && draftValid === null) ||
-            undefined}
-          area={false}
-          class="min-w-0 flex-1"
-          face="mono"
-          look="cell"
-          oninput={previewDraft}
-          onkeydown={(event) => {
-            if (event.key !== "Escape") {
-              event.stopPropagation();
-            }
-          }}
-          placeholder={SHADOW_EXAMPLE}
-          spellcheck="false"
-          text="meta"
-        />
-        <Button size="xs" disabled={draftValid === null} type="submit">
-          Set
-        </Button>
-      </form>
+      <TuneTyped
+        name="CSS box-shadow"
+        onpoint={(token) => {
+          hovered = null;
+          hoveredNone = token === NONE;
+          onpoint(token);
+        }}
+        onset={(token) => {
+          clearPoint();
+          onset(token);
+          open = false;
+        }}
+        placeholder={SHADOW_EXAMPLE}
+        property="box-shadow"
+        bind:draft
+      />
 
       <div aria-label={label} class="-mx-inset flex flex-col" role="listbox">
         <button
@@ -275,18 +241,18 @@
           data-row-lit={noneSelected || undefined}
           onclick={() => {
             clearPoint();
-            onset(manualStep("none"));
+            onset(NONE);
             open = false;
           }}
           onfocus={() => {
             hovered = null;
             hoveredNone = true;
-            onpoint(manualStep("none"));
+            onpoint(NONE);
           }}
           onpointerenter={() => {
             hovered = null;
             hoveredNone = true;
-            onpoint(manualStep("none"));
+            onpoint(NONE);
           }}
           role="option"
           type="button"

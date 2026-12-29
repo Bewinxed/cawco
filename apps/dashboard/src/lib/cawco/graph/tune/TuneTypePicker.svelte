@@ -5,17 +5,13 @@
    * row), opening an anchored specimen popover where each role renders at its
    * own scale and previews live on the drawing as the pointer or focus moves.
    */
-  import {
-    manualStep,
-    type TuneStep,
-    validManualValue,
-  } from "@cawco/core/stage-tune";
+  import type { TuneStep } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import { Button } from "#lib/components/ui/button/index.js";
-  import { Input } from "#lib/components/ui/input/index.js";
   import * as Popover from "#lib/components/ui/popover/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconChevronDown, IconTick, IconTypeSize } from "#lib/icons.js";
+  import TuneTyped from "./TuneTyped.svelte";
   import { stepSaid, type TuneFieldView } from "./tune-session.svelte";
 
   let {
@@ -74,8 +70,6 @@
       ? stepSaid(view.step)
       : tuneFaceWords.offStep((view.manual ?? view.off?.code) || view.value)
   );
-  const draftValid = $derived(validManualValue("font-size", draft));
-
   const syncDraft = () => {
     const raw = view.typed ?? view.committed?.value ?? view.value;
     const num = Number.parseFloat(raw);
@@ -84,39 +78,13 @@
       (Number.isFinite(num) ? `${Math.round(num * 100) / 100}px` : "");
   };
 
-  const previewDraft = () => {
-    const valid = validManualValue("font-size", draft);
-    if (valid !== null) {
-      hovered = null;
-      onpoint(manualStep(valid));
-    }
-  };
-
-  const commitDraft = (event: SubmitEvent) => {
-    event.preventDefault();
-    const valid = validManualValue("font-size", draft);
-    if (valid === null) {
-      return;
-    }
-    clearPoint();
-    onset(manualStep(valid));
-    open = false;
-  };
-
-  const manualKey = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      return;
-    }
-    event.stopPropagation();
-    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-      event.preventDefault();
-      const delta =
-        (event.key === "ArrowUp" ? 1 : -1) * (event.shiftKey ? 4 : 1);
-      const parsed = Number.parseFloat(draft);
-      const next = Math.max(1, (Number.isFinite(parsed) ? parsed : 14) + delta);
-      draft = `${Math.round(next * 100) / 100}px`;
-      previewDraft();
-    }
+  const nudged = (from: string, by: number, coarse: boolean) => {
+    const parsed = Number.parseFloat(from);
+    const next = Math.max(
+      1,
+      (Number.isFinite(parsed) ? parsed : 14) + by * (coarse ? 4 : 1)
+    );
+    return `${Math.round(next * 100) / 100}px`;
   };
 
   const clearPoint = () => {
@@ -245,31 +213,22 @@
       style="--pop-w: var(--spacing-tune-type-picker-pop-w)"
       width="room"
     >
-      <form
-        class="mb-inside flex items-center gap-inside border-b border-ui pb-items"
-        onsubmit={commitDraft}
-      >
-        <Input
-          aria-label="Manual font size"
-          autocomplete="off"
-          bind:value={draft}
-          aria-invalid={Boolean(draft.trim() && draftValid === null) ||
-            undefined}
-          area={false}
-          class="min-w-0 flex-1"
-          face="mono"
-          look="cell"
-          inputmode="decimal"
-          oninput={previewDraft}
-          onkeydown={manualKey}
-          placeholder="15px"
-          spellcheck="false"
-          text="meta"
-        />
-        <Button size="xs" disabled={draftValid === null} type="submit">
-          Set
-        </Button>
-      </form>
+      <TuneTyped
+        name="font size"
+        {nudged}
+        onpoint={(token) => {
+          hovered = null;
+          onpoint(token);
+        }}
+        onset={(token) => {
+          clearPoint();
+          onset(token);
+          open = false;
+        }}
+        placeholder="15px"
+        property="font-size"
+        bind:draft
+      />
       <div aria-label={label} class="-mx-inset flex flex-col" role="listbox">
         {#each view.steps as one (one.token)}
           {const selected = $derived(view.committed?.token === one.token)}

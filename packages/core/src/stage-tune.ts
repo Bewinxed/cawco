@@ -1887,15 +1887,44 @@ export const manualStep = (value: string): string =>
 const PLAIN_NUMBER = /^-?(?:\d+|\d*\.\d+)$/u;
 const CSS_LENGTH =
   /^-?(?:\d+|\d*\.\d+)(?:px|rem|em|%|vw|vh|dvw|dvh|svw|svh|ch|ex)$/iu;
-const HEX_COLOR = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/iu;
-const FUNC_COLOR =
-  /^(?:rgb|rgba|hsl|hsla|oklch|oklab|lch|lab|hwb|color|color-mix)\([a-z0-9\s,.%/+-]+\)$/iu;
-const NAMED_COLOR = /^(?:transparent|currentcolor|[a-z]{3,20})$/iu;
+/** What a colour or a shadow is typed with: nothing that ends a declaration or opens a string. */
+const TYPED_SAFE = /^[a-z0-9#(),.\s/%+*-]+$/iu;
+/** What stands for another value, which no one can say is the property's: a variable, an environment's or an attribute's value, a condition. */
+const STANDS_FOR = /(?:^|[^\w-])(?:var|env|attr|if)\(/iu;
+/** The words every property takes, which name no value of one. */
+const CSS_WIDE = /^(?:inherit|initial|unset|revert|revert-layer)$/iu;
+const TYPED_LONGEST = 200;
 
-const BOX_SHADOW_SAFE = /^[a-z0-9#(),.\s/%+-]+$/iu;
-const HAS_DIGIT = /\d/u;
+/** Whether every bracket of `value` is closed, and none that wasn't opened: a browser closes what a value leaves open, and a stylesheet takes the rest of its rule for it. */
+const closes = (value: string): boolean => {
+  let open = 0;
+  for (const one of value) {
+    if (one === "(") {
+      open += 1;
+    } else if (one === ")") {
+      open -= 1;
+    }
+    if (open < 0) {
+      return false;
+    }
+  }
+  return open === 0;
+};
 
-/** Validates and normalizes a user-typed manual CSS value for `property`; returns null if invalid. */
+/** The browser's own word on whether it takes a value for a property; none on the stage host, which reads back what it writes. */
+const { CSS: browserCss } = globalThis as {
+  CSS?: { supports?: (property: string, value: string) => boolean };
+};
+
+/** Whether `value`, typed by hand, is a `kind` of one (`color`, whichever property's it is to be: `border-color` takes two), by what the browser that draws it says ({@link browserCss}). */
+const isTaken = (kind: "box-shadow" | "color", value: string): boolean =>
+  value.length <= TYPED_LONGEST &&
+  TYPED_SAFE.test(value) &&
+  closes(value) &&
+  !(STANDS_FOR.test(value) || CSS_WIDE.test(value)) &&
+  browserCss?.supports?.(kind, value) !== false;
+
+/** Value `raw`, typed by hand for `property`, as it is written; null for one the property doesn't take. */
 export function validManualValue(
   property: TuneProperty,
   raw: string
@@ -1904,29 +1933,14 @@ export function validManualValue(
   if (!trimmed) {
     return null;
   }
+  if (isColorProperty(property)) {
+    return isTaken("color", trimmed) ? trimmed : null;
+  }
   if (property === "box-shadow") {
-    if (trimmed.length > 200) {
-      return null;
-    }
     if (trimmed.toLowerCase() === "none") {
       return "none";
     }
-    return BOX_SHADOW_SAFE.test(trimmed) && HAS_DIGIT.test(trimmed)
-      ? trimmed
-      : null;
-  }
-  if (trimmed.length > 64) {
-    return null;
-  }
-  if (isColorProperty(property)) {
-    if (
-      HEX_COLOR.test(trimmed) ||
-      FUNC_COLOR.test(trimmed) ||
-      NAMED_COLOR.test(trimmed)
-    ) {
-      return trimmed;
-    }
-    return null;
+    return isTaken("box-shadow", trimmed) ? trimmed : null;
   }
   const withUnit = PLAIN_NUMBER.test(trimmed) ? `${trimmed}px` : trimmed;
   if (!CSS_LENGTH.test(withUnit)) {
