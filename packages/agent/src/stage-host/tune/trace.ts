@@ -169,6 +169,7 @@ import {
   elementAtOffset,
   findNode,
   type Hit,
+  isImportantDirective,
   lineAt,
   type Node,
   nameOf,
@@ -4234,12 +4235,18 @@ function inlineSource(
   }
   const found = { property: declared.name, value: declared.value };
   const spot = valueSpot(found, winner, ctx.ask.flow, "");
-  if (spot.kind === "beside" && declared.directive) {
-    // A directive holds one declaration: none can stand beside it.
+  const { directive } = declared;
+  const twice =
+    directive && spot.kind === "beside"
+      ? inlineDeclared(code, element).find(
+          (one) => one.directive && spot.names.includes(one.name)
+        )
+      : undefined;
+  if (twice) {
     throw refused(
       part,
       "shorthand-value",
-      words.shorthandApart(`style:${found.property}`, at),
+      words.directiveTwice(twice.name, at),
       null
     );
   }
@@ -4253,22 +4260,26 @@ function inlineSource(
     typed: "",
     tailwind: twEntry(ctx),
     ...writesIn(ctx, code.file, code.text),
-    ...spotWrite(code.text, found.value.start, spot),
-    anchor: {
-      start: found.value.start,
-      end: found.value.end,
-      text: code.text.slice(found.value.start, found.value.end),
-    },
+    ...(spot.kind === "beside" && directive
+      ? directiveBeside(code, directive, spot.names)
+      : {
+          ...spotWrite(code.text, found.value.start, spot),
+          anchor: {
+            start: found.value.start,
+            end: found.value.end,
+            text: code.text.slice(found.value.start, found.value.end),
+          },
+          declared: {
+            name: found.property,
+            start: found.value.start,
+            text: found.value.text,
+          },
+        }),
     keys,
     from: spot.text,
     property: winner.property,
     sides: winner.sides,
     scope,
-    declared: {
-      name: found.property,
-      start: found.value.start,
-      text: found.value.text,
-    },
   };
   return {
     at,
@@ -4294,6 +4305,29 @@ function inlineSource(
     plan: planText(plan),
   };
 }
+
+/** A `style:` directive of `name`, set to `value` as `like` sets its own: important where that is. */
+const directiveOf = (name: string, value: string, like: Node): string =>
+  `style:${name}${isImportantDirective(like) ? "|important" : ""}="${value}"`;
+
+/** Where a plan writes sides of a shorthand's `directive` apart from it: a directive of each of `names` right after, which Svelte sets after it. */
+const directiveBeside = (
+  code: Code,
+  directive: Node,
+  names: readonly string[]
+): Pick<TunePlan, "anchor" | "end" | "start" | "text" | "write"> => ({
+  start: directive.end,
+  end: directive.end,
+  text: "",
+  anchor: {
+    start: directive.start,
+    end: directive.end,
+    text: textOf(code, directive),
+  },
+  write: names
+    .map((name) => ` ${directiveOf(name, "{step}", directive)}`)
+    .join(""),
+});
 
 const DECLARATION_IN_STYLE = /([\w-]+)\s*:\s*([^;]+)/gu;
 
@@ -4325,7 +4359,7 @@ function directiveValue(code: Code, attribute: Node): Span | null {
 }
 
 /** A declaration of a tag's inline style: one of its `style` attribute's text (`round`, the text it stands in), or a `style:` directive, whose value is null where code computes it. */
-type InlineDeclared = { name: string; start: number } & (
+type InlineDeclared = { important: boolean; name: string; start: number } & (
   | { directive: Node; value: Span | null }
   | { directive: null; round: { end: number; start: number }; value: Span }
 );
@@ -4343,6 +4377,7 @@ const styleTextDeclarations = (code: Code, attribute: Node): InlineDeclared[] =>
           const said = value.trimEnd();
           return {
             directive: null,
+            important: IMPORTANT_TAIL.test(said),
             name: propertyName(name),
             round: { start: text.start, end: text.end },
             start,
@@ -4361,6 +4396,7 @@ const inlineDeclared = (code: Code, element: Node): InlineDeclared[] => [
     .filter((one) => one.type === "StyleDirective")
     .map((one) => ({
       directive: one,
+      important: isImportantDirective(one),
       name: propertyName(attributeName(one)),
       start: one.start,
       value: directiveValue(code, one),
@@ -4380,9 +4416,7 @@ function inlineGiving(
   const first = all.filter(({ name }) =>
     givesLonghand(name, longhands[0] ?? "", flow)
   );
-  const wins =
-    first.findLast(({ value }) => IMPORTANT_TAIL.test(value?.text ?? "")) ??
-    first.at(-1);
+  const wins = first.findLast(({ important }) => important) ?? first.at(-1);
   return wins ? [wins, ...all.filter((one) => one !== wins)] : [];
 }
 
@@ -5824,9 +5858,12 @@ function directiveSpan(
   for (const goes of values ? partialSets(covered) : []) {
     keeps[sidesKey(property, goes)] = covered
       .filter((side) => !goes.includes(side))
-      .map(
-        (side) =>
-          `style:${sideNamed(name, longhandOf(property, side), ctx.ask.flow)}="${values?.[side]}"`
+      .map((side) =>
+        directiveOf(
+          sideNamed(name, longhandOf(property, side), ctx.ask.flow),
+          values?.[side] ?? "",
+          attribute
+        )
       )
       .join(" ");
   }

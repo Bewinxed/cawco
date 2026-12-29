@@ -439,6 +439,10 @@ export const attributesOf = (element: Node): Node[] =>
 export const tagNameOf = (element: Node): string =>
   nameOf(element) ?? nameOf(nodeAt(element, "name")) ?? "";
 
+/** Whether a `style:` directive sets its value as important (`style:color|important`). */
+export const isImportantDirective = ({ modifiers }: Node): boolean =>
+  Array.isArray(modifiers) && modifiers.includes("important");
+
 /** An attribute's name (`class`, `className`, `style`), or a directive's (`class:active` is `active` of kind `ClassDirective`). */
 export const attributeName = (attribute: Node): string =>
   nameOf(attribute) ?? nameOf(nodeAt(attribute, "name")) ?? "";

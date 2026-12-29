@@ -195,11 +195,11 @@ export const tuneWords = {
   /** A keep named a value that is none of the property's steps. */
   offStep: (step: string, property: string) =>
     `${quoted(step)} isn't one of ${property}'s steps.`,
+  /** A `style:` directive a write would add, which the tag holds already: Svelte takes each once. */
+  directiveTwice: (name: string, at: string) =>
+    `${at} already sets ${quoted(`style:${name}`)}.`,
   /** A style on the element would hold one value at every width, where the element has others. */
   widths: "Value varies by width. A style here applies at all widths.",
-  /** A shorthand in a style directive whose part for these sides can't be written alone, and a directive holds no declaration beside it. */
-  shorthandApart: (code: string, at: string) =>
-    `${quoted(code)} at ${at} sets this with its other parts.`,
   /** A keep that would move a longhand the change wasn't offered for: refused, its file untouched. */
   movesBeside: (code: string, longhands: string[]) =>
     `Writing this into ${quoted(code)} would also change ${longhands.join(", ")}.`,

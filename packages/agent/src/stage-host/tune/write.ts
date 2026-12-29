@@ -151,7 +151,8 @@ function undoOf(text: string): PutBack[] | null {
 const WRITE_TRIES = 3;
 const SPACES = /\s+/u;
 /** What parts a declaration written after another from it. */
-const LEADING_SEMI = /^\s*;\s*/u;
+/** What parts a step's write from the declaration or the `style:` directive it goes beside. */
+const PARTED = /^\s*;?\s*/u;
 const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
 
 /** Why a kept change can't be written, with the pin the agent gets in its place. */
@@ -395,17 +396,17 @@ function movesUnoffered(
 /** What stands for a step's text while what is written round it is read. */
 const STEP_HELD = "cawco-step";
 /** A `style:` directive's declaration, and a `class:` directive's class, as a write puts one on a tag. */
-const STYLE_DIRECTIVE = /\bstyle:([\w-]+)="([^"]*)"/gu;
+const STYLE_DIRECTIVE = /\bstyle:([\w-]+)(\|important)?="([^"]*)"/gu;
 const CLASS_DIRECTIVE = /(?:^|\s)class:([^\s={]+)/gu;
 
 /** The declarations CSS or `style:` directives `text` writes. */
 const declaredBy = (css: CssParse, text: string): Declared[] => {
   const directives = [...text.matchAll(STYLE_DIRECTIVE)];
   return directives.length > 0
-    ? directives.map(([, name = "", value = ""]) => ({
+    ? directives.map(([, name = "", important, value = ""]) => ({
         name,
         value,
-        important: false,
+        important: important !== undefined,
         within: [],
       }))
     : (declaredIn(css, text) ?? []);
@@ -844,7 +845,7 @@ function removalEdit(
   const texts = added.map((one) => one.edits[0]?.made ?? "");
   const made = added.some((one) => one.listed)
     ? [stays, ...texts.map((one) => one.trim())].filter(Boolean).join(" ")
-    : `${stays}${texts.join("")}`.replace(stays ? "" : LEADING_SEMI, "");
+    : `${stays}${texts.join("")}`.replace(stays ? "" : PARTED, "");
   const { anchor, at, end, list, start, text, wipe } = span;
   const means = removalMeans(span, made, css);
   return {
@@ -1002,8 +1003,11 @@ function quotedRound(
   edits: readonly Placed[]
 ): Placed[] {
   let out = [...edits];
-  for (const { end, start, text: own } of unquoted) {
-    const inside = edits.filter((one) => start <= one.start && one.end <= end);
+  for (const { end, start, text: own, whole } of unquoted) {
+    const inside = edits.filter(
+      (one) =>
+        start <= one.start && one.end <= end && !(whole && one.start === end)
+    );
     const [first] = inside;
     const last = inside.at(-1);
     const now = editedText(

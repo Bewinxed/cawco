@@ -22,6 +22,7 @@ import {
   attributeName,
   childrenOf,
   codeOf,
+  isImportantDirective,
   type Node,
   nodeAt,
   type Parsers,
@@ -68,6 +69,8 @@ export interface Part extends Stretch {
 /** An attribute's value written with no quotes (`class=px-4`), and what of it is text rather than code. */
 interface Unquoted extends Stretch {
   text: string;
+  /** It is a `style:` directive's, which holds one value: what is put at its end stands after it. */
+  whole: boolean;
 }
 
 /** A file read. */
@@ -219,7 +222,12 @@ class Reading {
         .filter((one) => one.type === "Text")
         .map((one) => this.#text.slice(one.start, one.end))
         .join("");
-      this.unquoted.push({ start, end, text });
+      this.unquoted.push({
+        start,
+        end,
+        text,
+        whole: node.type === "StyleDirective",
+      });
     }
     return { start, end, parts };
   }
@@ -309,7 +317,7 @@ class Reading {
         start: node.start,
         end: node.end,
         name: propertyName(attributeName(node)),
-        important: text !== written,
+        important: text !== written || isImportantDirective(node),
         value: { start: at.start, end: at.start + text.length, text },
       },
     ];
