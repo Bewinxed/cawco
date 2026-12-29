@@ -845,6 +845,21 @@ export const lookAt = async (store: Store): Promise<StoreLook> =>
 export const absentFrom = async (store: Store, id: string): Promise<Absence> =>
   await absentIn(await lookAt(store), store, id);
 
+/**
+ * Conversation `id` looked for in `store` by its files alone, as where its
+ * harness can't run to read them: `true` where a file of it is there, else
+ * whether it is gone ({@link absentFrom}), on the one walk.
+ */
+export const heldIn = async (
+  store: Store,
+  id: string
+): Promise<true | Absence> => {
+  const walk = await store.walk();
+  return holdsOne(walk, id)
+    ? true
+    : await absentIn(await recorded(store, walk), store, id);
+};
+
 /** {@link absentFrom}, `store` looked through as `look`. */
 const absentIn = async (
   look: StoreLook,

@@ -28,14 +28,20 @@ import {
   absentAnywhere,
   absentFrom,
   folderStore,
+  heldIn,
   lookAt,
   notHeld,
   provenAbsent,
   type Store,
   StoreUnread,
 } from "../conversation-store";
-import { toolPath } from "../tools";
-import { CAWCO_FEATURES, codexToRead, linkFleetSkills } from "./codex-home";
+import { toolGate, toolPath } from "../tools";
+import {
+  CAWCO_FEATURES,
+  CODEX_SPEC,
+  codexToRead,
+  linkFleetSkills,
+} from "./codex-home";
 import { commandEnd, toolResultOf, toolUseOf } from "./codex-items";
 import type * as V2 from "./codex-protocol/v2.gen";
 import { type CodexPeer, withAppServer } from "./codex-rpc";
@@ -180,11 +186,23 @@ export const listCodexThreads = (dir?: string): Promise<NeutralSessionInfo[]> =>
  * its files nor in its own index of them, which `thread/read` answers from
  * while the files are away (run on 0.180.0). Thrown while its store can't
  * say so ({@link StoreUnread}); one never used here holds none.
+ *
+ * Where the machine's Codex can't run (none, or not the release CawCo runs),
+ * its files are the whole answer: a thread with none there is held nowhere
+ * here, and only one whose file is there is refused for the Codex it takes.
+ * Refused for all of them, every thread asked of the machine stood unknown,
+ * and the hub asked again at every look (hub spawns.ts `locateSession`).
  */
-export const readCodexThread = (
+export const readCodexThread = async (
   threadId: string
-): Promise<NeutralSessionInfo | null> =>
-  inStore(async (peer) => {
+): Promise<NeutralSessionInfo | null> => {
+  if ((await toolGate(CODEX_SPEC)).refused) {
+    const held = await heldIn(codexStore(), threadId);
+    if (held !== true) {
+      return notHeld("codex", held);
+    }
+  }
+  return await inStore(async (peer) => {
     try {
       const read = await peer.request("thread/read", { threadId });
       return sessionInfoOf(read.thread);
@@ -198,6 +216,7 @@ export const readCodexThread = (
       throw await refusedOf(error, threadId);
     }
   });
+};
 
 /** Every turn of a stored thread, oldest first, with its items whole. */
 export const turnsOf = async (
