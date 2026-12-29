@@ -92,3 +92,26 @@ export const sameConditions = (conditions: readonly string[]): string[] =>
   conditions
     .filter((one) => !one.startsWith("@layer") || one.includes(" "))
     .map(sameCondition);
+
+/** `text` split at `by` (a space or a comma) where no parenthesis is open: `rgb(0 0 0 / 0.25) 0px 1px` is three. */
+export function topLevel(text: string, by: " " | ","): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let at = 0; at < text.length; at += 1) {
+    const c = text[at];
+    if (c === "(") {
+      depth += 1;
+    } else if (c === ")") {
+      depth -= 1;
+    } else if (
+      depth === 0 &&
+      (by === " " ? c === " " || c === "\t" : c === by)
+    ) {
+      out.push(text.slice(from, at));
+      from = at + 1;
+    }
+  }
+  out.push(text.slice(from));
+  return out.map((one) => one.trim()).filter(Boolean);
+}

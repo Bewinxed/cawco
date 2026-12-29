@@ -53,6 +53,7 @@ import {
   tupleWithRest,
   union,
 } from "valibot";
+import { topLevel } from "./css-compare";
 import { FLOWS, type Flow } from "./flow";
 import { baseOf } from "./tailwind-class";
 import { editedText, placedEdits } from "./tune-edits";
@@ -1887,6 +1888,8 @@ export interface TunePlan extends TunePlanned {
   anchor: { start: number; end: number; text: string };
   /** The version of the file's text its offsets are of ({@link TuneTexts}): an edit since moves them (agent since.ts). */
   at: string;
+  /** The widths a class it writes is for: what its list gives at every other stands as it was. */
+  covers?: TuneCovers;
   /** It writes a CSS value (a rule's declaration, an inline style), not a class: a typed value goes in as it is. */
   css: boolean;
   file: string;
@@ -1936,6 +1939,7 @@ const PLANNED = {
 const PLAN = object({
   ...PLANNED,
   also: optional(array(object(PLANNED))),
+  covers: optional(COVERS),
   css: boolean(),
   tailwind: nullable(string()),
   file: string(),
@@ -2254,6 +2258,51 @@ export const typedIn = (typed: string, made: string, value: string): string =>
     .replace("{class}", made)
     .replace("{value}", value.replace(/\s+/gu, "_"));
 
+/** A value typed by hand where a declaration reads it (`TunePreviewRule.typed`). */
+export const TYPED_VALUE = "{value}";
+const CHANNELS_OF = `rgb(from ${TYPED_VALUE}`;
+/** A colour typed by hand at the opacity `alpha`, which a class beside its own gives it: Tailwind 3 prints a colour's channels over a variable (`rgb(254 220 186 / var(--tw-bg-opacity, 1))`), which a later `bg-opacity-50` sets. */
+export const typedAt = (alpha: string): string =>
+  `${CHANNELS_OF} r g b / ${alpha})`;
+/** The colours Tailwind 3 reads the channels of: a hex, a name, `rgb()` or `hsl()`, with no alpha of its own. One it doesn't stands as it is typed. */
+const HAS_CHANNELS =
+  /^(?:#(?:[0-9a-f]{3}|[0-9a-f]{6})|[a-z]+|(?:rgb|hsl)a?\((?:[^,/]+,){2}[^,/]+\)|(?:rgb|hsl)a?\([^,/]+\))$/iu;
+/**
+ * A shadow typed by hand, each layer's colour left to the class that
+ * colours the element's shadows (`shadow-brand-700`): its own where none
+ * does, or (`coloured`, Tailwind 3's second copy of it) that class's alone.
+ */
+export const TYPED_SHADOW = { coloured: "{shadow coloured}", own: "{shadow}" };
+/** A part of a shadow's layer that is no colour: a length, or the side it falls on. */
+const SHADOW_PART = /^(?:[-+.\d]|inset$|(?:calc|min|max|clamp)\()/iu;
+
+/** A shadow layer that paints nothing, whatever colours the element's shadows. */
+export const NO_SHADOW = "0 0 #0000";
+
+const shadowPut = (value: string, coloured: boolean): string =>
+  topLevel(value === NO_SHADOW ? "" : value, ",")
+    .map((layer) => {
+      const parts = topLevel(layer, " ");
+      const own = parts.find((one) => !SHADOW_PART.test(one)) ?? "currentcolor";
+      const colour = `var(--tw-shadow-color${coloured ? "" : `, ${own}`})`;
+      return [...parts.filter((one) => one !== own), colour].join(" ");
+    })
+    .join(", ") || value;
+
+/** Declaration `text` with the typed value `value` where it reads it. */
+export const typedPut = (text: string, value: string): string =>
+  text.startsWith(CHANNELS_OF) && !HAS_CHANNELS.test(value.trim())
+    ? value
+    : text
+        .replaceAll(TYPED_VALUE, value)
+        .replaceAll(TYPED_SHADOW.own, () => shadowPut(value, false))
+        .replaceAll(TYPED_SHADOW.coloured, () => shadowPut(value, true));
+/** Whether declaration `text` reads the value typed. */
+export const readsTyped = (text: string): boolean =>
+  [TYPED_VALUE, ...Object.values(TYPED_SHADOW)].some((one) =>
+    text.includes(one)
+  );
+
 /** The key string a plan writes for `token` (either a named scale step or a validated manual value). */
 export const planKeyOf = (plan: TunePlan, token: string): string | null => {
   if (Object.hasOwn(plan.keys, token)) {
@@ -2369,6 +2418,8 @@ export interface TuneRemovePlan {
   scope: TuneScope;
   sides: TuneSide[];
   spans: TuneRemoveSpan[];
+  /** The stylesheet the project's Tailwind was loaded from ({@link TunePlan.tailwind}). */
+  tailwind?: string | null;
 }
 
 const SPAN = object({ start: number(), end: number(), text: string() });
@@ -2377,6 +2428,7 @@ const REMOVE_PLAN = object({
   property: picklist(TUNE_PROPERTIES),
   scope: picklist(TUNE_SCOPES),
   sides: SIDES,
+  tailwind: optional(nullable(string())),
   spans: array(
     object({
       file: string(),

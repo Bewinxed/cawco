@@ -5,9 +5,9 @@
  * `var()` in it, whose longhands it names with no value.
  */
 
+import { topLevel } from "@cawco/core/css-compare";
 import type { Flow } from "@cawco/core/flow";
 import { isLonghand, physicalOf, writtenName } from "./tune-cascade-names";
-import { topLevel } from "./tune-color";
 
 const longhandsKept = new Map<string, string[]>();
 /** The physical longhands a declaration sets in `flow`: itself, its side, or each one a shorthand covers. */

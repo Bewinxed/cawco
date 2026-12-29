@@ -17,11 +17,6 @@
  * whole took one task of 18 ms in Firefox.
  */
 
-import {
-  compare,
-  type Specificity,
-  selectorSpecificity,
-} from "@csstools/selector-specificity";
 import parser from "postcss-selector-parser";
 import { ANY_KEY, classKey, idKey, tagKey } from "./tune-cascade-names";
 import { finished, type Steps } from "./tune-slices";
@@ -522,33 +517,6 @@ export const matchingOn = (
   list: string,
   as: (selector: string) => string = (one) => one
 ): string[] => complexSelectors(list).filter((one) => safeMatch(el, as(one)));
-
-const specificities = new Map<string, Specificity | null>();
-/** A complex selector's specificity; null where the parser can't read it. */
-function specificityOf(selector: string): Specificity | null {
-  let kept = specificities.get(selector);
-  if (kept === undefined) {
-    try {
-      const [complex] = parser().astSync(selector).nodes;
-      kept = complex ? selectorSpecificity(complex) : null;
-    } catch {
-      kept = null;
-    }
-    specificities.set(selector, kept);
-  }
-  return kept;
-}
-
-/** The specificity a rule has on an element by the complex selectors of its list that match it, the greatest; null for none, or one the parser can't read. */
-export function specificityAmong(
-  selectors: readonly string[]
-): Specificity | null {
-  const all = selectors.map(specificityOf);
-  const told = all.filter((one) => one !== null);
-  return told.length === all.length
-    ? (told.toSorted(compare).at(-1) ?? null)
-    : null;
-}
 
 const SELECTOR_BOUNDARY = /[\s,.:[>+~){#]/u;
 

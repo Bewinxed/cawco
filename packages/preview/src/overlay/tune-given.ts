@@ -19,6 +19,8 @@ import { styleOf } from "@cawco/core/realm";
 import {
   longhandOf,
   manualValueOf,
+  NO_SHADOW,
+  readsTyped,
   type TuneChange,
   type TuneGives,
   type TuneProperty,
@@ -26,6 +28,7 @@ import {
   type TuneSource,
   type TuneStepName,
   type TuneTracedWinner,
+  typedPut,
   validManualValue,
 } from "@cawco/core/stage-tune";
 import { flatParent } from "./tune-cascade";
@@ -162,11 +165,6 @@ const isStep = (text: string, { token, value }: TuneStepName): boolean =>
   varOf(text) === token ||
   (value !== undefined && plain(text) === plain(value));
 
-/** A typed value's place in what its source declares of it (core `TunePreviewRule.typed`). */
-const TYPED_VALUE = "{value}";
-/** A shadow layer that paints nothing. */
-const NO_SHADOW = "0 0 #0000";
-
 /** The names a source's own steps set the change's sides by, where those say them by the text's direction (`padding-inline-start`): each element a typed value lands on takes it on its own side, as it takes a step. None for a source that names the sides themselves. */
 const logicalNames = (
   { preview: { steps } }: TuneSource,
@@ -200,10 +198,10 @@ function manualDeclarations(
     change.property === "box-shadow" && valid === "none" ? NO_SHADOW : valid;
   const given = typed.map(([name, value, ...when]): TuneGives => [
     name,
-    value.replaceAll(TYPED_VALUE, put),
+    typedPut(value, put),
     ...when,
   ]);
-  if (typed.some(([, value]) => value.includes(TYPED_VALUE))) {
+  if (typed.some(([, value]) => readsTyped(value))) {
     return given;
   }
   const logical = logicalNames(source, change);
@@ -296,7 +294,7 @@ export class Given {
       !this.holds.undecided(on, source.preview.typed) &&
       this.holds
         .on(on, source.preview.typed)
-        .some(([, value]) => value.includes(TYPED_VALUE));
+        .some(([, value]) => readsTyped(value));
     const typed = (shared ? TYPED_SAMPLES[part.property] : []).flatMap(
       (sample) => {
         const gives = manualDeclarations(source, part, sample);

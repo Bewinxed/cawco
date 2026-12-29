@@ -14,15 +14,18 @@
  * say: that the change wins over it can't be told, and it is named.
  */
 
+import {
+  compareSpecificity,
+  type Specificity,
+  specificityAmong,
+} from "@cawco/core/specificity";
 import type { TuneClassPlace } from "@cawco/core/stage-tune";
-import { compare, type Specificity } from "@csstools/selector-specificity";
 import type { Entry } from "./tune-cascade";
 import type { Reached, Setter } from "./tune-cascade-read";
 import {
   ancestorClassesOf,
   atRest,
   matchingOn,
-  specificityAmong,
   wholeOf,
   withoutClass,
 } from "./tune-cascade-selectors";
@@ -146,7 +149,7 @@ function winsOver(
   if (theirs === null) {
     return { by, steps: false };
   }
-  const more = compare(specificity, theirs);
+  const more = compareSpecificity(specificity, theirs);
   if (more !== 0) {
     return more > 0;
   }

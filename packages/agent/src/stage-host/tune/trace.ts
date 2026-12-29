@@ -34,6 +34,7 @@ import {
   plannedText,
   planOf,
   planText,
+  readsTyped,
   removePlanOf,
   removePlanText,
   SCALE_OF,
@@ -73,6 +74,9 @@ import {
   type TuneTracedWinner,
   type TuneWhen,
   type TuneWinner,
+  TYPED_SHADOW,
+  TYPED_VALUE,
+  typedAt,
   typedIn,
   utilityRoot,
 } from "@cawco/core/stage-tune";
@@ -223,6 +227,7 @@ import { isTailwind3, preflightOf } from "./tailwind-v3";
 import { sourceText } from "./text";
 import { variantsPlaced } from "./variants";
 import { placedVueCalls } from "./vue-uses";
+import { givenByEach, movedElsewhere } from "./widths";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
 export interface TuneHost {
@@ -1453,10 +1458,20 @@ function ownRootOf(part: Part, setter: ClassSetter): string | null {
 const printedAs = (sample: string): string[] =>
   sample === COLOUR_SAMPLE ? [sample, COLOUR_SAMPLE_CHANNELS] : [sample];
 
-/** A value typed by hand where a declaration reads it (core `TunePreviewRule.typed`). */
-const TYPED_VALUE = "{value}";
-/** How Tailwind prints {@link sampleOf}'s shadow: its colour left to a shadow colour class. */
+/** How Tailwind prints {@link sampleOf}'s shadow: its colour left to a shadow colour class, and (v3) as that class alone colours it. */
 const SHADOW_SAMPLE = "0 1px 2px var(--tw-shadow-color, #123456)";
+const SHADOW_COLOURED = "0 1px 2px var(--tw-shadow-color)";
+
+/** Declaration `text` of the class that is a sample colour, as it stands for one typed by hand: Tailwind 3 prints its channels at the opacity the class sets, or that a class beside it does (core `typedAt`). */
+const typedWhere = (text: string): string => {
+  if (!(text.startsWith(COLOUR_SAMPLE_CHANNELS) && text.endsWith(")"))) {
+    return text;
+  }
+  const alpha = text.slice(COLOUR_SAMPLE_CHANNELS.length, -1).replace(OVER, "");
+  return alpha === "1" ? TYPED_VALUE : typedAt(alpha);
+};
+/** What parts a colour's channels from its opacity. */
+const OVER = /^\/\s*/u;
 
 /**
  * What a value typed by hand declares beside itself once `plan` writes it
@@ -1477,9 +1492,9 @@ function typedBeside(part: Part, plan: TunePlan): TuneGives[] {
     written ? standingOf(part, written.made, written.beside) : []
   ).map((one) => ({
     ...one,
-    value: one.value
-      .replace(IMPORTANT_TAIL, "")
-      .replaceAll(SHADOW_SAMPLE, TYPED_VALUE)
+    value: typedWhere(one.value.replace(IMPORTANT_TAIL, ""))
+      .replaceAll(SHADOW_SAMPLE, TYPED_SHADOW.own)
+      .replaceAll(SHADOW_COLOURED, TYPED_SHADOW.coloured)
       .replaceAll(sample, TYPED_VALUE),
   }));
   const ofValue = (one: { property: string }): boolean =>
@@ -1488,8 +1503,7 @@ function typedBeside(part: Part, plan: TunePlan): TuneGives[] {
     );
   const within = standing.some(
     (one) =>
-      one.value.includes(TYPED_VALUE) &&
-      (one.value !== TYPED_VALUE || !ofValue(one))
+      readsTyped(one.value) && (one.value !== TYPED_VALUE || !ofValue(one))
   );
   return [
     ...standing
@@ -3658,41 +3672,102 @@ function hitKeys(
   };
 }
 
+/** A way to write a literal's change: what goes where, and the band the step's own class is written under. */
+interface HitForm {
+  beside: Band;
+  span: { end: number; start: number };
+  write: string;
+}
+
 /**
- * What a literal's change writes, and where: the class replaced (`{step}`),
- * or under a band the old class kept and the step's added after it with
- * the band's variant (story 8: from the breakpoint on screen up), or under
- * the narrowest band the step written and the old class kept from the next
- * breakpoint up; but beside the old one there too where a merge may stand
- * after the literal (`merged`): on an element another class took the old
- * one's place on (`<Button className="px-2">`), the old one kept from a
- * breakpoint up is no longer the class it dropped, and would show there. A
- * class for the part's sides alone goes after the old one. `beside` is the
- * band the step's own class is written under.
+ * The ways to write a literal's change, the one to prefer first: the old
+ * class kept and the step's after it, for the band's widths alone (story 8:
+ * from the breakpoint on screen up, or under the narrowest) or for the
+ * part's sides alone; the class replaced where it is written over at every
+ * width it covers. Under the narrowest band the step may also stand in the
+ * old one's place, that kept from the next breakpoint up, for a Tailwind
+ * that makes no class under a width; not where a merge may stand after the
+ * literal (`merged`): on an element another class took the old one's place
+ * on (`<Button className="px-2">`), the old one kept from a breakpoint up is
+ * no longer the class it dropped, and would show there. Which of them holds
+ * is asked of what each computes ({@link movedBy}).
  */
-function hitWrite(
+function hitForms(
   tw: Tailwind,
   hit: Hit,
   old: string,
   whole: boolean,
   band: Band,
   merged: boolean
-): { beside: Band; span: { end: number; start: number }; write: string } {
-  if (!whole || band.kind === "up" || (band.kind === "narrow" && merged)) {
-    return {
-      beside: band,
-      span: { start: hit.end, end: hit.end },
-      write: " {step}",
-    };
-  }
-  return {
+): [HitForm, ...HitForm[]] {
+  const after: HitForm = {
+    beside: band,
+    span: { start: hit.end, end: hit.end },
+    write: " {step}",
+  };
+  const over = (write: string): HitForm => ({
     beside: NO_BAND,
     span: { start: hit.start, end: hit.end },
-    write:
-      band.kind === "narrow"
-        ? `{step} ${underVariants(tw, `${band.name}:`, old)}`
-        : "{step}",
-  };
+    write,
+  });
+  if (whole && band.kind === "none") {
+    return [over("{step}")];
+  }
+  return whole && band.kind === "narrow" && !merged
+    ? [after, over(`{step} ${underVariants(tw, `${band.name}:`, old)}`)]
+    : [after];
+}
+
+/** Whether Tailwind makes a class for one of `plan`'s steps. */
+const isMade = (tw: Tailwind, { keys }: TunePlan): boolean =>
+  Object.values(keys).some((key) =>
+    key.split(SPACES).every((one) => writtenBy(tw, one) !== null)
+  );
+
+/**
+ * Whether a class write moves what its list gives at a width it isn't for,
+ * at any of its steps and for a value typed by hand (widths.ts
+ * `movedElsewhere`): the class of the list that has it do so. `list` is the
+ * classes the write goes among.
+ */
+function movedBy(
+  part: Part,
+  plan: TunePlan,
+  list: readonly string[]
+): { by: string | null } | null {
+  const tw = part.ctx.tw as Tailwind;
+  const { covers } = part;
+  if (covers.from === null && covers.to === null) {
+    return null;
+  }
+  const gone = new Set(plan.text.split(SPACES));
+  const stays = list.filter((one) => !gone.has(one) && one !== part.dropped);
+  const typed = planKeyOf(plan, manualStep(sampleOf(plan.property)));
+  const writes = [
+    ...new Set([...Object.values(plan.keys), ...(typed ? [typed] : [])]),
+  ]
+    // Written again as it stands, it moves nothing, and says nothing of the others.
+    .filter((key) => key !== plan.from)
+    .map((key) => [
+      ...stays,
+      ...plan.write
+        .replaceAll("{step}", key)
+        .split(CLASS_BOUNDS)
+        .filter(Boolean),
+    ]);
+  const given = givenByEach(tw, [...list, ...writes.flat()]);
+  for (const after of writes) {
+    const moved = movedElsewhere(given, {
+      after,
+      before: list,
+      covers: [covers],
+      flow: plan.flow,
+    });
+    if (moved) {
+      return moved;
+    }
+  }
+  return null;
 }
 
 /**
@@ -3857,16 +3932,9 @@ async function hitSource(
     part.answer?.kind === "literal" &&
     part.answer.merges === false;
   const merged = !joined;
-  const { beside, span, write } = hitWrite(tw, hit, old, whole, band, merged);
-  const keys = banded(tw, made, beside);
-  if (
-    hit.directive &&
-    Object.values(keys).some((one) => !DIRECTIVE_CLASS.test(one))
-  ) {
-    throw refused(part, "computed", words.computed(`class:${old}`, at), null);
-  }
-  const plan: TunePlan = {
+  const planWith = ({ beside: under, span, write }: HitForm): TunePlan => ({
     flow: ctx.ask.flow,
+    covers: part.covers,
     css: false,
     tailwind: twEntry(ctx),
     ...writesIn(ctx, hit.file, text),
@@ -3881,7 +3949,7 @@ async function hitSource(
     write,
     typed: underVariants(
       tw,
-      bandVariant(beside),
+      bandVariant(under),
       typedAs(
         tw,
         setter,
@@ -3889,14 +3957,29 @@ async function hitSource(
         whole ? ownRootOf(part, setter) : null
       )
     ),
-    keys,
+    keys: banded(tw, made, under),
     from: old,
     merges: joined ? false : null,
     mergers: mergersOf(ctx.line),
     property: winner.property,
     sides: winner.sides,
     scope,
-  };
+  });
+  const { beside, plan } = formHeld(
+    part,
+    hitForms(tw, hit, old, whole, band, merged).map((form) => ({
+      beside: form.beside,
+      plan: planWith(form),
+    })),
+    listAt(setter, hit)
+  );
+  const { keys } = plan;
+  if (
+    hit.directive &&
+    Object.values(keys).some((one) => !DIRECTIVE_CLASS.test(one))
+  ) {
+    throw refused(part, "computed", words.computed(`class:${old}`, at), null);
+  }
   const { reach, files } = await hitReach(
     ctx,
     setter,
@@ -3934,6 +4017,35 @@ async function hitSource(
     preview,
     plan: planText(plan),
   };
+}
+
+/** The first of a change's `forms` that Tailwind makes the classes of and that leaves every width it isn't for as it was ({@link movedBy}); refused where none does. */
+function formHeld(
+  part: Part,
+  forms: { beside: Band; plan: TunePlan }[],
+  list: readonly string[]
+): { beside: Band; plan: TunePlan } {
+  const tw = part.ctx.tw as Tailwind;
+  const made = forms.filter(({ plan }) => isMade(tw, plan));
+  const [first] = forms;
+  if (made.length === 0 && first?.beside.kind === "narrow") {
+    const variant = bandVariant(first.beside);
+    throw refused(part, "no-class", words.noWidthClass(variant), null);
+  }
+  const asked = (made.length > 0 ? made : forms).map((form) => ({
+    form,
+    moved: movedBy(part, form.plan, list),
+  }));
+  const held = asked.find(({ moved }) => moved === null);
+  if (!held) {
+    throw refused(
+      part,
+      "moves-widths",
+      words.movesWidths(asked[0]?.moved?.by ?? null),
+      null
+    );
+  }
+  return held.form;
 }
 
 /** Each step's class under the band's variant, as the written class reads. */
@@ -4147,7 +4259,7 @@ function ruleSource(
         ),
         css: {},
         band: covers,
-        typed: variable ? [[variable, "{value}"]] : [],
+        typed: variable ? [[variable, TYPED_VALUE]] : [],
       },
       plan: planText(plan),
     };
@@ -4194,7 +4306,7 @@ function ruleSource(
       ),
       css: {},
       band: null,
-      typed: variable ? declared("{value}") : [],
+      typed: variable ? declared(TYPED_VALUE) : [],
     },
     plan: planText(plan),
   };
@@ -5066,6 +5178,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
           ],
         }
       : {}),
+    covers: part.covers,
     css: false,
     typed: lineTyped(part),
     tailwind: twEntry(ctx),
@@ -5096,6 +5209,7 @@ function lineSource(part: Part, keys: Record<string, string>): TuneSource {
     throw refused(part, "joined", words.joined(stays), "every");
   }
   const written: Part = { ...part, ...droppedBy(part, isAlone) };
+  formHeld(written, [{ beside: part.band, plan }], ctx.ask.classes);
   const file = fromRoot(ctx.host.root, code.file);
   return {
     at: placeOf(ctx.host.root, code.file, code.text, tag.start),
@@ -5409,6 +5523,42 @@ function keptClasses(
   return made.every((one): one is string => one !== null) ? made : null;
 }
 
+/** The classes a write at `hit` goes among: the element's own where they hold the class it is of, else its literal's (an `@apply`'s). */
+const listAt = (
+  { owner, token }: Extract<Setter, { kind: "class" }>,
+  { classes }: Hit
+): readonly string[] =>
+  owner.classes.includes(token) ? owner.classes : classes;
+
+/**
+ * What a removal leaves in the place of the class it deletes, so the sides
+ * it keeps show what they do now at every width: their classes (`stay`), or
+ * nothing, where the element's others give them already. Null where neither
+ * does: `p-4 py-2` with its `p-4` written `py-4` shows 4 down, since
+ * Tailwind prints that after `py-2`; without it, 2, as it did.
+ */
+function sidesLeft(
+  ctx: Ctx,
+  { token }: Extract<Setter, { kind: "class" }>,
+  list: readonly string[],
+  stay: string[]
+): string[] | null {
+  const given = givenByEach(ctx.tw as Tailwind, [...list, ...stay]);
+  const others = list.filter((one) => one !== token);
+  return (
+    [stay, []].find(
+      (left) =>
+        movedElsewhere(given, {
+          after: [...others, ...left],
+          before: list,
+          covers: [EVERY_WIDTH],
+          flow: ctx.ask.flow,
+          keeps: stay,
+        }) === null
+    ) ?? null
+  );
+}
+
 /** A class a removal deletes where a literal writes it: the class, or a `class:` directive whole; split into the classes of the sides that stay. */
 function classSpan(
   ctx: Ctx,
@@ -5433,13 +5583,14 @@ function classSpan(
       property,
       sides: covered.filter((side) => !goes.includes(side)),
     });
-    if (!stay) {
+    const left = stay && sidesLeft(ctx, setter, listAt(setter, hit), stay);
+    if (!left) {
       continue;
     }
     if (!hit.directive) {
-      keeps[sidesKey(property, goes)] = stay.join(" ");
-    } else if (stay.every((one) => DIRECTIVE_CLASS.test(one))) {
-      keeps[sidesKey(property, goes)] = stay
+      keeps[sidesKey(property, goes)] = left.join(" ");
+    } else if (left.every((one) => DIRECTIVE_CLASS.test(one))) {
+      keeps[sidesKey(property, goes)] = left
         .map((one) => literal.replace(`class:${setter.token}`, `class:${one}`))
         .join(" ");
     }
@@ -6001,6 +6152,7 @@ function removeTraced(
       property,
       scope,
       sides,
+      tailwind: twEntry(part.ctx),
       spans: places.map((place) => place.span),
     }),
   };

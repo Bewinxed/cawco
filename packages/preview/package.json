@@ -28,7 +28,6 @@
   "dependencies": {
     "@cawco/core": "workspace:*",
     "@cawco/providers": "workspace:*",
-    "@csstools/selector-specificity": "6.0.1",
     "@noble/hashes": "2.5.1",
     "bippy": "0.7.3",
     "colorjs.io": "0.7.1",

@@ -146,6 +146,11 @@ export const tuneWords = {
     over.length === 0
       ? `Once written, this also changes ${otherElements(count)}.`
       : `Once written, this overrides ${firstOf(over)}${onOthers(count)}.`,
+  /** A class write that would move the element at widths it isn't for: `by`, the class of its list that has it do so. */
+  movesWidths: (by: string | null) =>
+    by === null
+      ? "Once written, this also changes other widths."
+      : `Once written, this also changes other widths, through ${quoted(by)}.`,
   /** The same of a use the source shows, drawn on this page or not: `over` null where the class it gives can't be read. */
   overridesAt: (over: string | null, at: string) =>
     over === null
@@ -190,6 +195,9 @@ export const tuneWords = {
       ? `${quoted(value)} isn't a valid box-shadow.`
       : `${quoted(value)} isn't a ${property} value.`;
   },
+  /** Tailwind makes no class for the widths under a breakpoint: v3 with breakpoints of mixed units, or older. */
+  noWidthClass: (variant: string) =>
+    `This Tailwind makes no ${quoted(variant)} classes.`,
   /** A value typed by hand whose class Tailwind doesn't make. */
   noClass: (written: string) => `Tailwind makes no ${quoted(written)} class.`,
   /** A keep named a value that is none of the property's steps. */

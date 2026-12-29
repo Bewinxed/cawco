@@ -108,6 +108,7 @@ import {
   type TuneUnread,
   type TuneWinner,
   type TuneWrittenMessage,
+  typedPut,
   writesAgain,
 } from "@cawco/core/stage-tune";
 import {
@@ -3464,7 +3465,7 @@ const stepDeclared = (
       ...(Object.values(source.preview.steps)[0] ?? []),
       ...source.preview.typed,
     ])
-    .map(([name, value]) => [name, value.replaceAll("{value}", "0px")]);
+    .map(([name, value]) => [name, typedPut(value, "0px")]);
 
 /** Of the variables a step's class declares ({@link GatePlan.variables}), those that stand on `el`, which its class lands on, where its sides don't: one nothing on the element itself sets (it comes down from an ancestor, or from nothing), or one the class wins there; or why one can't be told. */
 function variablesStanding(

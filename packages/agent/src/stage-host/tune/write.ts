@@ -42,6 +42,7 @@ import {
   spanAfter,
   spanKeyOf,
   spanLeft,
+  type TuneCovers,
   type TuneKeep,
   type TunePlan,
   type TunePlanned,
@@ -105,6 +106,7 @@ import {
   writtenBy,
 } from "./tailwind";
 import { endedAs, sourceText, writeSource } from "./text";
+import { givenByEach, losesAt, movedElsewhere } from "./widths";
 
 /** How much text either side of a write its undo finds it again by. Ours: a class list's line, past any line a write sits in. */
 const UNDO_ROOM = 160;
@@ -301,10 +303,12 @@ interface Edit {
 /** One write into a file, checked: every edit it makes there, and the keep's changes it answers for, each with what the session is told and the pin it gets refused. */
 interface Checked {
   changes: Change[];
+  /** The widths its classes are for: what the list they go in gives at every other stands as it was ({@link misplaced}). Empty for a CSS value. */
+  covers: TuneCovers[];
   edits: Edit[];
   /** The classes its first edit writes into a class list, where its plan writes classes; null for a CSS value or a removal. */
   listed: ClassList | null;
-  /** The design system its plans' classes are of; null for removals alone or a project with none. */
+  /** The design system its plans' classes are of; null for a project with none. */
   tw: Tailwind | null;
 }
 
@@ -629,6 +633,7 @@ async function checkedStep(
           at: plan.at,
         },
       })),
+      covers: plan.covers ? [plan.covers] : [],
       listed: planWritesCssValue(plan)
         ? null
         : {
@@ -728,6 +733,20 @@ async function removings(
     }
   }
   return { refusals, removing: [...byPlace.values()] };
+}
+
+/** What a removal takes out it takes out at every width. */
+const EVERY_WIDTH: TuneCovers = { from: null, to: null };
+
+/** The design system the classes a keep removes are of; null where it removes none, or the project has none. */
+async function removedWith(
+  root: string,
+  removing: readonly Removing[]
+): Promise<Tailwind | null> {
+  const entry = removing.find(({ plan }) => plan.tailwind)?.plan.tailwind;
+  return entry
+    ? await tailwindAt(root, resolve(root, entry)).catch(() => null)
+    : null;
 }
 
 /** Whether a step's write adds right after the class or declaration a removal deletes, for sides of it (core `writesAgain`). */
@@ -882,7 +901,7 @@ function removalEdit(
 function withRemovals(
   steps: Checked[],
   removing: Removing[],
-  css: CssParse
+  { css, tw }: { css: CssParse; tw: Tailwind | null }
 ): { refusals: Refusal[]; writes: Checked[] } {
   const refusals = new Map<number, Refusal>();
   let places = removing;
@@ -913,8 +932,9 @@ function withRemovals(
       {
         changes: [...sharing.flatMap((one) => one.changes), ...changes],
         edits: [...sharing.flatMap((one) => one.edits), edit],
+        covers: [EVERY_WIDTH],
         listed: null,
-        tw: [...sharing, ...absorbed].find((one) => one.tw)?.tw ?? null,
+        tw: [...sharing, ...absorbed].find((one) => one.tw)?.tw ?? tw,
       },
     ];
   }
@@ -1282,6 +1302,7 @@ async function undone(
           spot: undoSpot(abs, one.spot),
         },
       ],
+      covers: [],
       listed: null,
       tw: null,
     });
@@ -1560,6 +1581,7 @@ function withWrite(writes: Checked[], one: Checked): Checked[] {
         : each
     ),
     listed: { ...listed, classes },
+    covers: [...beside.covers, ...one.covers],
   };
   return writes.map((each) => (each === beside ? joined : each));
 }
@@ -1590,7 +1612,7 @@ const givenIn = (tw: Tailwind, text: string): Set<string> =>
       )
   );
 
-/** Whether a write's classes give what each of its changes was drawn with, and nothing else, whatever the width: the page shows a keep at one width, where a class that lost its variant (`py-8` for `md:py-8`) gives the same. */
+/** Whether a write's classes give what each of its changes was drawn with, and nothing else, whatever the width: the page shows a keep at one width, where a class that lost its variant (`py-8` for `md:py-8`) gives the same. Of a change written alone it says nothing, the two being one text: {@link misplaced} reads what it leaves of its list. */
 function sameGiven({ changes, edits, tw }: Checked): boolean {
   if (!tw) {
     return true;
@@ -1600,6 +1622,80 @@ function sameGiven({ changes, edits, tw }: Checked): boolean {
   return (
     written.size === drawn.size && [...written].every((one) => drawn.has(one))
   );
+}
+
+/** What parts the classes a stretch of code holds: an `@apply`'s `;` too, which no class has in it. */
+const LISTED_BOUNDS = /[\s"'`{};]+/u;
+/** The classes in a stretch of code. */
+const classesIn = (text: string): string[] =>
+  text.split(LISTED_BOUNDS).filter(Boolean);
+
+/** The class lists a write's edits go in, each as it stands and as they leave it. */
+const listsOf = ({
+  edits,
+}: Checked): { after: string[]; before: string[]; text: string }[] =>
+  edits.map(({ spot: { anchor } }) => ({
+    text: anchor.text,
+    before: classesIn(anchor.text),
+    after: classesIn(
+      editedText(
+        anchor.text,
+        edits
+          .filter(
+            ({ spot }) => anchor.start <= spot.start && spot.end <= anchor.end
+          )
+          .map(({ made, spot }) => ({
+            start: spot.start - anchor.start,
+            end: spot.end - anchor.start,
+            made,
+          }))
+      ).out
+    ),
+  }));
+
+/** A tag, whose text holds the classes of every branch of its list: which of them stand together isn't told by it. */
+const TAG = /^</u;
+
+/**
+ * Why a class write can't stand among the classes round it (widths.ts): it
+ * moves what they give at a width none of its changes is for, or what those
+ * of the sides a removal keeps give at any; or a class it writes shows at no
+ * width it is for. Null where it does what it is for and nothing else.
+ */
+function misplaced(one: Checked): { code: string; said: string } | null {
+  const { changes, covers, listed, tw } = one;
+  if (!tw || covers.length === 0) {
+    return null;
+  }
+  const madeBy = (isRemoval: boolean): string[] =>
+    changes.flatMap(({ made, told }) =>
+      Boolean(told.removed) === isRemoval ? classesIn(made) : []
+    );
+  const steps = new Set(madeBy(false));
+  const keeps = madeBy(true).filter((name) => !steps.has(name));
+  for (const { after, before, text } of listsOf(one)) {
+    const given = givenByEach(tw, [...before, ...after]);
+    for (const flow of DIRECTIONS) {
+      const write = { after, before, covers, flow, keeps };
+      const moved = movedElsewhere(given, write);
+      if (moved) {
+        return { code: "moves-widths", said: words.movesWidths(moved.by) };
+      }
+      const over = (TAG.test(text) ? [] : (listed?.classes ?? []))
+        .map(({ name, property, sides }) =>
+          losesAt(given, after, name, {
+            covers,
+            flow,
+            longhands: sides.map((side) => longhandOf(property, side)),
+          })
+        )
+        .find((by) => by !== null);
+      if (over) {
+        return { code: "beaten", said: words.beaten(over) };
+      }
+    }
+  }
+  return null;
 }
 
 /** A keep's changes read and checked, each file's writes with every one that can't be made refused: what a keep writes, before it writes. */
@@ -1633,7 +1729,7 @@ async function checkedWrites(
     const { refusals: apart, writes } = withRemovals(
       steps.get(abs) ?? [],
       removing.filter((one) => one.abs === abs),
-      css
+      { css, tw: await removedWith(root, removing) }
     );
     refusals.push(...apart);
     const other = writes.filter((one) => !sameGiven(one));
@@ -1641,10 +1737,14 @@ async function checkedWrites(
       const made = one.edits.map((edit) => edit.made.trim()).join(" ");
       refusals.push(...refusedAll(one, "gives-other", words.givesOther(made)));
     }
-    byFile.set(
-      abs,
-      writes.filter((one) => !other.includes(one))
-    );
+    const held = writes.filter((one) => {
+      const why = other.includes(one) ? null : misplaced(one);
+      if (why) {
+        refusals.push(...refusedAll(one, why.code, why.said));
+      }
+      return !(why || other.includes(one));
+    });
+    byFile.set(abs, held);
   }
   return { byFile, refusals };
 }
