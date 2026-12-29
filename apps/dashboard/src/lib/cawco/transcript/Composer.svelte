@@ -1146,8 +1146,8 @@
     untrack(() => {
       const came = now !== turnedIn;
       turnedIn = now;
-      if (came && to) {
-        standWide(to);
+      if (came) {
+        standAs(to);
       } else {
         turn(to);
       }
@@ -1272,8 +1272,16 @@
     );
   }
 
-  /** The composer comes in front of a conversation whose card stands wide: at that width from the switch's first frame, its cards as tall as they are laid out in it. */
-  function standWide(to: Widened) {
+  /**
+   * The composer comes in front of another conversation: at the width its
+   * card asks for, or its own, from the switch's first frame, its cards as
+   * tall as they are laid out in it. A switch never turns: turned, a switch
+   * away from a conversation whose card stood wide read the composer's
+   * width before and after the change, in the flush that switched, and laid
+   * the page out twice under the pane coming in (two forced layouts of
+   * 50-80ms each a switch, measured on the live dashboard, 2026-12-29).
+   */
+  function standAs(to: Widened | null) {
     for (const one of turning) {
       one.cancel();
     }

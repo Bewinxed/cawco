@@ -105,20 +105,29 @@ function straysOf(container: HTMLElement): Set<Element> {
   return last ? strays.add(last) : strays;
 }
 
-/** Which rows end the list and which dividers part nothing, read: the marks' write. */
+/**
+ * Which rows end the list and which dividers part nothing, read: the marks'
+ * write. Only the two ends are looked for, each from its own end, so a
+ * long list reads the style of a row or two: read row by row, the
+ * composer's kept `/` list (some 250 commands, built again as it is lent to
+ * another conversation) read every row's style in the delivery of a tab
+ * switch. A list not drawn at all (put away, `content-visibility: hidden`
+ * over it) has no ends, and no row of it is read.
+ */
 function marksOf(container: HTMLElement): () => void {
   const rows = Array.from(container.querySelectorAll(ROW)).filter(
     (row) => row.parentElement?.closest(`[${CONTAINER}]`) === container
   );
-  const shown = rows.filter(drawn);
-  const first = shown.at(0);
-  const last = shown.at(-1);
+  const shows = container.checkVisibility();
+  const first = shows ? rows.find(drawn) : undefined;
+  const last = first && rows.findLast(drawn);
   const firstAtEdge = first && atEdge(first, container, "start");
   const lastAtEdge = last && atEdge(last, container, "end");
   const dividers = Array.from(container.querySelectorAll(DIVIDER)).filter(
     (divider) => divider.closest(`[${CONTAINER}]`) === container
   );
-  const strays = straysOf(container);
+  const strays =
+    shows && dividers.length > 0 ? straysOf(container) : new Set(dividers);
   return () => {
     for (const divider of dividers) {
       divider.toggleAttribute(STRAY, strays.has(divider));

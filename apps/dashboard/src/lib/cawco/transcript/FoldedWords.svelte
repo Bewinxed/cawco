@@ -47,15 +47,29 @@
   });
 
   const open = $derived(disclosed.get());
-  /** Its opening runs past the lines it stands in, read as it is laid out. */
+  /**
+   * Its opening runs past the lines it stands in, read as it is laid out:
+   * inside the delivery, on the layout the frame has just done, and written
+   * in the next frame. Read in the answer instead, among the other sites'
+   * writes of that frame, it laid the page out again ahead of that frame's
+   * own layout (a tab switch's frames, 2026-12-29).
+   */
   let clipped = $state(false);
   const measured: Attachment<HTMLElement> = (node) => {
-    const watch = frameObserver(() => {
-      clipped =
-        lines === 1
-          ? node.scrollWidth > node.clientWidth
-          : node.scrollHeight > node.clientHeight + 1;
-    });
+    let runsPast = false;
+    const watch = frameObserver(
+      () => {
+        clipped = runsPast;
+      },
+      {
+        read: () => {
+          runsPast =
+            lines === 1
+              ? node.scrollWidth > node.clientWidth
+              : node.scrollHeight > node.clientHeight + 1;
+        },
+      }
+    );
     watch.observe(node);
     return () => watch.disconnect();
   };
