@@ -269,14 +269,20 @@ const RANGE_NOT_SATISFIABLE = 416;
  * says which). Safari plays nothing from a server that answers a range
  * with anything else, its first ask among them (`bytes=0-1`, two bytes).
  * No range: the file whole, its parts streamed as the browser reads them.
+ * `close` lets go of what `read` holds open (a pipe) once the answer has
+ * taken all it reads.
  */
 export const mediaAnswer = async (
   read: ReadPart,
   header: string | null,
-  headers: Record<string, string>
+  headers: Record<string, string>,
+  close: () => void = () => undefined
 ): Promise<Blob | PartUnread> => {
   const asked = rangeOf(header);
   const first = await read(asked ?? partFrom(0));
+  if (!(isPart(first) && !asked && first.bytes.byteLength < first.size)) {
+    close();
+  }
   if (!isPart(first)) {
     return first;
   }
@@ -311,6 +317,6 @@ export const mediaAnswer = async (
   const whole = Stream.concat(
     Stream.make(bytes),
     partsAfter(read, first, size - 1)
-  );
+  ).pipe(Stream.ensuring(Effect.sync(close)));
   return asFile(new Response(Stream.toReadableStream(whole), { headers: own }));
 };

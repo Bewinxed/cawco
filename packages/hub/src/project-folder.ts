@@ -79,6 +79,7 @@ import { Elysia, ElysiaStatus, problem, t, type UnwrapSchema } from "elysia";
 import { fileTypeFromBlob } from "file-type";
 import { z } from "zod";
 import type { HubLifetimeShape } from "./lifetime";
+import { isUnread, mediaAnswer, type ReadPart } from "./media-parts";
 import {
   isModelPicture,
   type ModelPicture,
@@ -94,7 +95,7 @@ import {
 } from "./office-edit";
 import { dropDeadRefLocks, dropLocks, holdsHistory } from "./own-repository";
 import { type AnyProblem, isProblem } from "./refusal";
-import { servedAsIs, viewedFile } from "./viewed-file";
+import { servedAsIs, viewedFile, viewedHeaders } from "./viewed-file";
 
 /**
  * Where every project's folder lives: `projects/` beside the database, by
@@ -3416,8 +3417,8 @@ const blobBytes = async (root: string, blob: string) => {
       });
 };
 
-/** One file of the folder as an older commit left it ({@link copyIn}), its bytes up to {@link FOLDER_RAW_LIMIT}. */
-const folderCopyRaw = async (
+/** Where one file of the folder is as an older commit left it ({@link copyIn}): its path, the folder's root, its blob and the blob's size. */
+const folderCopyAt = async (
   projectId: string,
   rawPath: string,
   sha: string
@@ -3428,14 +3429,151 @@ const folderCopyRaw = async (
   }
   const { rel, root } = at;
   const copy = await copyIn(root, rel, sha);
+  return copy instanceof ElysiaStatus ? copy : { ...copy, rel, root };
+};
+
+/** One file of the folder as an older commit left it ({@link folderCopyAt}), its bytes whole, up to {@link FOLDER_RAW_LIMIT}. */
+const folderCopyRaw = async (
+  projectId: string,
+  rawPath: string,
+  sha: string
+) => {
+  const copy = await folderCopyAt(projectId, rawPath, sha);
   if (copy instanceof ElysiaStatus) {
     return copy;
   }
+  const { rel, root } = copy;
   if (copy.size > FOLDER_RAW_LIMIT) {
     return rawTooLarge(rel, copy.size, FOLDER_RAW_LIMIT);
   }
   const bytes = await blobBytes(root, copy.blob);
   return bytes instanceof ElysiaStatus ? bytes : { path: rel, bytes };
+};
+
+/**
+ * Blob `blob` of `total` bytes read a range at a time (media-parts.ts
+ * `ReadPart`), the file named `name`. Git hands a blob over only whole and
+ * from its first byte (`git cat-file blob` writes it to its stdout, and no
+ * git command reads a blob from an offset), so a range is the pipe read up
+ * to its start, the bytes before it let go, and its own bytes taken. Ranges
+ * asked in turn, as the parts of a whole file are, go on down one pipe; one
+ * before where the pipe stands starts it again. `close` ends the pipe.
+ */
+const blobParts = (
+  root: string,
+  blob: string,
+  total: number,
+  name: string
+): { close: () => void; read: ReadPart } => {
+  const mediaType = Bun.file(name).type || "application/octet-stream";
+  let pipe:
+    | {
+        /** The bytes read off the pipe not yet taken or let go, from `at`. */
+        held: Uint8Array;
+        at: number;
+        child: Bun.Subprocess<"ignore", "pipe", "ignore">;
+        reader: ReadableStreamDefaultReader<Uint8Array>;
+      }
+    | undefined;
+  const close = () => {
+    pipe?.reader.cancel().catch(() => undefined);
+    pipe?.child.kill();
+    pipe = undefined;
+  };
+  const opened = () => {
+    const child = Bun.spawn(gitArgv(root, ["cat-file", "blob", blob]), {
+      cwd: root,
+      env: gitEnv(),
+      stdin: "ignore",
+      stdout: "pipe",
+      stderr: "ignore",
+    });
+    return {
+      held: new Uint8Array(0),
+      at: 0,
+      child,
+      reader: child.stdout.getReader(),
+    };
+  };
+  const read: ReadPart = async ({ start, end }) => {
+    if (!pipe || pipe.at > start) {
+      close();
+      pipe = opened();
+    }
+    const now = pipe;
+    const bytes = new Uint8Array(
+      Math.max(0, Math.min(end, total - 1) - start + 1)
+    );
+    let filled = 0;
+    while (filled < bytes.byteLength) {
+      if (now.held.byteLength === 0) {
+        const next = await now.reader.read();
+        if (next.done) {
+          close();
+          return {
+            refused: `git ended ${name}'s blob at byte ${now.at} of ${total}.`,
+          };
+        }
+        now.held = next.value;
+      }
+      const skip = Math.min(now.held.byteLength, start + filled - now.at);
+      const take = Math.min(
+        now.held.byteLength - skip,
+        bytes.byteLength - filled
+      );
+      bytes.set(now.held.subarray(skip, skip + take), filled);
+      filled += take;
+      now.at += skip + take;
+      now.held = now.held.subarray(skip + take);
+    }
+    return { bytes, mediaType, size: total, start };
+  };
+  return { close, read };
+};
+
+/**
+ * A file as commit `sha` left it, for the viewer (`view`) or a download.
+ * One served as it is (viewed-file.ts `servedAsIs`) streams from git a part
+ * at a time, at any size, a range answered as media-parts.ts answers one;
+ * any other is read whole, up to {@link FOLDER_RAW_LIMIT}.
+ */
+const folderCopyAnswer = async (
+  projectId: string,
+  rawPath: string,
+  sha: string,
+  {
+    headers,
+    range,
+    view,
+  }: {
+    headers: Record<string, string | number | string[] | undefined>;
+    range: string | null;
+    view: boolean;
+  }
+) => {
+  if (!servedAsIs(rawPath, view)) {
+    const copy = await folderCopyRaw(projectId, rawPath, sha);
+    return copy instanceof ElysiaStatus
+      ? copy
+      : await viewedFile(hubLifetime(), copy.path, copy.bytes, headers, view);
+  }
+  const copy = await folderCopyAt(projectId, rawPath, sha);
+  if (copy instanceof ElysiaStatus) {
+    return copy;
+  }
+  const own: Record<string, string> = {};
+  viewedHeaders(copy.rel, own);
+  const blob = blobParts(copy.root, copy.blob, copy.size, copy.rel);
+  const answer = await mediaAnswer(blob.read, range, own, blob.close);
+  return isUnread(answer)
+    ? problem(500, {
+        code: "folder-git-failed",
+        detail:
+          typeof answer === "string"
+            ? `git did not answer for ${copy.rel}.`
+            : answer.refused,
+      })
+    : answer;
 };
 
 /**
@@ -4356,22 +4494,13 @@ export const projectFolderRoutes = (
       .get(
         "/api/projects/:id/folder/copy",
         { query: t.Object({ path: t.String(), sha: t.String() }) },
-        async ({ params, query, set }) => {
-          const missing = unknown(params.id);
-          if (missing) {
-            return missing;
-          }
-          const copy = await folderCopyRaw(params.id, query.path, query.sha);
-          return copy instanceof ElysiaStatus
-            ? copy
-            : await viewedFile(
-                hubLifetime(),
-                copy.path,
-                copy.bytes,
-                set.headers,
-                false
-              );
-        }
+        async ({ params, query, request, set }) =>
+          unknown(params.id) ??
+          (await folderCopyAnswer(params.id, query.path, query.sha, {
+            headers: set.headers,
+            range: request.headers.get("range"),
+            view: false,
+          }))
       )
       // A file as the file viewer reads it, as it stands or as commit `sha`
       // left it.
@@ -4380,23 +4509,18 @@ export const projectFolderRoutes = (
         {
           query: t.Object({ path: t.String(), sha: t.Optional(t.String()) }),
         },
-        async ({ params, query, set }) => {
+        async ({ params, query, request, set }) => {
           const missing = unknown(params.id);
           if (missing) {
             return missing;
           }
           const { path, sha } = query;
           if (sha) {
-            const copy = await folderCopyRaw(params.id, path, sha);
-            return copy instanceof ElysiaStatus
-              ? copy
-              : await viewedFile(
-                  hubLifetime(),
-                  copy.path,
-                  copy.bytes,
-                  set.headers,
-                  true
-                );
+            return await folderCopyAnswer(params.id, path, sha, {
+              headers: set.headers,
+              range: request.headers.get("range"),
+              view: true,
+            });
           }
           // Served off the disk as the viewer reads it, a range at a time
           // for a clip: no size bounds a file served as it is.
