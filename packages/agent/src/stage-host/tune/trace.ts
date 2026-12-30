@@ -232,7 +232,7 @@ import { sourceText } from "./text";
 import { variantsPlaced } from "./variants";
 import { placedVueCalls } from "./vue-uses";
 import { givenByEach, movedElsewhere } from "./widths";
-import { writesRefused } from "./write";
+import { writesSaid } from "./write";
 
 /** What the trace reaches of the stage host: its root, the project's resolver and parsers, and its CSS pipeline. */
 export interface TuneHost {
@@ -6485,6 +6485,7 @@ const setterElement = (
     ? {
         attributeClasses: null,
         classes: holder.classes,
+        given: holder.given,
         place: holder.stamp,
         uses: holder.calls,
         wraps: wrapsRead(holder.wraps),
@@ -6492,6 +6493,7 @@ const setterElement = (
     : {
         attributeClasses: ask.attributeClasses,
         classes: ask.classes,
+        given: ask.given,
         place: ask.stamp,
         uses: ask.calls,
         wraps: wrapsRead(ask.wraps),
@@ -6750,12 +6752,13 @@ async function takersIn(
   return await runPromise(
     Effect.forEach(
       standing,
-      ({ attributeClasses, calls, classes, stamp, wraps }) =>
+      ({ attributeClasses, calls, classes, given, stamp, wraps }) =>
         takesWrite(
           places,
           {
             attributeClasses,
             classes,
+            given,
             place: stamp,
             uses: calls,
             wraps: wrapsRead(wraps),
@@ -6979,7 +6982,7 @@ async function askedAside(
   parsers: Parsers
 ): Promise<Partial<TuneTraced> | null> {
   if (asked.writes) {
-    return { writes: await writesRefused(host.root, asked.writes) };
+    return { writes: await writesSaid(host.root, asked.writes) };
   }
   if (asked.orders) {
     const tw = await tailwindOf(host, asked);

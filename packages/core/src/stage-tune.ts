@@ -321,10 +321,17 @@ export type TuneWrap = InferOutput<typeof WRAP>;
 /** An element's, innermost first; absent where the page can't tell. */
 const WRAPS = optional(array(WRAP));
 
+/** What a component an element stands in was given where it is used, by the names of its props: told of each the page can ask (Vue's instances), so where nothing names the use itself (an app's root, a router's page) what it leaves out is known. */
+const GIVEN = object({ component: string(), props: array(string()) });
+export type TuneGiven = InferOutput<typeof GIVEN>;
+/** An element's, innermost first; absent where the page can't tell. */
+const GIVENS = optional(array(GIVEN));
+
 /** The element a declaration stands on when the value inherits from it (a colour, a type size, a variable): its stamp, call sites, the components round it, classes and the name a person reads. */
 const HOLDER = object({
   stamp: STAMP,
   calls: array(CALL),
+  given: GIVENS,
   wraps: WRAPS,
   classes: array(string()),
   name: string(),
@@ -409,6 +416,7 @@ const WALKED = object({
   attributeClasses: nullable(array(string())),
   calls: array(CALL),
   classes: array(string()),
+  given: GIVENS,
   wraps: WRAPS,
   stamp: STAMP,
 });
@@ -503,6 +511,7 @@ export type TuneMoved = InferOutput<typeof MOVED>;
 const ASK = object({
   stamp: STAMP,
   calls: array(CALL),
+  given: GIVENS,
   wraps: WRAPS,
   /** The element's tag, lower case. */
   tag: string(),
@@ -1004,6 +1013,18 @@ const MADE_MODULE = /^(?:~|virtual:|\0)/u;
 /** Whether a module's name is one no file has, so a plugin of the page's server makes it. */
 export const isMadeModule = (name: string): boolean => MADE_MODULE.test(name);
 
+/** A class a write makes Tailwind read that it read nowhere in the file before; `at` where else in the source a tag gives it and Tailwind doesn't read it, `file:line`, null for nowhere. Where the page serves no style for it, the write gives it one. */
+const WAKE = object({ at: nullable(string()), name: string() });
+export type TuneWake = InferOutput<typeof WAKE>;
+
+/** What a keep does with a change it is asked of ({@link TuneAsk.writes}): why it wouldn't write it, null where it would; the classes it writes where Tailwind reads none of them, and those it makes Tailwind read. */
+const WRITE_SAID = object({
+  refused: nullable(string()),
+  unread: array(string()),
+  wakes: array(WAKE),
+});
+export type TuneWriteSaid = InferOutput<typeof WRITE_SAID>;
+
 /** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
 const TRACED = object({
   /** Asked winners, each by its place, whose sides several declarations set in source, by those: the page asks again of each by itself, and nothing else is traced. */
@@ -1015,8 +1036,8 @@ const TRACED = object({
       })
     )
   ),
-  /** For an ask of `writes`: for each of its changes, why a keep of them all wouldn't write it; null for one it would. */
-  writes: optional(array(nullable(string()))),
+  /** For an ask of `writes`: what a keep of them all does with each of its changes. */
+  writes: optional(array(WRITE_SAID)),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
   /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; null where that can't be told. */

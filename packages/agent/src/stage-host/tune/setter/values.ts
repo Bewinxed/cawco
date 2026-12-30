@@ -29,6 +29,8 @@ export interface Choice {
 export interface Ctx {
   choices: Choice[];
   depth: number;
+  /** By its file, each prop a component the element stands in was given where it is used (setters.ts `SetterElement.given`); no entry for one the page can't tell of. */
+  given: ReadonlyMap<string, ReadonlySet<string>>;
   /** Whether each `a && b` on the way holds ({@link Route}). */
   held: boolean | null;
   /** The calls into project functions and recipes on the way, so one function's conditional reached through two calls is two choices. */

@@ -317,9 +317,39 @@ const printsInOrder = (text: string): boolean => {
   return places.every((at, index) => at >= (places[index - 1] ?? 0));
 };
 
+/** How a v3 project's files are read for classes, by extension: its config's own (`content.extract`, `content.transform`), `DEFAULT` for the rest. */
+interface Reads {
+  extract: Partial<Record<string, (text: string) => string[]>>;
+  transform: Partial<Record<string, (text: string) => string>>;
+}
+
+/** What v3 makes of a Svelte file before it reads it (`lib/lib/expandTailwindAtRules` `builtInTransformers`). */
+const CLASS_DIRECTIVE = /(?:^|\s)class:/gu;
+
+/** v3's reading of a file for classes, as its build does it (`expandTailwindAtRules` `getClassCandidates`): the file changed as its config or its framework asks, then each line by the extractor. */
+const classesReadBy =
+  (
+    { extract, transform }: Reads,
+    byDefault: (text: string) => string[]
+  ): NonNullable<DesignSystem["classesRead"]> =>
+  (text, extension) => {
+    const change =
+      transform[extension] ??
+      transform.DEFAULT ??
+      ((all: string) =>
+        extension === "svelte" ? all.replace(CLASS_DIRECTIVE, " ") : all);
+    const read = extract[extension] ?? extract.DEFAULT ?? byDefault;
+    return new Set(
+      change(text)
+        .split("\n")
+        .flatMap((line) => read(line.trim()))
+    );
+  };
+
 /** The design system of a v3 project's context, its classes `sorted` in its sheet as v3 sorts them. */
 function designSystem(
   context: Context,
+  classesRead: DesignSystem["classesRead"],
   sorted: boolean,
   generateRules: GenerateRules,
   flatten: (colors: unknown) => Record<string, unknown>,
@@ -429,6 +459,7 @@ function designSystem(
 
   return {
     candidatesToCss: (classes) => classes.map(cssOf),
+    classesRead,
     getClassList: () =>
       (context.getClassList?.() ?? []).map((one) =>
         Array.isArray(one) ? one[0] : one
@@ -559,10 +590,14 @@ export function loadTailwind3(
   const flatten = defaultOf<(colors: unknown) => Record<string, unknown>>(
     tailwind("lib/util/flattenColorPalette")
   );
+  const { defaultExtractor } = tailwind("lib/lib/defaultExtractor") as {
+    defaultExtractor: (context: Context) => (text: string) => string[];
+  };
   const { splitAtTopLevelOnly } = tailwind("lib/util/splitAtTopLevelOnly") as {
     splitAtTopLevelOnly: (input: string, separator: string) => string[];
   };
   // Content left as prettier-plugin-tailwindcss leaves it: no file is scanned, and v3 warns of none.
+  const { content } = resolveConfig(loaded) as { content: Reads };
   const context = createContext(
     resolveConfig({
       ...(Predicate.isObject(loaded) ? loaded : {}),
@@ -572,6 +607,7 @@ export function loadTailwind3(
   return {
     system: designSystem(
       context,
+      classesReadBy(content, defaultExtractor(context)),
       printsInOrder(text),
       generateRules,
       flatten,

@@ -455,28 +455,30 @@ const sheetName = (sheet: CSSStyleSheet): string | null => {
   return sheet.href;
 };
 
+/** The page's sheets for a root, none of Tune's. */
+export const pageSheets = (root: Root): CSSStyleSheet[] =>
+  sheetsOf(root).filter((sheet) => !ownSheets.has(sheet));
+
 function versionOf(root: Root): Version {
   return {
-    sheets: sheetsOf(root)
-      .filter((sheet) => !ownSheets.has(sheet))
-      .map((sheet) => {
-        let rules = -1;
-        try {
-          rules = sheet.cssRules.length;
-        } catch {
-          // Another origin's.
-        }
-        const node = sheet.ownerNode;
-        return {
-          chars: isA(node, "HTMLStyleElement") ? charsOf(node) : -1,
-          disabled: sheet.disabled,
-          file: sheetName(sheet),
-          media: sheet.media.mediaText,
-          rules,
-          sheet,
-          tells: tellsOf(sheet, rules),
-        };
-      }),
+    sheets: pageSheets(root).map((sheet) => {
+      let rules = -1;
+      try {
+        rules = sheet.cssRules.length;
+      } catch {
+        // Another origin's.
+      }
+      const node = sheet.ownerNode;
+      return {
+        chars: isA(node, "HTMLStyleElement") ? charsOf(node) : -1,
+        disabled: sheet.disabled,
+        file: sheetName(sheet),
+        media: sheet.media.mediaText,
+        rules,
+        sheet,
+        tells: tellsOf(sheet, rules),
+      };
+    }),
   };
 }
 

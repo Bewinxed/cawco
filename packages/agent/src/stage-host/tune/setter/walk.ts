@@ -3131,7 +3131,9 @@ class Walk {
    *
    * The two are the branches of one choice, as `a ?? b`'s are: the default
    * is on the elements whose use passes nothing, and on no other its line
-   * draws.
+   * draws. Where no use site is found, the page may still say what it
+   * passes ({@link Ctx.given}): nothing of this name, and the default is
+   * taken.
    */
   propValues(
     key: string,
@@ -3161,19 +3163,8 @@ class Walk {
     return Effect.gen({ self: this }, function* () {
       const index = yield* this.useSiteOf(at, component);
       if (index === null) {
-        if (!quiet) {
-          this.open(
-            node,
-            at,
-            `\`${key}\` comes from where the component is used, and the page names no one use site`,
-            undefined,
-            "prop"
-          );
-          if (at.spread !== true) {
-            this.unplaced.push(this.readOf(key, at, component));
-          }
-        }
-        return yield* fallbackValues({});
+        const isLeftOut = this.unplacedProp(key, node, at, quiet, component);
+        return yield* fallbackValues(isLeftOut ? { taken: true } : {});
       }
       const opened = this.opens.length;
       const { passed, values } = yield* this.useSiteValues(
@@ -3206,6 +3197,31 @@ class Walk {
         ...(yield* fallbackValues(isLeftOut ? { taken: true } : {})),
       ];
     });
+  }
+
+  /** A prop whose use site isn't found, heard; whether the page says that use leaves it out ({@link Ctx.given}). */
+  unplacedProp(
+    key: string,
+    node: Node | null,
+    at: Ctx,
+    quiet: boolean,
+    component: Node | null
+  ): boolean {
+    const given = component ? undefined : at.given.get(at.scope.code.file);
+    const isLeftOut = given !== undefined && !given.has(key);
+    if (!(quiet || isLeftOut)) {
+      this.open(
+        node,
+        at,
+        `\`${key}\` may be passed where this component is used, and the page doesn't say where that is`,
+        undefined,
+        "prop"
+      );
+    }
+    if (!quiet && at.spread !== true) {
+      this.unplaced.push(this.readOf(key, at, component));
+    }
+    return isLeftOut;
   }
 
   /** A prop of `component` as the walk reads it here. */
@@ -3754,6 +3770,8 @@ export interface Start {
   code: Code;
   /** The element is a library's, placed at its nearest project use site (`path` ends at that component tag). */
   drawnByLibrary: boolean;
+  /** What the components it stands in were given ({@link Ctx.given}); absent where the page can't tell. */
+  given?: Ctx["given"];
   path: Node[];
   /** What the components round the element, which may have been given it to draw (`asChild`, `render`), put on it (setters.ts `slotOf`): `told`, nothing the walk doesn't have; or the tag of one that may (`by`), which opens the reach. Undefined where that isn't known, and the tag's own words say whether one may. */
   round?: "told" | { by: Omit<Start, "round"> } | undefined;
@@ -3777,10 +3795,12 @@ const foundBy = (walk: Walk): Walked<Reach> =>
 /** Where a walk begins: at the last node of `path` in `code`, on no condition. */
 const beginsAt = ({
   code,
+  given = new Map(),
   path,
   uses,
 }: Omit<Start, "drawnByLibrary">): Ctx => ({
   scope: scopeAt(code, path, uses),
+  given,
   choices: [],
   held: true,
   merges: [],

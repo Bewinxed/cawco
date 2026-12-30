@@ -35,6 +35,8 @@ export interface Tokens {
  */
 export interface DesignSystem {
   candidatesToCss: (classes: string[]) => (string | null)[];
+  /** The words of a file's text its build takes for classes, by the file's extension, as the project's own scanner reads them: one it reads none of (v4's, of `class=px-4`) has no style by standing there. Null where the project has no scanner to ask. */
+  classesRead: ((text: string, extension: string) => Set<string>) | null;
   getClassList: () => string[];
   getClassOrder: (classes: string[]) => [string, bigint | null][];
   parseCandidate: (candidate: string) => readonly Candidate[];

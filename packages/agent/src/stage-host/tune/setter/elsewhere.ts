@@ -405,15 +405,15 @@ const givenAt = Effect.fnUntraced(function* (
   call: ComponentCall,
   key: string
 ): Effect.fn.Return<Reach[] | null, never, TuneProject> {
+  const { code, path } = call;
+  const at = { code, path, uses: [] };
   if (!call.given) {
-    return [yield* givenTo({ ...call, uses: [] }, key, null)];
+    return [yield* givenTo(at, key, null)];
   }
   const values = valuesFor(call.given, key);
   return (
     values &&
-    (yield* Effect.forEach(values, (value) =>
-      givenTo({ ...call, uses: [] }, key, value)
-    ))
+    (yield* Effect.forEach(values, (value) => givenTo(at, key, value)))
   );
 });
 

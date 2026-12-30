@@ -109,6 +109,7 @@ import {
   type TuneTracedWinner,
   type TuneUnread,
   type TuneWinner,
+  type TuneWriteSaid,
   type TuneWrittenMessage,
   typedPut,
   writesAgain,
@@ -188,6 +189,7 @@ import {
   callsPast,
   callsWith,
   drawnByOf,
+  givenOf,
   ladderOf,
   lineFollowed,
   linesLetGo,
@@ -289,6 +291,7 @@ import {
   type Untracked,
   valuesAtRestSteps,
 } from "./tune-rest";
+import { unservedSteps } from "./tune-served";
 import { type SetBy, setAnew, setBySteps } from "./tune-set-by";
 import { atTheirEnd, transitionsOf, untilAtRest } from "./tune-settled";
 import {
@@ -517,6 +520,7 @@ const holderOf = (el: Element): TuneHolder | null => {
     ? {
         stamp,
         calls: callsOf(el),
+        given: givenOf(el),
         wraps: wrapsOf(el),
         classes: [...el.classList],
         name: nameOf(el),
@@ -6073,6 +6077,7 @@ export function startTune(deps: TuneDeps) {
       tuneAsk: {
         stamp,
         calls: callsOf(el),
+        given: givenOf(el),
         wraps: wrapsOf(el),
         tag: el.localName,
         classes: [...el.classList],
@@ -7930,6 +7935,7 @@ export function startTune(deps: TuneDeps) {
           attributeClasses: svelteClasses(el) ?? reactClasses(el),
           calls,
           classes: [...el.classList],
+          given: givenOf(el),
           wraps: wrapsOf(el),
           stamp,
         };
@@ -10275,10 +10281,11 @@ export function startTune(deps: TuneDeps) {
    * Each of `changes` a keep of them all wouldn't write, with why, asked of
    * the host by the keep's own steps ({@link TuneAsk.writes}): the offer was
    * made of the element alone, and a change may be one its file can't take,
-   * or can't stand with another that waits. One whose class a merge drops
-   * where it lands ({@link keptOverWhy}) isn't asked of. Asked once of the
-   * same changes; none where the host doesn't say, and Keep's own answer
-   * tells.
+   * or can't stand with another that waits, or one that gives a class
+   * another element carries its style ({@link scannedWhy}). One whose class a
+   * merge drops where it lands ({@link keptOverWhy}) isn't asked of. Asked
+   * once of the same changes; none where the host doesn't say, and Keep's
+   * own answer tells.
    */
   const keepRefuses = async (
     one: Chosen,
@@ -10317,13 +10324,70 @@ export function startTune(deps: TuneDeps) {
       one.refuses.delete(key);
       return dropped;
     }
+    const writes = said.writes ?? [];
+    const scanned = await scannedWhy(one, writes);
     return [
       ...dropped,
       ...written.flatMap(({ at }, n) => {
-        const why = said.writes?.[n];
+        const why = writes[n]?.refused ?? scanned[n];
         return why ? [{ change: at, words: why }] : [];
       }),
     ];
+  };
+
+  /**
+   * For each of `writes`, why a class it makes Tailwind read, or puts where
+   * Tailwind reads none, keeps it from moving what was drawn and nothing
+   * else; null for one that does. A class the page serves a rule for is in
+   * effect already. One it serves none for, on an element or in the source
+   * where Tailwind passed over it, gets its style only by the write: on
+   * elements the change isn't for, and on the chosen at widths it isn't.
+   */
+  const scannedWhy = async (
+    one: Chosen,
+    writes: readonly TuneWriteSaid[]
+  ): Promise<(string | null)[]> => {
+    const own = rootOf(one.el);
+    const asked = new Map<Root, Set<string>>();
+    const ask = (root: Root, name: string) =>
+      asked.set(root, (asked.get(root) ?? new Set()).add(name));
+    const carriers = new Map<string, Element[]>();
+    for (const { unread, wakes } of writes) {
+      for (const name of unread) {
+        ask(own, name);
+      }
+      for (const { at, name } of wakes) {
+        const els = carriers.get(name) ?? queried(`.${CSS.escape(name)}`);
+        carriers.set(name, els);
+        for (const root of new Set(els.map(rootOf))) {
+          ask(root, name);
+        }
+        if (at !== null) {
+          ask(own, name);
+        }
+      }
+    }
+    const unserved = new Map<Root, ReadonlySet<string>>();
+    for (const [root, names] of asked) {
+      unserved.set(root, await sliced(unservedSteps(root, names)));
+    }
+    const lacks = (root: Root, name: string): boolean =>
+      unserved.get(root)?.has(name) === true;
+    return writes.map(({ unread, wakes }) => {
+      for (const { at, name } of wakes) {
+        const count = (carriers.get(name) ?? []).filter((el) =>
+          lacks(rootOf(el), name)
+        ).length;
+        if (count > 0) {
+          return words.wakes(name, count);
+        }
+        if (at !== null && lacks(own, name)) {
+          return words.wakesAt(name, at);
+        }
+      }
+      const lost = unread.find((name) => lacks(own, name));
+      return lost === undefined ? null : words.unread(lost);
+    });
   };
 
   /**

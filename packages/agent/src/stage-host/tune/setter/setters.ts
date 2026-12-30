@@ -113,6 +113,12 @@ interface Wrap {
   uses: readonly PagePlace[];
 }
 
+/** A component by its file, and the names of the props its use gives it. */
+interface GivenProps {
+  component: string;
+  props: readonly string[];
+}
+
 /**
  * The element picked, as the page read it.
  */
@@ -121,6 +127,8 @@ export interface SetterElement {
   attributeClasses: readonly string[] | null;
   /** Its class list. */
   classes: readonly string[];
+  /** What each component it stands in was given where it is used, by its file (core stage-tune `TuneGiven`); absent where the page can't tell. */
+  given?: readonly GivenProps[] | undefined;
   /** Its own place: Svelte's `__svelte_meta.loc`, a stamp; null where it has none. */
   place: PagePlace | null;
   /** The component call sites it stands in, innermost first. */
@@ -377,8 +385,21 @@ const readOrNull = (file: string) =>
   );
 
 /** A page place's file, absolute. */
-const fileOf = (root: string, place: PagePlace): string =>
-  isAbsolute(place.file) ? place.file : resolve(root, place.file);
+const fileOf = (root: string, { file }: Pick<PagePlace, "file">): string =>
+  isAbsolute(file) ? file : resolve(root, file);
+
+/** What the components an element stands in were given, by their files: of one it stands in twice, what either was. */
+function givenBy(
+  root: string,
+  given: SetterElement["given"]
+): NonNullable<Start["given"]> {
+  const out = new Map<string, Set<string>>();
+  for (const { component, props } of given ?? []) {
+    const file = fileOf(root, { file: component });
+    out.set(file, new Set([...(out.get(file) ?? []), ...props]));
+  }
+  return out;
+}
 
 /** A use site as a file and the offset its tag starts at, when the file opens a tag there. */
 const useOf = Effect.fnUntraced(function* (
@@ -410,9 +431,10 @@ const usesOf = Effect.fnUntraced(function* (
  * The element's place confirmed in the file it names (or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
  */
 const placeOf = Effect.fnUntraced(function* (
-  element: Pick<SetterElement, "place" | "uses">
+  element: Pick<SetterElement, "given" | "place" | "uses">
 ): Effect.fn.Return<Placed, never, TuneProject> {
   const { root } = yield* TuneProject;
+  const given = givenBy(root, element.given);
   const uses = yield* usesOf(root, element.uses);
   const { place } = element;
   const file = place ? fileOf(root, place) : null;
@@ -427,7 +449,7 @@ const placeOf = Effect.fnUntraced(function* (
     return {
       kind: "start",
       placed: "own",
-      start: { code, path, uses, drawnByLibrary: false },
+      start: { code, given, path, uses, drawnByLibrary: false },
     };
   }
   if (place && !(path || library)) {
@@ -449,6 +471,7 @@ const placeOf = Effect.fnUntraced(function* (
     placed: "use-site",
     start: {
       code: there,
+      given,
       path: at,
       uses: uses.slice(index + 1),
       drawnByLibrary: true,

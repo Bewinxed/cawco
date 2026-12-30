@@ -15,7 +15,8 @@
  * would leave is read back and held to that before it is written: one that
  * reads as anything else is refused, the file left as it stands
  * (intact.ts). A value with no quotes round it is given them where what
- * goes in it can't stand without ({@link quotedRound}).
+ * goes in it can't stand without, or Tailwind doesn't read it without
+ * ({@link quotedRound}).
  *
  * A file another writer changed keeps their edit (the 028d4bb1aa re-read):
  * the text the write was made from is read again just before writing, and
@@ -50,6 +51,7 @@ import {
   type TuneRemovePlan,
   type TuneRemoveSpan,
   type TuneSide,
+  type TuneWriteSaid,
   type TuneWritten,
   type TuneWrote,
   utilityRoot,
@@ -80,6 +82,7 @@ import {
   type FileRead,
   type Readers,
 } from "./reading";
+import { needsQuotesRead, unreadIn, wakesOf, wokenIn } from "./scanned";
 import { givesLonghand, longhandsOf } from "./shorthand";
 import {
   lineRead,
@@ -118,14 +121,16 @@ const DECLARED = z.object({
   within: z.array(z.string()),
 });
 
-/** One edit as it is put back: its file, where its text stands, the text it replaced, and where that text stood before the keep (`at`), which orders the edits put back at one place; what that text held (intact.ts `Restored`), and whether it is a quote put round a value that had none ({@link quotedRound}). */
+/** One edit as it is put back: its file, where its text stands, the text it replaced, and where that text stood before the keep (`at`), which orders the edits put back at one place; what that text held (intact.ts `Restored`), and, for a quote put round a value that had none ({@link quotedRound}), `quote`: the classes the value held then, and the stylesheet of the Tailwind that reads it, null in a project with none. */
 const PUT_BACK = z.object({
   at: z.number(),
   classes: z.array(z.string()),
   declared: z.array(DECLARED),
   file: z.string(),
   into: z.boolean(),
-  quote: z.boolean(),
+  quote: z
+    .object({ held: z.array(z.string()), tailwind: z.string().nullable() })
+    .nullable(),
   spot: STRETCH.extend({ anchor: STRETCH, at: z.string() }),
   was: z.string(),
 });
@@ -293,7 +298,7 @@ interface Edit {
   list?: TuneRemoveSpan["list"];
   made: string;
   /** What it is to change (intact.ts), or, for an edit put back, what it gives back. */
-  means: Meant | (Restored & { quote: boolean });
+  means: Meant | (Restored & Pick<PutBack, "quote">);
   spot: Spot;
 }
 
@@ -976,25 +981,42 @@ function placedOn(text: string, writes: readonly Checked[]) {
   return { clash: new Set(clash.map(({ by }) => by)), edits };
 }
 
-/** An edit as it is placed with a file's others, `quote` for one that puts a quote round a value. */
+/** An edit as it is placed with a file's others, `quote` for one that puts a quote round a value: the value as it stood. */
 type Placed = ReturnType<typeof placedOn>["edits"][number] & {
-  quote?: true;
+  quote?: string;
 };
 
 /** What a value with no quotes round it can't hold: white space, a quote, `=`, `<`, `>`, a backtick (HTML's own rule for one, which Vue's, Svelte's and Astro's templates keep); and a `/` at its end, which closes the tag with the `>` after it. */
 const NEEDS_QUOTES = /[\s"'=<>`]|\/$/u;
+/** As much of a tag as may close it right after a value (`/>`), chars. */
+const TAG_END = 2;
 
 /**
  * `edits`, in order, with quotes put round each value of `read` written
  * with none (`class=px-4`) that one of them writes what it can't hold in,
  * or leaves empty: `class=px-4 xl:px-6` is the class `px-4` and an attribute
- * named `xl:px-6`. The one place every write goes through, so no writer
- * asks what stands round its value.
+ * named `xl:px-6`. And round one a class goes in that the project's Tailwind
+ * reads only in quotes, which would have no style (scanned.ts). The one
+ * place every write goes through, so no writer asks what stands round its
+ * value.
  */
 function quotedRound(
+  file: string,
   { text, unquoted }: FileRead,
   edits: readonly Placed[]
 ): Placed[] {
+  /** Whether a class `inside` puts in a value that comes to read `now`, `next` after it, is one Tailwind reads in quotes only. */
+  const isUnread = (inside: readonly Placed[], now: string, next: string) =>
+    inside
+      .flatMap((one) => one.of)
+      .some(
+        ({ by: { edits: own, tw } }) =>
+          tw !== null &&
+          needsQuotesRead(tw, file, now, {
+            names: own.flatMap(({ means }) => means.classes),
+            next,
+          })
+      );
   let out = [...edits];
   for (const { end, start, text: own, whole } of unquoted) {
     const inside = edits.filter(
@@ -1014,7 +1036,9 @@ function quotedRound(
     if (!(
       first &&
       last &&
-      (now === "" || inside.some((one) => NEEDS_QUOTES.test(one.made)))
+      (now === "" ||
+        inside.some((one) => NEEDS_QUOTES.test(one.made)) ||
+        isUnread(inside, now, text.slice(end, end + TAG_END)))
     )) {
       continue;
     }
@@ -1023,9 +1047,9 @@ function quotedRound(
     const of = inside.flatMap((one) => one.of);
     out = [
       ...out.slice(0, out.indexOf(first)),
-      { start, end: start, made: mark, of, quote: true },
+      { start, end: start, made: mark, of, quote: own },
       ...inside,
-      { start: end, end, made: mark, of, quote: true },
+      { start: end, end, made: mark, of, quote: own },
       ...out.slice(out.indexOf(last) + 1),
     ];
   }
@@ -1054,7 +1078,7 @@ function spliced(
       writes.filter((one) => !clash.includes(one))
     );
   }
-  const { made, out } = editedText(text, quotedRound(read, placed.edits));
+  const { made, out } = editedText(text, quotedRound(file, read, placed.edits));
   const byChange = new Map<number, { edits: typeof made; told: Told }>();
   for (const one of made) {
     for (const { by } of one.edit.of) {
@@ -1068,6 +1092,8 @@ function spliced(
     }
   }
   const lineOf = (at: number): number => out.slice(0, at).split("\n").length;
+  const tailwindFor = ({ of }: Placed): string | null =>
+    of.find(({ by }) => by.tw)?.by.tw?.entry ?? null;
   const wrote = [...byChange].map(([change, { edits, told }]): TuneWrote => {
     // Each edit's own stretch with the text round it, found again as a plan's span is; the text it replaced put back.
     const undo = edits.map(({ edit, end, start }): PutBack => {
@@ -1077,7 +1103,13 @@ function spliced(
         ...heldIn(read, edit),
         at: edit.start,
         file,
-        quote: edit.quote === true,
+        quote:
+          edit.quote === undefined
+            ? null
+            : {
+                held: edit.quote.split(SPACES).filter(Boolean),
+                tailwind: tailwindFor(edit),
+              },
         was: text.slice(edit.start, edit.end),
         spot: {
           at: versionOf(out),
@@ -1156,9 +1188,10 @@ const placeOfWrite = (
   { edits: [edit] }: Checked
 ): string => (edit ? placeAt(abs, file, edit.spot) : file);
 
-/** A file's writes on its text as it stands: the text, what they make of it (null where its own parser doesn't read it), and those refused, with why. */
+/** A file's writes on its text as it stands: the text, read (null where its own parser doesn't), what they make of it, and those refused, with why. */
 interface Landing {
   made: ReturnType<typeof spliced> | null;
+  read: FileRead | null;
   refused: Refusal[];
   text: string;
   /** Those that stand. */
@@ -1184,6 +1217,7 @@ function landing(
     // Nothing written in a file its own parser doesn't read can be read back.
     return {
       made: null,
+      read: null,
       refused: [
         ...stale,
         ...now.writes.flatMap((one) => breaks(one, read.why)),
@@ -1197,6 +1231,7 @@ function landing(
   const made = spliced(file, read, writes);
   return {
     made,
+    read,
     refused: [
       ...stale,
       ...[...broken].flatMap(([one, said]) => breaks(one, said)),
@@ -1326,9 +1361,38 @@ async function undone(
 
 /** Whether a write puts back a quote round a value alone. */
 const isQuote = ({ edits: [edit] }: Checked): boolean =>
-  edit !== undefined && "quote" in edit.means && edit.means.quote;
+  edit !== undefined && "quote" in edit.means && edit.means.quote !== null;
 
-/** One file's writes put back in one splice, on its text as it stands when it lands: those put back, all but one whose written text changed since or whose text the file no longer reads as it did, and when it was written. A value's quotes go with the write that put them there, unless what stands inside them now needs them. */
+/** Whether `puts` made on file `abs`, as `read`, take the quotes from round a class that came since, which Tailwind reads there in quotes only: one that stood there with none goes back to how it stood. */
+async function leftUnread(
+  root: string,
+  abs: string,
+  read: FileRead,
+  puts: readonly Checked[]
+): Promise<boolean> {
+  const quotes = puts.flatMap(({ edits }) =>
+    edits.flatMap(({ means }) => ("quote" in means && means.quote) || [])
+  );
+  const entry = quotes.find(({ tailwind }) => tailwind)?.tailwind;
+  const tw = entry
+    ? await tailwindAt(root, resolve(root, entry)).catch(() => null)
+    : null;
+  if (!tw) {
+    return false;
+  }
+  const file = relative(root, abs);
+  const stood = new Set(quotes.flatMap(({ held }) => held));
+  return wokenIn(tw, file, {
+    now: spliced(
+      file,
+      read,
+      puts.filter((one) => !isQuote(one))
+    ).out,
+    was: spliced(file, read, puts).out,
+  }).some((name) => !stood.has(name));
+}
+
+/** One file's writes put back in one splice, on its text as it stands when it lands: those put back, all but one whose written text changed since or whose text the file no longer reads as it did, and when it was written. A value's quotes go with the write that put them there, unless what stands inside them now needs them, or has no style without ({@link leftUnread}). */
 async function putBack(
   root: string,
   abs: string,
@@ -1357,7 +1421,15 @@ async function putBack(
         read,
         placed.map(({ now }) => now)
       );
-    if (breaks().size > 0) {
+    if (
+      breaks().size > 0 ||
+      (await leftUnread(
+        root,
+        abs,
+        read,
+        placed.map(({ now }) => now)
+      ))
+    ) {
       placed = placed.filter(({ put }) => !isQuote(put));
       const broke = breaks();
       placed = placed.filter(({ now }) => !broke.has(now));
@@ -1792,21 +1864,65 @@ export async function tuneWritten(
   return { tuned, refused: refusals.sort((a, b) => a.change - b.change) };
 }
 
-/** Why a keep of `changes` wouldn't write each of them, asked by the keep's own steps with nothing written; null for one it would. So the page says before Keep what Keep will do. */
-export async function writesRefused(
+/** What Tailwind reads of a file's classes once each of `writes` that stand is made (scanned.ts), by the change: what they do only together is said of each. */
+function scannedOf(
+  root: string,
+  file: string,
+  { made, read, writes }: Landing
+): Map<number, Omit<TuneWriteSaid, "refused">> {
+  const tw = writes.find((one) => one.tw)?.tw;
+  if (!(tw && made && read)) {
+    return new Map();
+  }
+  const was = read.text;
+  const alone = writes.map((one) => ({
+    names: wokenIn(tw, file, { now: spliced(file, read, [one]).out, was }),
+    one,
+  }));
+  const each = new Set(alone.flatMap(({ names }) => names));
+  const together = wokenIn(tw, file, { now: made.out, was }).filter(
+    (name) => !each.has(name)
+  );
+  const wakes = new Map(
+    wakesOf(root, tw, [...each, ...together]).map((one) => [one.name, one])
+  );
+  return new Map(
+    alone.flatMap(({ names, one }) => {
+      const said = {
+        unread: unreadIn(
+          tw,
+          file,
+          made.out,
+          one.edits.flatMap(({ means }) => means.classes)
+        ),
+        wakes: [...names, ...together].flatMap((name) => wakes.get(name) ?? []),
+      };
+      return one.changes.map(({ index }) => [index, said] as const);
+    })
+  );
+}
+
+/** What a keep of `changes` would do with each of them, asked by the keep's own steps with nothing written. So the page says before Keep what Keep will do. */
+export async function writesSaid(
   root: string,
   changes: TuneKeep["changes"]
-): Promise<(string | null)[]> {
+): Promise<TuneWriteSaid[]> {
   const { byFile, refusals } = await checkedWrites(root, changes);
   const readers = await readersOf(root);
-  const all = [
-    ...refusals,
-    ...[...byFile].flatMap(
-      ([abs, writes]) =>
-        landing(readers, abs, relative(root, abs), writes).refused
-    ),
-  ];
-  return changes.map(
-    (_, at) => all.find(({ change }) => change === at)?.refusal.words ?? null
-  );
+  const no = [...refusals];
+  const scans = new Map<number, Omit<TuneWriteSaid, "refused">>();
+  for (const [abs, writes] of byFile) {
+    const file = relative(root, abs);
+    const landed = landing(readers, abs, file, writes);
+    no.push(...landed.refused);
+    for (const [change, said] of scannedOf(root, file, landed)) {
+      scans.set(change, said);
+    }
+  }
+  return changes.map((_, at) => ({
+    unread: [],
+    wakes: [],
+    ...scans.get(at),
+    refused: no.find(({ change }) => change === at)?.refusal.words ?? null,
+  }));
 }

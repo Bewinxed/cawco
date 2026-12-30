@@ -11,6 +11,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { TuneStamp } from "@cawco/core/stage-tune";
 import { UI_MOCKS_DIR } from "@cawco/core/ui-mocks";
+import { HTML_FILE } from "@cawco/preview/html-places";
 import {
   attributesOf,
   type Code,
@@ -43,8 +44,8 @@ const SOURCE = /\.(?:svelte|vue|astro|[cm]?[jt]sx?)$/u;
 
 /** Each source file under `dir`, with its modified time, read once per change. */
 const kept = new Map<string, { mtime: number; text: string }>();
-/** Cached list of source files under a project root; cleared on file add/change/unlink. */
-const filesByRoot = new Map<string, string[]>();
+/** Cached lists of the files under a project root, by what names them; cleared on file add/change/unlink. */
+const filesByRoot = new Map<RegExp, Map<string, string[]>>();
 /** Cached (and in-flight) callersOf lookups keyed by root, file, and variants name. */
 const callersByKey = new Map<
   string,
@@ -90,15 +91,21 @@ export function walkFiles(
   return into;
 }
 
-/** Every source file under `root`, listed once until one comes, goes or changes. */
-export function sourceFiles(root: string): string[] {
-  let list = filesByRoot.get(root);
-  if (!list) {
-    list = walkFiles(root, SOURCE);
-    filesByRoot.set(root, list);
-  }
+/** Every file under `root` whose name `named` matches, listed once until one comes, goes or changes. */
+function filesNamed(root: string, named: RegExp): string[] {
+  const lists = filesByRoot.get(named) ?? new Map<string, string[]>();
+  filesByRoot.set(named, lists);
+  const list = lists.get(root) ?? walkFiles(root, named);
+  lists.set(root, list);
   return list;
 }
+
+/** Every source file under `root`. */
+export const sourceFiles = (root: string): string[] => filesNamed(root, SOURCE);
+
+/** Every page and template under `root` whose markup is HTML. */
+export const templateFiles = (root: string): string[] =>
+  filesNamed(root, HTML_FILE);
 
 /** A source file's text, read once per change. */
 export const textOfFile = (file: string): string => {

@@ -744,18 +744,32 @@ export const writtenPlainly = (tw: Tailwind, candidate: string): Written[] =>
       classAs(selector, candidate, ":scope") === ":scope"
   );
 
+/** The packages a v4 project builds its stylesheet with, each of which depends on the rest of Tailwind. */
+const BUILT_BY = ["vite", "postcss", "cli", "webpack"].map(
+  (name) => `@tailwindcss/${name}/package.json`
+);
+
 /**
- * Where the project's Tailwind is, from its toolchain root: its own
- * `@tailwindcss/node`, else the one its `@tailwindcss/vite` depends on (a
- * package manager that keeps each package's dependencies beside it, as
+ * What `ask` finds of the project's Tailwind, from its toolchain root: the
+ * project's own packages first, then those the one it builds with depends on
+ * (a package manager that keeps each package's dependencies beside it, as
  * Bun's and pnpm's isolated installs do, links only what the project names).
+ * Null where neither has it.
  */
-function tailwindNode(root: string): string | null {
-  for (const from of [join(root, "package.json"), tailwindVite(root)].filter(
-    (one): one is string => one !== null
-  )) {
+function ofTailwind<T>(
+  root: string,
+  ask: (from: NodeJS.Require) => T
+): T | null {
+  const own = createRequire(join(root, "package.json"));
+  const homes = [
+    () => own,
+    ...BUILT_BY.map(
+      (manifest) => () => createRequire(realpathSync(own.resolve(manifest)))
+    ),
+  ];
+  for (const home of homes) {
     try {
-      return createRequire(from).resolve("@tailwindcss/node");
+      return ask(home());
     } catch {
       // Not resolvable from here: the next.
     }
@@ -763,17 +777,29 @@ function tailwindNode(root: string): string | null {
   return null;
 }
 
-/** The project's `@tailwindcss/vite` manifest, at its real place; null when it has none. */
-function tailwindVite(root: string): string | null {
-  try {
-    return realpathSync(
-      createRequire(join(root, "package.json")).resolve(
-        "@tailwindcss/vite/package.json"
-      )
-    );
-  } catch {
+/** What Tailwind 4 scans a project's files with, as far as Tune asks it (`@tailwindcss/oxide` `Scanner`). */
+interface Oxide {
+  Scanner: new (options: object) => {
+    getCandidatesWithPositions: (input: {
+      content: string;
+      extension: string;
+    }) => { candidate: string }[];
+  };
+}
+
+/** The scanner the project's build reads its files with; null where it has none. */
+function scannerOf(root: string): DesignSystem["classesRead"] {
+  const oxide = ofTailwind(root, (from) => from("@tailwindcss/oxide") as Oxide);
+  if (!oxide) {
     return null;
   }
+  const scanner = new oxide.Scanner({});
+  return (content, extension) =>
+    new Set(
+      scanner
+        .getCandidatesWithPositions({ content, extension })
+        .map(({ candidate }) => candidate)
+    );
 }
 
 /** The design systems loaded, by stylesheet: each read once until a stylesheet changes. */
@@ -811,7 +837,7 @@ type LoadDesignSystem = (
 const loaders = new Map<string, Promise<LoadDesignSystem | null>>();
 
 function tailwindLoader(root: string): Promise<LoadDesignSystem | null> {
-  const node = tailwindNode(root);
+  const node = ofTailwind(root, (from) => from.resolve("@tailwindcss/node"));
   if (!node) {
     return Promise.resolve(null);
   }
@@ -861,7 +887,10 @@ export async function tailwindOf(
   return loadDesignSystem
     ? withBreakpoints(
         entry,
-        fromV4(await loadDesignSystem(text, { base: dirname(entry) }))
+        fromV4(
+          await loadDesignSystem(text, { base: dirname(entry) }),
+          scannerOf(root)
+        )
       )
     : null;
 }
@@ -895,8 +924,12 @@ function themeShadowOf(system: V4System, candidate: string): string | null {
 }
 
 /** v4's design system as Tune asks it: its theme's tokens are the custom properties its values read. */
-const fromV4 = (system: V4System): DesignSystem => ({
+const fromV4 = (
+  system: V4System,
+  classesRead: DesignSystem["classesRead"]
+): DesignSystem => ({
   candidatesToCss: (classes) => system.candidatesToCss(classes),
+  classesRead,
   getClassList: () => system.getClassList().map(([name]) => name),
   getClassOrder: (classes) => system.getClassOrder(classes),
   parseCandidate: (candidate) => system.parseCandidate(candidate),

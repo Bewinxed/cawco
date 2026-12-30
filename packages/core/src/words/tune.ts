@@ -155,6 +155,15 @@ export const tuneWords = {
     over.length === 0
       ? `Once written, this also changes ${otherElements(count)}.`
       : `Once written, this overrides ${firstOf(over)}${onOthers(count)}.`,
+  /** A write that gives a class its style, on elements that carry it and show none of it: Tailwind reads it nowhere until then. */
+  wakes: (token: string, count: number) =>
+    `${quoted(token)} has no style on this page. Once written, this gives it one on ${count} ${count === 1 ? "element" : "elements"}.`,
+  /** The same of a class no element of the page carries, `at` where the source gives it. */
+  wakesAt: (token: string, at: string) =>
+    `${quoted(token)} at ${at} has no style yet. Once written, this gives it one.`,
+  /** A class a write puts where Tailwind doesn't read it, so it would have no style. */
+  unread: (token: string) =>
+    `Tailwind doesn't read ${quoted(token)} where this change writes it.`,
   /** A class write that would move the element at widths it isn't for: `by`, the class of its list that has it do so. */
   movesWidths: (by: string | null) =>
     by === null

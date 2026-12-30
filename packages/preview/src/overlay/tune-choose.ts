@@ -12,6 +12,7 @@ import {
   TUNE_PLACES_ATTRIBUTE,
   type TuneCall,
   type TuneDrawn,
+  type TuneGiven,
   type TuneMoved,
   type TuneStamp,
   type TuneWrap,
@@ -30,6 +31,8 @@ import { type Steps, sliced } from "./tune-slices";
 export const STAMP_ATTRIBUTE = "data-insp-path";
 /** A stamped element's place ({@link STAMP_ATTRIBUTE}). */
 const STAMPED = /^(.*):(\d+):(\d+):([\w.$-]+)$/u;
+/** A letter after a hyphen, in a prop's name as a template may write it. */
+const HYPHENED = /-(\w)/gu;
 
 /**
  * A place as a person reads it, `file:line` (the file alone where no line
@@ -122,6 +125,8 @@ interface VueInstance {
   parent: VueInstance | null;
   subTree?: { el?: unknown } | null;
   type?: { __file?: string; __name?: string; name?: string };
+  /** What its use made of it: the props it gives, none for an app's root mounted with none. */
+  vnode?: { props?: Record<string, unknown> | null };
 }
 
 /** The Vue instance whose render drew `el`; undefined where Vue didn't. */
@@ -188,31 +193,53 @@ const sameFile = (a: string, b: string): boolean =>
  * where Vue didn't render the element.
  */
 function vueCalls(el: Element): TuneCall[] | null {
-  let at = vueInstanceOf(el);
-  if (!at) {
+  if (!vueInstanceOf(el)) {
     return null;
   }
+  return vueStands(el).flatMap((at) => {
+    const file = at.parent?.type?.__file;
+    const component = at.type?.__file ?? vueNameOf(at);
+    return file && component ? [{ file, line: 0, column: 0, component }] : [];
+  });
+}
+
+/** The instances Vue element `el` stands in, innermost first, from the one whose file writes it, or the library's it is the root of, out to the first whose use no project file is known to write: an app's root, a router's page. */
+function vueStands(el: Element): VueInstance[] {
   const own = writtenAt(el)?.file;
   // A library component's root: its use site names the component by its name, the file that uses it being a project's.
   const library = own ? null : vueLibraryRoot(el);
-  if (library) {
-    at = library;
-  }
+  let at: VueInstance | null | undefined = library ?? vueInstanceOf(el);
   while (at && own && !sameFile(at.type?.__file ?? "", own)) {
-    at = at.parent ?? undefined;
+    at = at.parent;
   }
-  const calls: TuneCall[] = [];
-  for (; at?.parent; at = at.parent) {
-    const file = at.parent.type?.__file;
-    const component =
-      at.type?.__file ?? (at === library ? vueNameOf(at) : null);
-    if (!(file && component)) {
+  const out: VueInstance[] = [];
+  for (; at && (at.type?.__file || at === library); at = at.parent) {
+    out.push(at);
+    if (!at.parent?.type?.__file) {
       break;
     }
-    calls.push({ file, line: 0, column: 0, component });
   }
-  return calls;
+  return out;
 }
+
+/** What each component `el` stands in was given where it is used (core `TuneGiven`); undefined where the page can't tell (none but Vue says). */
+export const givenOf = (el: Element): TuneGiven[] | undefined =>
+  svelteLoc(el) || !vueInstanceOf(el)
+    ? undefined
+    : vueStands(el).flatMap(({ type, vnode }) =>
+        type?.__file && vnode
+          ? [
+              {
+                component: type.__file,
+                props: Object.keys(vnode.props ?? {}).map(camelised),
+              },
+            ]
+          : []
+      );
+
+/** A prop's name as its component declares it (`side-offset` is `sideOffset`). */
+const camelised = (name: string): string =>
+  name.replace(HYPHENED, (_, letter: string) => letter.toUpperCase());
 
 /**
  * The use sites whose component drew Vue element `el` as its own root,
