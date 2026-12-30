@@ -453,6 +453,18 @@ export type TuneTexts = InferOutput<typeof TEXTS>;
 const SINCE = object({ places: array(STAMP), texts: TEXTS });
 export type TuneSinceAsk = InferOutput<typeof SINCE>;
 
+/** A place the page draws an element from, with the element's tag. */
+const DRAWN = object({ column: number(), line: number(), tag: string() });
+export type TuneDrawn = InferOutput<typeof DRAWN>;
+const LINE_PLACE = object({ column: number(), line: number() });
+const MOVED = object({
+  /** When the file was last written, ms since the epoch, by its machine's clock. */
+  at: number(),
+  file: string(),
+  places: array(object({ from: LINE_PLACE, to: LINE_PLACE })),
+});
+export type TuneMoved = InferOutput<typeof MOVED>;
+
 /** What the page asks the host for one clicked element (`POST` at {@link TUNE_TRACE_ACTION}). */
 const ASK = object({
   stamp: STAMP,
@@ -494,6 +506,14 @@ const ASK = object({
   sources: optional(record(string(), string())),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
+  /**
+   * Every place of `stamp`'s file the page draws an element from, each
+   * once, by the code it runs, where an edit may have moved its lines with
+   * no update sent (agent tune/moved-lines.ts): a Vue file, and a Svelte one
+   * of elements alone. The answer is the trace's `moved` where they stand
+   * elsewhere now, and nothing else is traced.
+   */
+  drawn: optional(array(DRAWN)),
   /** The places (`file:line:column`, {@link stampKey}) the page read off React's fibers at run time, not from the source's own stamp. */
   runtime: optional(array(string())),
   /** Where the element has no one place but its `class` value is written alike at several ({@link TUNE_PLACES_ATTRIBUTE}): each, `stamp` the first. The host traces each and offers them as places. */
@@ -965,6 +985,8 @@ const TRACED = object({
   placed: optional(array(PLACE)),
   /** For an ask of `merged`: what each of its lists loses. */
   merged: optional(MERGED_SAID),
+  /** Where the places an ask's `drawn` names stand now, where any stands elsewhere. */
+  moved: optional(MOVED),
   /** For an ask of `elsewhere`: for each of its plans, why it isn't written; null for one that wins over no use's own class. */
   elsewhere: optional(array(nullable(string()))),
   /** By the sheet the page names each by, the CSS Modules among its rules: each class it serves, and the one its file writes. */

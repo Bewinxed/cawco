@@ -255,6 +255,7 @@ import { tailwindRenewed } from "./tailwind-renewed";
 import { type BundlerResolve, bundlerResolver } from "./tune/bundler-resolve";
 import {
   preloadTune,
+  tuneLinesMoved,
   tuneMoved,
   tuneTraced,
   tuneWarmCss,
@@ -5912,18 +5913,22 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
         });
       }
       // An element whose class is written alike at several places: each traced as its own (tune/text-places.ts).
-      return tracedAtPlaces(ask, (one) =>
-        // Places of a text written since, and a CSS Module's names, open no tag to confirm: what they are now is what is asked.
-        tuneTraced(
-          root,
-          one.since || one.modules ? one : confirmedAsk(root, one),
-          {
-            resolve: resolved,
-            package: projectPackage,
-            pipeline: tunePipeline,
-            customElement: stamper.customElement,
-          }
-        )
+      const parts = {
+        resolve: resolved,
+        package: projectPackage,
+        pipeline: tunePipeline,
+        customElement: stamper.customElement,
+      };
+      return tracedAtPlaces(
+        ask,
+        async (one) =>
+          (await tuneLinesMoved(root, one, parts)) ??
+          // Places of a text written since, and a CSS Module's names, open no tag to confirm: what they are now is what is asked.
+          tuneTraced(
+            root,
+            one.since || one.modules ? one : confirmedAsk(root, one),
+            parts
+          )
       );
     })
     .then(

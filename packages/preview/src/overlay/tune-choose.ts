@@ -11,9 +11,12 @@ import {
   stampKey,
   TUNE_PLACES_ATTRIBUTE,
   type TuneCall,
+  type TuneDrawn,
+  type TuneMoved,
   type TuneStamp,
 } from "@cawco/core/stage-tune";
 import {
+  moveSvelte,
   type SvelteFrame,
   svelteLoc,
   svelteParent,
@@ -338,6 +341,79 @@ export const usesTold = (el: Element): boolean => {
     read.uses.every((use) => use.current)
   );
 };
+
+/** A Vue file's name, as a stamp has it. */
+const VUE_STAMP = /^(.+\.vue):\d+:\d+:/u;
+
+/**
+ * Every place of the file that writes `el` the page draws an element from,
+ * each once, by the code it runs, where an edit may move the file's lines
+ * with no update sent (agent tune/moved-lines.ts): a Vue file's, and a
+ * Svelte file's that calls no component and holds no block. Null for any
+ * other.
+ */
+export function placesDrawn(el: Element): TuneDrawn[] | null {
+  const doc = el.ownerDocument;
+  const drawn = new Map<string, TuneDrawn>();
+  const add = (each: Element) => {
+    const at = writtenAt(each);
+    if (at) {
+      const { column, line } = at;
+      drawn.set(`${line}:${column}`, { column, line, tag: each.localName });
+    }
+  };
+  const vue = el.getAttribute(STAMP_ATTRIBUTE)?.match(VUE_STAMP)?.[1];
+  if (vue !== undefined) {
+    const from = `[${STAMP_ATTRIBUTE}^="${CSS.escape(`${vue}:`)}"]`;
+    for (const each of doc.querySelectorAll(from)) {
+      add(each);
+    }
+    return [...drawn.values()];
+  }
+  const file = svelteLoc(el)?.file;
+  if (file === undefined) {
+    return null;
+  }
+  for (const each of doc.getElementsByTagName("*")) {
+    if (svelteParent(each)?.file === file) {
+      return null;
+    }
+    if (svelteLoc(each)?.file === file) {
+      add(each);
+    }
+  }
+  return [...drawn.values()];
+}
+
+/** The page's elements put where their file has them now ({@link TuneMoved}), in every one of `docs`: a Svelte one's place as Svelte keeps it, any other's stamp. */
+export function linesPut(
+  docs: readonly Document[],
+  { file, places }: TuneMoved
+): void {
+  const svelte = new Map(
+    places.map(({ from, to }) => [
+      `${from.line}:${from.column - 1}`,
+      { column: to.column - 1, line: to.line },
+    ])
+  );
+  const put = places.map(({ from, to }) => ({
+    from: `${file}:${from.line}:${from.column}:`,
+    to: `${file}:${to.line}:${to.column}:`,
+  }));
+  for (const doc of docs) {
+    moveSvelte(doc.getElementsByTagName("*"), file, svelte);
+    // Found by their old stamps first: one's new place is another's old one.
+    const found = put.map(({ from }) => [
+      ...doc.querySelectorAll(`[${STAMP_ATTRIBUTE}^="${CSS.escape(from)}"]`),
+    ]);
+    for (const [at, { from, to }] of put.entries()) {
+      for (const el of found[at] ?? []) {
+        const tag = el.getAttribute(STAMP_ATTRIBUTE)?.slice(from.length);
+        el.setAttribute(STAMP_ATTRIBUTE, `${to}${tag ?? el.localName}`);
+      }
+    }
+  }
+}
 
 /**
  * The places an element in a snippet may be written at besides the one its

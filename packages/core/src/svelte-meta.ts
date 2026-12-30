@@ -32,6 +32,23 @@ type Meta = Element & {
 export const svelteLoc = (el: Element): SvelteLoc | null =>
   (el as Meta).__svelte_meta?.loc ?? null;
 
+/** Each of `els` `file` writes put where it stands in the file's text now, by `to` (`line:column`, as Svelte says them): for a file whose lines moved with no update sent. */
+export function moveSvelte(
+  els: Iterable<Element>,
+  file: string,
+  to: ReadonlyMap<string, Pick<SvelteLoc, "column" | "line">>
+): void {
+  const locs = new Set([...els].flatMap((el) => svelteLoc(el) ?? []));
+  for (const loc of locs) {
+    const now =
+      loc.file === file ? to.get(`${loc.line}:${loc.column}`) : undefined;
+    if (now) {
+      loc.line = now.line;
+      loc.column = now.column;
+    }
+  }
+}
+
 /** The innermost entry of the dev stack above `el`; null for none. */
 export const svelteParent = (el: Element): SvelteFrame | null =>
   (el as Meta).__svelte_meta?.parent ?? null;

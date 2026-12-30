@@ -93,6 +93,12 @@ function tagPathAt(
 export const elementPathAt = (code: Code, offset: number): Node[] | null =>
   tagPathAt(code, offset, ELEMENTS);
 
+/** Every element a file writes, in its order. */
+export const elementsIn = (code: Code): Node[] =>
+  tagRoots(code).flatMap((root) =>
+    [...everyNode(root)].filter(({ type }) => ELEMENTS.has(type))
+  );
+
 /** The tag written at `offset`, a component's call among them, with its ancestors. */
 export const tagPathAtOffset = (code: Code, offset: number): Node[] | null =>
   tagPathAt(code, offset, TAGS);

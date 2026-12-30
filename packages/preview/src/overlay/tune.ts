@@ -77,6 +77,7 @@ import {
   type TuneKeptMessage,
   type TuneLink,
   type TuneMark,
+  type TuneMoved,
   type TuneOffer,
   type TuneOffers,
   type TunePart,
@@ -190,10 +191,12 @@ import {
   ladderOf,
   lineFollowed,
   linesLetGo,
+  linesPut,
   lineUntold,
   meantRung,
   nameOf,
   pickRung,
+  placesDrawn,
   placesDue,
   placesOf,
   placesRead,
@@ -4699,7 +4702,10 @@ export function startTune(deps: TuneDeps) {
     const has = () =>
       !viteHeard ||
       due.every(
-        ({ at, file }) => loaded > at + ahead || updates.brought(file, at, null)
+        ({ at, file }) =>
+          loaded > at + ahead ||
+          updates.brought(file, at, null) ||
+          movedSince(file, at)
       );
     const until = Date.now() + KEPT_SETTLE_MS;
     while (!has() && Date.now() < until) {
@@ -5608,6 +5614,23 @@ export function startTune(deps: TuneDeps) {
     return short;
   };
 
+  /** When each file whose lines moved with no update sent was written, as the host said it ({@link linesMoved}): the page's code is of the text that stands. */
+  const movedLines = new Map<string, number>();
+  /** Whether the page's lines of `file` were put where its text of `at` or later has them. */
+  const movedSince = (file: string, at: number): boolean =>
+    [...movedLines].some(
+      ([moved, when]) =>
+        when >= at && (file === moved || file.endsWith(`/${moved}`))
+    );
+  /** The page's elements of a file put on the lines they stand on now, and what is held of its other chosen ones followed there. */
+  const linesMoved = (moved: TuneMoved): void => {
+    linesPut(documents(), moved);
+    movedLines.set(moved.file, moved.at);
+    for (const one of chosen.values()) {
+      followedAt.delete(one);
+    }
+  };
+
   /** `el`'s parts as the read has them, asked of the host; one several declarations set in source is split and asked again ({@link partsApart}), and no part splits past its sides. */
   const tracedParts = async (
     el: Element,
@@ -5620,9 +5643,15 @@ export function startTune(deps: TuneDeps) {
   > => {
     const { parts, read } = known;
     const { anchor, tuneAsk, said } = await askOf(el, parts, read);
+    // Where its file's lines stand is this ask's alone: every other is of a place it has put right.
+    const drawn = placesDrawn(el);
     const traced = tuneAsk
-      ? await traceOf(tuneAsk)
+      ? await traceOf(drawn ? { ...tuneAsk, drawn } : tuneAsk)
       : refusalOf("no-stamp", said);
+    if (!("code" in traced) && traced.moved) {
+      linesMoved(traced.moved);
+      return tracedParts(el, known);
+    }
     const apart = "code" in traced ? undefined : traced.apart;
     return apart
       ? tracedParts(el, {
@@ -10207,6 +10236,10 @@ export function startTune(deps: TuneDeps) {
       proveDrawn(one, changes, ask, proofs);
     }
     const refused = await refusing;
+    if (live() && (await handedMoved(one, changes, refused))) {
+      redrawOne(one.id).catch(() => undefined);
+      return;
+    }
     const counted =
       failed.length > 0
         ? { moves: null, uncounted: null }
@@ -10222,6 +10255,31 @@ export function startTune(deps: TuneDeps) {
       refused,
       still: stillNow(one, changes),
     } satisfies TunePreviewed);
+  };
+
+  /** Whether the lines of a file whose place the agent is handed with one of `changes` had moved with no update sent, now put right ({@link linesMoved}): its brief names the line. */
+  const handedMoved = async (
+    one: Chosen,
+    changes: readonly TuneChange[],
+    refused: TunePreviewed["refused"]
+  ): Promise<boolean> => {
+    const handed =
+      refused.length > 0 ||
+      changes.some(
+        (change) =>
+          keptOffer(one, partAtOf(one, change), change).kind === "agent"
+      );
+    const stamp = handed ? stampOf(one.el) : null;
+    const drawn = stamp && placesDrawn(one.el);
+    if (!(stamp && drawn)) {
+      return false;
+    }
+    const answer = await traceOf({ ...NO_ELEMENT, drawn, stamp });
+    if ("code" in answer || !answer.moved) {
+      return false;
+    }
+    linesMoved(answer.moved);
+    return true;
   };
 
   /** Each of `changes`, by its place, that gives the chosen element what it shows now on every side of its part ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. A part whose sides show values of their own (a side another rule overrides) moves wherever one differs. */

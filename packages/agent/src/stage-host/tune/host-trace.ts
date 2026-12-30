@@ -15,11 +15,12 @@ import {
   sheetOrder,
   warmCssSheet,
 } from "./css-source";
+import { movedIn } from "./moved-lines";
 import { type HostParts, parsersFrom } from "./parsers";
 import { warmServed } from "./pipeline";
 import { forgetScales, manifestTailwind } from "./scale";
 import { forgetComponentUses } from "./setter/component-uses";
-import { forgetCode, type Parsers } from "./source";
+import { forgetCode, type Parsers, readCodeCached } from "./source";
 import {
   forgetTailwind,
   preloadTailwindModule,
@@ -147,6 +148,25 @@ export function preloadTune(root: string, parts: HostParts): void {
 }
 
 /** The host's trace of one clicked element (core stage-tune `TuneAsk`). */
+/** An ask's answer where the lines its page draws from have moved since ({@link movedIn}), before any place it names is confirmed; null for one to trace as it is. */
+export async function tuneLinesMoved(
+  root: string,
+  { drawn, stamp, winners }: TuneAsk,
+  parts: HostParts
+): Promise<TuneTraced | null> {
+  if (!drawn) {
+    return null;
+  }
+  const parsers = await parsersOf(parts);
+  const moved = movedIn(root, stamp.file, drawn, {
+    read: (file) => readCodeCached(file, parsers),
+  });
+  // One with no part to trace asks where its lines stand alone.
+  return moved || winners.length === 0
+    ? { root, scales: {}, winners: [], ...(moved ? { moved } : {}) }
+    : null;
+}
+
 export function tuneTraced(
   root: string,
   ask: TuneAsk,
