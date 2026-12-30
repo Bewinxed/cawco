@@ -90,7 +90,10 @@ import {
 import {
   atRest,
   atRestSteps,
+  carriersOf,
+  carriersSteps,
   type Shape,
+  type Subject,
   shapeOf,
   subjectsSteps,
   supportsSelector,
@@ -118,11 +121,20 @@ export type Root = Document | ShadowRoot;
  *   is on it; the custom properties its values lead to by one `var()` alone,
  *   each the pick follows; and no debt of WebKit's paid ({@link unmarkable}).
  * - `drawing`, the stage's (agent stage-host canvas paints.ts): as it
- *   stands, in whatever state it is drawn or held, and every custom property
- *   a rule declares, since its values are followed out of any expression. Its
- *   sheets stand for the length of a read alone ({@link Cascade.standing}).
+ *   stands, in whatever state it is drawn or held, of the rules alone that
+ *   can style what it is asked of ({@link Carried}), with every custom
+ *   property they read, since its values are followed out of any expression.
+ *   Its sheets stand for the length of a read alone ({@link
+ *   Cascade.standing}).
  */
 export type ReadFor = "drawing" | "pick";
+
+/** What the elements a drawing's read asks of, and all they stand in, carry: their keys (tune-cascade-names.ts), the custom properties their own styles read, and the roots they stand in. */
+export interface Carried {
+  keys: ReadonlySet<string>;
+  names: ReadonlySet<string>;
+  roots: ReadonlySet<Root>;
+}
 
 /** A rule whose block declares: a style rule, or a style rule's nested declarations. */
 type Declaring = CSSStyleRule | CSSNestedDeclarations;
@@ -248,7 +260,9 @@ export interface Built {
   conditions: Condition[];
   /** By mark key, the conditions of the probe rules filed under it: what a pick decides on an element that carries the key. */
   conditionsOf: Map<string, Condition[]>;
-  /** Every tracked custom property: for a pick, the closure through one-`var()` values, plus the names reads asked for; for a drawing, every one a rule declares. */
+  /** For a drawing, what it was made for: the keys it holds every rule of, and the custom properties elements' own styles read ({@link Carried}); null for a pick's, made of every rule. */
+  covers: Omit<Carried, "roots"> | null;
+  /** Every tracked custom property: for a pick, the closure through one-`var()` values, plus the names reads asked for; for a drawing, through every `var()` of a value. */
   customs: ReadonlySet<string>;
   declarations: Declaration[];
   /** How many times the page's rules had been edited in place as its walk began ({@link Cascade.edited}). */
@@ -632,9 +646,29 @@ function itemsOf(style: CSSStyleDeclaration): Item[] {
   return out;
 }
 
-/** A rule the first pass found: its entry, its relevant items, and the frames it stands in; or where the slot goes. */
+/** A rule the first pass found: its entry, the frames it stands in, and its relevant items, read as they are first asked for. */
+class FoundRule {
+  readonly kind = "rule";
+  readonly entry: Entry;
+  readonly frames: Frame[];
+  private readonly style: CSSStyleDeclaration;
+  private read: Item[] | null = null;
+
+  constructor(entry: Entry, frames: Frame[], style: CSSStyleDeclaration) {
+    this.entry = entry;
+    this.frames = frames;
+    this.style = style;
+  }
+
+  get items(): Item[] {
+    this.read ??= itemsOf(this.style);
+    return this.read;
+  }
+}
+
+/** What the first pass found: a rule, or where the slot goes. */
 type Found =
-  | { entry: Entry; frames: Frame[]; items: Item[]; kind: "rule" }
+  | FoundRule
   | { frames: Frame[]; kind: "slot"; layer: string; sheet: string | null };
 
 /**
@@ -674,6 +708,11 @@ class Walk {
   /** The `<link>`s of the sheets that can't be read, which may declare layers. */
   readonly unreadLinks: HTMLLinkElement[] = [];
   private number = 0;
+  private readonly readFor: ReadFor;
+
+  constructor(readFor: ReadFor) {
+    this.readFor = readFor;
+  }
 
   /** Visits a rule list; yields after each rule, so a driver can cut the walk into tasks. */
   *visit(list: CSSStyleSheet | CSSGroupingRule, at: Where): Steps<void> {
@@ -747,23 +786,8 @@ class Walk {
     whole: string,
     at: Where
   ): void {
-    const number = this.nextNumber();
-    const items = itemsOf(rule.style);
-    if (items.length === 0) {
-      return;
-    }
-    for (const name of attributesIn(whole)) {
-      this.attributes.add(name);
-    }
-    this.classTests.add(
-      whole,
-      items.map(({ name }) => name)
-    );
-    this.found.push({
-      kind: "rule",
-      items,
-      frames: at.frames,
-      entry: {
+    const found = new FoundRule(
+      {
         conditions: at.conditions,
         copied: at.reason === null,
         importantRank: -1,
@@ -771,7 +795,7 @@ class Walk {
         kind,
         layer: at.layer,
         nested: kind === "nested" ? at.nested.slice(0, -1) : at.nested,
-        number,
+        number: this.nextNumber(),
         rank: -1,
         reason: at.reason,
         rule,
@@ -783,7 +807,24 @@ class Walk {
         whole,
         width: at.conditions.some(widthCondition),
       },
-    });
+      at.frames,
+      rule.style
+    );
+    // A drawing takes few of the rules ({@link Filed}): what each declares is read of those alone, and no change of a class is asked of it.
+    if (this.readFor === "pick") {
+      const { items } = found;
+      if (items.length === 0) {
+        return;
+      }
+      for (const name of attributesIn(whole)) {
+        this.attributes.add(name);
+      }
+      this.classTests.add(
+        whole,
+        items.map(({ name }) => name)
+      );
+    }
+    this.found.push(found);
   }
 
   /** A style rule's entry; the steps that read the rules nested in it, where it has some. */
@@ -932,18 +973,29 @@ const listUnder = <T>(map: Map<string, T[]>, key: string, value: T): void => {
   }
 };
 
-/** What a rule's items read by a one-`var()` value: a custom property's read, under its name in `byName`; a longhand's, put in `work`. */
+/** The custom properties a build for `readFor` follows a value to: a pick, where it is one `var()` alone; a drawing, out of any expression. */
+function followedIn(readFor: ReadFor, value: string): readonly string[] {
+  if (readFor === "drawing") {
+    return value.includes("var(") ? readsIn(value) : [];
+  }
+  const read = varOf(value);
+  return read ? [read] : [];
+}
+
+/** What a rule's items lead a build for `readFor` to ({@link followedIn}): from a custom property, under its name in `byName`; from a longhand, put in `work`. */
 function readsOf(
   items: readonly Item[],
+  readFor: ReadFor,
   byName: Map<string, string[]>,
   work: string[]
 ): void {
   for (const { name, value } of items) {
-    const read = varOf(value);
-    if (read && name.startsWith("--")) {
-      listUnder(byName, name, read);
-    } else if (read) {
-      work.push(read);
+    for (const read of followedIn(readFor, value)) {
+      if (name.startsWith("--")) {
+        listUnder(byName, name, read);
+      } else {
+        work.push(read);
+      }
     }
   }
 }
@@ -1017,21 +1069,10 @@ function* pointedSteps(found: readonly Found[]): Steps<Set<string>> {
   );
 }
 
-/** Every custom property a rule of `found` declares. */
-const declaredIn = (found: readonly Found[]): Set<string> =>
-  new Set(
-    found.flatMap((one) =>
-      one.kind === "rule"
-        ? one.items
-            .map(({ name }) => name)
-            .filter((name) => name.startsWith("--"))
-        : []
-    )
-  );
-
-/** The closure of tracked custom properties: every one a tracked declaration's one-`var()` value reaches, through custom properties' own one-`var()` values. */
+/** The closure of tracked custom properties: every one a tracked declaration's value leads to ({@link followedIn}), through custom properties' own. */
 function* closureOf(
-  found: Found[],
+  found: readonly Found[],
+  readFor: ReadFor,
   extra: Iterable<string>
 ): Steps<Set<string>> {
   const byName = new Map<string, string[]>();
@@ -1043,7 +1084,7 @@ function* closureOf(
     }
     const one = found[index];
     if (one?.kind === "rule") {
-      readsOf(one.items, byName, work);
+      readsOf(one.items, readFor, byName, work);
     }
   }
   const out = new Set<string>();
@@ -1247,8 +1288,8 @@ interface Copy {
   key: string;
   /** The selector as it is copied ({@link copiedFor}), made whole. */
   rest: string;
-  /** Its shape, for the stand-ins' twins; null in a shadow root, or where the parser can't read it. */
-  shape: Shape | null;
+  /** Its shape, for the stand-ins' twins. */
+  shape: Shape;
   /** The token that decides its `@scope` (Firefox, WebKit). */
   token: Condition | null;
 }
@@ -1272,6 +1313,7 @@ class Writing {
   readonly conditions: Condition[] = [];
   readonly conditionsOf = new Map<string, Condition[]>();
   readonly bodyConditions: Condition[] = [];
+  private readonly covers: Built["covers"];
   private readonly customs: ReadonlySet<string>;
   private readonly quirks: boolean;
   private readonly shadow: boolean;
@@ -1299,6 +1341,7 @@ class Writing {
   private chars = 0;
 
   constructor(options: {
+    covers: Built["covers"];
     customs: ReadonlySet<string>;
     generation: number;
     quirks: boolean;
@@ -1308,6 +1351,7 @@ class Writing {
     stand: Stand | null;
     view: Window & typeof globalThis;
   }) {
+    this.covers = options.covers;
     this.customs = options.customs;
     this.quirks = options.quirks;
     this.shadow = options.shadow;
@@ -1547,7 +1591,7 @@ class Writing {
       };
     }
     const shape = shapeOf(selector);
-    if (!shape || shape.scope === "inner") {
+    if (shape.scope === "inner") {
       return { uncopyable: "an @scope rule that names its root inside" };
     }
     if (shape.scope === "subject") {
@@ -1563,12 +1607,9 @@ class Writing {
   }
 
   /** Whether a twin of a rule of `shape` is written for `<html>`'s and `<body>`'s stand-ins: a subject they could be now, by its tag, classes, ids and place. Each class and id that decided it is kept, so a change of one on them makes the build stale. */
-  private twinsOf(shape: Shape | null): { body: boolean; root: boolean } {
+  private twinsOf(shape: Shape): { body: boolean; root: boolean } {
     if (!(this.stand && this.standClasses)) {
       return { body: false, root: false };
-    }
-    if (!shape) {
-      return { body: true, root: true };
     }
     const rootShape =
       (shape.tag === null || shape.tag === "*" || shape.tag === "html") &&
@@ -1686,7 +1727,7 @@ class Writing {
   }
 
   /** One page rule's tracked declarations, and its probe rules or why it can't be copied; a long selector list read a complex selector a step. */
-  *addRule(found: Extract<Found, { kind: "rule" }>): Steps<void> {
+  *addRule(found: FoundRule): Steps<void> {
     const { entry, items, frames } = found;
     const pointed =
       this.readFor === "pick" &&
@@ -1751,6 +1792,7 @@ class Writing {
     if (subjects.kind === "none") {
       return null;
     }
+    const list = yield* this.coveredOf(entry, subjects.list);
     const place = this.placeOf(frames);
     if (!place || "uncopyable" in place) {
       return place;
@@ -1769,7 +1811,7 @@ class Writing {
       decls.some((d) => !d.important) ? normal : 0,
       decls.some((d) => d.important) ? important : 0
     );
-    const copies = yield* this.copiesOf(entry, subjects.list, most * stride);
+    const copies = yield* this.copiesOf(entry, list, most * stride);
     if (!Array.isArray(copies)) {
       return copies;
     }
@@ -1791,10 +1833,29 @@ class Writing {
     return { conditions };
   }
 
+  /** Of an entry's complex selectors, those that can style what the build is made for: a list of a dozen kinds of control is asked of one. */
+  private *coveredOf(
+    { nested }: Entry,
+    list: readonly Subject[]
+  ): Steps<readonly Subject[]> {
+    const { covers } = this;
+    if (!covers) {
+      return list;
+    }
+    const out: Subject[] = [];
+    for (const one of list) {
+      const keys = yield* carriersOf(one, nested, this.quirks, this.shadow);
+      if (keys.some((key) => covers.keys.has(key))) {
+        out.push(one);
+      }
+    }
+    return out;
+  }
+
   /** Each complex selector of an entry as its probe rules copy it; why it can't be copied where one can't. `rankIds` is the most ids its rank adds. A few selectors a step: each is parsed by the engine, and a rule of hundreds of them (a utility's variants in one list) took 9 ms of one step in WebKit. */
   private *copiesOf(
     entry: Entry,
-    subjects: readonly { key: string; text: string }[],
+    subjects: readonly Subject[],
     rankIds: number
   ): Steps<Copy[] | { uncopyable: string }> {
     const outer = outerOf(entry.nested);
@@ -1823,7 +1884,7 @@ class Writing {
         key: one.key,
         rest,
         token,
-        shape: this.shadow ? null : shapeOf(rest),
+        shape: shapeOf(rest),
       });
     }
     return copies;
@@ -1993,10 +2054,49 @@ function layerMediaOf(
   });
 }
 
+/** A root's sheets walked, as of `version` and `edits` ({@link Built.edits}). */
+interface Walked {
+  edits: number;
+  version: Version;
+  walk: Walk;
+}
+
+/** A walk a drawing's builds are made of, for as long as its sheets stand: what is asked of changes far more often. */
+interface Filed extends Walked {
+  /** Its rules by the keys one of which every element they style carries. */
+  byKey: ReadonlyMap<string, readonly FoundRule[]>;
+}
+
+/** `walked`'s rules filed for a drawing's builds, one a step. */
+function* filedSteps(root: Root, walked: Walked): Steps<Filed> {
+  const shadow = !isA(root, "Document");
+  const quirks = docOf(root).compatMode === "BackCompat";
+  const { found } = walked.walk;
+  const byKey = new Map<string, FoundRule[]>();
+  for (const [at, one] of found.entries()) {
+    if (startsStep(at)) {
+      yield;
+    }
+    if (one.kind === "rule") {
+      const { copied, nested, selector } = one.entry;
+      const keys = copied
+        ? yield* carriersSteps(selector, nested, quirks, shadow)
+        : [ANY_KEY];
+      for (const key of new Set(keys)) {
+        listUnder(byKey, key, one);
+      }
+    }
+  }
+  return { ...walked, byKey };
+}
+
 /** The walk of a root's sheets as steps: every rule that declares a tracked name, every layer declaration. The version is taken first: a sheet that changes while a sliced build runs makes the result stale at once. */
-function* walkSteps(root: Root): Steps<{ version: Version; walk: Walk }> {
+function* walkSteps(
+  root: Root,
+  readFor: ReadFor
+): Steps<{ version: Version; walk: Walk }> {
   const version = versionOf(root);
-  const walk = new Walk();
+  const walk = new Walk(readFor);
   for (const { sheet } of version.sheets) {
     if (sheet.disabled) {
       continue;
@@ -2027,8 +2127,11 @@ function* walkSteps(root: Root): Steps<{ version: Version; walk: Walk }> {
 
 /** The probe sheet's text in parts, and every page sheet's names that matter, from a walk and the layers' places. */
 function* finish(options: {
+  covers: Built["covers"];
   edits: number;
   extra: Iterable<string>;
+  /** The walk's rules it is made of. */
+  found: readonly Found[];
   generation: number;
   ranks: Omit<Ranks, "stride">;
   readFor: ReadFor;
@@ -2037,23 +2140,21 @@ function* finish(options: {
   view: Window & typeof globalThis;
   walk: Walk;
 }): Steps<{ built: Built; parts: Part[] }> {
-  const { edits, readFor, root, walk, view } = options;
+  const { covers, edits, found, readFor, root, walk, view } = options;
   const doc = isA(root, "Document") ? root : root.ownerDocument;
-  const customs =
-    readFor === "drawing"
-      ? declaredIn(walk.found)
-      : yield* closureOf(walk.found, [
-          ...options.extra,
-          ...(yield* pointedSteps(walk.found)),
-        ]);
+  const customs = yield* closureOf(found, readFor, [
+    ...options.extra,
+    ...(readFor === "pick" ? yield* pointedSteps(found) : []),
+  ]);
   let ids = 0;
-  for (const one of walk.found) {
+  for (const one of found) {
     if (one.kind === "rule") {
       ids = Math.max(ids, idsIn(one.entry.whole));
     }
   }
   const stand = isA(root, "Document") ? standNow(doc) : null;
   const writing = new Writing({
+    covers,
     customs,
     generation: options.generation,
     quirks: doc.compatMode === "BackCompat",
@@ -2063,18 +2164,19 @@ function* finish(options: {
     stand,
     view,
   });
-  if (!walk.found.some((one) => one.kind === "slot")) {
+  // Nothing is tried on a drawing.
+  if (readFor === "pick" && !found.some((one) => one.kind === "slot")) {
     writing.addSlot(WEAKEST_SLOT, walk.nextNumber());
   }
-  for (let index = 0; index < walk.found.length; index += 1) {
+  for (let index = 0; index < found.length; index += 1) {
     if (startsStep(index)) {
       yield;
     }
-    const found = walk.found[index];
-    if (found?.kind === "slot") {
-      writing.addSlot(found, walk.nextNumber());
-    } else if (found) {
-      yield* writing.addRule(found);
+    const one = found[index];
+    if (one?.kind === "slot") {
+      writing.addSlot(one, walk.nextNumber());
+    } else if (one) {
+      yield* writing.addRule(one);
     }
   }
   writing.close(true);
@@ -2092,6 +2194,7 @@ function* finish(options: {
       byName: writing.byName,
       conditions: writing.conditions,
       conditionsOf: writing.conditionsOf,
+      covers,
       customs,
       declarations: writing.declarations,
       edits,
@@ -2237,24 +2340,18 @@ export const flatParent = (el: Element): Element | null => {
   return up && isA(up, "ShadowRoot") ? up.host : null;
 };
 
+/** The keys an element carries: its tag's, its id's and its classes'. */
+export const keysOf = (el: Element): string[] => [
+  tagKey(el.localName),
+  ...(el.id ? [idKey(el.id)] : []),
+  ...Array.from(el.classList, classKey),
+];
+
 /** The keys an element carries that some probe rule of its root is filed under. */
-export function keysOn(el: Element, keys: ReadonlySet<string>): string[] {
-  const out = [ANY_KEY];
-  const tag = tagKey(el.localName);
-  if (keys.has(tag)) {
-    out.push(tag);
-  }
-  if (el.id && keys.has(idKey(el.id))) {
-    out.push(idKey(el.id));
-  }
-  for (const one of el.classList) {
-    const key = classKey(one);
-    if (keys.has(key)) {
-      out.push(key);
-    }
-  }
-  return out;
-}
+export const keysOn = (el: Element, keys: ReadonlySet<string>): string[] => [
+  ANY_KEY,
+  ...keysOf(el).filter((key) => keys.has(key)),
+];
 
 const FLEX_OR_GRID = /\b(?:flex|grid)\b/u;
 
@@ -2522,6 +2619,10 @@ function sheetChange(records: readonly MutationRecord[]): {
 export class Cascade {
   private readonly installs = new Map<Root, Installed>();
   private readonly building = new Map<Root, Promise<Installed | null>>();
+  /** A drawing's walks ({@link Filed}). */
+  private readonly walks = new Map<Root, Filed>();
+  /** What a drawing's read under way asks of ({@link made}). */
+  private carried: Carried | null = null;
   /** Custom properties reads met that a root's closure missed (an inline `var()`): its next build tracks them. */
   private readonly wanted = new Map<Root, Set<string>>();
   private readonly initials = new Map<Document, Element>();
@@ -2592,8 +2693,11 @@ export class Cascade {
     return installed;
   }
 
-  /** Whether a build stands for the root's sheets as they are now: from then on, for these. */
-  private standsFor(built: Built, root: Root): boolean {
+  /** Whether a build, or a walk, stands for the root's sheets as they are now: from then on, for these. */
+  private standsFor(
+    built: { edits: number; version: Version },
+    root: Root
+  ): boolean {
     const now = versionOf(root);
     const same = built.edits === this.edits && sameVersion(built.version, now);
     if (same) {
@@ -2620,13 +2724,29 @@ export class Cascade {
     return job;
   }
 
-  /** The probe sheet of `root` put away as Tune turned off, where it still stands for the root's sheets; null for none. */
+  /** Whether a build holds what the read under way asks of: every rule that can style it, every custom property its own styles read. */
+  private holds(built: Built, root: Root): boolean {
+    const { carried } = this;
+    const { covers } = built;
+    const filed = this.walks.get(root);
+    if (!(carried && covers && filed)) {
+      return covers === null;
+    }
+    return (
+      [...carried.keys].every(
+        (key) => covers.keys.has(key) || !filed.byKey.has(key)
+      ) && [...carried.names].every((name) => covers.names.has(name))
+    );
+  }
+
+  /** The probe sheet of `root` put away as Tune turned off, where it still stands for the root's sheets and holds what is asked; null for none. */
   private putAway(root: Root): Installed | null {
     const installed = this.installs.get(root);
     return installed &&
       !installed.adopted &&
       !installed.stale &&
-      this.standsFor(installed.built, root)
+      this.standsFor(installed.built, root) &&
+      this.holds(installed.built, root)
       ? installed
       : null;
   }
@@ -2657,10 +2777,11 @@ export class Cascade {
     installed.adopted = true;
   }
 
-  /** `roots`' probe sheets built, where none put away stands for a root's rules as they are, and put away until a read asks ({@link standing}). */
-  async made(roots: Iterable<Root>): Promise<void> {
+  /** The probe sheets of what a drawing's read asks of built, where none put away stands for a root's rules as they are and holds it, and put away until the read ({@link standing}). */
+  async made(carried: Carried): Promise<void> {
+    this.carried = carried;
     await Promise.all(
-      [...roots]
+      [...carried.roots]
         .filter((root) => !this.putAway(root))
         .map((root) => this.ensure(root))
     );
@@ -2715,7 +2836,7 @@ export class Cascade {
 
   /** All kept of `doc` and its shadow roots let go, its window having left it. */
   letGoOf(doc: Document): void {
-    for (const by of [this.installs, this.building, this.wanted]) {
+    for (const by of [this.installs, this.building, this.walks, this.wanted]) {
       for (const root of [...by.keys()]) {
         if (docOf(root) === doc) {
           by.delete(root);
@@ -2802,6 +2923,63 @@ export class Cascade {
     }
   }
 
+  /** The root's sheets walked: anew for a pick, once for as long as they stand for a drawing. */
+  private async walked(root: Root): Promise<Filed | Walked> {
+    const had = this.walks.get(root);
+    if (had && !this.installs.get(root)?.stale && this.standsFor(had, root)) {
+      return had;
+    }
+    const { edits } = this;
+    const walked = {
+      edits,
+      ...(await sliced(walkSteps(root, this.readFor), undefined, this.turn)),
+    };
+    if (this.readFor === "pick") {
+      return walked;
+    }
+    const filed = await sliced(filedSteps(root, walked), undefined, this.turn);
+    this.walks.set(root, filed);
+    return filed;
+  }
+
+  /**
+   * What of `walked` a build is made of: all of it for a pick; for a
+   * drawing, the rules under the keys the read under way asks of, with those
+   * the build before held while it stands for the same sheets, so that states
+   * read in turn share one.
+   */
+  private takenOf(
+    root: Root,
+    walked: Filed | Walked
+  ): Pick<Parameters<typeof finish>[0], "covers" | "extra" | "found"> {
+    const { found } = walked.walk;
+    if (!("byKey" in walked)) {
+      return { covers: null, extra: this.wanted.get(root) ?? [], found };
+    }
+    const { byKey } = walked;
+    const last = this.installs.get(root);
+    const before =
+      last && !last.stale && this.standsFor(last.built, root)
+        ? last.built
+        : null;
+    const both = (which: "keys" | "names") => [
+      ...(before?.covers?.[which] ?? []),
+      ...(this.carried?.[which] ?? []),
+    ];
+    const keys = new Set(
+      [ANY_KEY, ...both("keys")].filter((key) => byKey.has(key))
+    );
+    const names = new Set(both("names"));
+    const taken = new Set<Found>(
+      [...keys].flatMap((key) => byKey.get(key) ?? [])
+    );
+    return {
+      covers: { keys, names },
+      extra: names,
+      found: found.filter((one) => taken.has(one)),
+    };
+  }
+
   private async rebuild(root: Root): Promise<Installed | null> {
     const { epoch } = this;
     const win = windowOf(root);
@@ -2813,12 +2991,8 @@ export class Cascade {
     for (let round = 0; round < 3; round += 1) {
       // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
       await this.settled();
-      const { edits } = this;
-      const { version, walk } = await sliced(
-        walkSteps(root),
-        undefined,
-        this.turn
-      );
+      const walked = await this.walked(root);
+      const { edits, version, walk } = walked;
       // The layers' order asked once what the walk's slices left the page due is settled (in WebKit, its frame): its read of a node of Tune's restyles the page's pending style first, 5 to 11 ms in WebKit as Tune turned on with 100 and 400 rows more.
       await this.settled();
       const ranks = await this.ranksOf(docOf(root), walk);
@@ -2828,8 +3002,8 @@ export class Cascade {
       this.generations += 1;
       const { built, parts } = await sliced(
         finish({
+          ...this.takenOf(root, walked),
           edits,
-          extra: this.wanted.get(root) ?? [],
           generation: this.generations,
           ranks,
           readFor: this.readFor,

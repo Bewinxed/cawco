@@ -1600,7 +1600,7 @@ export function readMany(
 /** What sets a longhand or a custom property on an element ({@link Reader.link}). */
 export type AskLink = (el: Element, name: string) => Link | null;
 
-/** `take`'s answer with `els`' chains marked in one go, a restyle whatever it asks: of any of `els`, or of what they stand in, by a cascade read for a drawing, which tracks every custom property a rule declares. */
+/** `take`'s answer with `els`' chains marked in one go, a restyle whatever it asks: of any of `els`, or of what they stand in, by a cascade read for a drawing, which holds every rule and custom property they may lead to. */
 export function askingOf<T>(
   env: ReadEnv,
   els: Iterable<Element>,

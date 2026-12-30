@@ -1,8 +1,12 @@
 /**
  * Selector work for the probe sheet (tune-cascade.ts), each complex
- * selector on its own, with `postcss-selector-parser` (the house's selector
- * parser, core `ladder-steps.ts`):
+ * selector on its own, as the browser writes it out (`selectorText`):
  *
+ * - `scanned`: what one says of its subject and its context, read by one
+ *   scan of its tokens. `postcss-selector-parser`, the house's parser (core
+ *   `ladder-steps.ts`), makes a node of each and is asked only where a
+ *   selector is rewritten: the dashboard's 6,790 took it 100 ms, and take
+ *   the scan a fifth of that, saying the same of every one;
  * - `subjectsSteps`: a rule's selector list as complex selectors, each with
  *   the key its subject is filed under (tune-cascade-names.ts) and its text
  *   to append a suffix to; a complex selector whose subject is a
@@ -11,15 +15,16 @@
  * - `wholeOf`: a nested rule's selector made whole through its parent's,
  *   per complex selector.
  *
- * A list is parsed a complex selector at a time ({@link complexSelectors}),
- * each kept for the page's life, and the stepped forms yield between them:
- * a stylesheet's longest list (the dashboard's ladder, 60 selectors) parsed
- * whole took one task of 18 ms in Firefox.
+ * A list is read a complex selector at a time ({@link complexSelectors}),
+ * each kept for the page's life, and the stepped forms yield between them.
  */
 
 import parser from "postcss-selector-parser";
 import { ANY_KEY, classKey, idKey, tagKey } from "./tune-cascade-names";
 import { finished, type Steps } from "./tune-slices";
+
+/** Among a subject's carriers ({@link Subject}), those of the rule it nests in, which it is (`&:hover`). */
+const OUTER_KEY = "&";
 
 /**
  * A selector list's complex selectors, each as written, the white space
@@ -55,9 +60,6 @@ function complexSelectors(list: string): string[] {
   return out;
 }
 
-type Selector = parser.Selector;
-type Node = parser.Node;
-
 /** Pseudo-elements CSS still accepts with one colon. */
 const LEGACY_ELEMENTS = new Set([
   ":before",
@@ -66,46 +68,32 @@ const LEGACY_ELEMENTS = new Set([
   ":first-letter",
 ]);
 
-const isPseudoElement = (node: Node): boolean =>
-  node.type === "pseudo" &&
-  (node.value.startsWith("::") ||
-    LEGACY_ELEMENTS.has(node.value.toLowerCase()));
+/** The pseudo-classes an element matches by matching one selector of their list. */
+const TAKES_ONE = new Set([":is", ":where"]);
 
-/** The nodes of a complex selector's subject: those after its last combinator. */
-function subjectOf(selector: Selector): Node[] {
-  const { nodes } = selector;
-  let start = 0;
-  for (let at = 0; at < nodes.length; at += 1) {
-    if (nodes[at]?.type === "combinator") {
-      start = at + 1;
-    }
-  }
-  return nodes.slice(start).filter((one) => one.type !== "comment");
+/** What a compound has of its own, never what stands inside a function of it: its classes, its ids and its tag (`*` for any), whether it is `:root` or a pseudo-element's, the list of each `:is()` and `:where()`, and how often it names the rule round it or an `@scope`'s root (`&`, `:scope`). */
+interface Own {
+  classes: string[];
+  element: boolean;
+  ids: string[];
+  lists: string[];
+  /** Whether it is the rule round it (`&`). */
+  nests: boolean;
+  root: boolean;
+  roots: number;
+  tag: string | null;
 }
 
-/** A complex selector that styles another tree's element: a shadow root's host (`:host`, `:host()`, `:host-context()`) or a slotted one (`::slotted()`). */
-const crossesTrees = (selector: Selector): boolean => {
-  let found = false;
-  selector.walkPseudos((node) => {
-    const name = node.value.toLowerCase();
-    if (name === ":host" || name === ":host-context" || name === "::slotted") {
-      found = true;
-    }
-  });
-  return found;
-};
-
-/** Whether any node of the selector carries a namespace prefix (`svg|a`, `*|*`, `[xlink|href]`). */
-function hasNamespace(root: parser.Root): boolean {
-  let found = false;
-  root.walk((node) => {
-    const ns = (node as { namespace?: string | true }).namespace;
-    if (ns !== undefined && ns !== "") {
-      found = true;
-    }
-  });
-  return found;
-}
+const ownNone = (): Own => ({
+  classes: [],
+  element: false,
+  ids: [],
+  lists: [],
+  nests: false,
+  root: false,
+  roots: 0,
+  tag: null,
+});
 
 /**
  * The key a subject compound is filed under: its id, else its last class,
@@ -114,45 +102,47 @@ function hasNamespace(root: parser.Root): boolean {
  * carries the key. A document in quirks mode matches classes and ids
  * without case: there they are not keys.
  */
-function keyOf(subject: Node[], quirks: boolean): string {
-  let cls: string | null = null;
-  let tag: string | null = null;
-  for (const node of subject) {
-    if (node.type === "id" && !quirks) {
-      return idKey(node.value);
-    }
-    if (node.type === "class" && !quirks) {
-      cls = node.value;
-    } else if (node.type === "tag") {
-      tag = node.value;
-    }
+function keyOf({ classes, ids, tag }: Own, quirks: boolean): string {
+  const [id] = ids;
+  const cls = classes.at(-1);
+  if (id !== undefined && !quirks) {
+    return idKey(id);
   }
-  if (cls !== null) {
+  if (cls !== undefined && !quirks) {
     return classKey(cls);
   }
-  return tag === null ? ANY_KEY : tagKey(tag);
+  return tag === null || tag === "*" ? ANY_KEY : tagKey(tag);
 }
 
-/** One complex selector's subject: its key and text; none where it styles no element of this tree; unmarkable where it can't take a mark. */
-function subjectIn(
-  selector: Selector,
-  quirks: boolean,
-  shadow: boolean
-): Subject | "none" | "unmarkable" {
-  if (crossesTrees(selector)) {
-    return shadow ? "unmarkable" : "none";
+/**
+ * The keys one of which every element a subject compound matches carries:
+ * its own ({@link keyOf}); else those of the rule round it, for `&`; else
+ * those of a list it takes one selector of (`:is(:where(.group):hover
+ * .tx)`); else none ({@link ANY_KEY}).
+ */
+function carriersIn(own: Own, quirks: boolean): string[] {
+  const key = keyOf(own, quirks);
+  if (key !== ANY_KEY) {
+    return [key];
   }
-  const subject = subjectOf(selector);
-  if (subject.length === 0) {
-    return "unmarkable";
+  if (own.nests) {
+    return [OUTER_KEY];
   }
-  return subject.some(isPseudoElement)
-    ? "none"
-    : { key: keyOf(subject, quirks), text: selector.toString().trim() };
+  for (const list of own.lists) {
+    const keys = complexSelectors(list).flatMap((one) =>
+      carriersIn(scanned(one).own ?? ownNone(), quirks)
+    );
+    if (!keys.includes(ANY_KEY)) {
+      return keys;
+    }
+  }
+  return [ANY_KEY];
 }
 
 /** One complex selector of a rule's list: its key, and its text, which a suffix appended to adds to its subject. */
-interface Subject {
+export interface Subject {
+  /** The keys one of which every element it styles carries ({@link carriersIn}). */
+  carriers: readonly string[];
   key: string;
   text: string;
 }
@@ -161,14 +151,143 @@ export type Subjects =
   | { kind: "subjects"; list: Subject[] }
   /** Every complex selector's subject is a pseudo-element: the rule never styles an element itself. */
   | { kind: "none" }
-  /** The rule can't be copied faithfully: the parser rejects it, or it carries a namespace prefix. */
+  /** The rule can't be copied faithfully: it carries a namespace prefix, or can't take a mark. */
   | { kind: "uncopyable"; reason: string };
 
 /** One complex selector read: its subject; none where it styles no element of this tree; why it can't be copied. */
-type Read = Subject | "none" | "unmarkable" | "namespace" | "unparsed";
+type Read = Subject | "none" | "unmarkable" | "namespace";
 
-/** A complex selector of one class and nothing else, its name with no escape (`.flex`, `.p-4`): its subject is that class, read with no parse. */
-const PLAIN_CLASS = /^\s*\.-?[A-Za-z_][\w-]*\s*$/u;
+/** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
+const ANCESTOR_COMBINATORS = new Set([">", " "]);
+
+/** An escape in a name: up to six hex digits with the space that ends them, or a character read as itself. */
+const ESCAPE = /\\(?:([\da-f]{1,6})\s?|(.))/giu;
+/** What a complex selector is written in, a token each: a bracket opened or closed, what stands between two compounds, a class, an id or a pseudo by its sign and its name, a tag or `*`, `&`, a namespace's bar, and whatever says nothing of any of them (a string, an operator). */
+const TOKENS =
+  /([([])|([)\]])|([\s>+~]+)|(::?|[.#])((?:\\(?:[\da-f]{1,6}\s?|.)|[\w-]|[^\0-\x7F])+)|((?:\\(?:[\da-f]{1,6}\s?|.)|[\w-]|[^\0-\x7F])+|\*)|(&)|(\|)(?!=)|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|./giu;
+const unescaped = (name: string): string =>
+  name.replace(ESCAPE, (_all, hex: string | undefined, one: string) =>
+    hex ? String.fromCodePoint(Number.parseInt(hex, 16)) : one
+  );
+
+/** A token of a complex selector outside any bracket: what stands between two compounds, or a part of one; all a bracket holds is one, `group`, both its ends with it. */
+interface Token {
+  between?: string;
+  group?: string;
+  name?: string;
+  nests?: string;
+  sign?: string;
+  tag?: string;
+}
+
+/** What a complex selector holds at any depth: whether it carries a namespace prefix (`svg|a`, `[xlink|href]`), whether it styles another tree's element (`:host`, `::slotted()`), and how often it names the rule round it or an `@scope`'s root. */
+interface Within {
+  crosses: boolean;
+  namespace: boolean;
+  roots: number;
+}
+
+/** The pseudos that style another tree's element: a shadow root's host, or a slotted one. */
+const CROSSING = new Set([":host", ":host-context", "::slotted"]);
+/** What names the rule round a nested one, or an `@scope`'s root. */
+const ROOT_NAMES = new Set(["&", ":scope"]);
+
+/** `text`'s tokens, each bracket's as one, and what it holds at any depth. */
+function tokensIn(text: string): { tokens: Token[]; within: Within } {
+  const tokens: Token[] = [];
+  const within: Within = { crosses: false, namespace: false, roots: 0 };
+  let depth = 0;
+  let from = 0;
+  for (const token of text.matchAll(TOKENS)) {
+    const [all, open, close, between, sign, name, tag, nests, bar] = token;
+    const said = all.toLowerCase();
+    within.namespace ||= bar !== undefined;
+    within.crosses ||= CROSSING.has(said);
+    within.roots += ROOT_NAMES.has(said) ? 1 : 0;
+    if (open) {
+      from = depth === 0 ? token.index : from;
+      depth += 1;
+    } else if (close) {
+      depth -= 1;
+      if (depth === 0) {
+        tokens.push({ group: text.slice(from, token.index + 1) });
+      }
+    } else if (depth === 0) {
+      tokens.push({ between, name, nests, sign, tag });
+    }
+  }
+  return { tokens, within };
+}
+
+/** A token of a compound added to what it has; `before` is the one before it, whose list a group may be. */
+function withToken(own: Own, token: Token, before: Token | undefined): Own {
+  const { group, name = "", nests, sign, tag } = token;
+  if (sign === ".") {
+    own.classes.push(unescaped(name));
+  } else if (sign === "#") {
+    own.ids.push(unescaped(name));
+  } else if (sign) {
+    const pseudo = `:${name.toLowerCase()}`;
+    own.element ||= sign === "::" || LEGACY_ELEMENTS.has(pseudo);
+    own.root ||= pseudo === ":root";
+    own.roots += ROOT_NAMES.has(pseudo) ? 1 : 0;
+  } else if (group) {
+    const of = `${before?.sign}${before?.name?.toLowerCase()}`;
+    if (group.startsWith("(") && TAKES_ONE.has(of)) {
+      own.lists.push(group.slice(1, -1));
+    }
+  } else if (nests) {
+    own.nests = true;
+    own.roots += 1;
+  } else if (tag) {
+    own.tag = unescaped(tag).toLowerCase();
+  }
+  return own;
+}
+
+/** A complex selector read by one scan: how many of its combinators step to an ancestor and to a sibling, what its subject has of its own (null for none, where it ends on a combinator), and what it holds at any depth. */
+interface Scan extends Within {
+  ancestors: number;
+  own: Own | null;
+  siblings: number;
+}
+
+function scanned(piece: string): Scan {
+  const { tokens, within } = tokensIn(piece.trim());
+  const scan: Scan = { ...within, ancestors: 0, own: null, siblings: 0 };
+  for (const [at, token] of tokens.entries()) {
+    if (token.between) {
+      const ancestor = ANCESTOR_COMBINATORS.has(token.between.trim() || " ");
+      scan.ancestors += ancestor ? 1 : 0;
+      scan.siblings += ancestor ? 0 : 1;
+      scan.own = null;
+    } else {
+      scan.own = withToken(scan.own ?? ownNone(), token, tokens[at - 1]);
+    }
+  }
+  return scan;
+}
+
+/** A complex selector's subject: its keys and its text; none where it styles no element of this tree; why it can't be copied where it can't. */
+function subjectIn(piece: string, quirks: boolean, shadow: boolean): Read {
+  const { crosses, namespace, own } = scanned(piece);
+  if (namespace) {
+    return "namespace";
+  }
+  if (crosses) {
+    return shadow ? "unmarkable" : "none";
+  }
+  if (!own) {
+    return "unmarkable";
+  }
+  return own.element
+    ? "none"
+    : {
+        carriers: carriersIn(own, quirks),
+        key: keyOf(own, quirks),
+        text: piece.trim(),
+      };
+}
 
 /** A selector's reading mode: in a document in quirks mode or not, in a shadow root's sheet or a document's. */
 const modeOf = (quirks: boolean, shadow: boolean): number =>
@@ -186,34 +305,13 @@ function readOf(piece: string, quirks: boolean, shadow: boolean): Read {
   if (hit) {
     return hit;
   }
-  let out: Read;
-  if (PLAIN_CLASS.test(piece)) {
-    const text = piece.trim();
-    out = { key: quirks ? ANY_KEY : classKey(text.slice(1)), text };
-  } else {
-    try {
-      const root = parser().astSync(piece);
-      const [selector] = root.nodes;
-      if (hasNamespace(root)) {
-        out = "namespace";
-      } else if (selector && root.nodes.length === 1) {
-        out = subjectIn(selector, quirks, shadow);
-      } else {
-        out = "unparsed";
-      }
-    } catch {
-      out = "unparsed";
-    }
-  }
+  const out = subjectIn(piece, quirks, shadow);
   kept?.set(piece, out);
   return out;
 }
 
-/** A list's subjects from its complex selectors' reads: not copied where the parser rejects one, one carries a namespace or one can't take a mark, in that order. */
+/** A list's subjects from its complex selectors' reads: not copied where one carries a namespace or can't take a mark, in that order. */
 function subjectsIn(read: readonly Read[]): Subjects {
-  if (read.includes("unparsed")) {
-    return { kind: "uncopyable", reason: "selector" };
-  }
   if (read.includes("namespace")) {
     return { kind: "uncopyable", reason: "namespace" };
   }
@@ -261,6 +359,54 @@ export function* subjectsSteps(
 }
 
 /**
+ * The keys one of which every element a subject styles carries, in a rule
+ * nested in `nested`'s, outermost first: {@link ANY_KEY} among them where it
+ * may style one that carries none.
+ */
+export function* carriersOf(
+  { carriers }: Pick<Subject, "carriers">,
+  nested: readonly string[],
+  quirks: boolean,
+  shadow: boolean
+): Steps<string[]> {
+  const round = nested.at(-1);
+  const keys: string[] = [];
+  for (const key of carriers) {
+    if (key !== OUTER_KEY) {
+      keys.push(key);
+    } else if (round === undefined) {
+      keys.push(ANY_KEY);
+    } else {
+      keys.push(
+        ...(yield* carriersSteps(round, nested.slice(0, -1), quirks, shadow))
+      );
+    }
+  }
+  return keys;
+}
+
+/** The keys one of which every element a rule of `selectorText`, nested in `nested`'s, styles carries ({@link carriersOf}); none for one that styles no element of its tree, {@link ANY_KEY} for one that can't be read. */
+export function* carriersSteps(
+  selectorText: string,
+  nested: readonly string[],
+  quirks: boolean,
+  shadow: boolean
+): Steps<string[]> {
+  const subjects = yield* subjectsSteps(selectorText, quirks, shadow);
+  if (subjects.kind !== "subjects") {
+    return subjects.kind === "none" ? [] : [ANY_KEY];
+  }
+  const keys: string[] = [];
+  for (const one of subjects.list) {
+    keys.push(...(yield* carriersOf(one, nested, quirks, shadow)));
+  }
+  return keys;
+}
+
+/** `&`, among what may hold one that is none: an escape, a string. */
+const NESTING = /\\.|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|&/gsu;
+
+/**
  * A nested rule's selector made whole: in each complex selector, `&` stands
  * for `:is(parent)`; one without `&` is a descendant of it (or of the
  * relative combinator it starts with). A top-level rule's is its own.
@@ -269,22 +415,17 @@ export function wholeOf(selectorText: string, parent: string | null): string {
   if (parent === null) {
     return selectorText;
   }
-  try {
-    const root = parser().astSync(selectorText);
-    return root.nodes
-      .map((selector) => {
-        let nests = false;
-        selector.walkNesting((node) => {
-          nests = true;
-          node.value = `:is(${parent})`;
-        });
-        const text = selector.toString().trim();
-        return nests ? text : `:is(${parent}) ${text}`;
-      })
-      .join(", ");
-  } catch {
-    return `:is(${parent}) :is(${selectorText})`;
-  }
+  const round = `:is(${parent})`;
+  return complexSelectors(selectorText)
+    .map((piece) => {
+      let nests = false;
+      const text = piece.trim().replace(NESTING, (one) => {
+        nests ||= one === "&";
+        return one === "&" ? round : one;
+      });
+      return nests ? text : `${round} ${text}`;
+    })
+    .join(", ");
 }
 
 /**
@@ -306,108 +447,28 @@ export interface Shape {
   tag: string | null;
 }
 
-/** The combinators past which a compound stands on an ancestor: a child's (`>`) and a descendant's (white space). */
-const ANCESTOR_COMBINATORS = new Set([">", " "]);
+const shapes = new Map<string, Shape>();
 
-const shapes = new Map<string, Shape | null>();
-const SCOPE_TEXT = /&|:scope/iu;
-
-/** A complex selector's {@link Shape}; null where the parser can't read it. */
-export function shapeOf(selector: string): Shape | null {
-  if (shapes.has(selector)) {
-    return shapes.get(selector) ?? null;
-  }
-  let out: Shape | null = null;
-  if (PLAIN_CLASS.test(selector)) {
+/** A complex selector's {@link Shape}. */
+export function shapeOf(selector: string): Shape {
+  let out = shapes.get(selector);
+  if (!out) {
+    const { ancestors, own, roots, siblings } = scanned(selector);
+    const { classes, ids, root, roots: atTop, tag } = own ?? ownNone();
+    const alone = roots === atTop && ancestors + siblings === 0;
+    const named = alone ? "subject" : "inner";
     out = {
-      ancestors: 0,
-      siblings: 0,
-      tag: null,
-      classes: [selector.trim().slice(1)],
-      ids: [],
-      root: false,
-      scope: "none",
+      ancestors,
+      classes,
+      ids,
+      root,
+      scope: roots > 0 ? named : "none",
+      siblings,
+      tag,
     };
-  } else {
-    try {
-      const [complex] = parser().astSync(selector).nodes;
-      if (complex) {
-        out = shapeIn(complex, SCOPE_TEXT.test(selector));
-      }
-    } catch {
-      out = null;
-    }
+    shapes.set(selector, out);
   }
-  shapes.set(selector, out);
   return out;
-}
-
-const isScopeRoot = (node: Node): boolean =>
-  node.type === "nesting" ||
-  (node.type === "pseudo" && node.value.toLowerCase() === ":scope");
-
-/** A subject compound's own simple selectors read into `shape`; how many name a scope's root. */
-function readSubject(subject: readonly Node[], shape: Shape): number {
-  let roots = 0;
-  for (const node of subject) {
-    if (node.type === "tag") {
-      shape.tag = node.value.toLowerCase();
-    } else if (node.type === "universal") {
-      shape.tag = "*";
-    } else if (node.type === "class") {
-      shape.classes.push(node.value);
-    } else if (node.type === "id") {
-      shape.ids.push(node.value);
-    } else if (node.type === "pseudo" && node.value.toLowerCase() === ":root") {
-      shape.root = true;
-    } else if (isScopeRoot(node)) {
-      roots += 1;
-    }
-  }
-  return roots;
-}
-
-/** How many nodes of a complex selector name a scope's root, at any depth. */
-function scopeRootsIn(complex: Selector): number {
-  let all = 0;
-  complex.walk((node) => {
-    if (isScopeRoot(node)) {
-      all += 1;
-    }
-  });
-  return all;
-}
-
-function shapeIn(complex: Selector, mayName: boolean): Shape {
-  const shape: Shape = {
-    ancestors: 0,
-    siblings: 0,
-    tag: null,
-    classes: [],
-    ids: [],
-    root: false,
-    scope: "none",
-  };
-  let subject: Node[] = [];
-  for (const node of complex.nodes) {
-    if (node.type === "combinator") {
-      const ancestor = ANCESTOR_COMBINATORS.has(node.value.trim() || " ");
-      shape.ancestors += ancestor ? 1 : 0;
-      shape.siblings += ancestor ? 0 : 1;
-      subject = [];
-    } else if (node.type !== "comment") {
-      subject.push(node);
-    }
-  }
-  const atTop = readSubject(subject, shape);
-  const all = mayName ? scopeRootsIn(complex) : 0;
-  if (all > 0) {
-    shape.scope =
-      all === atTop && shape.ancestors + shape.siblings === 0
-        ? "subject"
-        : "inner";
-  }
-  return shape;
 }
 
 /** Each complex selector `S` the engine takes inside `:is(S, :not(*))`, by window: `:is()` drops an argument it rejects without a word, so a probe rule copied from one would match nothing. */

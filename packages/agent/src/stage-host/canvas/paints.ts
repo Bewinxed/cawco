@@ -14,10 +14,13 @@
 import type { PaintKind } from "@cawco/core/layout-guides";
 import { isA, styleOf, viewOf } from "@cawco/core/realm";
 import {
+  type Carried,
   Cascade,
   flatParent,
   type Installed,
+  keysOf,
   type Root,
+  readsIn,
 } from "@cawco/preview/overlay/tune-cascade";
 import {
   type AskLink,
@@ -87,28 +90,66 @@ function* slottedUnder(node: Element | ShadowRoot): Iterable<ShadowRoot> {
   }
 }
 
+/** What a read of `within`'s elements may ask of: each, all under it, what stands in a shadow tree that takes it in, and all it stands in. */
+function carriedBy(within: readonly Element[]): Carried {
+  const keys = new Set<string>();
+  const names = new Set<string>();
+  const roots = new Set<Root>();
+  const met = new Set<Element>();
+  const take = (el: Element) => {
+    for (let at: Element | null = el; at && !met.has(at); at = flatParent(at)) {
+      met.add(at);
+      roots.add(rootOf(at));
+      for (const key of keysOf(at)) {
+        keys.add(key);
+      }
+      for (const name of readsIn(at.getAttribute("style") ?? "")) {
+        names.add(name);
+      }
+    }
+  };
+  for (const el of within) {
+    for (const under of [el, ...el.querySelectorAll("*")]) {
+      take(under);
+    }
+    for (const root of slottedUnder(el)) {
+      for (const under of root.querySelectorAll("*")) {
+        take(under);
+      }
+    }
+  }
+  return { keys, names, roots };
+}
+
+const allIn = (some: ReadonlySet<unknown>, all: ReadonlySet<unknown>) =>
+  [...some].every((one) => all.has(one));
+
 /**
  * `take`'s answer, read in one task once {@link tokensOf} can ask the cascade
- * of the documents `within`'s elements stand in: their probe sheets built,
- * where the page's rules are others than the last read's. `within` is asked
- * again once they are, since the drawing may stand in another document by
- * then. One read waits for the one before it.
+ * of `within`'s elements: the probe sheets of the documents they stand in
+ * built, where the page's rules are others than the last read's or theirs
+ * among them. `within` is asked again once they are, since the drawing may
+ * stand in another document by then, or be another. One read waits for the
+ * one before it.
  */
 export const cascadeAsked = <T>(
   within: () => readonly Element[],
   take: () => T
 ): Promise<T> =>
   reading(async () => {
-    const rootsNow = () =>
-      new Set(within().flatMap((el) => [rootOf(el), ...slottedUnder(el)]));
-    let made = new Set<Root>();
+    let made: Carried | null = null;
     for (
-      let roots = rootsNow();
-      [...roots].some((root) => !made.has(root));
-      roots = rootsNow()
+      let now = carriedBy(within());
+      !(
+        made &&
+        allIn(now.roots, made.roots) &&
+        allIn(now.keys, made.keys) &&
+        allIn(now.names, made.names)
+      );
+      now = carriedBy(within())
     ) {
-      await cascade.made(roots);
-      made = roots;
+      await cascade.made(now);
+      made = now;
     }
     return take();
   });
