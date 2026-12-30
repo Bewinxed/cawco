@@ -471,6 +471,8 @@ export interface Hit {
   prop: { file: string; offset: number } | null;
   /** Reached through a binding at the top of a file (`const OPTION = "…"`, read as `class={OPTION}`), the nearest one to the literal: its name, the file that declares it, and its initialiser's span. Every tag that reads the binding draws the literal. */
   shared: Shared | null;
+  /** The component whose own classes come once it is gone (setter/setters.ts `LiteralSpan.spares`). */
+  spares: { component: string; empty: boolean } | null;
   /** The class's own span. */
   start: number;
   /** It stands in for a prop its use leaves out (setter/setters.ts `LiteralSpan.unpassed`). */

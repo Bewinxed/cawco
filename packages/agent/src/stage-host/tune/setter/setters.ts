@@ -38,6 +38,7 @@ import { baseOf } from "@cawco/core/tailwind-class";
 import { Effect } from "effect";
 import type { CssParse } from "../css-source";
 import { givesLonghand } from "../shorthand";
+import { startTagOf } from "../since";
 import { type Code, type Node, offsetAt } from "../source";
 import { type Tailwind, writtenBy } from "../tailwind";
 import { variantsPlaced } from "../variants";
@@ -168,6 +169,8 @@ export interface LiteralSpan {
   lasting: string[];
   /** Its 1-based line. */
   line: number;
+  /** The component that gives classes of its own in its place, by name, where its attribute is gone (`class: c = "px-4"`, `c ?? "px-4"`), or is empty too (`c || "px-4"`); null for none. */
+  spares: { component: string; empty: boolean } | null;
   /** Where it stands: on the tag the walk started at, on a use-site tag up the element's chain, or elsewhere (a binding, an import, a recipe) that every line reading it draws. */
   stands: "tag" | "use" | "shared";
   start: number;
@@ -566,9 +569,28 @@ function lastingOf(tw: Tailwind, literal: Literal, reach: Reach): string[] {
   return lasting;
 }
 
-/** A literal as answered, one class of it named. */
+/** The component that stands something else in for the prop a use passes `literal` by ({@link Passage.spares}); null for none. */
+const sparedBy = (
+  { end, file, start }: Literal,
+  passages: readonly Passage[]
+): LiteralSpan["spares"] => {
+  const passed = passages.find(
+    (one) =>
+      one.spares !== null &&
+      one.file === file &&
+      one.attribute !== null &&
+      one.attribute.start <= start &&
+      end <= one.attribute.end
+  );
+  return passed
+    ? { component: passed.component, empty: passed.spares === "empty" }
+    : null;
+};
+
+/** A literal of `reach` as answered, one class of it named. */
 const spanOf = (
   literal: Literal,
+  reach: Reach,
   token: string,
   stands: LiteralSpan["stands"],
   lasting: string[]
@@ -591,6 +613,7 @@ const spanOf = (
     at: literal.start,
     name: token,
   },
+  spares: sparedBy(literal, reach.passages),
   unpassed: literal.routes.every(({ choices }) =>
     choices.some((one) => one.unpassed === true)
   ),
@@ -984,6 +1007,7 @@ function literalAnswer(
   const span = (one: Literal) =>
     spanOf(
       one,
+      reach,
       token,
       standsOf(one, start, ctx.useTags),
       lastingOf(ctx.tw, one, reach)
@@ -1284,6 +1308,12 @@ function takesAt(
     (one) => one.file === file && one.start <= at && at <= one.end
   );
   if (given.length === 0) {
+    // A class attribute put on the tag the walk starts at: the element's own, or, for a library's, the one that uses it.
+    const { code, path } = start;
+    const own = startTagOf(code, path.at(-1) as Node);
+    if (code.file === file && own.start <= at && at <= own.end) {
+      return "yes";
+    }
     return reach.opens.length > 0 ? "unsure" : "no";
   }
   const applies = given.map((literal) =>

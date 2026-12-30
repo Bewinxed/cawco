@@ -2482,6 +2482,7 @@ function hitOf(part: Part, span: LiteralSpan): Hit {
     prop:
       span.stands === "use" ? useSiteOf(ctx, setter.owner, span.file) : null,
     shared: span.stands === "shared" ? sharedAt(code, span.start) : null,
+    spares: span.spares,
     start: span.token.at,
     unpassed: span.unpassed,
   };
@@ -2512,6 +2513,7 @@ function appliedHit(ctx: Ctx, setter: AppliedSetter): Hit {
     literal: { start, end },
     prop: null,
     shared: null,
+    spares: null,
     start: setter.applied.start,
     unpassed: false,
   };
@@ -2978,6 +2980,11 @@ async function classPlaces(
         setter,
         (answer.setter as LiteralSpan).token.name
       );
+  if (hit.spares?.empty && hit.classes.length === 1) {
+    // Neither the attribute gone nor an empty one keeps the component's own off.
+    const why = words.sparesOwn(hit.spares.component);
+    throw new Refused(removeRefusal(part, "spared", why, ["pin"]));
+  }
   const { text } = ctx.reader.read(hit.file);
   const reached = applied
     ? {
@@ -5653,7 +5660,8 @@ function listOf(text: string, hit: Hit): { end: number; start: number } {
  * parser reads); a class attribute whole, where the literal is all it
  * holds. Null where the literal stands empty: also where the tag writes the
  * attribute again, which counts for nothing while this one stands and gives
- * the element its classes once it goes.
+ * the element its classes once it goes, and where the component gives
+ * classes of its own to a use that passes none (`class=""` keeps them off).
  */
 function wipeOfList(
   text: string,
@@ -5675,7 +5683,7 @@ function wipeOfList(
   }
   // A class attribute written as classes alone (`class="px-4 py-2"`): the attribute goes, with the space that parts it from the tag's others.
   const attribute = attributeAt(code, hit.literal);
-  return attribute && !isWrittenAgain(code, attribute)
+  return attribute && !hit.spares && !isWrittenAgain(code, attribute)
     ? attributeWipe(text, attribute)
     : null;
 }

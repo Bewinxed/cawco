@@ -210,6 +210,32 @@ function vueCalls(el: Element): TuneCall[] | null {
   return calls;
 }
 
+/**
+ * The use sites whose component drew Vue element `el` as its own root,
+ * though another file writes it: one passed to a component that renders
+ * what it is passed as itself (`<Primitive as-child>`), which takes the
+ * class its use gives. Named as {@link vueCalls} names one.
+ */
+export function vueRootOf(el: Element): TuneCall[] {
+  const own = writtenAt(el)?.file;
+  const uses: TuneCall[] = [];
+  for (
+    let at = vueInstanceOf(el);
+    own && at?.parent && at.subTree?.el === el;
+    at = at.parent
+  ) {
+    const component = at.type?.__file ?? vueNameOf(at);
+    if (component && sameFile(component, own)) {
+      break;
+    }
+    const file = at.parent.type?.__file;
+    if (file && component) {
+      uses.push({ file, line: 0, column: 0, component });
+    }
+  }
+  return uses;
+}
+
 /** The component call sites an element stands in, innermost first: Svelte's dev stack, else Vue's instances, else React's owners, as far out as each one's place is known: the next one out is another component's use, never one's that isn't. */
 export function callsOf(el: Element): TuneCall[] {
   const calls: TuneCall[] = [];

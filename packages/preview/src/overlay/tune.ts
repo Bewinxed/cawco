@@ -207,6 +207,7 @@ import {
   snippetPlaces,
   stampOf,
   usesTold,
+  vueRootOf,
   writerOf,
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
@@ -1343,6 +1344,20 @@ function insideTaker(
   }
   return false;
 }
+
+/** Whether `at`, which another file writes, is what the component used at `place` draws as its own root ({@link vueRootOf}): the class that use is given falls on it. */
+const isRootAt = (
+  at: Element,
+  one: { el: Element; root: string },
+  place: TuneStamp
+): boolean => {
+  const { file } = placeKeyOf(place, one.root);
+  const use = lineKeysAt(one.el, one.root).bareIn(file);
+  return (
+    use !== undefined &&
+    vueRootOf(at).some((call) => callKey(call, one.root) === use)
+  );
+};
 
 /** Whether `at` is drawn at a call reach's line, from its use site; null where the use site it is drawn from isn't known ({@link drawnAtUse}). */
 const drawnFrom = (
@@ -7850,7 +7865,9 @@ export function startTune(deps: TuneDeps) {
    * Which of `els` take the write of `plan` ({@link takersOf}), each. One
    * in the component `use` draws whose own use site nothing says
    * ({@link drawnAtUse}) is asked of as drawn there: it takes nothing where
-   * that would give it nothing, and may take it else (null).
+   * that would give it nothing, and may take it else (null). One the
+   * component draws as its own root takes it, though its own line has
+   * nothing to do with it ({@link isRootAt}).
    */
   const toldTakers = async (
     one: Chosen,
@@ -7866,6 +7883,9 @@ export function startTune(deps: TuneDeps) {
     return new Map(
       els.map((el) => {
         const takes = told.get(el) ?? null;
+        if (use && takes === false && isRootAt(el, one, use.call)) {
+          return [el, true] as const;
+        }
         return [el, on.has(el) && takes !== false ? null : takes] as const;
       })
     );
@@ -7880,7 +7900,7 @@ export function startTune(deps: TuneDeps) {
     const drawn: Element[] = [];
     const unsaid: Element[] = [];
     for (const [index, el] of els.entries()) {
-      const at = drawnAtUse(el, one, call);
+      const at = isRootAt(el, one, call) || drawnAtUse(el, one, call);
       if (at !== false) {
         (at ? drawn : unsaid).push(el);
       }

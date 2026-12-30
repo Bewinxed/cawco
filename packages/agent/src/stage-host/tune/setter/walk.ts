@@ -83,6 +83,8 @@ import {
 /** A branch taken at one choice point: the point's id and the branch. */
 export interface Choice {
   branch: string;
+  /** Of an `a || b`: empty text leaves `a` out too. */
+  falsy?: boolean;
   id: string;
   /** How many branches the point has, where the walk lists them all. */
   of?: number;
@@ -186,6 +188,35 @@ export interface Component {
   fn: Node | null;
 }
 
+/** Where something stands in for a prop met past `choices`, `fallback` its default ({@link Passage.spares}). */
+const sparedAt = (
+  choices: readonly Choice[],
+  fallback: Node | null
+): Passage["spares"] => {
+  const either = choices.filter(({ unpassed }) => unpassed === false);
+  if (either.some(({ falsy }) => falsy)) {
+    return "empty";
+  }
+  return either.length > 0 || (fallback !== null && !isEmptyText(fallback))
+    ? "absent"
+    : null;
+};
+
+/** What the branch at `at` of an `a ?? b` or an `a || b` is to a prop left out ({@link Choice}); nothing for a conditional's. */
+const eitherSide = (
+  { operator, type }: Node,
+  at: number
+): Pick<Choice, "falsy" | "unpassed"> =>
+  type === "LogicalExpression"
+    ? { unpassed: at === 1, ...(operator === "||" ? { falsy: true } : {}) }
+    : {};
+
+/** Whether a default is text with no class in it (`class: c = ""`). */
+const isEmptyText = ({ type, value }: Node): boolean =>
+  (type === "Literal" || type === "StringLiteral") &&
+  typeof value === "string" &&
+  value.trim() === "";
+
 /** A component prop a class is read from: whose it is, by what key, and how it reaches the element. */
 export interface PropRead {
   /** The choices on the way from the element's class to the prop: the class it gives reaches the element where each takes its branch. */
@@ -214,6 +245,8 @@ export interface Passage extends PropRead {
   file: string;
   /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
   replaced: Replacing | null;
+  /** Where the component stands something else in for the prop: where a use leaves it out (`absent`: its default, the other side of a `??`), or passes it empty too (`empty`: of a `||`); null where it doesn't. */
+  spares: "absent" | "empty" | null;
   /** Where the use-site tag starts in its file. */
   tag: number;
   /** Its index in the element's chain of use sites, innermost first. */
@@ -1145,7 +1178,6 @@ class Walk {
       const id = this.choiceId(node, ctx);
       const taken = yield* this.takesFirst(node, ctx);
       const named = this.testName(node, ctx);
-      const isEither = node.type === "LogicalExpression";
       for (const [at, branch] of branches.entries()) {
         if (branch) {
           const choice: Choice = {
@@ -1154,7 +1186,7 @@ class Walk {
             of: branches.length,
             ...(taken === null ? {} : { taken: taken === (at === 0) }),
             ...(named ? { test: named } : {}),
-            ...(isEither ? { unpassed: at === 1 } : {}),
+            ...eitherSide(node, at),
           };
           yield* each(branch, { ...ctx, choices: [...ctx.choices, choice] });
         }
@@ -3182,7 +3214,8 @@ class Walk {
         node,
         at,
         quiet,
-        component
+        component,
+        fallback
       );
       if (passed || !fallback) {
         return values;
@@ -3226,7 +3259,8 @@ class Walk {
     node: Node | null,
     at: Ctx,
     quiet: boolean,
-    component: Node | null
+    component: Node | null,
+    fallback: Node | null = null
   ): Walked<{ passed: boolean; values: Value[] }> {
     return Effect.gen({ self: this }, function* () {
       const { uses } = at.scope;
@@ -3273,6 +3307,7 @@ class Walk {
             ? { start: found.attribute.start, end: found.attribute.end }
             : null,
           replaced: found.replaced,
+          spares: sparedAt(at.choices, fallback),
         });
       }
       return found;

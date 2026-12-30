@@ -122,6 +122,9 @@ export const tuneWords = {
   /** A kit component that keeps its own class beside a passed one. */
   kitJoins: (component: string, token: string) =>
     `${component} keeps its own ${quoted(token)} beside a class you pass.`,
+  /** Remove, of the last class a use passes to a component that gives its own where it is passed none (`className || "px-4"`). */
+  sparesOwn: (component: string) =>
+    `Passed no class, ${component} gives its own.`,
   /** The function that puts the element's classes together drops a class added here for one after it. */
   keptOver: (token: string) =>
     `${quoted(token)} comes after a class added here and replaces it.`,

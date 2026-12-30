@@ -16,7 +16,7 @@
  *   further on, or back.
  */
 
-import { statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 import type { TuneDrawn, TuneMoved } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
@@ -85,6 +85,10 @@ export function movedIn(
   reader: Pick<Reader, "read">
 ): TuneMoved | null {
   const abs = isAbsolute(file) ? file : resolve(root, file);
+  if (!existsSync(abs)) {
+    // A module a plugin of the page's server makes (`~icons/logos/claude-icon.svelte`): no one edits it.
+    return null;
+  }
   const lines = sourceText(abs).split("\n");
   if (drawn.every((one) => opens(lines, one, 0))) {
     return null;
