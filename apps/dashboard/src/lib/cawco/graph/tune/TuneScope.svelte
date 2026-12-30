@@ -94,6 +94,6 @@
     </p>
   {/if}
   {#if uncounted}
-    <p class="m-0 pt-inside type-meta text-tx-3 text-pretty">{uncounted}</p>
+    <p class="m-0 pt-inside type-meta text-tx-2 text-pretty">{uncounted}</p>
   {/if}
 </div>

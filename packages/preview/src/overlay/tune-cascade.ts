@@ -316,12 +316,14 @@ export interface Installed {
   /** Whether its sheets are adopted: Chromium and Firefox take them away as Tune turns off, and adopt them again as it turns on where they still stand for the page's sheets. */
   adopted: boolean;
   built: Built;
-  /** Sheets of older generations WebKit keeps adopted until it restyles the whole page for a change of the page's own ({@link Cascade.dropDead}). */
+  /** Sheets of older generations WebKit keeps on until it restyles the whole page for a change of the page's own ({@link Cascade.dropDead}). */
   dead: CSSStyleSheet[];
   /** An element whose non-inherited values are the initial ones: a span in a closed shadow root of its own, which no page rule reaches. */
   initial: Element;
   /** The marks standing on each element some read has marked ({@link keepMarks}). */
   marks: Map<Element, Marks>;
+  /** Those turned off with the last such change, still adopted: they come out with the next. */
+  off: CSSStyleSheet[];
   /** Each size or named container a pick crossed, with the marks it keeps until a rebuild or disarm. */
   pinned: Map<Element, Marks>;
   root: Root;
@@ -2752,14 +2754,18 @@ export class Cascade {
   }
 
   /**
-   * In WebKit, the older generations a document keeps adopted taken off in
+   * In WebKit, the older generations a document keeps adopted turned off in
    * the microtask of an observer that saw the page change its sheets in a
    * way WebKit restyles the whole page for ({@link sheetChange}: a Vite
-   * update, a route's sheets with a rule in `@layer`): both land in that one
-   * update. The last one goes with them where the change outdates it, since
-   * nothing is read of it from then on ({@link fresh}). Each is 40 to
-   * 47 MB of the dashboard's page in WebKit, and one stood for as long as
-   * the page took no sheet away.
+   * update, a route's sheets with a rule in `@layer`), and those the last
+   * such change turned off taken out: all of it lands in that one update.
+   * The last one goes with them where the change outdates it, since nothing
+   * is read of it from then on ({@link fresh}). Each is 40 to 47 MB of the
+   * dashboard's page in WebKit, and one stood for as long as the page took
+   * no sheet away. Turning one off costs nothing there; taking it out reads
+   * every rule of the sheets that are on, 15 ms of one task with the two
+   * generations that stood as Tune turned on in dev (WebKit 27.2: 21 ms for
+   * 34 sheets of 1,500 rules, 10 with half of them off).
    */
   dropDead(doc: Document, records: readonly MutationRecord[]): void {
     const installed = this.installs.get(doc);
@@ -2770,15 +2776,19 @@ export class Cascade {
     if (!restyles) {
       return;
     }
-    const gone = installed.dead;
+    const out = installed.off;
+    installed.off = installed.dead;
     installed.dead = [];
     if (outdates) {
-      gone.push(...installed.sheets);
+      installed.off.push(...installed.sheets);
       installed.sheets = [];
       installed.stale = true;
     }
-    if (gone.length > 0) {
-      drop(doc, gone);
+    for (const sheet of installed.off) {
+      sheet.disabled = true;
+    }
+    drop(doc, out);
+    if (out.length + installed.off.length > 0) {
       this.adopted();
     }
   }
@@ -2923,6 +2933,7 @@ export class Cascade {
       standValues(doc, built.generation, flows.root, flows.body);
     }
     const dead: CSSStyleSheet[] = [];
+    const off = previous?.off ?? [];
     if (previous) {
       unpin(previous);
       if (!this.drops) {
@@ -2937,6 +2948,7 @@ export class Cascade {
       dead,
       initial: this.initialOf(doc),
       marks: new Map(),
+      off,
       pinned: new Map(),
       root,
       sheets,
