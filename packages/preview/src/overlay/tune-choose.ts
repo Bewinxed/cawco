@@ -19,7 +19,8 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { tuneWords } from "@cawco/core/words/tune";
-import { reactPlaceReader, reactStale } from "./react-place";
+import { reactPlaceReader, reactUntold } from "./react-place";
+import { type Steps, sliced } from "./tune-slices";
 
 /** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
 export const STAMP_ATTRIBUTE = "data-insp-path";
@@ -206,7 +207,7 @@ function vueCalls(el: Element): TuneCall[] | null {
   return calls;
 }
 
-/** The component call sites an element stands in, innermost first: Svelte's dev stack, else Vue's instances, else React's owners. */
+/** The component call sites an element stands in, innermost first: Svelte's dev stack, else Vue's instances, else React's owners, as far out as each one's place is known: the next one out is another component's use, never one's that isn't. */
 export function callsOf(el: Element): TuneCall[] {
   const calls: TuneCall[] = [];
   for (
@@ -230,25 +231,71 @@ export function callsOf(el: Element): TuneCall[] {
   if (vue) {
     return vue;
   }
-  return (reactRead(el)?.uses ?? []).map((use) => ({
-    file: use.file,
-    line: use.line,
-    column: use.column,
-    component: use.component,
-  }));
+  return (reactRead(el)?.uses ?? []).map(callOfUse);
 }
 
-/** `els`' React places read to their end (each read is bounded, ./react-place.ts): a page React didn't render answers at once. */
+/** A React use site as a call's: its place and its component. */
+const callOfUse = ({ component, column, file, line }: TuneCall): TuneCall => ({
+  column,
+  component,
+  file,
+  line,
+});
+
+/** The use sites `el` stands in past the first whose place nothing says ({@link callsOf}), and each component whose use site nothing says by the code that stands, with how far out it is and the component that uses it (`unsaid`): none but React's. */
+export function callsPast(el: Element): {
+  calls: TuneCall[];
+  unsaid: readonly { by: string; component: string; depth: number }[];
+} {
+  const read = svelteLoc(el) ? null : reactRead(el);
+  return {
+    calls: (read?.past ?? []).map(callOfUse),
+    unsaid: read?.unsaid ?? [],
+  };
+}
+
+/** The component that writes `el`'s use site at `place`, by name; undefined where React doesn't say it. */
+export const writerOf = (el: Element, place: TuneStamp): string | undefined =>
+  reactRead(el)?.uses.find((use) => stampKey(use) === stampKey(place))?.by;
+
+/** The use sites `el` stands in were `call` the one that draws the component used there, whose own nothing says ({@link callsPast}); null where that isn't the first one nothing says. */
+export function callsWith(el: Element, call: TuneCall): TuneCall[] | null {
+  const [first] = callsPast(el).unsaid;
+  return first?.component === call.component
+    ? [...callsOf(el).slice(0, first.depth), call]
+    : null;
+}
+
+/** Those of `els` whose React places are still being read. */
+const dueSteps = function* (els: readonly Element[]): Steps<Element[]> {
+  const due: Element[] = [];
+  for (const el of els) {
+    if (placesDue(el)) {
+      due.push(el);
+    }
+    yield;
+  }
+  return due;
+};
+
+/** `els`' React places read to their end (each read is bounded, ./react-place.ts), in slices, since a page has thousands: one React didn't render answers at once. */
 export const placesRead = async (els: readonly Element[]): Promise<void> => {
-  await Promise.all(els.map((el) => react.settled(el)));
+  for (let due = els; due.length > 0;) {
+    // Asked before they are looked at: a read that ends meanwhile is heard.
+    const arrived = react.arrival();
+    due = await sliced(dueSteps(due));
+    if (due.length > 0) {
+      await arrived;
+    }
+  }
 };
 
 /** Whether React's places of `el` are still being read: what it says of its line says nothing yet. */
 export const placesDue = (el: Element): boolean => react.now(el) === "pending";
 
-/** Whether no one says which line draws `el`: React kept it through a hot update of the component that returns it, and keeps nowhere where the new code writes it (./react-place.ts `reactStale`), nor has the line it had been followed there ({@link lineFollowed}). Not while its places are still being read. */
-export const lineUntold = (el: Element): boolean =>
-  !(writtenAt(el) || placesDue(el)) && reactStale(el) && !reactRead(el)?.own;
+/** Why no one says which line draws `el`: React kept it through a hot update of the component that returns it (`changed`), and keeps nowhere where the new code writes it, nor has the line it had been followed there ({@link lineFollowed}); or React kept no line for it at all (`unkept`, ./react-place.ts `reactUntold`). Null where one is told, and while its places are still being read. */
+export const lineUntold = (el: Element): "changed" | "unkept" | null =>
+  writtenAt(el) || placesDue(el) || reactRead(el)?.own ? null : reactUntold(el);
 
 /** The line that drew `el`, which React no longer names, told by where it stands in its file now: of `el`, and of every other element the same line drew. */
 export const lineFollowed = (el: Element, at: TuneStamp): void =>
@@ -280,9 +327,17 @@ export function runtimePlaces(el: Element): string[] {
 }
 
 /** Whether the use sites the page names `el` by are those it is drawn through now: Svelte makes a component anew with an edit of what uses it, and React's are told by the elements it last rendered. Vue names a use by its file alone. */
-export const usesTold = (el: Element): boolean =>
-  Boolean(svelteLoc(el)) ||
-  (reactRead(el)?.uses.every((use) => use.current) ?? false);
+export const usesTold = (el: Element): boolean => {
+  if (svelteLoc(el)) {
+    return true;
+  }
+  const read = reactRead(el);
+  return (
+    read !== null &&
+    read.unsaid.length === 0 &&
+    read.uses.every((use) => use.current)
+  );
+};
 
 /**
  * The places an element in a snippet may be written at besides the one its

@@ -289,6 +289,15 @@ export const tuneWords = {
   /** This line where a parent's class sets the value and that class is written beyond the parent's tag. */
   bearerShared: (tag: string, place: string) =>
     `The <${tag}> at ${place} sets this with a class written elsewhere; change it at Every use.`,
+  /** Why no count of what a change moves is said: it is written on a variable, or on an element above. */
+  uncountedReaders: (name: string) =>
+    `Not counted: all that read ${quoted(name)} move.`,
+  uncountedInside: (tag: string) =>
+    `Not counted: all inside the <${tag}> that take its value move.`,
+  /** The same, of a class whose own variables others inside read. */
+  uncountedFed: "Not counted: others inside read a value this sets.",
+  /** The same, of one that may move an element the page can't tell. */
+  uncountedUntold: "Not counted: some it may move can't be told.",
   /** An element with no tag of its own in the project's files (a page's script made it), placed by the nearest one above it that has. */
   notWrittenThere: (tag: string, place: string, opened: string) =>
     `This <${tag}> isn't written in the project's files: ${place} opens the <${opened}> it stands in.`,
@@ -298,6 +307,9 @@ export const tuneWords = {
   /** An element React kept through an update of its component's code and names no line for since. */
   lineOld: (tag: string) =>
     `The code that draws this <${tag}> changed since the page loaded, so where it is written isn't known. Reload the page to tune it.`,
+  /** An element React made past the most it keeps a line for in a second, which nothing else says the place of. */
+  lineUnkept: (tag: string) =>
+    `React kept no line for this <${tag}>, so where it is written isn't known.`,
   /** The element above it whose class sets the value, React's fiber of it kept from code hot-updated since the page loaded: its place may be the old code's. */
   bearerOld: (tag: string) =>
     `The <${tag}> whose class sets this changed since the page loaded, so where it is written may be old. Reload the page to tune it.`,

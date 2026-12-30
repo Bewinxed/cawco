@@ -128,7 +128,7 @@ import {
 import { deepElementAt, frameWindows } from "./frames";
 import { pageHit } from "./own-nodes";
 import { TraceRefused, traceTuned } from "./page-hub";
-import { reactClasses, reactDrew, reactStale } from "./react-place";
+import { reactClasses, reactDrew, reactUntold } from "./react-place";
 import {
   givenEither,
   replacesModule,
@@ -184,6 +184,8 @@ import {
 } from "./tune-cascade-selectors";
 import {
   callsOf,
+  callsPast,
+  callsWith,
   drawnByOf,
   ladderOf,
   lineFollowed,
@@ -202,6 +204,7 @@ import {
   snippetPlaces,
   stampOf,
   usesTold,
+  writerOf,
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
 import { sameOn } from "./tune-color";
@@ -609,7 +612,7 @@ const unplacedBearer = (part: ChosenPart): string | null => {
   for (const link of part.answer.links) {
     const bearer = bearerOf(link);
     if (bearer && !stampOf(bearer)) {
-      return reactStale(bearer)
+      return reactUntold(bearer) === "changed"
         ? words.bearerOld(bearer.localName)
         : words.bearerUnplaced(bearer.localName);
     }
@@ -1007,6 +1010,7 @@ class LineKeys {
   private used: {
     all: readonly string[];
     bare: ReadonlyMap<string, string>;
+    unsaid: ReturnType<typeof callsPast>["unsaid"];
   } | null = null;
 
   constructor(at: Element, root: string) {
@@ -1029,7 +1033,8 @@ class LineKeys {
     if (!this.used) {
       const bare = new Map<string, string>();
       const all = [...(this.own === null ? [] : [this.own]), ...this.places];
-      for (const call of callsOf(this.at)) {
+      const { calls, unsaid } = callsPast(this.at);
+      for (const call of [...callsOf(this.at), ...calls]) {
         const key = callKey(call, this.root);
         all.push(key);
         const file = fileFrom(call.file, this.root);
@@ -1037,7 +1042,7 @@ class LineKeys {
           bare.set(file, key);
         }
       }
-      this.used = { all, bare };
+      this.used = { all, bare, unsaid };
     }
     return this.used;
   }
@@ -1056,6 +1061,11 @@ class LineKeys {
   usedAt(key: string): boolean {
     const written = (this.own === null ? 0 : 1) + this.places.length;
     return this.uses().all.includes(key, written);
+  }
+
+  /** The components it stands in whose use sites nothing says ({@link callsPast}). */
+  get unsaid(): ReturnType<typeof callsPast>["unsaid"] {
+    return this.uses().unsaid;
   }
 
   /** The key of its first use site in `file` with no line (a Vue one, {@link callKey}). */
@@ -1112,16 +1122,36 @@ const holdsPlace = (
   return vue !== undefined && keys.includes(vue);
 };
 
-/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', or, where the chosen element's Vue use site in that file has no line, that one, by its file and its component's (another component used there draws none of it). */
+/** The use site of the chosen element's at `place`, with the component used there and the one that uses it (`by`); undefined for a place that is none of its own. */
+const useAt = (
+  one: { el: Element; root: string },
+  place: TuneStamp
+): { by: string | undefined; call: TuneCall } | undefined => {
+  const { key } = placeKeyOf(place, one.root);
+  const call = callsOf(one.el).find((each) => callKey(each, one.root) === key);
+  return call && { by: writerOf(one.el, call), call };
+};
+
+/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', or, where the chosen element's Vue use site in that file has no line, that one, by its file and its component's (another component used there draws none of it). Null where it stands in the component used there, by the one that uses it there, and nothing says at which of that one's places. */
 const drawnAtUse = (
   at: Element,
   one: { el: Element; root: string },
   place: TuneStamp
-): boolean => {
+): boolean | null => {
   const keys = lineKeysAt(at, one.root);
   const { file, key } = placeKeyOf(place, one.root);
   const vue = lineKeysAt(one.el, one.root).bareIn(file);
-  return keys.usedAt(key) || (vue !== undefined && keys.usedAt(vue));
+  if (keys.usedAt(key) || (vue !== undefined && keys.usedAt(vue))) {
+    return true;
+  }
+  const { unsaid } = keys;
+  const used = unsaid.length > 0 ? useAt(one, place) : undefined;
+  return used &&
+    unsaid.some(
+      ({ by, component }) => component === used.call.component && by === used.by
+    )
+    ? null
+    : false;
 };
 
 /** Whether `at`, an element of a literal's place, has the literal, by the classes of it the chosen one carries (none where it is on every element there); null for one without them, where the write adds a class of its own, which a merge keeps. */
@@ -1173,9 +1203,10 @@ function atStamps(
   if (!((carries || added) && mayBeAt(at, stamps))) {
     return false;
   }
-  const keys = lineKeysAt(at, one.root).all;
+  const { all: keys, unsaid } = lineKeysAt(at, one.root);
   if (!stamps.some((each) => holdsPlace(keys, one, each))) {
-    return false;
+    // One that shows the literal may be given it at a use site nothing says.
+    return carries && unsaid.length > 0 ? null : false;
   }
   const excepted = except.some(
     ({ any, stamp }) =>
@@ -1308,14 +1339,48 @@ function insideTaker(
   return false;
 }
 
-/** Whether `at` is drawn at a call reach's line, from its use site. */
+/** Whether `at` is drawn at a call reach's line, from its use site; null where the use site it is drawn from isn't known ({@link drawnAtUse}). */
 const drawnFrom = (
   at: Element,
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
-): boolean =>
+): boolean | null =>
   lineKeysAt(at, one.root).writtenAt(placeKeyOf(reach.stamp, one.root).key) &&
   drawnAtUse(at, one, reach.call);
+
+/** Whether `at` has the literal a call reach's use site gives; null where it can't be told: by its classes ({@link carriesLiteral}), by its use site ({@link drawnFrom}), or of one drawn there at another line, of which the host is asked ({@link mayTakeLiteral}). */
+function atCall(
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "call" }>,
+  at: Element
+): boolean | null {
+  const drawn = drawnFrom(at, one, reach);
+  if (drawn === false) {
+    return mayTakeLiteral(at, one, reach) ? null : false;
+  }
+  const carries = carriesLiteral(at, reach);
+  return carries && drawn === null ? null : carries;
+}
+
+/** Whether nothing says if `at` stands at a reach's place: its line isn't known, or the use site it is drawn from isn't ({@link LineKeys.unsaid}). */
+function unplacedIn(
+  one: { el: Element; root: string },
+  reach: TuneReachRule,
+  at: Element
+): boolean {
+  switch (reach.kind) {
+    case "stamp":
+      return lineUntold(at) !== null;
+    case "call":
+      return drawnAtUse(at, one, reach.call) === null;
+    case "stamps": {
+      const { unsaid } = lineKeysAt(at, one.root);
+      return unsaid.length > 0 && heldAt(at, one, reach).length === 0;
+    }
+    default:
+      return false;
+  }
+}
 
 /** The classes of a call reach's literal the chosen element carries: what every element the use site's literal lands on carries ({@link showsLiteral}); none where the host gave no literal. */
 const literalCarried = (
@@ -1403,7 +1468,8 @@ const mayTakeLiteral = (
   at: Element,
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
-): boolean => showsLiteral(at, one, reach) && drawnAtUse(at, one, reach.call);
+): boolean =>
+  showsLiteral(at, one, reach) && drawnAtUse(at, one, reach.call) !== false;
 
 /**
  * `selector`'s elements by the line each is written on ({@link Lined}),
@@ -1555,9 +1621,16 @@ interface ChosenPart {
 /** Who a change may move, past its reach, which the page can't tell: the elements of the literal's places without its classes, where the write adds one of its own, and those of its use site at another line with them; the host is asked of each ({@link TuneTakesAsk}). `unsure` where there is none to read. */
 interface MayReach {
   els: Element[];
+  /** Those of `els` that nothing says the line or the use site of ({@link unplacedIn}): what they show doesn't tell that they don't take it. */
+  unplaced: ReadonlySet<Element>;
   unsure: boolean;
 }
-const NO_OTHERS: MayReach = { els: [], unsure: false };
+const noOthers = (): MayReach => ({
+  els: [],
+  unplaced: new Set(),
+  unsure: false,
+});
+const NO_OTHERS = noOthers();
 const NO_BODIES: Bodies = { all: [], unsure: false };
 
 /** What an element a change may move is told by: a native selector it matches, and the classes that say whether it does. */
@@ -1590,6 +1663,8 @@ interface Gate {
   drops: Drops;
   /** For a deletion: each drawn element's declarations, its own fallback for each side it takes. */
   fallbacks: Map<Element, [string, string][]>;
+  /** Whether its class's own variables move others inside, which nothing it is written over names ({@link feedsBelow}). */
+  feeds: boolean;
   /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
   halves: Map<Element, number>;
   /** Each element it may move that the host can't tell of ({@link MayReach}), with its reading. Of a change's, those with the part set there by a class, as a merge would leave it. */
@@ -1600,7 +1675,7 @@ interface Gate {
   rest: Map<Element, Map<string, string>>;
   /** For a change said by logical names: each element of its reach whose text runs another way than the chosen one's, with which way (tune-turned.ts). */
   turned: Map<Element, Flow>;
-  /** Whether an element it may move couldn't be told, or one its class's own variables move isn't named by it: `drawn` is then not every one it moves. */
+  /** Whether an element it may move couldn't be told: `drawn` is then not every one it moves. */
   unsure: boolean;
   /** For a deletion: how many elements it moves whose fallback can't be told, none of them drawn. */
   untold: number;
@@ -1673,6 +1748,8 @@ interface Chosen {
   /** Each source's reach, by its key. */
   reaches: Map<string, Element[]>;
   read: Read;
+  /** The elements its gates were read on: a class the page gives one of them, or takes, may have the change win there no more, or now. */
+  readOn: WeakSet<Element>;
   /** What the host said a keep of its changes would refuse, by the changes as a keep sends them ({@link keepRefuses}). */
   refuses: Map<string, Promise<TuneTraced | TuneRefusal>>;
   /** The toolchain root the host names files from. */
@@ -4645,7 +4722,7 @@ export function startTune(deps: TuneDeps) {
    * edit would leave it a neighbour's line.
    */
   const keepLine = (el: Element, at: TuneStamp): void => {
-    if (!(viteHeard && lineUntold(el))) {
+    if (!(viteHeard && lineUntold(el) === "changed")) {
       return;
     }
     const key = keyOf(at, "");
@@ -5651,8 +5728,11 @@ export function startTune(deps: TuneDeps) {
     anchor: Element | null
   ): string => {
     const library = drawnByOf(el);
-    if (lineUntold(el)) {
-      return words.lineOld(el.localName);
+    const lost = lineUntold(el);
+    if (lost) {
+      return lost === "changed"
+        ? words.lineOld(el.localName)
+        : words.lineUnkept(el.localName);
     }
     if (deps.unstamped && !library && !reactDrew(el)) {
       return words.unstamped(deps.unstamped);
@@ -5778,6 +5858,7 @@ export function startTune(deps: TuneDeps) {
       ordered: new Set(),
       parts,
       reaches: new Map(),
+      readOn: new WeakSet(),
       mayReach: new Map(),
       read: made.said,
       root,
@@ -5835,13 +5916,8 @@ export function startTune(deps: TuneDeps) {
         // One of the same component whose line React no longer names may be drawn there too.
         return lineUntold(at) && sameComponent(at, one.el) ? null : false;
       }
-      case "call": {
-        if (drawnFrom(at, one, reach)) {
-          return carriesLiteral(at, reach);
-        }
-        // Another line's: the host is asked of it.
-        return mayTakeLiteral(at, one, reach) ? null : false;
-      }
+      case "call":
+        return atCall(one, reach, at);
       case "stamps": {
         // One its classes can't tell (null) stays so: the host is asked of it.
         const told = atStamps(one, reach, at);
@@ -6041,7 +6117,7 @@ export function startTune(deps: TuneDeps) {
       const offer = changeOfferOf(one, partAt, scope);
       const source = offer?.sources[sourceAt];
       // An agent's change is drawn on the element alone: the agent decides what else it moves.
-      const may: MayReach = { els: [], unsure: false };
+      const may = noOthers();
       if (offer?.kind === "agent") {
         found = [one.el];
       } else {
@@ -6081,7 +6157,7 @@ export function startTune(deps: TuneDeps) {
       const part = one.parts[partAt];
       const offer = removeOfferOf(one, partAt, scope);
       const [removal] = offer?.sources ?? [];
-      const may: MayReach = { els: [], unsure: false };
+      const may = noOthers();
       if (offer?.kind === "agent") {
         found = [one.el];
       } else {
@@ -7386,6 +7462,9 @@ export function startTune(deps: TuneDeps) {
     const asks = [...told.reach, ...told.may.els].filter(
       (el) => isShown(el) && !deps.own(el)
     );
+    for (const el of asks) {
+      one.readOn.add(el);
+    }
     const roots = rootsOfReach(asks);
     if (!(await readyIn(roots, [], live))) {
       return null;
@@ -7432,6 +7511,7 @@ export function startTune(deps: TuneDeps) {
         rest: new Map(),
         turned: new Map(),
         variables: new Map(),
+        feeds: false,
         unsure: plan.unsure || plan.may.unsure,
         untold: 0,
         untoldChosen: false,
@@ -7508,9 +7588,10 @@ export function startTune(deps: TuneDeps) {
         }).length;
   };
 
-  /** `els` as the host walks each to its class, those alike together; without one that has no place to walk from. In slices: a list's rows draw thousands from one use. */
+  /** `els` as the host walks each to its class, those alike together, each of `drawn.on` as drawn from the use site at `drawn.call`; without one that has no place to walk from. In slices: a list's rows draw thousands from one use. */
   const alikeSteps = function* (
-    els: readonly Element[]
+    els: readonly Element[],
+    drawn: { call: TuneCall; on: ReadonlySet<Element> } | null
   ): Steps<{ els: Element[]; walked: TuneTakesAsk["els"][number] }[]> {
     const alike = new Map<
       string,
@@ -7521,10 +7602,11 @@ export function startTune(deps: TuneDeps) {
         yield;
       }
       const stamp = stampOf(el);
-      if (stamp) {
+      const calls = drawn?.on.has(el) ? callsWith(el, drawn.call) : callsOf(el);
+      if (stamp && calls) {
         const walked = {
           attributeClasses: svelteClasses(el) ?? reactClasses(el),
-          calls: callsOf(el),
+          calls,
           classes: [...el.classList],
           stamp,
         };
@@ -7544,11 +7626,12 @@ export function startTune(deps: TuneDeps) {
   const takersOf = async (
     one: Chosen,
     plan: string,
-    els: readonly Element[]
+    els: readonly Element[],
+    drawn: { call: TuneCall; on: ReadonlySet<Element> } | null
   ): Promise<Map<Element, boolean | "alike" | "hides" | null>> => {
     // A React element's place is read off its fibers first.
     await placesRead(els);
-    const alike = await sliced(alikeSteps(els));
+    const alike = await sliced(alikeSteps(els, drawn));
     const asked = alike.map(({ walked }) => walked);
     const sources = await madeSources(
       asked.map(({ stamp }) => stamp.file),
@@ -7570,22 +7653,49 @@ export function startTune(deps: TuneDeps) {
     );
   };
 
-  /** Those of `els` the use site at `call` draws. */
+  /**
+   * Which of `els` take the write of `plan` ({@link takersOf}), each. One
+   * in the component `use` draws whose own use site nothing says
+   * ({@link drawnAtUse}) is asked of as drawn there: it takes nothing where
+   * that would give it nothing, and may take it else (null).
+   */
+  const toldTakers = async (
+    one: Chosen,
+    plan: string,
+    els: readonly Element[],
+    use: Extract<TuneReachRule, { kind: "call" }> | null
+  ): Promise<Map<Element, boolean | "alike" | "hides" | null>> => {
+    const call = use ? useAt(one, use.call)?.call : undefined;
+    const on = new Set(
+      call ? els.filter((el) => drawnAtUse(el, one, call) === null) : []
+    );
+    const told = await takersOf(one, plan, els, call ? { call, on } : null);
+    return new Map(
+      els.map((el) => {
+        const takes = told.get(el) ?? null;
+        return [el, on.has(el) && takes !== false ? null : takes] as const;
+      })
+    );
+  };
+
+  /** Those of `els` the use site at `call` draws, and those it may (`unsaid`, {@link drawnAtUse}). */
   const drawnAtSteps = function* (
     els: readonly Element[],
     one: Chosen,
     call: TuneStamp
-  ): Steps<Element[]> {
+  ): Steps<{ drawn: Element[]; unsaid: Element[] }> {
     const drawn: Element[] = [];
+    const unsaid: Element[] = [];
     for (const [index, el] of els.entries()) {
-      if (drawnAtUse(el, one, call)) {
-        drawn.push(el);
+      const at = drawnAtUse(el, one, call);
+      if (at !== false) {
+        (at ? drawn : unsaid).push(el);
       }
       if (index % REACH_BATCH === REACH_BATCH - 1) {
         yield;
       }
     }
-    return drawn;
+    return { drawn, unsaid };
   };
 
   /**
@@ -7598,7 +7708,7 @@ export function startTune(deps: TuneDeps) {
   const drawnByUse = async (
     one: Chosen,
     { call }: Extract<TuneReachRule, { kind: "call" }>
-  ): Promise<Element[]> => {
+  ): Promise<{ drawn: Element[]; unsaid: Element[] }> => {
     const all = queried("*").filter((el) => mayBeAt(el, [call]));
     // A React element's use sites are read off its fibers first.
     await placesRead(all);
@@ -7639,9 +7749,9 @@ export function startTune(deps: TuneDeps) {
   /**
    * A change's reach once the host has told who else it moves of those the
    * page can't tell: what may take it by what it shows ({@link MayReach}),
-   * of which one the host can't say of is still to tell; and, of a class
-   * added at a use site, everything drawn there ({@link drawnByUse}), of
-   * which only those the host names take it, and, where nothing tells of a
+   * and, of a class added at a use site, everything drawn there
+   * ({@link drawnByUse}). Those the host names take it, one it can't say of
+   * is still to tell, and, where nothing tells of a
    * library's (`alike`), those that stand in their use as the chosen one
    * does; the others are `watched` ({@link Gate.watched}). Of a default's class, one the
    * host says was passed its own doesn't move. `falls` counts those a deletion
@@ -7673,40 +7783,34 @@ export function startTune(deps: TuneDeps) {
         ? reach.filter((el) => el !== one.el)
         : [];
     const had = new Set([...reach, ...may.els]);
-    const others =
-      use && adds
-        ? (await drawnByUse(one, use)).filter((el) => !had.has(el))
-        : [];
-    if (
-      written === undefined ||
-      may.els.length + others.length + doubted.length === 0
-    ) {
+    const by =
+      use && adds ? await drawnByUse(one, use) : { drawn: [], unsaid: [] };
+    /** Those the page can't tell, by their line or by what draws them. */
+    const others = [
+      ...may.els,
+      ...[...by.drawn, ...by.unsaid].filter((el) => !had.has(el)),
+    ];
+    if (written === undefined || others.length + doubted.length === 0) {
       return { falls: 0, plan: { may, reach }, watched: [] };
     }
-    const told = await takersOf(one, written, [
-      ...may.els,
-      ...others,
-      ...doubted,
-    ]);
+    const told = await toldTakers(one, written, [...others, ...doubted], use);
     const passed = new Set(doubted.filter((el) => told.get(el) === false));
     const { standing, watched } = alikeOf(
       one,
       use,
-      [...may.els, ...others].filter((el) => told.get(el) === "alike")
+      others.filter((el) => told.get(el) === "alike")
+    );
+    const left = others.filter((el) => told.get(el) === null);
+    const unplaced = left.filter((el) =>
+      rules.some((rule) => unplacedIn(one, rule, el))
     );
     return {
-      falls: [...may.els, ...others].filter((el) => told.get(el) === "hides")
-        .length,
+      falls: others.filter((el) => told.get(el) === "hides").length,
       plan: {
-        may: {
-          ...may,
-          els: may.els.filter((el) => (told.get(el) ?? null) === null),
-        },
+        may: { ...may, els: left, unplaced: new Set(unplaced) },
         reach: [
           ...reach.filter((el) => !passed.has(el)),
-          ...[...may.els, ...others].filter(
-            (el) => told.get(el) === true || standing.has(el)
-          ),
+          ...others.filter((el) => told.get(el) === true || standing.has(el)),
         ],
       },
       watched,
@@ -7980,7 +8084,7 @@ export function startTune(deps: TuneDeps) {
     const customs = customsWith(plan, one.holds, gate.drawn);
     if (customs.length > 0 && !gate.unsure) {
       await nextTask();
-      gate.unsure = feedsBelow(one, plan.part, customs, gate.drawn);
+      gate.feeds = feedsBelow(one, plan.part, customs, gate.drawn);
     }
   };
 
@@ -8557,10 +8661,11 @@ export function startTune(deps: TuneDeps) {
   ): void => {
     if (plan.may.els.includes(el)) {
       const wins = anySideWins(plan, el, reading);
-      // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it.
+      // A merge drops a literal's class only for another that sets the same: with none on the element, the literal isn't on it, where it stands at the literal's place.
       if (
         wins !== false &&
-        setByClass(el, reading.owns.get(plan.part.longhand) ?? null)
+        (plan.may.unplaced.has(el) ||
+          setByClass(el, reading.owns.get(plan.part.longhand) ?? null))
       ) {
         gate.may.set(el, reading);
       }
@@ -9334,6 +9439,7 @@ export function startTune(deps: TuneDeps) {
       moves: null,
       refused: [],
       still: [],
+      uncounted: null,
     } satisfies TunePreviewed);
 
   /** A preview answered with none of its changes drawn, `why` said of each: the panel waits on an answer before it keeps, so one is always given. */
@@ -9349,6 +9455,7 @@ export function startTune(deps: TuneDeps) {
       moves: null,
       refused: [],
       still: [],
+      uncounted: null,
     } satisfies TunePreviewed);
   };
 
@@ -9417,36 +9524,33 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
-   * How many elements of the chosen one's frame the changes drawn move,
+   * How many elements of the chosen one's frame a keep of `changes` moves,
    * each once ({@link TunePreviewed}), read once the drawing has settled
    * ({@link answerOnceDrawn}), as steps a slicer cuts apart: of those a keep
    * of them is checked on, the ones that now settle at another value than
    * at rest, with those that inherit what it sets
    * ({@link inheritorsMovedSteps}) and those the classes' names move
-   * ({@link namedMovedSteps}). Null where those aren't every element they
-   * move: the agent's change, one whose write reaches the chosen element
-   * through an ancestor or a variable (all that inherit or read it move
-   * too), or a gate that couldn't tell an element, or a rule that has the
-   * body written, or found others its class's own variables move.
+   * ({@link namedMovedSteps}). One the agent gets moves nothing; where every
+   * one is, nothing is counted. No number, and why, where those aren't
+   * every element they move ({@link uncountedWhy}).
    */
   const movesSteps = function* (
     one: Chosen,
-    changes: TuneChange[]
-  ): Steps<number | null> {
+    changes: TuneChange[],
+    refused: TunePreviewed["refused"]
+  ): Steps<Pick<TunePreviewed, "moves" | "uncounted">> {
+    const agents = new Set(refused.map(({ change }) => change));
+    const written = changes.filter(
+      (change, at) =>
+        !agents.has(at) &&
+        keptOffer(one, partAtOf(one, change), change).kind !== "agent"
+    );
     const moved = new Set<Element>();
-    for (const change of changes) {
-      const p = partAtOf(one, change);
-      const gate = one.gates.get(changeKeyOf(p, change));
-      const link = isRemoveStep(change.step)
-        ? 0
-        : (one.parts[p]?.traced?.link ?? 0);
-      if (
-        !gate?.drawn.includes(one.el) ||
-        gate.unsure ||
-        link > 0 ||
-        keptOffer(one, p, change).kind === "agent"
-      ) {
-        return null;
+    for (const change of written) {
+      const gate = one.gates.get(changeKeyOf(partAtOf(one, change), change));
+      const uncounted = gate ? uncountedWhy(one, change, gate) : null;
+      if (!gate || uncounted) {
+        return { moves: null, uncounted };
       }
       for (const el of yield* movedBySteps(one, change, gate)) {
         moved.add(el);
@@ -9455,10 +9559,33 @@ export function startTune(deps: TuneDeps) {
     for (const el of yield* namedMovedSteps(one)) {
       moved.add(el);
     }
-    for (const el of yield* inheritorsMovedSteps(one, changes)) {
+    for (const el of yield* inheritorsMovedSteps(one, written)) {
       moved.add(el);
     }
-    return changes.length > 0 ? moved.size : null;
+    // A rule for every element (`*`) is on the head's too, which show nothing.
+    const { head } = one.el.ownerDocument;
+    const count = [...moved].filter((el) => !head?.contains(el)).length;
+    return { moves: written.length > 0 ? count : null, uncounted: null };
+  };
+
+  /** Why a written change's gate doesn't name every element it moves; null where it does. */
+  const uncountedWhy = (
+    one: Chosen,
+    change: TuneChange,
+    gate: Gate
+  ): string | null => {
+    const part = one.parts[partAtOf(one, change)];
+    const at = isRemoveStep(change.step) ? 0 : (part?.traced?.link ?? 0);
+    const link = at > 0 ? part?.answer.links[at] : undefined;
+    if (link) {
+      return link.name.startsWith("--")
+        ? words.uncountedReaders(link.name)
+        : words.uncountedInside(link.holder?.localName ?? one.el.localName);
+    }
+    if (gate.feeds) {
+      return words.uncountedFed;
+    }
+    return gate.unsure ? words.uncountedUntold : null;
   };
 
   /** What each of `pairs` settles at ({@link settledMany}), an element's a step: once the drawing has settled, a transition of the page's own is all a read may seek. */
@@ -9791,19 +9918,19 @@ export function startTune(deps: TuneDeps) {
     if (proofs.length > 0) {
       proveDrawn(one, changes, ask, proofs);
     }
-    const moves =
-      failed.length > 0
-        ? null
-        : await sliced(movesSteps(one, changes), live, frames.settled);
     const refused = await refusing;
-    if (!live()) {
+    const counted =
+      failed.length > 0
+        ? { moves: null, uncounted: null }
+        : await sliced(movesSteps(one, changes, refused), live, frames.settled);
+    if (!(counted && live())) {
       return;
     }
     deps.post(TUNE_PREVIEWED, {
       ask,
       id: one.id,
       failed,
-      moves,
+      ...counted,
       refused,
       still: stillNow(one, changes),
     } satisfies TunePreviewed);
@@ -9940,6 +10067,7 @@ export function startTune(deps: TuneDeps) {
   /** What was read of whom a chosen element's changes move, let go: found and read again as it is next asked for. A gate being read now lands in the map let go, and is read again ({@link gateOf}). */
   const gatesGone = (one: Chosen): void => {
     one.gates = new Map();
+    one.readOn = new WeakSet();
     one.candidates.clear();
     one.inside.clear();
     reachedLate.delete(one.id);
@@ -10159,7 +10287,7 @@ export function startTune(deps: TuneDeps) {
     }, 0);
   };
 
-  /** The page gave one of its elements a class a change's reach is told by, or took one: that element moves with the change now, or no more. */
+  /** The page gave one of its elements a class a change's reach is told by, or took one: that element moves with the change now, or no more. Or did so to one a gate was read on, where what wins may be another. */
   const hearClasses = (records: readonly MutationRecord[]) => {
     const read = [...chosen.values()].filter(
       ({ candidates }) => candidates.size > 0
@@ -10167,21 +10295,29 @@ export function startTune(deps: TuneDeps) {
     if (read.length === 0) {
       return;
     }
-    const turned = new Set(
-      records.flatMap(({ oldValue, target }) => {
-        const had = new Set((oldValue ?? "").split(SPACES));
-        const has = isA(target, "Element") ? target.classList : [];
-        return [
-          ...[...has].filter((name) => !had.has(name)),
-          ...[...had].filter((name) => ![...has].includes(name)),
-        ];
-      })
-    );
+    const on = new Set<Element>();
+    const turned = new Set<string>();
+    for (const { oldValue, target } of records) {
+      if (!isA(target, "Element")) {
+        continue;
+      }
+      const had = new Set((oldValue ?? "").split(SPACES).filter(Boolean));
+      const has = new Set(target.classList);
+      const names = [...had, ...has].filter(
+        (name) => had.has(name) !== has.has(name)
+      );
+      for (const name of names) {
+        turned.add(name);
+        on.add(target);
+      }
+    }
     reachChanged(
-      read.filter(({ candidates }) =>
-        [...candidates.values()].some(({ classes }) =>
-          [...turned].some((name) => classes.has(name))
-        )
+      read.filter(
+        ({ candidates, readOn }) =>
+          [...on].some((el) => readOn.has(el)) ||
+          [...candidates.values()].some(({ classes }) =>
+            [...turned].some((name) => classes.has(name))
+          )
       )
     );
   };

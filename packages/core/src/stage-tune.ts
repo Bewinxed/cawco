@@ -1392,20 +1392,24 @@ export interface TunePreviewed {
   failed: { change: number; words: string }[];
   id: string;
   /**
-   * How many elements of the chosen one's frame the changes drawn move,
+   * How many elements of the chosen one's frame a keep of the changes moves,
    * each once: those each written change wins on and gives another value,
-   * read one by one once drawn. Null where nothing is drawn, or the number
-   * isn't known: a change is the agent's or one of several places', it is
-   * made on an ancestor or a variable (what reads that moves too) or in a
-   * body other rules take by `@apply`, its class's own variables set the
-   * property on others inside (a corner that follows its container's), or
-   * an element it may move can't be read.
+   * read one by one once drawn. The agent's changes move none. Null where
+   * nothing would be written, one isn't drawn (`failed`), or the number
+   * isn't known (`uncounted`).
    */
   moves: number | null;
   /** Each change drawn that a keep of them all wouldn't write, by its place in the ask, and why: the agent's, however its offer reads. */
   refused: { change: number; words: string }[];
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];
+  /**
+   * Why the number isn't known, where the changes would be written: one is
+   * made on a variable (all that read it move), its class's own variables
+   * set the property on others inside (a corner that follows its
+   * container's), or an element it may move can't be told.
+   */
+  uncounted: string | null;
 }
 /** A chosen element's drawing taken off, or every one's (a null id). */
 export interface TuneClear {
@@ -1757,6 +1761,7 @@ export const tunePreviewedOf = readAs<TunePreviewed>(
     moves: nullable(number()),
     refused: array(object({ change: number(), words: string() })),
     still: array(number()),
+    uncounted: nullable(string()),
   })
 );
 /** What the written changes gave on the page, as the panel reads it. */

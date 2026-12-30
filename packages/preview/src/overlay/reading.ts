@@ -344,8 +344,10 @@ const DEPENDENCY_FILE = /(?:^|\/)node_modules\//u;
 const reactUses = (el: Element): ChainLink[] => {
   const read = reactPlace(el);
   return read && read !== "pending"
-    ? read.uses.filter(
-        (use) => onDisk(use.file) && !DEPENDENCY_FILE.test(use.file)
+    ? read.uses.flatMap(({ column, component, file, line }) =>
+        onDisk(file) && !DEPENDENCY_FILE.test(file)
+          ? [{ column, component, file, line }]
+          : []
       )
     : [];
 };

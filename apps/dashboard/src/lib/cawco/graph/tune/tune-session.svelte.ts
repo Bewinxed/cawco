@@ -114,7 +114,7 @@ interface Held {
   /** Each field's step he moved it to, by token. */
   fields: Partial<Record<FieldKey, string>>;
   /** How many elements of its frame the changes `of` names move ({@link movedBy}), as the page counted them once drawn; null before its first answer. */
-  moved: { count: number | null; of: string } | null;
+  moved: { count: number | null; of: string; uncounted: string | null } | null;
   /** Each field handed to the agent, by the change it waits on: in progress until the page reads the edit. */
   pending: Partial<Record<FieldKey, string>>;
   /** Why a keep of the changes that wait wouldn't write one of them, by {@link stillKey}, as the host said once they were drawn: the agent's, whatever its offer. */
@@ -145,6 +145,8 @@ export interface TuneReachSum {
   files: string[];
   /** The elements of the chosen one's frame they move; null where the page hasn't counted them. */
   moves: number | null;
+  /** Why it can't ({@link TunePreviewed.uncounted}). */
+  uncounted: string | null;
 }
 
 /** What changes write over, whatever the step each stands on: a number for one step stands while the page counts the next, a frame later. */
@@ -1316,7 +1318,15 @@ export class TuneSession {
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
-  #previewed({ ask, failed, id, moves, refused, still }: TunePreviewed) {
+  #previewed({
+    ask,
+    failed,
+    id,
+    moves,
+    refused,
+    still,
+    uncounted,
+  }: TunePreviewed) {
     const entry = Object.entries(this.held).find(
       ([, each]) => each.selection.id === id
     );
@@ -1343,7 +1353,9 @@ export class TuneSession {
     );
     // A step only pointed at in another field is drawn too: what waits moves what it did.
     const counts = drawn.of === this.#waiting(one);
-    const moved = counts ? { count: moves, of: drawn.of } : one.moved;
+    const moved = counts
+      ? { count: moves, of: drawn.of, uncounted }
+      : one.moved;
     // A value the element shows already is no change: it waits no longer, and the next preview draws without it.
     const shown = still.flatMap((change) => {
       const key = drawn.keys[change];
@@ -2013,30 +2025,36 @@ export class TuneSession {
     const keys = this.#fieldKeys(one);
     const moved = keys.filter((key) => one.fields[key] !== undefined);
     const sources = (moved.length > 0 ? moved : keys).flatMap((key) =>
-      this.#partsOf(one, key).flatMap((part): Omit<TuneReachSum, "moves">[] => {
-        const step = one.fields[key];
-        if (step !== undefined && isRemoveStep(step)) {
-          return part.offers.remove[scope]?.sources.slice(0, 1) ?? [];
+      this.#partsOf(one, key).flatMap(
+        (part): Pick<TuneReachSum, "beyond" | "files">[] => {
+          const step = one.fields[key];
+          if (step !== undefined && isRemoveStep(step)) {
+            return part.offers.remove[scope]?.sources.slice(0, 1) ?? [];
+          }
+          const offer = part.offers.change[scope];
+          const index = Math.min(
+            one.sources[partKey(part, scope)] ?? 0,
+            offer.sources.length - 1
+          );
+          const source = offer.sources[index];
+          return source ? [source] : [];
         }
-        const offer = part.offers.change[scope];
-        const index = Math.min(
-          one.sources[partKey(part, scope)] ?? 0,
-          offer.sources.length - 1
-        );
-        const source = offer.sources[index];
-        return source ? [source] : [];
-      })
+      )
     );
     if (sources.length === 0) {
       return null;
     }
     if (moved.length === 0) {
-      return { beyond: [], files: [], moves: null };
+      return { beyond: [], files: [], moves: null, uncounted: null };
     }
     return {
       beyond: [...new Set(sources.flatMap((each) => each.beyond))],
       files: [...new Set(sources.flatMap((each) => each.files))],
       moves: scope === one.scope ? this.#movesOf(one) : null,
+      uncounted:
+        scope === one.scope && one.moved?.of === this.#waiting(one)
+          ? one.moved.uncounted
+          : null,
     };
   }
 

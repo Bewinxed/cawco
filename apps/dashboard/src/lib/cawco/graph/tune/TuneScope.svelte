@@ -4,7 +4,8 @@
    * segmented control: This line (what this source line draws) or Every use (every
    * file using the shared declaration). While a change waits, each says what it
    * moves: This line its elements in the frame once the page has counted them,
-   * Every use its files, with those beyond the drawing listed quietly underneath.
+   * Every use its files, with those beyond the drawing listed quietly underneath,
+   * and why no count can be made where one can't.
    */
   import type { TuneScope } from "@cawco/core/stage-tune";
   import { tuneFaceWords } from "@cawco/core/words/tune";
@@ -30,6 +31,7 @@
   const NAMED = 3;
   const FILE_STEM = /^.*\/|\.[a-z]+$/gu;
   const moves = $derived(line?.moves ?? null);
+  const uncounted = $derived((scope === "line" ? line : every)?.uncounted);
   const files = $derived(every?.files.length ?? 0);
   const beyond = $derived.by(() => {
     if (scope !== "every" || !every || every.beyond.length === 0) {
@@ -90,5 +92,8 @@
       <IconLayers class="size-icon-16 flex-none" data-box />
       <span class="min-w-0 truncate">{beyond}</span>
     </p>
+  {/if}
+  {#if uncounted}
+    <p class="m-0 pt-inside type-meta text-tx-3 text-pretty">{uncounted}</p>
   {/if}
 </div>
