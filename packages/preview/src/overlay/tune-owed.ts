@@ -79,8 +79,6 @@ const KEPT_ON = object({
    * the update drew it anew), so the element is none the write moves.
    */
   stands: optional(object({ rule: string(), up: number() })),
-  /** One the change isn't drawn on, though its use may give it the class too (core `TuneTraced.takes`, `alike`): its values are those it has without it, and a keep that moves them moved more than it showed. */
-  still: optional(literal(true)),
   /** For a step, or a class taken off, that counts on the element only in a state it was in as it was kept (tune-holds.ts `stateOf`: a sub-menu's trigger while its layer is open): the selector that says so. Out of it, the element is none the write moves. */
   state: optional(string()),
   tag: string(),

@@ -1450,7 +1450,7 @@ const landsOn = Effect.fnUntraced(function* (
 /**
  * Whether `element` takes a write at one of `places` ({@link takesAt}), and
  * for a library's, whether its component puts what its use gives on it
- * ({@link landsOn}; `alike` where nothing tells);
+ * ({@link landsOn});
  * `hides` where it does, and a class taken out there brings back one the
  * page can't name ({@link bringsBack}). Told by the element's own walk;
  * null where it doesn't start or end, or a branch the place stands in isn't
@@ -1460,7 +1460,7 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
   places: readonly WritePlace[],
   element: SetterElement,
   utilities: string | null
-): Effect.fn.Return<boolean | "alike" | "hides" | null, never, TuneProject> {
+): Effect.fn.Return<boolean | "hides" | null, never, TuneProject> {
   const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
   const { reach, start, tw } = ctx;
   if (!(reach && start && tw)) {
@@ -1476,11 +1476,8 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
   if (taken === "no" || landing === "no") {
     return false;
   }
-  if (taken === "unsure") {
+  if (taken === "unsure" || landing === "unsure") {
     return null;
-  }
-  if (landing === "unsure") {
-    return "alike";
   }
   return places.some((place) => bringsBack(place, { ...ctx, tw }, reach))
     ? "hides"
@@ -1509,16 +1506,14 @@ export const settersOf = Effect.fn("settersOf")(function* (
   }
   const line =
     start && reach ? lineFacts(start, reach, project.jsx, ctx.onElement) : null;
-  if (
-    line &&
-    start?.drawnByLibrary &&
-    reach &&
-    (yield* landsOn(ask.element, start, reach, ctx)) === "no"
-  ) {
-    // The library's component puts it on another element: a class written at the use never reaches this one.
-    const component = tagNameOf(start.code, start.path.at(-1) as Node);
-    line.props = [];
-    line.strays = [{ component, lands: "no" }];
+  if (line && start?.drawnByLibrary && reach) {
+    const landing = yield* landsOn(ask.element, start, reach, ctx);
+    if (landing !== "yes") {
+      // The library's component puts a class written at the use on another element, or nothing says it puts it on this one: no place to write it for this one.
+      const component = tagNameOf(start.code, start.path.at(-1) as Node);
+      line.props = [];
+      line.strays = [{ component, lands: landing }];
+    }
   }
   return {
     placed: placed.kind === "start" ? placed.placed : "none",

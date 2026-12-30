@@ -282,7 +282,11 @@ export class Drawings {
     const all = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
     const glides = new Map(
       all.flatMap((el) => {
-        const eased = this.gliding(el) ? mattering(el, easingOn(el)) : [];
+        const eases = this.gliding(el) ? easesOf(el) : [];
+        const eased = mattering(
+          el,
+          eases.map((one) => one.transitionProperty)
+        );
         return eased.length > 0 ? [[el, eased] as const] : [];
       })
     );
@@ -358,14 +362,13 @@ export class Drawings {
   }
 }
 
-/** The properties `el` eases now. */
-const easingOn = (el: Element): string[] =>
+/** The transitions that run on `el` now. */
+export const easesOf = (el: Element): CSSTransition[] =>
   el
     .getAnimations()
-    .flatMap((one) =>
-      isA(one, "CSSTransition") && one.playState === "running"
-        ? [one.transitionProperty]
-        : []
+    .filter(
+      (one): one is CSSTransition =>
+        isA(one, "CSSTransition") && one.playState === "running"
     );
 
 /** Whether an element is one of `those` or stands in one, slots and shadow hosts followed as what inherits is: each asked once. */

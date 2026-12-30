@@ -977,10 +977,8 @@ const TRACED = object({
   writes: optional(array(nullable(string()))),
   /** For an ask of `orders`: for each of its lists, the first two of its classes the change turns; null for none. */
   orders: optional(array(nullable(TURNED))),
-  /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; `alike` for a library's element whose component's source can't be read, at a use that gives no class to know its takers by: the chosen one is taken for its use's on that same footing, and so is the one standing where it does; null where that can't be told. */
-  takes: optional(
-    array(nullable(union([boolean(), literal("alike"), literal("hides")])))
-  ),
+  /** For an ask of `takes`: whether each of its elements takes the write; `hides` where it takes a removal, and a merge dropped another class of its for the one that goes, which comes back; null where that can't be told. */
+  takes: optional(array(nullable(union([boolean(), literal("hides")])))),
   /** For an ask of `placed`: for each of its classes, how the added one stands to it. */
   placed: optional(array(PLACE)),
   /** For an ask of `merged`: what each of its lists loses. */
