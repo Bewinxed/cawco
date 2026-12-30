@@ -5,13 +5,15 @@
  * draws) says nothing the host can look up: no file of the project's or of
  * a package's holds it. The module's own map carries it, as the page is
  * served it, so what its component does with a class it is given is read
- * from that as from any file (agent setter/setters.ts `landsOn`).
+ * from that as from any file (agent setter/setters.ts `landsOn`). A plugin
+ * may give its map none (unplugin-icons does): the stage's own server is
+ * asked for it then (agent setter/project.ts `made`), and on a page another
+ * server serves nothing says what its component does.
  */
 
+import { isMadeModule } from "@cawco/core/stage-tune";
 import { getSourceMap } from "bippy/source";
 
-/** A module's name no file has: a plugin's own scheme (`~icons/…`, `virtual:…`), or Rollup's mark of one. */
-const MADE = /^(?:~|virtual:|\0)/u;
 /** Rollup's mark, as Vite writes it in an address. */
 const NULL_BYTE = "\0";
 const NULL_WRITTEN = "__x00__";
@@ -31,7 +33,7 @@ export async function madeSources(
   files: Iterable<string>,
   client: string | null
 ): Promise<Record<string, string>> {
-  const made = [...new Set(files)].filter((file) => MADE.test(file));
+  const made = [...new Set(files)].filter(isMadeModule);
   if (!client || made.length === 0) {
     return {};
   }

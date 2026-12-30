@@ -502,7 +502,7 @@ const ASK = object({
   since: optional(SINCE),
   /** The sheets of CSS Modules, as the page names each, whose classes' names are asked for as they are served now, in place of a trace: a bundler may name them by the module's text. The answer is the trace's `modules`. */
   modules: optional(array(string())),
-  /** The source of each file its places name that is no file on disk, by that name: a module a plugin of the page's server makes (`~icons/logos/claude-icon.svelte`), as the page is served it. */
+  /** The source of each file its places name that is no file on disk, by that name: a module a plugin of the page's server makes ({@link isMadeModule}), where the map the page is served it with holds it. */
   sources: optional(record(string(), string())),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
   loaded: optional(number()),
@@ -961,6 +961,11 @@ export function placesIn(value: unknown): TuneStamp[] {
       : [];
   return [...own, ...Object.values(value).flatMap(placesIn)];
 }
+
+/** A module's name no file has: a scheme of a plugin's own (`~icons/…`, `virtual:…`), or Rollup's mark of one. */
+const MADE_MODULE = /^(?:~|virtual:|\0)/u;
+/** Whether a module's name is one no file has, so a plugin of the page's server makes it. */
+export const isMadeModule = (name: string): boolean => MADE_MODULE.test(name);
 
 /** What the host answers the page for one element (`TuneAsk`): each scale's steps, and each winner traced. */
 const TRACED = object({

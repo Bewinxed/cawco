@@ -1374,7 +1374,7 @@ const insideLibrary = Effect.fnUntraced(function* (
   const { root } = project;
   const file = fileOf(root, place);
   const code =
-    project.made(place.file) ??
+    (yield* project.made(place.file)) ??
     (file.includes(NODE_MODULES) ? yield* readOrNull(file) : null);
   const path =
     code && elementPathAt(code, offsetAt(code.text, place.line, place.column));

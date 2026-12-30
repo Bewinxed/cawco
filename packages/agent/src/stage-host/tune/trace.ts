@@ -6671,9 +6671,16 @@ async function takersIn(
   );
 }
 
-/** The project as the setter core reads it for `ask`: its host's parts, with the modules the page sent the source of. */
+/** The project as the setter core reads it for `ask`: its host's parts, with the modules the page sent the source of, and those the stage's own server makes. */
 const projectOf = (host: TuneHost, { sources }: TuneAsk) =>
-  TuneProject.layer({ ...host, ...(sources ? { made: sources } : {}) });
+  TuneProject.layer({
+    ...host,
+    load: async (name) => {
+      const made = await host.pipeline()?.load(name);
+      return typeof made === "string" ? made : (made?.code ?? null);
+    },
+    ...(sources ? { made: sources } : {}),
+  });
 
 /** The files that read a shared binding (./callers.ts), each with the offsets of its tags that do. */
 const readersIn =

@@ -8,6 +8,7 @@
  */
 
 import { isAbsolute, join, resolve } from "node:path";
+import { isMadeModule } from "@cawco/core/stage-tune";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { fromPromise } from "../../../rejected";
 import type { CssParse } from "../css-source";
@@ -37,7 +38,9 @@ export class TailwindUnloaded extends Schema.TaggedError<TailwindUnloaded>()(
 
 /** What the stage host hands a trace (structurally trace.ts `TuneHost`). */
 export interface ProjectParts {
-  /** The source of each module the page's server makes of no file, by its name (core stage-tune `TuneAsk.sources`). */
+  /** A module the stage's own server makes of no file, by its name, as its plugin gives it; null for one it doesn't, or where the stage runs no server. */
+  load: (name: string) => Promise<string | null>;
+  /** The source of each such module the page sent, by its name (core stage-tune `TuneAsk.sources`). */
   made?: Readonly<Record<string, string>>;
   /** The project's own parsers for its component files. */
   parsers: () => Promise<Parsers>;
@@ -114,8 +117,8 @@ const jsxClassOf = (root: string): JsxClass => {
 export class TuneProject extends Context.Service<
   TuneProject,
   {
-    /** Module `name` that the page's server makes of no file, parsed; null for one the page sent no source of. */
-    readonly made: (name: string) => Code | null;
+    /** Module `name` that the page's server makes of no file, parsed: by the source the page sent, else as the stage's own server loads it; null for one of neither, or a file's. */
+    readonly made: (name: string) => Effect.Effect<Code | null>;
     /** Each merger of the project's read so far, by what tells it from another (merger.ts), for the layer's life (one trace): null for one that can't be called. */
     readonly mergers: Map<string, Merge | null>;
     /** Whether a package's files are read as the project's own are (walk.ts `Component`): what a library's component does with a class it is given. The packages whose functions put classes together stay named (tables.ts). */
@@ -157,15 +160,21 @@ export class TuneProject extends Context.Service<
           isAbsolute(file) ? file : resolve(parts.root, file);
         // One resolution per import and importer for the layer's life (one trace): a walk asks the same ones again and again.
         const resolved = new Map<string, Promise<string | null>>();
+        // As one load per made module: each icon of a list is asked of apart.
+        const loaded = new Map<string, Promise<string | null>>();
+        const loadedOf = (name: string): Promise<string | null> => {
+          const load = loaded.get(name) ?? parts.load(name);
+          loaded.set(name, load);
+          return load;
+        };
         return TuneProject.of({
-          made: (name) => {
-            const text = parts.made?.[name];
-            try {
-              return text === undefined ? null : codeOf(name, text, parsers);
-            } catch {
-              return null;
-            }
-          },
+          made: (name) =>
+            fromPromise(async () => {
+              const text =
+                parts.made?.[name] ??
+                (isMadeModule(name) ? await loadedOf(name) : null);
+              return text === null ? null : codeOf(name, text, parsers);
+            }).pipe(Effect.orElseSucceed(() => null)),
           mergers: new Map(),
           packages: false,
           root: parts.root,
