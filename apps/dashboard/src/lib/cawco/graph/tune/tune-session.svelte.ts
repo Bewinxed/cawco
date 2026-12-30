@@ -785,8 +785,8 @@ export class TuneSession {
   refusal = $state<string | null>(null);
   /** The element a click chose, by name, while the page reads and traces it; null once its selection or refusal comes. */
   reading = $state<string | null>(null);
-  /** A step pointed at in a field's menu: drawn until the pointing ends. */
-  pointing = $state<{ key: FieldKey; step: string } | null>(null);
+  /** A step pointed at in a field's menu, by its field, with each other field's that pressing it sets too: drawn until the pointing ends. */
+  pointing = $state<Partial<Record<FieldKey, string>> | null>(null);
   /** The elements whose newest drawing the page still hasn't answered {@link CHECKED_SOON_MS} on: what else a change moves is being read, and nothing of it is drawn yet. */
   checking = $state<ReadonlySet<string>>(new Set());
   /** A keep under way: from the press of Keep, through the page's answer to every drawing it waits on, to its writes. */
@@ -1568,10 +1568,7 @@ export class TuneSession {
     const writes = this.#writesOf(one, key, parts, mine ?? one.alike[key]);
     const removed = removedOf(property, parts, mine);
     const steps = this.#stepsOf(all, writes.writable, writes.still, standing);
-    const pointed =
-      this.pointing?.key === key && at === this.current
-        ? this.pointing.step
-        : undefined;
+    const pointed = at === this.current ? this.pointing?.[key] : undefined;
     const committedToken = mine ?? standing;
     const token = pointed ?? committedToken;
     const committed = all.find((each) => each.token === committedToken) ?? null;
@@ -1935,9 +1932,13 @@ export class TuneSession {
     }
   }
 
-  /** A step pointed at in a field's menu, drawn until the pointing ends (null). */
-  point(key: FieldKey, token: string | null) {
-    const next = token === null ? null : { key, step: token };
+  /** A step pointed at in a field's menu, drawn until the pointing ends (null), with what pressing it sets of other fields (`brings`): what is drawn is what the press writes. */
+  point(
+    key: FieldKey,
+    token: string | null,
+    brings: Partial<Record<FieldKey, string>> = {}
+  ) {
+    const next = token === null ? null : { ...brings, [key]: token };
     if (JSON.stringify(next) === JSON.stringify(this.pointing)) {
       return;
     }
@@ -2108,12 +2109,9 @@ export class TuneSession {
   /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
   #changesOf(
     one: Held,
-    pointed: { key: FieldKey; step: string } | null
+    pointed: Partial<Record<FieldKey, string>> | null
   ): Omit<Keeping, "at" | "step" | "took">[] {
-    const fields = { ...one.fields };
-    if (pointed) {
-      fields[pointed.key] = pointed.step;
-    }
+    const fields = { ...one.fields, ...pointed };
     const made = Object.entries(fields).flatMap(([name, step]) => {
       const key = name as FieldKey;
       if (step === undefined) {

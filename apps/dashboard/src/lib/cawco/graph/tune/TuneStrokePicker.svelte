@@ -4,7 +4,8 @@
    * width presets (0, 1, 2, 4 px) beside a colour swatch button that opens an
    * anchored popover with semantic stroke colours, a custom colour well, and a
    * manual width input. Choosing a colour while width is 0 promotes width to
-   * `defaultWidth` so the stroke appears immediately.
+   * `defaultWidth` so the stroke appears immediately, and pointing at one
+   * draws both.
    */
   import {
     manualStep,
@@ -32,7 +33,8 @@
     colorView: TuneFieldView;
     defaultWidth?: string;
     label: string;
-    onpointColor: (token: string | null) => void;
+    /** A colour pointed at, with the width choosing it sets too; null for none. */
+    onpointColor: (token: string | null, width?: string | null) => void;
     onpointWidth: (token: string | null) => void;
     onsetColor: (token: string) => void;
     onsetWidth: (token: string) => void;
@@ -97,9 +99,15 @@
     onpointColor(null);
   };
 
+  /** The width a colour chosen now brings with it: a line 0 wide would show none of it. Null where the line has one, or its sides have widths of their own. */
+  const broughtWidth = $derived(
+    committedPx <= 0 && !(widthDisabled || widthView.apart)
+      ? manualStep(defaultWidth)
+      : null
+  );
   const ensureVisibleWidth = () => {
-    if (committedPx <= 0 && !(widthDisabled || widthView.apart)) {
-      onsetWidth(manualStep(defaultWidth));
+    if (broughtWidth !== null) {
+      onsetWidth(broughtWidth);
     }
   };
 
@@ -237,7 +245,7 @@
           name="{label.toLowerCase()} colour"
           onpoint={(token) => {
             hoveredColor = null;
-            onpointColor(token);
+            onpointColor(token, broughtWidth);
           }}
           onset={(token) => {
             clearPoints();
@@ -281,11 +289,11 @@
                   }}
                   onfocus={() => {
                     hoveredColor = one;
-                    onpointColor(one.token);
+                    onpointColor(one.token, broughtWidth);
                   }}
                   onpointerenter={() => {
                     hoveredColor = one;
-                    onpointColor(one.token);
+                    onpointColor(one.token, broughtWidth);
                   }}
                   style:--paint={one.value}
                   type="button"

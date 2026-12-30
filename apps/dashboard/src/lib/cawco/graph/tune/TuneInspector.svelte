@@ -371,7 +371,12 @@
                   {colorView}
                   defaultWidth={row.defaultWidth}
                   label={row.label}
-                  onpointColor={(token) => session.point(colorView.key, token)}
+                  onpointColor={(token, width) =>
+                    session.point(
+                      colorView.key,
+                      token,
+                      width ? { [widthView.key]: width } : {}
+                    )}
                   onpointWidth={(token) => session.point(widthView.key, token)}
                   onsetColor={(token) => session.set(colorView.key, token)}
                   onsetWidth={(token) => session.set(widthView.key, token)}

@@ -27,7 +27,6 @@ import {
   isA,
   isShown,
   MutationWatch,
-  observersOf,
   styleOf,
   viewOf,
   whenGone,
@@ -1756,8 +1755,6 @@ interface Gate {
   fallbacks: Map<Element, [string, string][]>;
   /** Whether its class's own variables move others inside, which nothing it is written over names ({@link feedsBelow}). */
   feeds: boolean;
-  /** Half of each drawn element's smaller side, read once before its first step: a radius rounder than that shows as it (3.5a.7). */
-  halves: Map<Element, number>;
   /** Each element it may move that the host can't tell of ({@link MayReach}), with its reading. Of a change's, those with the part set there by a class, as a merge would leave it. */
   may: Map<Element, Reached>;
   /** For a class written under a width: each element it would win on where the class it stands beside sets nothing, with what it would override there ({@link overriddenOn}). */
@@ -1778,13 +1775,6 @@ interface Gate {
   with: string;
 }
 
-/** An element's box asked of the browser: half its shorter side as last told, null until it is. */
-interface BoxAsked {
-  readonly el: Element;
-  half: number | null;
-  readonly told: Promise<void>;
-}
-
 /** What a pick answers: the ask it is of, the element held already it reads anew (`again`), where the one pressed stood, and by when it answers whatever the page does (epoch ms): as long again as its sheets are waited for ({@link READY_MS}), each read of it seconds long on a starved machine. */
 interface Picked {
   again: Chosen | null;
@@ -1803,8 +1793,6 @@ interface Chosen {
   before: string | null;
   /** Whether an edit has moved its line since it was read, so the panel names it by the old one: it is read again. */
   behind: boolean;
-  /** Its box as last laid out, for a corner rounder than half of it, which shows as that. */
-  box?: BoxAsked;
   /** What tells the elements each gate asked for may move, by the gate's key: where the page mounts one, or gives or takes a class of theirs, the gate is read again ({@link reachChanged}). */
   candidates: Map<string, Candidates>;
   /** Writes whose first drawing didn't move the element (proof 4), by part and scope (`2:line`): the agent's now, with why. */
@@ -3459,69 +3447,6 @@ function takeRunnersUp(
   }
 }
 
-/** The shorter side of the box `el`'s corners round, its border box, before any transform: an inline element's too, which has no client size. */
-const shorterSide = (el: Element): number => {
-  const { offsetHeight, offsetWidth } = el as HTMLElement;
-  if (offsetHeight !== undefined) {
-    return Math.min(offsetHeight, offsetWidth);
-  }
-  const box = el.getBoundingClientRect();
-  return Math.min(box.height, box.width);
-};
-
-/**
- * A value as the element shows it: a corner's radius no rounder than half
- * the element's shorter side (`half`), which a rounder one shows as; any
- * other value as it is. Two values the element shows alike move nothing
- * between them.
- */
-const shownAs = (
-  property: TuneProperty,
-  half: number | null,
-  value: string
-): string => {
-  const px = Number.parseFloat(value);
-  return property === "radius" &&
-    half !== null &&
-    value.endsWith("px") &&
-    Number.isFinite(px) &&
-    px > half
-    ? `${half}px`
-    : value;
-};
-
-/** Whether `el` shows `a` and `b`, values of `part`'s longhand, alike: each as it is shown ({@link shownAs}), compared as the property's value and not as text (tune-color.ts `sameOn`: one colour reads as `oklab()` in one place and `oklch()` in another). A line's colour is the one it computes whether or not the line is drawn: another is a change, which shows once the line is. */
-const showsAlike = (
-  el: Element,
-  part: ChosenPart,
-  half: number | null,
-  a: string,
-  b: string
-): boolean =>
-  sameOn(
-    el,
-    part.longhand,
-    shownAs(part.property, half, a),
-    shownAs(part.property, half, b)
-  );
-
-/** Half of each element a radius change is drawn on, and its corners at rest no rounder than that: one rounded past half shows as half, so no step past it moves it. */
-function roundHalves(gate: Gate): void {
-  for (const el of gate.drawn) {
-    const half = Math.ceil(shorterSide(el) / 2);
-    if (half === 0) {
-      continue;
-    }
-    gate.halves.set(el, half);
-    const rest = gate.rest.get(el);
-    for (const [longhand, value] of rest ?? []) {
-      if (value.endsWith("px") && Number.parseFloat(value) > half) {
-        rest?.set(longhand, `${half}px`);
-      }
-    }
-  }
-}
-
 /** The custom properties that come or go with what a gate's change writes on `els`: its class's own that count there, or those of the class a deletion takes (a corner class says its radius to the corners inside it). */
 const customsWith = (
   plan: GatePlan,
@@ -4551,7 +4476,6 @@ export function startTune(deps: TuneDeps) {
       });
       deps.post(TUNE_READING, { ask, name });
     }
-    askBox(el);
     openRead = mine;
     const picked: Picked = {
       again,
@@ -5299,7 +5223,6 @@ export function startTune(deps: TuneDeps) {
     cascade.letGoOf(doc);
     marks.letGoOf(doc);
     last = stays(last?.el) ? last : null;
-    boxAsked = stays(boxAsked?.el) ? boxAsked : null;
     pressed = stays(pressed?.target) ? pressed : null;
     lastHoverTarget = stays(lastHoverTarget ?? undefined)
       ? lastHoverTarget
@@ -6815,9 +6738,6 @@ export function startTune(deps: TuneDeps) {
     live: () => boolean
   ): Promise<TuneSelection | null> => {
     filesKept = new WeakMap();
-    // A radius step past half the box shows as half, for the selection's still steps and Removes: the box asked for as the pointer came to it, and at the press.
-    const box = boxOf(one.el);
-    one.box = box;
     // The steps resolved where the element resolves them, before the verdicts, which pick a proof's step by its value. All of them: the panel's menus list each with its value, in order of size, and a step pressed is drawn at once.
     // With what each source makes of a step that isn't the step itself, in the same box.
     const values =
@@ -6866,7 +6786,6 @@ export function startTune(deps: TuneDeps) {
       return null;
     }
     one.reachedAt = foundAt;
-    await (box.half ?? box.told);
     return (await between(live, frames.settled))
       ? sliced(selectionSteps(one), live, frames.settled)
       : null;
@@ -7008,51 +6927,10 @@ export function startTune(deps: TuneDeps) {
       : one.el.localName;
   };
 
-  /** Half the chosen element's shorter side, read once for its radius (a corner rounder than that shows as that). */
-  const halfOf = (one: Chosen): number | null => one.box?.half ?? null;
-
-  /**
-   * Half an element's shorter side, from an IntersectionObserver's first
-   * notice of it, which the browser makes once the page is laid out and
-   * which brings its box: no task of the pick's reads layout for it
-   * (6485e7bace). Settles a frame or two later ({@link askBox}).
-   */
-  const halfLaidOut = (el: Element): Promise<number | null> =>
-    new Promise((done) => {
-      const view = el.ownerDocument.defaultView;
-      const View = view ? observersOf(view).IntersectionObserver : undefined;
-      if (!View) {
-        done(null);
-        return;
-      }
-      const observer = new View((entries) => {
-        observer.disconnect();
-        const box = entries.at(-1)?.boundingClientRect;
-        done(box ? Math.min(box.width, box.height) / 2 : null);
-      });
-      observer.observe(el);
-    });
-  /** The element last pointed at or pressed, with its box. */
-  let boxAsked: BoxAsked | null = null;
-  /** The box of `el` asked for, the one told before standing until then: as the pointer comes to it, so a pick waits for no frame (a whole one of 118 ms in Chromium at 4x with 100 rows more, its work done), and again at the press, the page laid out anew since. */
-  const askBox = (el: Element): BoxAsked => {
-    const asked: BoxAsked = {
-      el,
-      half: boxAsked?.el === el ? boxAsked.half : null,
-      told: halfLaidOut(el).then((half) => {
-        asked.half = half;
-      }),
-    };
-    boxAsked = asked;
-    return asked;
-  };
-  const boxOf = (el: Element): BoxAsked =>
-    boxAsked?.el === el ? boxAsked : askBox(el);
-
   /**
    * The steps of `steps` that move nothing on this side of the element:
-   * those that give it what it shows now ({@link showsAlike}), the step it
-   * stands on among them. A step that moves nothing is no change of the
+   * those that give it the value it computes now, the step it stands on
+   * among them. A step that moves nothing is no change of the
    * part's, and nothing is written for it.
    */
   const stillOf = (
@@ -7080,7 +6958,6 @@ export function startTune(deps: TuneDeps) {
     source: TuneSource,
     steps: readonly string[]
   ): string[] => {
-    const half = part.property === "radius" ? halfOf(one) : null;
     const resolved = new Map(
       (one.steps.get(part.property) ?? []).map(({ token, value }) => [
         token,
@@ -7096,7 +6973,7 @@ export function startTune(deps: TuneDeps) {
       return (
         Boolean(value) &&
         part.each.every((side) =>
-          showsAlike(one.el, part, half, value ?? "", side.value)
+          sameOn(one.el, part.longhand, value ?? "", side.value)
         )
       );
     });
@@ -7290,19 +7167,18 @@ export function startTune(deps: TuneDeps) {
       : [];
   };
 
-  /** The parts whose every side shows what it falls back to as it shows now ({@link showsAlike}): a Remove of one moves nothing. One with a side that can't be told isn't. */
+  /** The parts whose every side computes what it falls back to already: a Remove of one moves nothing. One with a side that can't be told isn't. */
   const staysOf = (one: Chosen, said: readonly Fallen[]): Set<number> => {
     const alike = new Map<number, number>();
     for (const { ask, back } of said) {
       const { longhand, p } = ask;
       const part = one.parts[p];
       const now = one.read.values.get(longhand);
-      const half = part?.property === "radius" ? halfOf(one) : null;
       if (
         part &&
         now &&
         back.value &&
-        showsAlike(one.el, part, half, back.value, now)
+        sameOn(one.el, longhand, back.value, now)
       ) {
         alike.set(p, (alike.get(p) ?? 0) + 1);
       }
@@ -7802,7 +7678,6 @@ export function startTune(deps: TuneDeps) {
         drawn: [],
         drops: plan.drops,
         fallbacks: new Map(),
-        halves: new Map(),
         may: new Map(),
         overrides: new Map(),
         rest: new Map(),
@@ -8342,17 +8217,13 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** A gate's reads past its batches, each in a task of its own: a radius's halves, the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
+  /** A gate's reads past its batches, each in a task of its own: the layout's resolved values a box moves, and whether a variable of the change feeds others below. */
   const gateRead = async (
     one: Chosen,
     change: TuneChange,
     plan: GatePlan,
     gate: Gate
   ): Promise<void> => {
-    const { property } = plan.part;
-    if (plan.source && property === "radius") {
-      roundHalves(gate);
-    }
     await frames.settled();
     await sliced(
       inheritsLonghand(plan.part.longhand)
@@ -9248,7 +9119,6 @@ export function startTune(deps: TuneDeps) {
     for (const el of gate.drawn) {
       const own = besideOf(one, gate, el, one.holds.on(el, gives));
       const on = drawnOn(one, el, own);
-      // As the keep writes it, a radius rounder than half the box too: it shows as half, and computes as written.
       out.set(on, [...(out.get(on) ?? []), ...own]);
       // A step that counts on the element only in a state it is in now (a variant's, a group's) is drawn only while it stays in it, as its rule applies.
       const state = on === el ? one.holds.stateOf(el, gives) : null;
@@ -10431,7 +10301,7 @@ export function startTune(deps: TuneDeps) {
     return true;
   };
 
-  /** Each of `changes`, by its place, that gives the chosen element what it shows now on every side of its part ({@link showsAlike}): `1rem` typed on a margin of 16px, a colour in another notation, a corner past half a box that has shrunk since. No change, so the panel lets it go. A part whose sides show values of their own (a side another rule overrides) moves wherever one differs. */
+  /** Each of `changes`, by its place, that gives the chosen element the value it computes now on every side of its part (tune-color.ts `sameOn`): `1rem` typed on a margin of 16px, a colour in another notation. No change, so the panel lets it go. One it computes otherwise is a change though it looks the same: a corner past half the box, a colour on a line that isn't drawn. A part whose sides show values of their own (a side another rule overrides) moves wherever one differs. */
   const stillNow = (one: Chosen, changes: TuneChange[]): number[] =>
     changes.flatMap((change, at) => {
       const p = partAtOf(one, change);
@@ -10440,10 +10310,9 @@ export function startTune(deps: TuneDeps) {
         return [];
       }
       const target = targetOf(one, p, change);
-      const half = part.property === "radius" ? halfOf(one) : null;
       return target !== undefined &&
         part.each.every((side) =>
-          showsAlike(one.el, part, half, target, side.value)
+          sameOn(one.el, part.longhand, target, side.value)
         )
         ? [at]
         : [];
@@ -10492,13 +10361,7 @@ export function startTune(deps: TuneDeps) {
       // Taken out as it was drawn on: what it computes says nothing of the source.
       return "same";
     }
-    const half =
-      part.property === "radius"
-        ? (one.gates.get(proof.key)?.halves.get(one.el) ??
-          shorterSide(one.el) / 2)
-        : null;
-    const alike = (a: string, b: string) =>
-      showsAlike(one.el, part, half, a, b);
+    const alike = (a: string, b: string) => sameOn(one.el, part.longhand, a, b);
     const now = settledPart(one.el, part, (at) => drawings.has(at));
     const target = targetOf(one, partAtOf(one, change), change);
     if (target === undefined || !alike(now, part.value)) {
@@ -11470,9 +11333,8 @@ export function startTune(deps: TuneDeps) {
 
   /**
    * What one change declares on each element it moves as it will be written:
-   * a deletion's fallbacks, a step's declarations whole (its drawing may
-   * hold a radius at half the box); why one can't be told to count into
-   * `doubt`. An element a step.
+   * a deletion's fallbacks, a step's declarations; why one can't be told to
+   * count into `doubt`. An element a step.
    */
   const declaredBySteps = function* (
     one: Chosen,
@@ -12548,9 +12410,6 @@ export function startTune(deps: TuneDeps) {
     const rung = deepSelect ? 0 : meantRung(ladder);
     const el = ladder[rung] ?? null;
     marks.hover(el);
-    if (el) {
-      boxOf(el);
-    }
   };
   const onMove = (event: PointerEvent) => {
     if (!picking) {
