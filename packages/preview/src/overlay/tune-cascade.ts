@@ -322,8 +322,10 @@ export interface Installed {
   initial: Element;
   /** The marks standing on each element some read has marked ({@link keepMarks}). */
   marks: Map<Element, Marks>;
-  /** Those turned off with the last such change, still adopted: they come out with the next. */
+  /** Those turned off with such a change, still adopted: they come out with a later one. */
   off: CSSStyleSheet[];
+  /** How many such changes they have stood through ({@link OFF_WAITS}). */
+  offFor: number;
   /** Each size or named container a pick crossed, with the marks it keeps until a rebuild or disarm. */
   pinned: Map<Element, Marks>;
   root: Root;
@@ -344,6 +346,8 @@ const PART_CHARS = 150_000;
  * on with 400 rows more (Nightly 164). The others take them all at once.
  */
 const SHEETS_A_FRAME = engine === "gecko" ? 3 : Number.POSITIVE_INFINITY;
+/** How many of the page's changes older sheets that are off wait through at most in WebKit ({@link Cascade.dropDead}) before they are taken out all the same: a page that adds a sheet before each (a route's, then a save) finds two builds on every time, and each held is some 45 MB of the dashboard's. */
+const OFF_WAITS = 3;
 /** How many rules, or names, a step of the build reads at most before it yields: each yield is an object the engine collects, and most rules read in microseconds. */
 const STEP_ITEMS = 8;
 /** Whether the item at `index` starts a step: every {@link STEP_ITEMS} items, and sooner once the step has run its time (tune-slices.ts `stepSpent`), as a rule copied can cost milliseconds. */
@@ -2765,7 +2769,9 @@ export class Cascade {
    * no sheet away. Turning one off costs nothing there; taking it out reads
    * every rule of the sheets that are on, 15 ms of one task with the two
    * generations that stood as Tune turned on in dev (WebKit 27.2: 21 ms for
-   * 34 sheets of 1,500 rules, 10 with half of them off).
+   * 34 sheets of 1,500 rules, 10 with half of them off): so those off wait
+   * for a change that finds the last one alone on, {@link OFF_WAITS} at
+   * most.
    */
   dropDead(doc: Document, records: readonly MutationRecord[]): void {
     const installed = this.installs.get(doc);
@@ -2776,19 +2782,22 @@ export class Cascade {
     if (!restyles) {
       return;
     }
-    const out = installed.off;
-    installed.off = installed.dead;
+    const waits = installed.dead.length > 0 && installed.offFor < OFF_WAITS;
+    const out = waits ? [] : installed.off;
+    const gone = installed.dead;
     installed.dead = [];
     if (outdates) {
-      installed.off.push(...installed.sheets);
+      gone.push(...installed.sheets);
       installed.sheets = [];
       installed.stale = true;
     }
-    for (const sheet of installed.off) {
+    for (const sheet of gone) {
       sheet.disabled = true;
     }
     drop(doc, out);
-    if (out.length + installed.off.length > 0) {
+    installed.off = waits ? [...installed.off, ...gone] : gone;
+    installed.offFor = waits ? installed.offFor + 1 : 0;
+    if (out.length + gone.length > 0) {
       this.adopted();
     }
   }
@@ -2933,7 +2942,6 @@ export class Cascade {
       standValues(doc, built.generation, flows.root, flows.body);
     }
     const dead: CSSStyleSheet[] = [];
-    const off = previous?.off ?? [];
     if (previous) {
       unpin(previous);
       if (!this.drops) {
@@ -2948,7 +2956,8 @@ export class Cascade {
       dead,
       initial: this.initialOf(doc),
       marks: new Map(),
-      off,
+      off: previous?.off ?? [],
+      offFor: previous?.offFor ?? 0,
       pinned: new Map(),
       root,
       sheets,
