@@ -9,13 +9,14 @@
  */
 import { basename, posix } from "node:path";
 import { ElysiaStatus, problem } from "elysia";
+import type { FolderReader } from "./artifacts/design-files";
 import type { ClosureContext } from "./closure-context";
 
 export const createTreeFiles = (
   ctx: Pick<ClosureContext, "machineFiles" | "placeWhere">
 ) => {
-  /** The files `path` names in tree `at`: a file, or a folder's at any depth, as bytes. Refused in words when the tree is gone or the machine refuses. */
-  const files = async (at: string, path: string) => {
+  /** Where `path` in tree `at` is read, as a session bound to its root reads it; refused when the tree is gone or the path leaves it. */
+  const placed = async (at: string, path: string) => {
     const where = await ctx.placeWhere(at);
     if (where instanceof ElysiaStatus) {
       return where;
@@ -28,10 +29,31 @@ export const createTreeFiles = (
         detail: `${path} is outside the tree's root; name a path from its root, inside it.`,
       });
     }
-    return await ctx.machineFiles.read(
-      { machineId: where.machineId, reach: [root, null] },
-      named
-    );
+    const reader: FolderReader = {
+      machineId: where.machineId,
+      reach: [root, null],
+    };
+    return { machineId: where.machineId, named, reader };
+  };
+  /** The files `path` names in tree `at`: a file, or a folder's at any depth, as bytes. Refused in words when the tree is gone or the machine refuses. */
+  const files = async (at: string, path: string) => {
+    const place = await placed(at, path);
+    return place instanceof ElysiaStatus
+      ? place
+      : await ctx.machineFiles.read(place.reader, place.named);
+  };
+  /** The one of `named` that is the file `path` names; a folder is refused. */
+  const oneOf = <F extends { name: string }>(
+    named: readonly F[],
+    path: string
+  ) => {
+    const [one] = named;
+    return one && named.length === 1 && one.name === basename(path)
+      ? one
+      : problem(409, {
+          code: "place-path-folder",
+          detail: `${path} is a folder, not a file.`,
+        });
   };
   /** The one file `path` names in tree `at`; a folder is refused. */
   const file = async (at: string, path: string) => {
@@ -39,13 +61,29 @@ export const createTreeFiles = (
     if (!Array.isArray(read)) {
       return read;
     }
-    const [one] = read;
-    return one && read.length === 1 && one.name === basename(path)
-      ? one.bytes
-      : problem(409, {
-          code: "place-path-folder",
-          detail: `${path} is a folder, not a file.`,
-        });
+    const one = oneOf(read, path);
+    return one instanceof ElysiaStatus ? one : one.bytes;
   };
-  return { file, files };
+  /**
+   * The one file `path` names in tree `at`, read a range at a time
+   * (media-parts.ts), on the machine it is on; a folder is refused.
+   */
+  const fileParts = async (at: string, path: string) => {
+    const place = await placed(at, path);
+    if (place instanceof ElysiaStatus) {
+      return place;
+    }
+    const admitted = await ctx.machineFiles.admit(place.reader, place.named);
+    if (admitted instanceof ElysiaStatus) {
+      return admitted;
+    }
+    const one = oneOf(admitted, path);
+    return one instanceof ElysiaStatus
+      ? one
+      : {
+          machineId: place.machineId,
+          read: ctx.machineFiles.parts(place.reader, one, path),
+        };
+  };
+  return { file, fileParts, files };
 };

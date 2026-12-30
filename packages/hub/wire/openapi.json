@@ -39841,6 +39841,16 @@
               }
             }
           },
+          "404": {
+            "description": "getApiWorkspacesByIdFile 404",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiWorkspacesByIdFile404"
+                }
+              }
+            }
+          },
           "409": {
             "description": "getApiWorkspacesByIdFile 409",
             "content": {
@@ -131767,6 +131777,42 @@
               "type"
             ]
           }
+        ]
+      },
+      "getApiWorkspacesByIdFile404": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "workspace-file-refused"
+            ]
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "status": {
+            "type": "number",
+            "enum": [
+              404
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "detail",
+          "status",
+          "title",
+          "type"
         ]
       },
       "getApiWorkspacesByIdFile409": {

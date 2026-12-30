@@ -94,7 +94,7 @@ import {
 } from "./office-edit";
 import { dropDeadRefLocks, dropLocks, holdsHistory } from "./own-repository";
 import { type AnyProblem, isProblem } from "./refusal";
-import { viewedFile } from "./viewed-file";
+import { servedAsIs, viewedFile } from "./viewed-file";
 
 /**
  * Where every project's folder lives: `projects/` beside the database, by
@@ -1822,7 +1822,7 @@ export const servedFile = (bytes: Blob, type: string) =>
       "default-src 'none'; style-src 'unsafe-inline'; sandbox",
   });
 
-/** The largest folder file the file viewer, an office edit or a delegate's inputs take; the raw route serves any size off the disk. */
+/** The largest folder file the hub reads to work on (the viewer's words or Office files, an office edit, a delegate's inputs, a past commit's copy); a file served as it is goes off the disk at any size. */
 // @limit measured: the largest file in 15 project folders is 2.1 MiB (build-box, 2026-11-26)
 const FOLDER_RAW_LIMIT = 256 * 1024 * 1024;
 
@@ -4398,7 +4398,13 @@ export const projectFolderRoutes = (
                   true
                 );
           }
-          const file = await folderFileRaw(params.id, path);
+          // Served off the disk as the viewer reads it, a range at a time
+          // for a clip: no size bounds a file served as it is.
+          const file = await folderFileRaw(
+            params.id,
+            path,
+            servedAsIs(path, true) ? Number.POSITIVE_INFINITY : FOLDER_RAW_LIMIT
+          );
           return file instanceof ElysiaStatus
             ? file
             : await viewedFile(

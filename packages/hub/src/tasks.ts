@@ -8259,9 +8259,12 @@ export const taskRoutes = (tasks: Tasks) =>
         }
         const extension = fileExtension(query.name);
         const media = MEDIA_TYPES[extension];
+        // Served off the disk as it is read, a range at a time for a clip:
+        // no size bounds it.
         const file = await folderFileRaw(
           params.id,
-          `${outputsFolder({ id: "", taskId: task.id })}/${query.name}`
+          `${outputsFolder({ id: "", taskId: task.id })}/${query.name}`,
+          Number.POSITIVE_INFINITY
         );
         if (file instanceof ElysiaStatus) {
           return file;

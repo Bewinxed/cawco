@@ -8,9 +8,10 @@ import { Elysia, ElysiaStatus, problem, t } from "elysia";
 import { addressOf } from "../client-address";
 import { hidden } from "../hidden";
 import type { HubContext } from "../hub-context";
-
+import { partUnreadProblem } from "../machine-answers";
+import { isUnread, mediaAnswer } from "../media-parts";
 import { createTreeFiles } from "../tree-files";
-import { viewedFile } from "../viewed-file";
+import { servedAsIs, viewedFile, viewedHeaders } from "../viewed-file";
 import { type WorkItemCallsDeps, workItemCalls } from "../work-item-calls";
 import { workItemOut, workspaceOut } from "../work-out";
 import { isHostFolder } from "../workspaces";
@@ -22,6 +23,7 @@ export const workspaceRoutes = (
     | "hubAuth"
     | "identities"
     | "lifetime"
+    | "machineFault"
     | "machineFiles"
     | "workspaceArchived"
     | "workspaceRetire"
@@ -106,6 +108,30 @@ export const workspaceRoutes = (
             });
           }
           server?.timeout(request, 0);
+          const view = query.view ?? false;
+          if (servedAsIs(query.path, view)) {
+            // As it is, off its machine a part at a time (media-parts.ts),
+            // as the browser reads it: a clip starts and seeks at any size.
+            const parts = await treeFiles.fileParts(params.id, query.path);
+            if (parts instanceof ElysiaStatus) {
+              return parts;
+            }
+            const headers: Record<string, string> = {};
+            viewedHeaders(query.path, headers);
+            const answer = await mediaAnswer(
+              parts.read,
+              request.headers.get("range"),
+              headers
+            );
+            return isUnread(answer)
+              ? partUnreadProblem(
+                  parts.machineId,
+                  answer,
+                  ctx.machineFault,
+                  "workspace-file-refused"
+                )
+              : answer;
+          }
           const bytes = await treeFiles.file(params.id, query.path);
           return Buffer.isBuffer(bytes)
             ? await viewedFile(
@@ -113,7 +139,7 @@ export const workspaceRoutes = (
                 query.path,
                 new Blob([new Uint8Array(bytes)]),
                 set.headers,
-                query.view ?? false
+                view
               )
             : bytes;
         }

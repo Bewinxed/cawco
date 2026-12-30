@@ -283,14 +283,14 @@ export const mediaAnswer = async (
   const { bytes, size, start } = first;
   const own = {
     ...headers,
-    "Content-Type": first.mediaType,
-    "Accept-Ranges": "bytes",
+    "content-type": first.mediaType,
+    "accept-ranges": "bytes",
   };
   if (asked && start >= size) {
     return asFile(
       new Response(null, {
         status: RANGE_NOT_SATISFIABLE,
-        headers: { ...own, "Content-Range": `bytes */${size}` },
+        headers: { ...own, "content-range": `bytes */${size}` },
       })
     );
   }
@@ -300,7 +300,7 @@ export const mediaAnswer = async (
         status: PARTIAL_CONTENT,
         headers: {
           ...own,
-          "Content-Range": `bytes ${start}-${start + bytes.byteLength - 1}/${size}`,
+          "content-range": `bytes ${start}-${start + bytes.byteLength - 1}/${size}`,
         },
       })
     );

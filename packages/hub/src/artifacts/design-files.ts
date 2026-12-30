@@ -17,8 +17,9 @@ import {
   inputBatches,
   type WorkspaceRef,
 } from "@cawco/core/workspace/controls";
-import { problem } from "elysia";
+import { ElysiaStatus, problem } from "elysia";
 import { type MachineCall, MachineProblem } from "../machine-answers";
+import type { ReadPart } from "../media-parts";
 import type { DesignFile } from "./design-folder";
 
 /** What reading a folder needs of the hub. */
@@ -115,16 +116,12 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
     reader: FolderReader,
     path: string
   ): Promise<{ bytes: Buffer; name: string }[] | FolderUnread> => {
+    const files = await admit(reader, path);
+    if (files instanceof ElysiaStatus) {
+      return files;
+    }
     const { machineId, reach } = placeOf(reader);
     try {
-      const admitted = await deps.call(machineId, CONTROL_INPUTS_ADMIT, [
-        [path],
-        ...reach,
-      ]);
-      if ("refused" in admitted) {
-        return unread(path, admitted.refused);
-      }
-      const { files } = admitted;
       const pieces = await readAll(machineId, reach, files);
       if (typeof pieces === "string") {
         return unread(path, pieces);
@@ -140,6 +137,65 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
       throw error;
     }
   };
+  /** What `path` names as `reader` reads it, admitted, no byte read: a file, or a folder's at any depth ({@link read}). Refused in words. */
+  const admit = async (
+    reader: FolderReader,
+    path: string
+  ): Promise<readonly InputNamed[] | FolderUnread> => {
+    const { machineId, reach } = placeOf(reader);
+    try {
+      const admitted = await deps.call(machineId, CONTROL_INPUTS_ADMIT, [
+        [path],
+        ...reach,
+      ]);
+      return "refused" in admitted
+        ? unread(path, admitted.refused)
+        : admitted.files;
+    } catch (error) {
+      if (error instanceof MachineProblem) {
+        return error.problem;
+      }
+      throw error;
+    }
+  };
+  /**
+   * Admitted file `file` read by `reader` a range at a time (media-parts.ts
+   * `ReadPart`), as the file named `name` is: each range admitted again as
+   * it is read, so a file no longer its admitted size is refused.
+   */
+  const parts =
+    (reader: FolderReader, file: InputNamed, name: string): ReadPart =>
+    async ({ start, end }) => {
+      const { machineId, reach } = placeOf(reader);
+      const at = Math.min(start, file.size);
+      const length = Math.min(end + 1, file.size) - at;
+      try {
+        const answer = await deps.call(machineId, CONTROL_INPUTS_READ, [
+          ...reach,
+          [{ from: file.from, at, length, size: file.size }],
+        ]);
+        if ("refused" in answer) {
+          return { refused: answer.refused };
+        }
+        return {
+          bytes: new Uint8Array(
+            Buffer.from(answer.contents[0] ?? "", "base64")
+          ),
+          mediaType: Bun.file(name).type || "application/octet-stream",
+          size: file.size,
+          start,
+        };
+      } catch (error) {
+        if (!(error instanceof MachineProblem)) {
+          throw error;
+        }
+        const { status, response } = error.problem;
+        if (status === 503) {
+          return "offline";
+        }
+        return status === 504 ? "timeout" : { refused: response.detail };
+      }
+    };
   /** Every file of folder `dir` as `reader` reads it ({@link read}), by its path from `dir`; refused in words. */
   const folder = async (reader: FolderReader, dir: string) => {
     const files = await read(reader, dir);
@@ -150,7 +206,7 @@ export const createDesignFiles = (deps: DesignFilesDeps) => {
         }))
       : files;
   };
-  return { folder, read };
+  return { admit, folder, parts, read };
 };
 
 /** What reads files off a machine ({@link createDesignFiles}): a folder whole, or what a path names. */
