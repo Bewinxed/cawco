@@ -47,8 +47,8 @@ import {
 } from "../source";
 import { autoImports } from "../vue-uses";
 import type { Merge } from "./merged";
-import { type MergerSource, mergerOf } from "./merger";
-import { exported, imported, type PackageExport } from "./modules";
+import { mergerOf } from "./merger";
+import { exported, imported } from "./modules";
 import { TuneProject } from "./project";
 import {
   type Binding,
@@ -69,6 +69,7 @@ import {
   callKindOf,
   describeExport,
   type MergeRule,
+  type PackageExport,
 } from "./tables";
 import {
   classKeysOf,
@@ -77,24 +78,16 @@ import {
   tagNameOf,
   tagPathAtOffset,
 } from "./tags";
+import type {
+  Choice,
+  Ctx,
+  Instance,
+  MergerSource,
+  Recipe,
+  Value,
+} from "./values";
 
 /* --- What a reach holds ---------------------------------------------------- */
-
-/** A branch taken at one choice point: the point's id and the branch. */
-export interface Choice {
-  branch: string;
-  /** Of an `a || b`: empty text leaves `a` out too. */
-  falsy?: boolean;
-  id: string;
-  /** How many branches the point has, where the walk lists them all. */
-  of?: number;
-  /** Whether it is the branch the point takes, where its test is a constant at this use ({@link Walk.taken}); absent where it isn't. */
-  taken?: boolean;
-  /** What a conditional tests, where that is one name: two on one name take the same branch. */
-  test?: string;
-  /** Of a prop and what stands where it is left out (its default, the other side of `a ?? b` and `a || b`): whether this is the one that stands in. Absent for any other choice. */
-  unpassed?: boolean;
-}
 
 /** One way the walk reached a literal. */
 export interface Route {
@@ -269,38 +262,8 @@ export interface Reach {
 
 /* --- The walk's state ------------------------------------------------------- */
 
-/** Where the walk stands: the scope an expression is read in, and the route so far. */
-export interface Ctx {
-  choices: Choice[];
-  depth: number;
-  /** Whether each `a && b` on the way holds ({@link Route}). */
-  held: boolean | null;
-  /** The calls into project functions and recipes on the way, so one function's conditional reached through two calls is two choices. */
-  instance: string;
-  merges: string[];
-  /** Inside an `a && b`'s `b` ({@link Route}). */
-  optional: boolean;
-  scope: Scope;
-  /** Read as a spread's object (`{...triggerData}`): a prop read now passes the object whose keys the tag takes, not a class. */
-  spread?: true;
-  /** The bindings and functions being followed, so a cycle stops. */
-  trail: string[];
-}
-
 /** A context read past a spread's object: what it reads now is read as any value is. */
 const withoutSpread = ({ spread: _, ...ctx }: Ctx): Ctx => ctx;
-
-/** A recipe defined by `tv(…)` or `cva(…)`. */
-interface Recipe {
-  /** The `tv(…)`/`cva(…)` call. */
-  call: Node;
-  ctx: Ctx;
-  identity: string;
-  /** The merger its classes go through; null for one that joins them. */
-  merger: MergerSource | null;
-  merges: boolean | null;
-  shape: "tv" | "cva";
-}
 
 /** One config object of a recipe: its fields, where its values are read, and whether it is `tv`'s. */
 interface Config {
@@ -308,30 +271,6 @@ interface Config {
   fields: Map<string, Node>;
   tv: boolean;
 }
-
-/** A recipe called with its props (`styles({ look })`), whose slots are then called. */
-interface Instance {
-  call: Node;
-  ctx: Ctx;
-  recipe: Recipe;
-}
-
-/** What an expression can evaluate to, as far as the walk follows it. */
-export type Value =
-  | { ctx: Ctx; node: Node }
-  /** A Svelte attribute's value: true, an expression tag, or text and expression tags. */
-  | { ctx: Ctx; parts: unknown }
-  | { ctx: Ctx; pkg: PackageExport }
-  /** A component's props as an object, less the keys taken out before it; `component` is its function (JSX), null for a Svelte file. */
-  | { component: Node | null; ctx: Ctx; props: string[] }
-  /** A rest parameter: the arguments it took. */
-  | { ctx: Ctx; list: Node[] }
-  /** One slot's function of a `tv` recipe's instance. */
-  | { ctx: Ctx; instance: Instance; slot: string }
-  /** A Svelte component (its file). */
-  | { ctx: Ctx; svelte: Code }
-  /** A module's namespace. */
-  | { ctx: Ctx; module: Code };
 
 /** What an expression is, where it is a constant at this use ({@link Walk.constantOf}). */
 interface Constant {

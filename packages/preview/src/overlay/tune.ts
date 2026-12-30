@@ -1402,7 +1402,7 @@ function unplacedIn(
       const { unsaid } = lineKeysAt(at, one.root);
       return unsaid.length > 0 && heldAt(at, one, reach).length === 0;
     }
-    default:
+    case "rule":
       return false;
   }
 }

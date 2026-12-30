@@ -172,7 +172,8 @@ function isOurs(known: Known, found: Exported): boolean | null {
       return known.bound.has(`${found.code.file}\0${found.name}`);
     case "unresolved":
       return null;
-    default:
+    case "module":
+    case "package":
       return false;
   }
 }
@@ -247,7 +248,10 @@ function handsBack(
   locals: ReadonlyMap<string, Local>
 ): boolean {
   const inner = bare(node);
-  switch (inner?.type) {
+  if (!inner) {
+    return false;
+  }
+  switch (inner.type) {
     case "Identifier": {
       const is = locals.get(nameOf(inner) ?? "");
       return is !== undefined && is !== "module";
@@ -585,7 +589,10 @@ function onlyNames(
   if (declarator && handsBack(nodeAt(declarator, "init"), locals)) {
     return true;
   }
-  switch (parent?.type) {
+  if (!parent) {
+    return false;
+  }
+  switch (parent.type) {
     case "ExportSpecifier":
     case "ExportDefaultDeclaration":
     case "FunctionDeclaration":

@@ -19,17 +19,7 @@ import { Effect, Option, Schema } from "effect";
 import { type Code, type Node, nameOf, nodeAt, nodesAt } from "../source";
 import { sourceText } from "../text";
 import { TuneProject } from "./project";
-import { callKindOf } from "./tables";
-
-/** A package's export: the package as it names itself, the subpath, the export's name. */
-export interface PackageExport {
-  /** The file of the installed package an import of it loads, absolute. */
-  file: string;
-  name: string;
-  package: string;
-  /** `.` for the package's main entry, else `./lite`, `./config`. */
-  subpath: string;
-}
+import { callKindOf, type PackageExport } from "./tables";
 
 /** What an imported name is. */
 export type Exported =

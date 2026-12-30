@@ -9,20 +9,8 @@
 import { Effect } from "effect";
 import { evaluated, type Follow, packageValue, UNREAD } from "./evaluate";
 import type { Merge } from "./merged";
-import type { PackageExport } from "./modules";
 import { TuneProject } from "./project";
-import type { Value } from "./walk";
-
-/** How a list goes through a merging export: passed to it; to what it makes of its configs; as a recipe's base, made by it or by the maker it makes; or first, its config after. */
-type How = "call" | "curried" | "made" | "tv" | "tv-made";
-
-/** A merging call as the project's source makes it. */
-export interface MergerSource {
-  /** What it is configured with, in the order it takes them; null for one left out. */
-  configs: readonly (Value | null)[];
-  how: How;
-  of: PackageExport;
-}
+import type { How, MergerSource } from "./values";
 
 type Fn = (...args: unknown[]) => unknown;
 /** Calls `made` where it is a function. */

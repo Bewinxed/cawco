@@ -22,9 +22,9 @@
  * inactive literal whose classes others supplied.
  */
 
+import type { Choice } from "./values";
 import {
   allHold,
-  type Choice,
   type Literal,
   type Open,
   type Passage,

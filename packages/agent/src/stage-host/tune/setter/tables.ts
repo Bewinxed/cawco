@@ -10,7 +10,15 @@
  * `dist/config.d.ts`), class-variance-authority 0.7, clsx 2, classnames 2.
  */
 
-import type { PackageExport } from "./modules";
+/** A package's export: the package as it names itself, the subpath, the export's name. */
+export interface PackageExport {
+  /** The file of the installed package an import of it loads, absolute. */
+  file: string;
+  name: string;
+  package: string;
+  /** `.` for the package's main entry, else `./lite`, `./config`. */
+  subpath: string;
+}
 
 /**
  * When a recipe or a configured function merges:

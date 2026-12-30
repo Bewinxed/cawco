@@ -17,11 +17,11 @@ import { runInNewContext } from "node:vm";
 import { Effect } from "effect";
 import { fromPromise } from "../../../rejected";
 import { childrenOf, type Node, nameOf, nodeAt, textOf } from "../source";
-import type { PackageExport } from "./modules";
 import type { TuneProject } from "./project";
 import { isFunction } from "./scope";
+import type { PackageExport } from "./tables";
 import { listAt } from "./tags";
-import type { Ctx, Value } from "./walk";
+import type { Ctx, Value } from "./values";
 
 /** An expression whose value can't be told from the source. */
 export const UNREAD = Symbol("unread");
