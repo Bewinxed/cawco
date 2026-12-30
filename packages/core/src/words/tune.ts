@@ -61,6 +61,9 @@ export const tuneWords = {
   /** An element a library draws inside a project component's own render (Base UI's `useRender`): its class is written in that component, which no tag of the project's draws. */
   drawnInRender: (component: string) =>
     `drawn by a library call inside \`${component}\`'s own render`,
+  /** A component given the element to draw (`asChild`, `render`), whose code doesn't show what classes it puts on it. */
+  mayClass: (component: string | null) =>
+    `${component ? quoted(component) : "the component that draws this element"} may add classes to it`,
   /** An Astro component's class read off its props: given at a use site, which Astro renders on the server and the page never names. */
   fromAstroProps:
     "the class comes from the props this component is given (`Astro.props`)",

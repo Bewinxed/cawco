@@ -206,8 +206,11 @@ import {
   sameComponent,
   snippetPlaces,
   stampOf,
+  unlinedAskedOf,
   usesTold,
   vueRootOf,
+  wrapsOf,
+  wrapsUntold,
   writerOf,
 } from "./tune-choose";
 import { type ClassTest, turnedTests } from "./tune-class-text";
@@ -514,6 +517,7 @@ const holderOf = (el: Element): TuneHolder | null => {
     ? {
         stamp,
         calls: callsOf(el),
+        wraps: wrapsOf(el),
         classes: [...el.classList],
         name: nameOf(el),
       }
@@ -1018,6 +1022,9 @@ class LineKeys {
   readonly root: string;
   private readonly at: Element;
   private besides: readonly string[] | null = null;
+  /** Whether the components round it are told. */
+  private wrapped: boolean | null = null;
+  private wraps: ReadonlySet<string> | null = null;
   private used: {
     all: readonly string[];
     bare: ReadonlyMap<string, string>;
@@ -1072,6 +1079,23 @@ class LineKeys {
   usedAt(key: string): boolean {
     const written = (this.own === null ? 0 : 1) + this.places.length;
     return this.uses().all.includes(key, written);
+  }
+
+  /** Whether the component used at `key`, or one drawn from there, is round it (core `TuneWrap`). */
+  wrappedAt(key: string): boolean {
+    this.wraps ??= new Set(
+      (wrapsOf(this.at) ?? []).flatMap(({ calls, stamp }) => [
+        keyOf(stamp, this.root),
+        ...calls.map((call) => callKey(call, this.root)),
+      ])
+    );
+    return this.wraps.has(key);
+  }
+
+  /** Whether one may be, as far as the page says: which stand round it may not be told ({@link wrapsUntold}). */
+  mayBeWrappedAt(key: string): boolean {
+    this.wrapped ??= !wrapsUntold(this.at);
+    return !this.wrapped || this.wrappedAt(key);
   }
 
   /** The components it stands in whose use sites nothing says ({@link callsPast}). */
@@ -1142,6 +1166,40 @@ const useAt = (
   const call = callsOf(one.el).find((each) => callKey(each, one.root) === key);
   return call && { by: writerOf(one.el, call), call };
 };
+
+/** The places a reach names its elements by; a rule names none. */
+const placesNamed = (reach: TuneReachRule): readonly TuneStamp[] => {
+  switch (reach.kind) {
+    case "stamp":
+      return [reach.stamp];
+    case "call":
+      return [reach.call];
+    case "stamps":
+      return reach.stamps;
+    case "rule":
+      return [];
+  }
+};
+
+/** Whether a component used at one of a reach's places is round `at` ({@link LineKeys.wrappedAt}). */
+const wrappedIn = (
+  at: Element,
+  { root }: { root: string },
+  reach: TuneReachRule
+): boolean =>
+  placesNamed(reach).some((place) =>
+    lineKeysAt(at, root).wrappedAt(placeKeyOf(place, root).key)
+  );
+
+/** Whether one may be, and may put the class given there on it: the host says ({@link TuneTakesAsk}). */
+const mayBeWrappedIn = (
+  at: Element,
+  { root }: { root: string },
+  reach: TuneReachRule
+): boolean =>
+  placesNamed(reach).some((place) =>
+    lineKeysAt(at, root).mayBeWrappedAt(placeKeyOf(place, root).key)
+  );
 
 /** Whether `at` stands drawn from the use site at `place`: one of its own use sites', or, where the chosen element's Vue use site in that file has no line, that one, by its file and its component's (another component used there draws none of it). Null where it stands in the component used there, by the one that uses it there, and nothing says at which of that one's places. */
 const drawnAtUse = (
@@ -1216,8 +1274,10 @@ function atStamps(
   }
   const { all: keys, unsaid } = lineKeysAt(at, one.root);
   if (!stamps.some((each) => holdsPlace(keys, one, each))) {
-    // One that shows the literal may be given it at a use site nothing says.
-    return carries && unsaid.length > 0 ? null : false;
+    // One that shows the literal may be given it at a use site nothing says; one a component used there is round, by that one.
+    return (carries && unsaid.length > 0) || mayBeWrappedIn(at, one, reach)
+      ? null
+      : false;
   }
   const excepted = except.some(
     ({ any, stamp }) =>
@@ -1482,7 +1542,8 @@ const showsLiteral = (
 /**
  * Whether `at`, drawn at another line than the chosen element's, may take
  * the use site's literal all the same: it shows it ({@link showsLiteral}),
- * and stands drawn from that use site. A component the use site may draw
+ * and stands drawn from that use site, or with its component round it
+ * ({@link mayBeWrappedIn}). A component the use site may draw
  * any of (`<Mark class="…">`, each harness's logo its own component) gives
  * the literal to its own element, and a component may hand it to several of
  * its own; but one of them may carry the same classes of its own literal.
@@ -1494,7 +1555,8 @@ const mayTakeLiteral = (
   one: { el: Element; root: string },
   reach: Extract<TuneReachRule, { kind: "call" }>
 ): boolean =>
-  showsLiteral(at, one, reach) && drawnAtUse(at, one, reach.call) !== false;
+  showsLiteral(at, one, reach) &&
+  (drawnAtUse(at, one, reach.call) !== false || mayBeWrappedIn(at, one, reach));
 
 /**
  * `selector`'s elements by the line each is written on ({@link Lined}),
@@ -4323,6 +4385,11 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  unlinedAskedOf(async (unlined) => {
+    const answer = await traceOf({ ...NO_ELEMENT, unlined: [...unlined] });
+    return "code" in answer ? [] : (answer.unlined ?? []);
+  });
+
   /** The newest pick: an older one still between tasks answers nothing. */
   let reads = 0;
   /** The element chosen last: a double-click inside it steps in. */
@@ -6006,6 +6073,7 @@ export function startTune(deps: TuneDeps) {
       tuneAsk: {
         stamp,
         calls: callsOf(el),
+        wraps: wrapsOf(el),
         tag: el.localName,
         classes: [...el.classList],
         attributeClasses: svelteClasses(el) ?? reactClasses(el),
@@ -6111,10 +6179,23 @@ export function startTune(deps: TuneDeps) {
     link: number
   ): Element =>
     source.preview.kind === "utilities" || source.preview.kind === "inline"
-      ? (chainOf(one.el).find((at) =>
-          inReach(one, part, source.reach, link, at)
-        ) ?? one.el)
+      ? (takerIn(one, part, source.reach, link) ?? one.el)
       : one.el;
+
+  /** The element of the chosen one's chain that takes a write of `reach`: the first the page tells does; else the first a component used there is round, which the host traced the write from. */
+  const takerIn = (
+    one: Chosen,
+    part: ChosenPart,
+    reach: TuneReachRule,
+    link: number,
+    chain: readonly Element[] = chainOf(one.el)
+  ): Element | undefined => {
+    const takes = (at: Element) => inReach(one, part, reach, link, at);
+    return (
+      chain.find((at) => takes(at)) ??
+      chain.find((at) => wrappedIn(at, one, reach) && takes(at) === null)
+    );
+  };
 
   /**
    * Whether `at` is one of the elements a reach rule moves: drawn at its
@@ -6122,9 +6203,10 @@ export function startTune(deps: TuneDeps) {
    * at one of its lines, or matched by its rule. Null for one the page
    * can't tell: at its line without the literal's classes, where the write
    * adds a class of its own (core `ADDED`: the literal isn't on it, or a
-   * merge dropped its class and will keep the added one); or drawn from its
+   * merge dropped its class and will keep the added one); drawn from its
    * call site at another line, with the literal's classes
-   * ({@link mayTakeLiteral}).
+   * ({@link mayTakeLiteral}); or with a component used there round it
+   * ({@link mayBeWrappedIn}).
    */
   const inReach = (
     one: Chosen,
@@ -6139,6 +6221,9 @@ export function startTune(deps: TuneDeps) {
         const { key } = placeKeyOf(reach.stamp, root);
         if (lineKeysAt(at, root).writtenAt(key)) {
           return carriesLiteral(at, reach);
+        }
+        if (mayBeWrappedIn(at, one, reach)) {
+          return carriesLiteral(at, reach) === false ? false : null;
         }
         // One of the same component whose line React no longer names may be drawn there too.
         return lineUntold(at) && sameComponent(at, one.el) ? null : false;
@@ -6249,10 +6334,12 @@ export function startTune(deps: TuneDeps) {
     }
     const found: Element[] = [];
     const others: Element[] = [];
+    const taker =
+      reach.kind === "rule" ? undefined : takerIn(one, part, reach, link);
     try {
       let tested = 0;
       for (const el of yield* candidatesSteps(one.el, reach, selector)) {
-        const moves = inReach(one, part, reach, link, el);
+        const moves = el === taker || inReach(one, part, reach, link, el);
         if (moves !== false) {
           (moves ? found : others).push(el);
         }
@@ -6651,7 +6738,7 @@ export function startTune(deps: TuneDeps) {
     const onElement =
       source.preview.kind === "utilities" || source.preview.kind === "inline";
     const target = onElement
-      ? (chain.find((at) => inReach(one, part, source.reach, link, at)) ?? null)
+      ? (takerIn(one, part, source.reach, link, chain) ?? null)
       : one.el;
     if (!target) {
       return { onElement, refusal: unreachedWords(one, source.reach), target };
@@ -6860,10 +6947,11 @@ export function startTune(deps: TuneDeps) {
       const own = candidatesOf(one, part, rule, part.traced?.link ?? 0);
       const literal = rule.kind === "call" ? literalSelector(one.el, rule) : "";
       if (own) {
-        selectors.set(
-          own,
-          selectors.get(own) === true || rule.kind !== "stamp"
-        );
+        // What is drawn by a line no stamp marks (a component's tag) is told by its fibers too.
+        const marked =
+          rule.kind === "stamp" &&
+          one.stamped.has(placeKeyOf(rule.stamp, one.root).key);
+        selectors.set(own, selectors.get(own) === true || !marked);
       }
       if (literal) {
         selectors.set(literal, true);
@@ -7842,6 +7930,7 @@ export function startTune(deps: TuneDeps) {
           attributeClasses: svelteClasses(el) ?? reactClasses(el),
           calls,
           classes: [...el.classList],
+          wraps: wrapsOf(el),
           stamp,
         };
         const key = JSON.stringify(walked);
@@ -7926,7 +8015,12 @@ export function startTune(deps: TuneDeps) {
     const drawn: Element[] = [];
     const unsaid: Element[] = [];
     for (const [index, el] of els.entries()) {
-      const at = isRootAt(el, one, call) || drawnAtUse(el, one, call);
+      const at =
+        isRootAt(el, one, call) ||
+        lineKeysAt(el, one.root).mayBeWrappedAt(
+          placeKeyOf(call, one.root).key
+        ) ||
+        drawnAtUse(el, one, call);
       if (at !== false) {
         (at ? drawn : unsaid).push(el);
       }
@@ -7959,7 +8053,7 @@ export function startTune(deps: TuneDeps) {
    * page can't tell: what may take it by what it shows ({@link MayReach}),
    * and, of a class added at a use site, everything drawn there
    * ({@link drawnByUse}). Those the host names take it, one it can't say of
-   * is still to tell. Of a default's class, one the
+   * is still to tell. Of a default's class, and of one taken out, one the
    * host says was passed its own doesn't move. `falls` counts those a deletion
    * brings another class back on that a merge had dropped, which the page
    * can't name.
@@ -7981,10 +8075,13 @@ export function startTune(deps: TuneDeps) {
     const use = source?.reach.kind === "call" ? source.reach : null;
     // A class an ancestor carries for its rule moves what is under that one ({@link borneSteps}).
     const adds = !borne && (use?.adds === true || use?.added !== undefined);
-    // Those that carry a default's classes, which their own use may have passed them; and those of the use a class is added at, where a merge may drop it for a class of theirs.
+    // Those that carry a default's classes, or one that is taken out, which their own use may have passed them; and those of the use a class is added at, where a merge may drop it for a class of theirs.
     const rules = source ? [source.reach] : (removal?.reach ?? []);
     const doubted =
-      !borne && (use?.adds === true || rules.some(standsIn))
+      !borne &&
+      (use?.adds === true ||
+        removal?.gone !== undefined ||
+        rules.some(standsIn))
         ? reach.filter((el) => el !== one.el)
         : [];
     const had = new Set([...reach, ...may.els]);
@@ -8200,6 +8297,13 @@ export function startTune(deps: TuneDeps) {
     const said = offers.map(([key, why]) => {
       const had = one.demoted.get(key) === why;
       one.demoted.set(key, why);
+      // Who it moves was found while it was a write: the agent's is drawn on the element alone ({@link reachSteps}).
+      for (const reached of [...one.reaches.keys()]) {
+        if (reached === key || reached.startsWith(`${key}:`)) {
+          one.reaches.delete(reached);
+          one.mayReach.delete(reached);
+        }
+      }
       return had;
     });
     if (said.includes(false)) {
@@ -10021,8 +10125,13 @@ export function startTune(deps: TuneDeps) {
     const roots = new Map<Element, Set<string>>();
     for (const change of changes) {
       const inherited = setLonghands(change).filter(inheritsLonghand);
+      const gate = one.gates.get(changeKeyOf(partAtOf(one, change), change));
+      // Not the chosen one where it takes the value from one of them: it inherits as any other does.
+      const drawn = new Set(gate?.drawn);
       const els = inherited.length > 0 ? keptOn(one, change) : [];
-      for (const el of els.filter((each) => frame.contains(each))) {
+      for (const el of els.filter(
+        (each) => drawn.has(each) && frame.contains(each)
+      )) {
         roots.set(el, new Set([...(roots.get(el) ?? []), ...inherited]));
       }
     }

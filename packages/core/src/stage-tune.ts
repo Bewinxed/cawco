@@ -307,10 +307,25 @@ const CALL = object({
 });
 export type TuneCall = InferOutput<typeof CALL>;
 
-/** The element a declaration stands on when the value inherits from it (a colour, a type size, a variable): its stamp, call sites, classes and the name a person reads. */
+/**
+ * A component that draws an element, between it and the element it stands
+ * in, by the tag that uses it in the project and the use sites above that
+ * one, innermost first.
+ * Its code writes the element, or it was given it to draw (`<Slot>` of
+ * `const Comp = asChild ? Slot : "button"`, Base UI's `render`) and may put
+ * the class its tag gives it on it: which, the host tells (agent
+ * setter/setters.ts `slotOf`).
+ */
+const WRAP = object({ calls: array(CALL), stamp: STAMP });
+export type TuneWrap = InferOutput<typeof WRAP>;
+/** An element's, innermost first; absent where the page can't tell. */
+const WRAPS = optional(array(WRAP));
+
+/** The element a declaration stands on when the value inherits from it (a colour, a type size, a variable): its stamp, call sites, the components round it, classes and the name a person reads. */
 const HOLDER = object({
   stamp: STAMP,
   calls: array(CALL),
+  wraps: WRAPS,
   classes: array(string()),
   name: string(),
 });
@@ -389,11 +404,12 @@ export type TuneOrderAsk = InferOutput<typeof ORDERS>;
 const TURNED = object({ by: string(), over: string() });
 export type TuneTurned = InferOutput<typeof TURNED>;
 
-/** An element as the host walks its class: its place, its use sites, its classes, and those its attribute gave (null where they can't be read apart). */
+/** An element as the host walks its class: its place, its use sites, the components round it, its classes, and those its attribute gave (null where they can't be read apart). */
 const WALKED = object({
   attributeClasses: nullable(array(string())),
   calls: array(CALL),
   classes: array(string()),
+  wraps: WRAPS,
   stamp: STAMP,
 });
 /**
@@ -405,6 +421,24 @@ const WALKED = object({
  */
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
+
+/**
+ * An element whose line the page's browser didn't keep, asked where it is
+ * written: WebKit leaves no frame of a function that returns a call, so
+ * `return <Comp />` and `(row) => <Row />` say no line of what they make.
+ * The component that made it, by its use sites (`calls`, innermost first),
+ * or, where a callback did, the call it was handed to (`at`); and what was
+ * made: an element, by its `tag`, or a component, by its `name` (`tag`
+ * null). The answer is the trace's `unlined`, and nothing else is traced:
+ * the place of its tag, or a package's file at line 0 where that made it.
+ */
+const UNLINED = object({
+  at: nullable(STAMP),
+  calls: array(CALL),
+  name: string(),
+  tag: nullable(string()),
+});
+export type TuneUnlined = InferOutput<typeof UNLINED>;
 
 /**
  * What the page asks of a write that adds a class: how it stands, in the
@@ -469,6 +503,7 @@ export type TuneMoved = InferOutput<typeof MOVED>;
 const ASK = object({
   stamp: STAMP,
   calls: array(CALL),
+  wraps: WRAPS,
   /** The element's tag, lower case. */
   tag: string(),
   /** Its classes as the page has them. */
@@ -502,6 +537,8 @@ const ASK = object({
   since: optional(SINCE),
   /** The sheets of CSS Modules, as the page names each, whose classes' names are asked for as they are served now, in place of a trace: a bundler may name them by the module's text. The answer is the trace's `modules`. */
   modules: optional(array(string())),
+  /** Elements whose line the page's browser didn't keep, asked where each is written, in place of a trace ({@link UNLINED}). */
+  unlined: optional(array(UNLINED)),
   /** The source of each file its places name that is no file on disk, by that name: a module a plugin of the page's server makes ({@link isMadeModule}), where the map the page is served it with holds it. */
   sources: optional(record(string(), string())),
   /** When the page loaded, ms since the epoch: a place read off React's fibers predates any edit of its file since (React keeps a reused fiber's first stack, and a server component's edit sends the page no word). */
@@ -994,6 +1031,8 @@ const TRACED = object({
   elsewhere: optional(array(nullable(string()))),
   /** By the sheet the page names each by, the CSS Modules among its rules: each class it serves, and the one its file writes. */
   modules: optional(record(string(), record(string(), string()))),
+  /** For an ask of `unlined`: where each of its elements is written; null for one no tag alone can be. */
+  unlined: optional(array(nullable(STAMP))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),
   /**

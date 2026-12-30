@@ -1,9 +1,11 @@
 /**
  * Where a React element is written, read at run time off its fiber: its own
- * place (the opening tag of the host element) and its use sites (each
- * component it stands in, where that component is used, innermost first),
- * on any React and bundler, for an element no stamp places (a project's own
- * dev server, Next 15, a library's root).
+ * place (the opening tag of the host element), its use sites (each
+ * component it stands in, where that component is used, innermost first)
+ * and the components round it (each between it and the element it stands
+ * in, which may have been given it to draw, as Radix's Slot is), on any
+ * React and bundler, for an element no stamp places (a project's own dev
+ * server, Next 15, a library's root).
  *
  * Read with bippy (`bippy/source`, MIT) and only by its exact reads (Tune
  * plan v3 §1.2, Phase 0 check C4):
@@ -47,6 +49,12 @@
  * ({@link likeOf}); else its place isn't known, and a use site without one
  * ends what is known of the way out: the next is another component's.
  *
+ * WebKit keeps no frame of a function that returns a call, as ES2015 has it
+ * run one in that function's place: `return <Comp />` leaves a stack that
+ * says no place, and `rows.map((row) => <Row />)` one that says where the
+ * `map` is called. The host, which reads the code, says which tag that is
+ * ({@link Unlined}), by the component that ran or the call.
+ *
  * Each module's map is fetched once and kept until that module's hot
  * update; a read waits at most {@link PLACE_DEADLINE_MS} for its maps and
  * Next's answers, and is no place past it (a later read finds the map kept).
@@ -89,6 +97,12 @@ interface ReactUnsaid {
   depth: number;
 }
 
+/** A component round an element, by the tag that uses it, and the use sites above that one, innermost first. */
+interface ReactWrap {
+  place: ReactUse;
+  uses: ReactUse[];
+}
+
 /** An element's places as read now: its own (none where React keeps none), and the use sites above it, innermost first, as far out as each has a place: the next one out is another component's. */
 interface ReactPlaces {
   /** The innermost component it stands in, by name, whether or not a place is known. */
@@ -101,6 +115,8 @@ interface ReactPlaces {
   /** One with no place, and one of code hot-updated since, which `uses` names by its old place. */
   unsaid: ReactUnsaid[];
   uses: ReactUse[];
+  /** The components round it, innermost first; null where the place of one isn't known. */
+  wraps: ReactWrap[] | null;
 }
 
 /**
@@ -177,6 +193,22 @@ const swapped = (fiber: Fiber): boolean => {
       : made;
   return code !== undefined && code !== null && code !== fiber.type;
 };
+
+/** React's tags of the fibers that run a component's code: a function's, a class's, a `forwardRef`'s, a `memo`'s. */
+const COMPONENTS: ReadonlySet<number> = new Set([0, 1, 11, 14, SIMPLE_MEMO]);
+/** React's tags of the fibers an element stands in: a root, a portal, and a host element's, a hoisted and a page's own (`<html>`) among them. */
+const HOLDERS: ReadonlySet<number> = new Set([3, 4, 5, 26, 27]);
+
+/** The components round `fiber`'s element: those between it and the element it stands in, innermost first. */
+function roundOf(fiber: Fiber): Fiber[] {
+  const out: Fiber[] = [];
+  for (let at = fiber.return; at && !HOLDERS.has(at.tag); at = at.return) {
+    if (COMPONENTS.has(at.tag)) {
+      out.push(at);
+    }
+  }
+  return out;
+}
 
 /** React's mark of a `lazy` type: a client component a server component renders is one. */
 const LAZY = Symbol.for("react.lazy");
@@ -278,6 +310,8 @@ function elementOf(fiber: Fiber, parent: Fiber | undefined): Made | null {
 
 /** A frame as a dev server's stack names it: its script's address, line and column, 1-based. */
 interface Frame {
+  /** Set where it is the call a callback was handed to, whose own frame the browser kept none of ({@link TAIL_CALLS}). */
+  callback?: true;
   column: number;
   line: number;
   url: string;
@@ -330,18 +364,73 @@ const frameOf = (frame: StackFrame | undefined): Frame | null =>
       }
     : null;
 
+/** Whether this browser runs a call a function returns in that function's place, with no frame of it (JavaScriptCore alone does): read off a stack of its own. */
+const TAIL_CALLS = (() => {
+  const thrown = () => new Error("tail").stack ?? "";
+  const returnsIt = () => thrown();
+  return !returnsIt().includes("returnsIt");
+})();
+/** A frame of the browser's own code, first in a stack: what it called left no frame. */
+const NATIVE_FIRST = /^[^\n]*\[native code\]/u;
+/** React's mark of a stack captured inside a render. */
+const RENDERED = /react[-_]stack[-_]bottom[-_]frame/u;
+
+/** What a stack says of where an element was created: its frame, and that as text ({@link frameSaid}). */
+interface Created {
+  frame: Frame | null;
+  said: string;
+}
+/** Each stack's, read once: every look at an element asks for its own and each of its use sites'. */
+const created = new WeakMap<object, Created>();
+
 /**
  * Where an element was created: the first frame of its stack past React's
  * own JSX call, where React marked the stack as made inside a render (a
  * fiber's `_debugStack`, a server component's `debugStack`, replayed in the
  * page with the same frames); none otherwise.
  */
-const creationFrame = (stack: unknown): Frame | null =>
-  frameOf(
-    parseStack(formatOwnerStack(stackText(stack))).find(
-      (frame) => frame.fileName
-    )
-  );
+function createdAt(stack: unknown): Created {
+  const key = typeof stack === "object" ? stack : null;
+  const kept = key && created.get(key);
+  if (kept) {
+    return kept;
+  }
+  const text = formatOwnerStack(stackText(stack));
+  const first = frameOf(parseStack(text).find((one) => one.fileName));
+  const frame: Frame | null =
+    first && TAIL_CALLS && NATIVE_FIRST.test(text)
+      ? { ...first, callback: true }
+      : first;
+  const read = {
+    frame,
+    said: frame ? `${frame.url}:${frame.line}:${frame.column}` : "",
+  };
+  if (key) {
+    created.set(key, read);
+  }
+  return read;
+}
+const creationFrame = (stack: unknown): Frame | null => createdAt(stack).frame;
+/** Where the code a stack was captured in creates its element, as text: the module by its address, its version with it, and the place in it. Empty for a stack that says none. */
+const frameSaid = (stack: unknown): string => createdAt(stack).said;
+
+/** Whether `stack` says no place because the component that made the element returned it ({@link TAIL_CALLS}). */
+const returnedIt = (stack: unknown): boolean =>
+  TAIL_CALLS &&
+  RENDERED.test(stackText(stack)) &&
+  creationFrame(stack) === null;
+
+/** An element or a component's use the browser kept no line of, as the host is asked where it is written (core stage-tune `TuneUnlined`): by the use sites of the component that made it, or by the call whose callback did. */
+interface Unlined {
+  at: ReactPlace | null;
+  calls: ReactUse[];
+  name: string;
+  tag: string | null;
+}
+/** Where each of some is written; null for one that can't be told. */
+export type AskUnlined = (
+  asked: readonly Unlined[]
+) => Promise<readonly (ReactPlace | null)[]>;
 
 /**
  * The base a Vite dev server serves the project under (`base`, `/` by
@@ -609,6 +698,30 @@ const fromNext = (frame: Frame): Promise<Placed> =>
     asking.push({ frame, done });
   });
 
+/** Asks for unlined elements, those of one task together. */
+function unlinedTogether(
+  ask: () => AskUnlined | null
+): (one: Unlined) => Promise<Placed> {
+  let waiting: { done: (place: Placed) => void; one: Unlined }[] = [];
+  const send = async () => {
+    const sent = waiting;
+    waiting = [];
+    const told = await Promise.resolve(
+      ask()?.(sent.map(({ one }) => one))
+    ).catch(() => undefined);
+    for (const [at, { done }] of sent.entries()) {
+      done(told?.[at] ?? null);
+    }
+  };
+  return (one) =>
+    new Promise((done) => {
+      if (waiting.length === 0) {
+        queueMicrotask(send);
+      }
+      waiting.push({ done, one });
+    });
+}
+
 /** Where a frame is written: through its module's map, or Next's endpoint; none for any other. */
 const placeOfFrame = (
   frame: Frame | null,
@@ -716,24 +829,6 @@ const nameAbove = (fiber: Fiber): string | undefined =>
   ownersOf(fiber)
     .map(nameOf)
     .find((name) => name !== undefined);
-
-const framesSaid = new WeakMap<object, string>();
-/** Where the code a stack was captured in creates its element, as text: the module by its address, its version with it, and the place in it. Empty for a stack that says none. */
-const frameSaid = (stack: unknown): string => {
-  if (!stack) {
-    return "";
-  }
-  const kept = typeof stack === "object" ? framesSaid.get(stack) : undefined;
-  if (kept !== undefined) {
-    return kept;
-  }
-  const frame = creationFrame(stack);
-  const said = frame ? `${frame.url}:${frame.line}:${frame.column}` : "";
-  if (typeof stack === "object") {
-    framesSaid.set(stack, said);
-  }
-  return said;
-};
 
 /** A stack that says where an element was made, and whether by the code the page runs now ({@link ReactUse.current}). */
 interface Told {
@@ -920,9 +1015,15 @@ type Read = Placed | "pending";
  */
 export function reactPlaces(
   arrived: () => void,
-  followed: ReadonlyMap<string, ReactPlace> = new Map()
+  followed: ReadonlyMap<string, ReactPlace> = new Map(),
+  /** Where unlined elements are written as asked so far, each by what was asked ({@link Unlined}), and who is asked. */
+  unlined: { ask: AskUnlined | null; told: Map<string, Read> } = {
+    ask: null,
+    told: new Map(),
+  }
 ): (el: Element) => ReactPlaces | "pending" | null {
   const reads = new WeakMap<object, Read>();
+  const askUnlined = unlinedTogether(() => unlined.ask);
   /** Each place found, by the frame that names it. */
   const byFrame = new Map<string, ReactPlace>();
   let telling = false;
@@ -974,12 +1075,64 @@ export function reactPlaces(
     }, PLACE_DEADLINE_MS);
     return "pending";
   };
+  /** Where an unlined element is written, asked once of all that are asked alike. What a package's code made is that package's, its file the place. */
+  const unlinedRead = (one: Unlined): Read => {
+    const { file } = one.at ?? one.calls[0] ?? { file: "" };
+    if (LIBRARY_URL.test(file)) {
+      return { column: 0, file, line: 0 };
+    }
+    const key = JSON.stringify(one);
+    const kept = unlined.told.get(key);
+    if (kept !== undefined || !unlined.ask) {
+      return kept ?? null;
+    }
+    unlined.told.set(key, "pending");
+    askUnlined(one).then((place) => {
+      unlined.told.set(key, place);
+      ended();
+    });
+    return "pending";
+  };
+  /** The place of `holder`, which the component that made it returned ({@link returnedIt}): by that one's own use sites. */
+  const returnedBy = (holder: Fiber, placed: PlacedBy): Read => {
+    const used = usesFrom(ownersOf(holder), placed);
+    if (used === "pending") {
+      return used;
+    }
+    return used.uses.length > 0
+      ? unlinedRead({ at: null, calls: used.uses, ...madeAs(holder) })
+      : null;
+  };
+  /** The place of `holder` by `stack`; where that says the call a callback was handed to ({@link Frame.callback}), of the tag the callback returned. */
+  const placeBy = (holder: Fiber, stack: unknown): Read => {
+    const at = readOf(holder, stack);
+    return at && typeof at !== "string" && creationFrame(stack)?.callback
+      ? unlinedRead({ at, calls: [], ...madeAs(holder) })
+      : at;
+  };
+  /** The place of `holder` by what says it by the code that stands (`told`, {@link toldBy}): where nothing does, by the component that returned it, else its old one. */
+  const placeTold = (
+    holder: Fiber,
+    told: ReturnType<typeof toldBy>,
+    placed: PlacedBy
+  ): ReturnType<PlacedBy> => {
+    if (told === "library") {
+      return { current: false, place: told, told: true };
+    }
+    if (told === null && returnedIt(holder._debugStack)) {
+      const place = returnedBy(holder, placed);
+      return { current: true, place, told: place !== null };
+    }
+    return {
+      current: told?.current ?? false,
+      place: placeBy(holder, told?.stack ?? holder._debugStack),
+      told: told !== null,
+    };
+  };
   /** The places of `el`'s holders: each by the stack that says it by the code that stands ({@link toldBy}); its old one, not `told`, where nothing does. */
   const placedFor = (el: Element) => {
     let standing: Fiber[] | null = null;
-    return (
-      holder: Fiber | ServerComponent
-    ): { current: boolean; place: Read; told: boolean } => {
+    const placed: PlacedBy = (holder) => {
       if (!isFiber(holder)) {
         const place = readOf(holder, holder.debugStack);
         return { current: false, place, told: true };
@@ -992,20 +1145,13 @@ export function reactPlaces(
         return { current: false, place: "library", told: true };
       }
       if (!stale(holder) && frameSaid(holder._debugStack)) {
-        const place = readOf(holder, holder._debugStack);
+        const place = placeBy(holder, holder._debugStack);
         return { current: false, place, told: true };
       }
       standing ??= standingFrom(el);
-      const told = toldBy(holder, standing);
-      if (told === "library") {
-        return { current: false, place: told, told: true };
-      }
-      return {
-        current: told?.current ?? false,
-        place: readOf(holder, told?.stack ?? holder._debugStack),
-        told: told !== null,
-      };
+      return placeTold(holder, toldBy(holder, standing), placed);
     };
+    return placed;
   };
   return (el) => {
     const fiber = fiberOf(el);
@@ -1017,38 +1163,111 @@ export function reactPlaces(
     const kept = told ? undefined : followed.get(frameSaid(fiber._debugStack));
     const own = told ? place : (kept ?? null);
     const component = nameAbove(fiber);
-    // A use site in code hot-updated since that nothing says the place of now is named by its old one: left out here, it would pass the next one for it.
-    const holders = ownersOf(fiber).map((owner, at, all) => ({
-      by: at + 1 < all.length ? (nameOf(all[at + 1]) ?? NAMELESS) : "",
-      component: nameOf(owner) ?? NAMELESS,
-      /** Made outside any component, as a root's is: React says no place of it, and none is above it. */
-      root: ownerOf(owner) === null,
-      ...placed(owner),
-    }));
-    if (own === "pending" || holders.some((one) => one.place === "pending")) {
+    const used = usesFrom(ownersOf(fiber), placed);
+    const wraps = wrapsOf(fiber, placed);
+    if (own === "pending" || used === "pending" || wraps === "pending") {
       return "pending";
     }
-    const found = holders.filter(
-      (one) => one.place !== "library" && !(one.root && one.place === null)
-    );
-    const cut = found.findIndex((one) => one.place === null);
-    const placedIn = (some: typeof found): ReactUse[] =>
-      some.flatMap(({ by, component: name, current: now, place: at }) =>
-        at && typeof at !== "string"
-          ? [{ ...at, by, component: name, current: now }]
-          : []
-      );
     return {
+      ...used,
       current: current || kept !== undefined,
       own: own === "library" ? null : own,
-      past: cut < 0 ? [] : placedIn(found.slice(cut)),
-      unsaid: found.flatMap((one, depth) =>
-        one.told ? [] : [{ by: one.by, component: one.component, depth }]
-      ),
-      uses: placedIn(cut < 0 ? found : found.slice(0, cut)),
+      wraps,
       ...(component ? { component } : {}),
     };
   };
+}
+
+/** What a holder's element is, as an unlined one is asked of: a host element's tag, or a component's name. */
+const madeAs = (holder: Fiber): Pick<Unlined, "name" | "tag"> =>
+  typeof holder.type === "string"
+    ? { name: "", tag: holder.type }
+    : { name: nameOf(holder) ?? "", tag: null };
+
+/** A component's name as a use site's is said; empty for none. */
+const nameIn = (holder: Fiber | ServerComponent | undefined): string =>
+  holder ? (nameOf(holder) ?? NAMELESS) : "";
+
+/** Reads a holder's place, by the stack that says it (`told`: by the code that stands). */
+type PlacedBy = (holder: Fiber | ServerComponent) => {
+  current: boolean;
+  place: Read;
+  told: boolean;
+};
+
+/** The use sites of components `owners`, innermost first, as far out as each has a place ({@link ReactPlaces}). */
+function usesFrom(
+  owners: readonly (Fiber | ServerComponent)[],
+  placed: PlacedBy
+): Pick<ReactPlaces, "past" | "unsaid" | "uses"> | "pending" {
+  // A use site in code hot-updated since that nothing says the place of now is named by its old one: left out here, it would pass the next one for it.
+  const holders = owners.map((owner, at) => ({
+    by: nameIn(owners[at + 1]),
+    component: nameIn(owner),
+    /** Made outside any component, as a root's is: React says no place of it, and none is above it. */
+    root: ownerOf(owner) === null,
+    ...placed(owner),
+  }));
+  if (holders.some((one) => one.place === "pending")) {
+    return "pending";
+  }
+  const found = holders.filter(
+    (one) => one.place !== "library" && !(one.root && one.place === null)
+  );
+  const cut = found.findIndex((one) => one.place === null);
+  const placedIn = (some: typeof found): ReactUse[] =>
+    some.flatMap(({ by, component, current, place }) =>
+      place && typeof place !== "string"
+        ? [{ ...place, by, component, current }]
+        : []
+    );
+  return {
+    past: cut < 0 ? [] : placedIn(found.slice(cut)),
+    unsaid: found.flatMap((one, depth) =>
+      one.told ? [] : [{ by: one.by, component: one.component, depth }]
+    ),
+    uses: placedIn(cut < 0 ? found : found.slice(0, cut)),
+  };
+}
+
+/**
+ * The components round `fiber`'s element ({@link roundOf}), each
+ * by the tag of the project that uses it. One a package's own code uses is
+ * that package's way to draw it, and no tag of the project's. Whether each
+ * wrote the element or was given it isn't told: React names one that clones
+ * it (Radix's Slot) as the one that made it.
+ */
+function wrapsOf(
+  fiber: Fiber,
+  placed: PlacedBy
+): ReactPlaces["wraps"] | "pending" {
+  const wraps: ReactWrap[] = [];
+  for (const at of roundOf(fiber)) {
+    const { current, place, told } = placed(at);
+    if (place === "pending") {
+      return place;
+    }
+    if (place === "library" || (place && LIBRARY_URL.test(place.file))) {
+      continue;
+    }
+    const above = ownersOf(at);
+    if (place === null && above.length === 0) {
+      // Made outside any component, as a root's is: React says no place of it.
+      continue;
+    }
+    const used = usesFrom(above, placed);
+    if (used === "pending") {
+      return used;
+    }
+    if (!(place && told)) {
+      return null;
+    }
+    wraps.push({
+      place: { ...place, by: nameIn(above[0]), component: nameIn(at), current },
+      uses: used.uses,
+    });
+  }
+  return wraps;
 }
 
 /**
@@ -1066,10 +1285,13 @@ export const settledReactPlaces = (): ((
  * `settled` waits for the element's reads to end. `follow` tells where the
  * line that drew an element React keeps no place of stands now, for it and
  * every other the same code drew; `letGo` forgets those of the files an
- * update replaced again. `arrival` is the end of the next reads under way.
+ * update replaced again, and what the host said of unlined elements.
+ * `arrival` is the end of the next reads under way. `asking` names who is
+ * asked of those ({@link Unlined}).
  */
 export function reactPlaceReader(): {
   arrival: () => Promise<void>;
+  asking: (ask: AskUnlined) => void;
   follow: (el: Element, place: ReactPlace) => void;
   letGo: (replaced: (file: string) => boolean) => void;
   now: (el: Element) => ReactPlaces | "pending" | null;
@@ -1077,16 +1299,27 @@ export function reactPlaceReader(): {
 } {
   let next: PromiseWithResolvers<void> | null = null;
   const followed = new Map<string, ReactPlace>();
-  const read = reactPlaces(() => {
-    next?.resolve();
-    next = null;
-  }, followed);
+  const unlined: { ask: AskUnlined | null; told: Map<string, Read> } = {
+    ask: null,
+    told: new Map(),
+  };
+  const read = reactPlaces(
+    () => {
+      next?.resolve();
+      next = null;
+    },
+    followed,
+    unlined
+  );
   const arrival = () => {
     next ??= Promise.withResolvers<void>();
     return next.promise;
   };
   return {
     arrival,
+    asking: (ask) => {
+      unlined.ask = ask;
+    },
     follow: (el, place) => {
       const said =
         reactUntold(el) === "changed"
@@ -1102,6 +1335,7 @@ export function reactPlaceReader(): {
           followed.delete(said);
         }
       }
+      unlined.told.clear();
     },
     now: read,
     settled: async (el) => {

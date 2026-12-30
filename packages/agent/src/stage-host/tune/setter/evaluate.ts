@@ -47,7 +47,15 @@ const GLOBALS = new Set(
   Object.getOwnPropertyNames(runInNewContext("globalThis"))
 );
 
-/** A package's export as the installed package gives it; {@link UNREAD} where it doesn't load, or has none of that name. */
+/** What `key` of `value` is; {@link UNREAD} where it has none. */
+const memberOf = (value: unknown, key: string): unknown =>
+  value !== null &&
+  (typeof value === "object" || typeof value === "function") &&
+  key in value
+    ? (value as Record<string, unknown>)[key]
+    : UNREAD;
+
+/** A package's export, or a member of one, as the installed package gives it; {@link UNREAD} where it doesn't load, or has none of that name. */
 export const packageValue = ({ file, name }: PackageExport): Told =>
   fromPromise(
     () => import(pathToFileURL(file).href) as Promise<Record<string, unknown>>
@@ -56,10 +64,11 @@ export const packageValue = ({ file, name }: PackageExport): Told =>
       if (name === "*") {
         return module;
       }
-      const own = name in module ? module : module.default;
-      return own && typeof own === "object" && name in own
-        ? (own as Record<string, unknown>)[name]
-        : UNREAD;
+      const [first = "", ...rest] = name.split(".");
+      return rest.reduce(
+        memberOf,
+        memberOf(first in module ? module : module.default, first)
+      );
     }),
     Effect.orElseSucceed(() => UNREAD)
   );

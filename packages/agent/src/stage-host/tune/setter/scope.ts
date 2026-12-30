@@ -220,15 +220,12 @@ const moduleFrames = new WeakMap<Code, Map<string, Binding>>();
 const boundBy = (node: Node): string | null =>
   node.type === "BindDirective" ? nameOf(nodeAt(node, "expression")) : null;
 
-/** Every value assigned to each name anywhere in the file (`x = …`), the names the template binds, and those written other ways (`x += …`). */
-function writesIn(code: Code): Writes {
+/** Every value assigned to each name anywhere under `roots` (`x = …`), the names a template binds, and those written other ways (`x += …`). */
+function writesIn(roots: readonly Node[]): Writes {
   const assigned = new Map<string, Node[]>();
   const bound = new Set<string>();
   const other = new Set<string>();
-  for (const root of [
-    ...code.programs,
-    ...(code.fragment ? [code.fragment] : []),
-  ]) {
+  for (const root of roots) {
     for (const node of everyNode(root)) {
       bound.add(boundBy(node) ?? "");
       const left = nodeAt(node, "left");
@@ -254,7 +251,10 @@ export function moduleFrame(code: Code): Map<string, Binding> {
     return kept;
   }
   const frame = new Map<string, Binding>();
-  const writes = writesIn(code);
+  const writes = writesIn([
+    ...code.programs,
+    ...(code.fragment ? [code.fragment] : []),
+  ]);
   // A Vue template reads its component's props by name, and as `$attrs` and `$props`: the script's own names stand over them.
   for (const one of code.templateProps?.declared ?? []) {
     frame.set(one.key, {
@@ -545,10 +545,18 @@ const WRAPPING_CALLS = new Set(["forwardRef", "memo"]);
 export const isFunction = (node: Node | null | undefined): boolean =>
   Boolean(node && FUNCTIONS.has(node.type));
 
-/** Declares a block's own statements (its `const`s and functions) into `frame`. */
-function declareBlock(frame: Map<string, Binding>, block: Node | null): void {
+/** What is written to each name under a block, read once: a name stands in as many scopes as the walk meets it in. */
+const blockWrites = new WeakMap<Node, Writes>();
+const writesUnder = (block: Node): Writes => {
+  const kept = blockWrites.get(block) ?? writesIn([block]);
+  blockWrites.set(block, kept);
+  return kept;
+};
+
+/** Declares a block's own statements (its variables, with every value given them in it, and its functions) into `frame`. */
+function declareBlock(frame: Map<string, Binding>, block: Node): void {
   for (const statement of listAt(block, "body")) {
-    declareStatement(frame, statement, null);
+    declareStatement(frame, statement, writesUnder(block));
   }
 }
 
@@ -592,6 +600,7 @@ function bindProps(
   if (!param) {
     return;
   }
+  const body = nodeAt(component, "body");
   if (param.type === "Identifier") {
     frame.set(nameOf(param) ?? "", {
       kind: "props",
@@ -601,7 +610,7 @@ function bindProps(
     return;
   }
   for (const one of namesIn(param)) {
-    frame.set(one.name, propBinding(one, component));
+    frame.set(one.name, propBinding(one, component, body && writesUnder(body)));
   }
 }
 

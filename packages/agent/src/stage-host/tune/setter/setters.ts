@@ -25,12 +25,18 @@
  * The element's own place is confirmed in the file it names before any
  * walk (3.3): a tag opens there. One the page names wrongly is placed ahead
  * of it (../svelte-place.ts).
+ *
+ * An element a component was given to draw (the child of `<Button asChild>`,
+ * whose `<Slot>` draws it) has two tags that give it classes: its own and
+ * the slot's. Each is walked, and what sets a value is the one's or the
+ * other's ({@link slotOf}).
  */
 
 import { isAbsolute, relative, resolve } from "node:path";
 import type { Flow } from "@cawco/core/flow";
 import {
   longhandOf,
+  TUNE_PROPERTIES,
   TUNE_SIDES,
   type TuneProperty,
 } from "@cawco/core/stage-tune";
@@ -55,7 +61,9 @@ import {
 } from "./eliminate";
 import { AT_PROPERTY, droppedFor, type Merge, setBy } from "./merged";
 import { inPackages, TuneProject } from "./project";
+import { packagePuts, remakes, writes } from "./round";
 import type { Use } from "./scope";
+import { drawnWith } from "./slot";
 import {
   attributeNamed,
   classKeysOf,
@@ -75,9 +83,12 @@ import {
   utilitySetter,
 } from "./utility";
 import {
+  calledAt,
+  elementsNamed,
   type Literal,
   type Open,
   type Passage,
+  packageNamed,
   type Reach,
   type Replacing,
   type Route,
@@ -96,6 +107,12 @@ interface PagePlace {
   line: number;
 }
 
+/** The tag of a component round an element, and the component call sites the tag stands in, innermost first. */
+interface Wrap {
+  place: PagePlace;
+  uses: readonly PagePlace[];
+}
+
 /**
  * The element picked, as the page read it.
  */
@@ -108,6 +125,8 @@ export interface SetterElement {
   place: PagePlace | null;
   /** The component call sites it stands in, innermost first. */
   uses: readonly PagePlace[];
+  /** The components round it, between it and the element it stands in, innermost first (core stage-tune `TuneWrap`); absent where the page can't tell. */
+  wraps?: readonly Wrap[] | undefined;
 }
 
 /**
@@ -230,7 +249,7 @@ interface NotProven {
 /**
  * Whether a class added at each of This line's places merges with a literal setter (a merging call covers both); null where it can't be told.
  */
-interface LineMerges {
+export interface LineMerges {
   /** As the last argument of the tag's own call; null where the tag's class is no call. */
   call: boolean | null;
   /** At each use-site prop of `LineFacts.props`, in order; `later` where they merge and the setter stands after what the prop gives, so it is the one kept. */
@@ -333,6 +352,12 @@ export interface Setters {
   line: LineFacts | null;
   /** How the element's place was found: confirmed where the page read it, at its nearest project use site (a library's element), or not at all. */
   placed: "own" | "use-site" | "none";
+  /** Of an element a slot was given to draw ({@link slotOf}): the slot's tag, what `line` is for one drawn there, and whether each winner's answer is that tag's; null for any other. */
+  slot: {
+    line: LineFacts | null;
+    place: PagePlace | null;
+    sets: boolean[];
+  } | null;
   /** One answer per winner, in order. */
   winners: SetterAnswer[];
 }
@@ -385,7 +410,7 @@ const usesOf = Effect.fnUntraced(function* (
  * The element's place confirmed in the file it names (or its nearest project use site, for a library's element), and the use sites past it: where its class is walked from.
  */
 const placeOf = Effect.fnUntraced(function* (
-  element: SetterElement
+  element: Pick<SetterElement, "place" | "uses">
 ): Effect.fn.Return<Placed, never, TuneProject> {
   const { root } = yield* TuneProject;
   const uses = yield* usesOf(root, element.uses);
@@ -429,6 +454,16 @@ const placeOf = Effect.fnUntraced(function* (
       drawnByLibrary: true,
     },
   };
+});
+
+/** The elements the tag at a place of the project's opens by a name its file binds (walk.ts `elementsNamed`), in the use sites it is drawn from; none where it opens none. */
+export const elementsAt = Effect.fnUntraced(function* (
+  element: Pick<SetterElement, "place" | "uses">
+): Effect.fn.Return<string[], never, TuneProject> {
+  const placed = yield* placeOf(element);
+  return placed.kind === "start" && placed.placed === "own"
+    ? yield* elementsNamed(placed.start)
+    : [];
 });
 
 /* --- Facts -------------------------------------------------------------------- */
@@ -1188,15 +1223,171 @@ const tailwindFor = (entry: string | null) =>
     );
   });
 
-/** An element's class walked: where the walk started, its reach (null for one not asked for, or where it started nowhere), and what the answers read of the element. */
+/** What a component round an element was given to draw: the element itself, a library's component that draws it, or one of the project's. */
+type Given = "element" | "library" | "component";
+
+const sameTag = (a: Start, b: Start): boolean =>
+  a.code.file === b.code.file && a.path.at(-1)?.start === b.path.at(-1)?.start;
+
+/** Whether the class the tag of `start` gives is on `element`, whose component was given it, or a library's component that draws it: the one puts it on what it is given, beside that one's own (slot.ts), and the other draws the element with it, as the classes there say ({@link landsOn}). */
+const slotLands = Effect.fnUntraced(function* (
+  start: Start,
+  given: Given,
+  element: SetterElement
+): Effect.fn.Return<boolean, never, TuneProject> {
+  const by = given === "component" ? null : yield* packageNamed(start);
+  if (!(by && (yield* drawnWith(by)).joins)) {
+    return false;
+  }
+  if (given === "element") {
+    return true;
+  }
+  const reach = yield* reachOf(start);
+  const listed = new Set(element.classes);
+  const on = { listed, onElement: classesOn(element, start, reach), tw: null };
+  return (yield* landsOn(element, start, reach, on)) === "yes";
+});
+
+/** What the component the tag of `start` calls does with `inner`, the tag it draws: writes it, puts the tag's class on the element it was given beside its own (`slot`), puts none on it, or may. */
+const putsOn = Effect.fnUntraced(function* (
+  start: Start,
+  {
+    element,
+    given,
+    inner,
+  }: { element: SetterElement; given: Given; inner: Start },
+  tuned: readonly string[]
+): Effect.fn.Return<
+  "may" | "none" | "slot" | "unknown" | "writes",
+  never,
+  TuneProject
+> {
+  const called = yield* inPackages(calledAt(start));
+  if (writes(called, inner)) {
+    return "writes";
+  }
+  if (yield* slotLands(start, given, element)) {
+    return "slot";
+  }
+  const [one, ...others] = called;
+  if (!one || others.length > 0) {
+    return "unknown";
+  }
+  if (one.file.includes(NODE_MODULES)) {
+    return yield* packagePuts(start, one, tuned);
+  }
+  return (yield* remakes(one)) ? "may" : "none";
+});
+
+/** What the components round an element put on it ({@link slotOf}). */
+interface Slotted {
+  /** Whether a class given the library's component that draws the element is on it: the slot's is, which that one was given. */
+  lands: boolean;
+  round: Start["round"];
+  slot: { at: SetterElement; given: Given; placed: Placed } | null;
+}
+
+/**
+ * What the components round `element` put on it
+ * ({@link SetterElement.wraps}). Each either writes what it draws, or was
+ * given it: a slot. `slot` is the one whose class is on the element beside
+ * its own ({@link slotLands}), as the element would be drawn at that tag;
+ * null for none. `round` is told where no other gives it a class, by its
+ * tag or of its own, and the tag of one that may: one given a component of
+ * the project's hands its class to that one, whose code then puts it where
+ * it may.
+ */
+const slotOf = Effect.fnUntraced(function* (
+  element: SetterElement,
+  own: Placed,
+  tw: Tailwind | null
+): Effect.fn.Return<Slotted, never, TuneProject> {
+  const { wraps, ...bare } = element;
+  const untold: Slotted = { lands: false, round: undefined, slot: null };
+  if (!(wraps && own.kind === "start")) {
+    return untold;
+  }
+  const tuned = element.classes.filter(
+    (one) =>
+      !tw ||
+      writtenNames(tw, one).some((name) =>
+        TUNE_PROPERTIES.some((property) => setsProperty(name, property))
+      )
+  );
+  let inner = own.start;
+  let given: Given = inner.drawnByLibrary ? "library" : "element";
+  let slot: Slotted["slot"] = null;
+  for (const { place, uses } of wraps) {
+    const at = { ...bare, place, uses };
+    const placed = yield* placeOf(at);
+    if (placed.kind !== "start" || placed.placed !== "own") {
+      return untold;
+    }
+    const start: Start = { ...placed.start, round: "told" };
+    // The tag a library's element is walked from is what draws it.
+    if (sameTag(start, inner)) {
+      continue;
+    }
+    const puts = yield* putsOn(start, { element, given, inner }, tuned);
+    if (puts === "unknown") {
+      return untold;
+    }
+    if (puts === "may") {
+      return { lands: false, round: { by: start }, slot: null };
+    }
+    if (puts === "slot") {
+      const drawnByLibrary = given === "library";
+      slot = {
+        at,
+        given,
+        placed: { ...placed, start: { ...start, drawnByLibrary } },
+      };
+    }
+    inner = start;
+    given = "component";
+  }
+  // The slot's class is on the element by the library's component it gave it to: so is any other given there.
+  return {
+    lands: slot?.given === "library",
+    round: "told",
+    slot,
+  };
+});
+
+/** An element's class walked, and, of one a slot was given to draw, the class the slot's tag gives it ({@link slotOf}). */
 export const walked = Effect.fnUntraced(function* (
   element: SetterElement,
   utilities: string | null,
-  { reads, rules }: { reads: Context["reads"]; rules: boolean }
+  asked: { reads: Context["reads"]; rules: boolean }
+) {
+  const { root } = yield* TuneProject;
+  const placed = yield* placeOf(element);
+  const { tw } = yield* tailwindFor(utilities && resolve(root, utilities));
+  const { lands: landed, round, slot } = yield* slotOf(element, placed, tw);
+  return {
+    own: yield* walkedAt(element, placed, utilities, asked, {
+      lands: landed,
+      round,
+    }),
+    slot:
+      slot &&
+      (yield* walkedAt(slot.at, slot.placed, utilities, asked, {
+        lands: true,
+        round: "told",
+      })),
+  };
+});
+
+/** An element's class walked from its place: where the walk started, its reach (null for one not asked for, or where it started nowhere), and what the answers read of the element. `lands` says a class given there is known to be on it, where a library draws it ({@link landsOn}). */
+const walkedAt = Effect.fnUntraced(function* (
+  element: SetterElement,
+  placed: Placed,
+  utilities: string | null,
+  { reads, rules }: { reads: Context["reads"]; rules: boolean },
+  { lands: landed, round }: { lands: boolean; round: Start["round"] }
 ) {
   const project = yield* TuneProject;
-  const placed = yield* placeOf(element);
-  const start = placed.kind === "start" ? placed.start : null;
+  const start = placed.kind === "start" ? { ...placed.start, round } : null;
   const entry = utilities ? resolve(project.root, utilities) : null;
   const tailwind = yield* tailwindFor(entry);
   const reach = start && rules ? yield* reachOf(start) : null;
@@ -1224,8 +1415,9 @@ export const walked = Effect.fnUntraced(function* (
     twSaid: tailwind.said,
     useTags,
   };
-  return { ctx, placed };
+  return { ctx, element, landed, placed };
 });
+type Walked = Effect.Success<ReturnType<typeof walkedAt>>;
 
 /** Where a write goes: into a literal at offset `at`, a class put there, or the one there taken out (`gone`, the property it sets); or, for a class added at a use site (`use`), into prop `key` of the tag that starts at `tag`: `adds`, any one of its steps' classes. */
 export interface WritePlace {
@@ -1396,21 +1588,42 @@ const insideLibrary = Effect.fnUntraced(function* (
   return null;
 });
 
+/** Whether the component a library's element is drawn by at `start`, its nearest project use site, puts a class given there on it, as the component says drawn alone (slot.ts): of the outermost element it draws alone, which no other of the page's stands between. */
+const takesAtUse = Effect.fnUntraced(function* (
+  { wraps }: SetterElement,
+  start: Start
+): Effect.fn.Return<boolean, never, TuneProject> {
+  const { root } = yield* TuneProject;
+  const [round] = wraps ?? [];
+  const use = round && (yield* useOf(root, round.place));
+  if (
+    use?.file !== start.code.file ||
+    use.offset !== start.path.at(-1)?.start
+  ) {
+    return false;
+  }
+  const by = yield* packageNamed(start);
+  return by !== null && (yield* drawnWith(by)).takes;
+});
+
 /**
  * Whether the class given at the nearest project use site of a library's
  * element is put on that element: its component gives it to one of those it
  * draws (an icon to its `<svg>`, not to the `<path>` in it). Told by the
  * component's own source ({@link insideLibrary}); where that can't be read,
  * by the classes the use gives now, which the element that takes them
- * carries. Neither (`unsure`) where the use gives none, or something on the
- * element may have dropped them in a merge.
+ * carries; and where the use gives none, or something on the element may
+ * have dropped them in a merge, by the component drawn alone, for the
+ * outermost element it draws ({@link takesAtUse}). Neither (`unsure`) where
+ * that doesn't say it.
  */
 const landsOn = Effect.fnUntraced(function* (
   element: SetterElement,
-  { code, path }: Start,
+  start: Start,
   reach: Reach,
   { listed, onElement, tw }: Pick<Context, "listed" | "onElement" | "tw">
 ): Effect.fn.Return<Hidden["applies"], never, TuneProject> {
+  const { code, path } = start;
   const { jsx } = yield* TuneProject;
   const tag = path.at(-1) as Node;
   const inside = yield* insideLibrary(element, {
@@ -1435,33 +1648,98 @@ const landsOn = Effect.fnUntraced(function* (
     )
     .flatMap(({ tokens }) => tokens.map(({ name }) => name));
   const missing = given.filter((name) => !listed.has(name));
-  if (given.length === 0) {
-    return "unsure";
-  }
-  if (missing.length === 0) {
+  if (given.length > 0 && missing.length === 0) {
     return "yes";
   }
-  return tw &&
-    missing.every((name) => droppedFor(mergesOf(reach), tw, name, listed))
-    ? "unsure"
-    : "no";
+  const dropped =
+    tw !== null &&
+    missing.every((name) => droppedFor(mergesOf(reach), tw, name, listed));
+  if (given.length > 0 && !dropped) {
+    return "no";
+  }
+  return (yield* takesAtUse(element, start)) ? "yes" : "unsure";
 });
+
+/** Whether an element takes a write, as {@link takesWrite} answers it. */
+type Takes = boolean | "hides" | null;
+
+/** Whether the class taken out at one of `places` stays on the element all the same: another literal of its walks gives it too (a use that passes the class its component has). */
+function staysOn(
+  places: readonly WritePlace[],
+  walks: readonly Walked[]
+): Hidden["applies"] {
+  const given = walks.flatMap(({ ctx }) =>
+    (ctx.reach?.literals ?? []).map((literal) => ({ ctx, literal }))
+  );
+  const applies = places.flatMap(({ at, file, gone }) => {
+    if (gone === null) {
+      return [];
+    }
+    const stands = ({ end, file: of, start }: Literal) =>
+      of === file && start <= at && at <= end;
+    const out = given
+      .filter(({ literal }) => stands(literal))
+      .flatMap(({ literal }) => literal.tokens)
+      .find((one) => one.at <= at && at < one.at + one.name.length);
+    return given.flatMap(({ ctx, literal }) =>
+      ctx.reach &&
+      !stands(literal) &&
+      literal.tokens.some(({ name }) => name === out?.name)
+        ? [
+            appliesOn(ctx.reach, literal, {
+              absence: false,
+              droppable: () => true,
+              listed: ctx.listed,
+              onElement: ctx.onElement,
+            }),
+          ]
+        : []
+    );
+  });
+  return anyApplies(applies);
+}
 
 /**
  * Whether `element` takes a write at one of `places` ({@link takesAt}), and
  * for a library's, whether its component puts what its use gives on it
  * ({@link landsOn});
  * `hides` where it does, and a class taken out there brings back one the
- * page can't name ({@link bringsBack}). Told by the element's own walk;
- * null where it doesn't start or end, or a branch the place stands in isn't
- * proven.
+ * page can't name ({@link bringsBack}). Told by the element's own walk, and
+ * by its slot's where it is drawn through one ({@link walked});
+ * null where one doesn't start or end, or a branch the place stands in isn't
+ * proven. One that keeps a class taken out, given it by another literal too
+ * ({@link staysOn}), takes nothing.
  */
 export const takesWrite = Effect.fn("takesWrite")(function* (
   places: readonly WritePlace[],
   element: SetterElement,
   utilities: string | null
-): Effect.fn.Return<boolean | "hides" | null, never, TuneProject> {
-  const { ctx } = yield* walked(element, utilities, { reads: {}, rules: true });
+): Effect.fn.Return<Takes, never, TuneProject> {
+  const { own, slot } = yield* walked(element, utilities, {
+    reads: {},
+    rules: true,
+  });
+  const walks = slot ? [own, slot] : [own];
+  const takes: Takes[] = [];
+  for (const one of walks) {
+    takes.push(yield* takenBy(places, one));
+  }
+  const taken = takes.find((one) => one === true || one === "hides");
+  if (taken === undefined) {
+    return takes.includes(null) ? null : false;
+  }
+  const stays = staysOn(places, walks);
+  if (stays === "no") {
+    return taken;
+  }
+  return stays === "yes" ? false : null;
+});
+
+/** Whether an element walked takes a write at one of `places`, by that walk ({@link takesWrite}). */
+const takenBy = Effect.fnUntraced(function* (
+  places: readonly WritePlace[],
+  { ctx, element, landed }: Walked
+): Effect.fn.Return<Takes, never, TuneProject> {
   const { reach, start, tw } = ctx;
   if (!(reach && start && tw)) {
     return null;
@@ -1470,7 +1748,7 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
     places.map((place) => takesAt(place, ctx, start, reach, tw))
   );
   const landing =
-    taken !== "no" && start.drawnByLibrary
+    taken !== "no" && start.drawnByLibrary && !landed
       ? yield* landsOn(element, start, reach, ctx)
       : "yes";
   if (taken === "no" || landing === "no") {
@@ -1487,27 +1765,112 @@ export const takesWrite = Effect.fn("takesWrite")(function* (
 /**
  * The setter of each winner of a picked element, with the facts its offers
  * are drawn from. The element's class is walked once, when a winner is a
- * rule.
+ * rule; and its slot's, where it is drawn through one ({@link walked}).
  */
 export const settersOf = Effect.fn("settersOf")(function* (
   ask: SetterAsk
 ): Effect.fn.Return<Setters, never, TuneProject> {
-  const project = yield* TuneProject;
-  const { ctx, placed } = yield* walked(ask.element, ask.utilities, {
+  const { own, slot } = yield* walked(ask.element, ask.utilities, {
     reads: ask.reads ?? {},
     rules:
       ask.line === true ||
       ask.winners.some((one) => one.declared.kind === "rule"),
   });
+  const setters = yield* settersIn(own, ask.winners);
+  if (!slot) {
+    return { ...setters, slot: null };
+  }
+  const given = yield* settersIn(slot, ask.winners);
+  const standing = setters.winners.map((one, at) =>
+    ofBoth(
+      { of: one, reach: own.ctx.reach },
+      {
+        of: given.winners[at] ?? one,
+        reach: slot.ctx.reach,
+      }
+    )
+  );
+  return {
+    ...setters,
+    slot: {
+      line: given.line,
+      place: slot.element.place,
+      sets: standing.map((one) => one.slot),
+    },
+    winners: standing.map((one) => one.answer),
+  };
+});
+
+/** A winner's answer by one of an element's two walks, with that walk's reach. */
+interface Said {
+  of: SetterAnswer;
+  reach: Reach | null;
+}
+
+/** Whether the class a walk's answer is of may be one that walk's literals give. */
+const mayGive = ({ of, reach }: Said): boolean => {
+  switch (of.kind) {
+    case "literal":
+      return true;
+    case "utility":
+      return (
+        reach !== null &&
+        (reach.opens.length > 0 ||
+          reach.literals.some(({ tokens }) =>
+            tokens.some(({ name }) => name === of.token)
+          ))
+      );
+    case "not-proven":
+      return of.reason !== "none";
+    case "not-a-class":
+      return false;
+  }
+};
+
+/** The answer that stands of a winner of an element drawn through a slot, and whether it is the slot's: the walk's whose class it may be; where both may give it, the one that isn't proven, else neither. */
+function ofBoth(
+  own: Said,
+  slot: Said
+): { answer: SetterAnswer; slot: boolean } {
+  if (!mayGive(slot)) {
+    return { answer: own.of, slot: false };
+  }
+  if (!mayGive(own)) {
+    return { answer: slot.of, slot: true };
+  }
+  if (own.of.kind === "literal" && slot.of.kind === "literal") {
+    const { longhand, token } = own.of;
+    return {
+      answer: notProven(
+        longhand,
+        token,
+        "several",
+        `\`${token}\` is in 2 literals the page's classes don't tell apart`,
+        { holders: [own.of.setter, slot.of.setter] }
+      ),
+      slot: false,
+    };
+  }
+  return own.of.kind === "literal"
+    ? { answer: slot.of, slot: true }
+    : { answer: own.of, slot: false };
+}
+
+/** The setters of `winners` by one walk of the element's class. */
+const settersIn = Effect.fnUntraced(function* (
+  { ctx, element, landed, placed }: Walked,
+  asked: SetterAsk["winners"]
+): Effect.fn.Return<Omit<Setters, "slot">, never, TuneProject> {
+  const project = yield* TuneProject;
   const { reach, start } = ctx;
   const winners: SetterAnswer[] = [];
-  for (const winner of ask.winners) {
+  for (const winner of asked) {
     winners.push(yield* answerOf(ctx, winner));
   }
   const line =
     start && reach ? lineFacts(start, reach, project.jsx, ctx.onElement) : null;
-  if (line && start?.drawnByLibrary && reach) {
-    const landing = yield* landsOn(ask.element, start, reach, ctx);
+  if (line && start?.drawnByLibrary && reach && !landed) {
+    const landing = yield* landsOn(element, start, reach, ctx);
     if (landing !== "yes") {
       // The library's component puts a class written at the use on another element, or nothing says it puts it on this one: no place to write it for this one.
       const component = tagNameOf(start.code, start.path.at(-1) as Node);

@@ -327,10 +327,17 @@ const inStatement = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Exported | null, never, TuneProject> {
   const source = nodeAt(statement, "source");
   if (statement.type === "ExportAllDeclaration") {
-    const hit =
-      typeof source?.value === "string" && !statement.exported
-        ? yield* imported(source.value, name, code.file, depth)
-        : null;
+    const as = nodeAt(statement, "exported");
+    if (typeof source?.value !== "string" || (as && nameOf(as) !== name)) {
+      return null;
+    }
+    // `export * as Dialog from` holds the module itself by that name.
+    const hit = yield* imported(
+      source.value,
+      as ? "*" : name,
+      code.file,
+      depth
+    );
     // `export *` holds the name only when the module it re-exports does.
     return hit?.kind === "unresolved" ? null : hit;
   }

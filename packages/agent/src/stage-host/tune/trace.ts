@@ -74,6 +74,7 @@ import {
   type TuneTracedWinner,
   type TuneWhen,
   type TuneWinner,
+  type TuneWrap,
   TYPED_SHADOW,
   TYPED_VALUE,
   typedAt,
@@ -130,7 +131,9 @@ import { overriddenElsewhere, type Readers } from "./setter/elsewhere";
 import { droppedFor, setBy } from "./setter/merged";
 import { TuneProject } from "./setter/project";
 import {
+  elementsAt,
   type LineFacts,
+  type LineMerges,
   type LiteralSpan,
   type SetterAnswer,
   type SetterElement,
@@ -139,6 +142,7 @@ import {
   takesWrite,
   type WritePlace,
 } from "./setter/setters";
+import { placesUnlined } from "./setter/unlined";
 import {
   type Beneath,
   isProjectUtility,
@@ -288,7 +292,14 @@ interface Ctx {
   reader: Reader;
   /** The classes the trace draws that the pipeline hasn't compiled yet ({@link pipelineServed}); null where the stage runs no pipeline. */
   served: { missed: Set<string> } | null;
+  /** Each answer that is a slot's (setter/setters.ts `slotOf`), with the slot's tag, and where This line can add a class to an element drawn there. */
+  slots: ReadonlyMap<SetterAnswer, SlotAt>;
   tw: Tailwind | null;
+}
+
+/** A slot's tag as an element drawn there stands: its place, its use sites, and its {@link Ctx.line}. */
+interface SlotAt extends Pick<TuneWrap, "calls" | "stamp"> {
+  line: LineFacts | null;
 }
 
 /**
@@ -659,6 +670,35 @@ const ownerOf = (ctx: Ctx, holder: TuneHolder | null): Owner =>
     name: ctx.ask.tag,
   };
 
+/** The trace a part is of: where `answer`, of a link that stands on the element itself, is a slot's, as of an element drawn at the slot's tag, where the class is written and who has it is counted from. */
+function ctxAt(
+  ctx: Ctx,
+  link: TuneLink,
+  answer: SetterAnswer | null
+): Pick<Part, "ctx" | "line"> {
+  const slot = answer && ctx.slots.get(answer);
+  return slot && !(link.bearer ?? link.holder)
+    ? {
+        ctx: {
+          ...ctx,
+          ask: { ...ctx.ask, calls: slot.calls, stamp: slot.stamp },
+          line: slot.line,
+        },
+        line: ctx,
+      }
+    : { ctx };
+}
+
+/** A part as the element's own line writes it: beside the class a slot's tag gives ({@link Part.line}), that one the element's as any other. */
+const onLine = (part: Part): Part =>
+  part.line
+    ? {
+        ...part,
+        ctx: part.line,
+        setter: { ...part.setter, owner: ownerOf(part.line, null) },
+      }
+    : part;
+
 /** What a link of a winner's chain is asked for in source: its variable, or the longhand of the part's first side. */
 const longhandAt = (link: TuneLink, winner: TuneWinner): string =>
   link.variable ?? longhandOf(winner.property, winner.sides[0] ?? "all");
@@ -671,7 +711,9 @@ function placed(
   answer: SetterAnswer | null
 ): Setter {
   // A class an ancestor carries for the rule (`space-y-4` on a child's parent) is set on that ancestor.
-  const owner = ownerOf(ctx, link.bearer ?? link.holder);
+  const on = ownerOf(ctx, link.bearer ?? link.holder);
+  const slot = answer && ctx.slots.get(answer);
+  const owner = slot ? { ...on, calls: slot.calls, stamp: slot.stamp } : on;
   const { set } = link;
   if (set.kind === "inline") {
     return { kind: "inline", link, owner };
@@ -1968,6 +2010,7 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
     };
   }
   const { setter, token } = placedSetter;
+  const answer = ctx.answers.get(winner)?.[placedSetter.link] ?? null;
   const steps = stepsOf(ctx.host.root, scale, token, ctx.tw, ctx.ask.declared);
   const onStep = token !== null && steps.some((one) => one.token === token);
   const shown = shownSet(setter);
@@ -1976,8 +2019,8 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
       ? null
       : offOf(setter, winner, ctx.ask.flow);
   const part: Part = {
-    answer: ctx.answers.get(winner)?.[placedSetter.link] ?? null,
-    ctx,
+    answer,
+    ...ctxAt(ctx, setter.link, answer),
     winner,
     setter,
     steps,
@@ -1987,11 +2030,12 @@ async function tracePart(ctx: Ctx, winner: TuneWinner): Promise<PartTraced> {
   };
   const held = heldPart(part);
   const every = await scoped(() => everyScope(held));
-  const line = await scoped(() => lineScope(shownPart(part), every));
+  const own = onLine(part);
+  const line = await scoped(() => lineScope(shownPart(own), every));
   return {
     named: standingSteps(part, []),
     steps: standingSteps(part, [
-      [part, line],
+      [own, line],
       [held, every],
     ]),
     traced: {
@@ -2082,9 +2126,10 @@ const briefOf = (
   candidates: string[]
 ): string => {
   const { ask } = part.ctx;
+  const own = part.line?.ask ?? ask;
   return words.brief({
     action,
-    at: `${stampPlace(ask.stamp, ask.calls)} (<${ask.tag}>)`,
+    at: `${stampPlace(own.stamp, own.calls)} (<${ask.tag}>)`,
     uses: ask.calls
       .filter((one) => !one.file.includes(NODE_MODULES))
       .slice(0, USES_SAID)
@@ -3168,7 +3213,7 @@ async function classRemovals(
     };
   };
   const every = deleted("every");
-  if (answer.remove.line === "as-every") {
+  if (answer.remove.line === "as-every" && !part.line) {
     return { every, line: deleted("line") };
   }
   const shared: RemoveScoped = {
@@ -3183,7 +3228,7 @@ async function classRemovals(
       candidates,
     },
   };
-  return { every, line: runnerUpRemoval(part) ?? shared };
+  return { every, line: runnerUpRemoval(onLine(part)) ?? shared };
 }
 
 /** The classes of a property's utility that give a value by its name (`p-0`, `rounded-none`, `bg-transparent`, `outline-current`), and `inherit`. */
@@ -3424,6 +3469,8 @@ interface Part {
   /** The class the merge at the write's place drops for the one written: it stands beside it no more. */
   dropped?: string;
   from: string;
+  /** Where a slot's tag gives the class that sets it (setter/setters.ts `slotOf`): the trace as of the element's own line, whose classes the slot joins to that one. */
+  line?: Ctx;
   setter: Setter;
   steps: Step[];
   /** A border's or an outline's width written on the line takes the class that draws its line beside it ({@link solidOf}), over these classes, whose line style hides it. */
@@ -4557,7 +4604,7 @@ function lineScope(part: Part, every: Scoped): TuneSource[] {
       ? every.sources.map((one) => asScope(one, "line"))
       : [inlineSource(part, setter, "line")];
   }
-  if (!inherited && setter.kind === "class" && every.writable) {
+  if (!(inherited || part.line) && setter.kind === "class" && every.writable) {
     // The value set on the element's own line: the two scopes are one.
     const own = every.sources.filter(
       (one) =>
@@ -4964,6 +5011,20 @@ function attributeSpot(
   };
 }
 
+/** Whether a class added on the line merges with the one that sets the value: as the setter core says of that one's literal (`said`), `unsaid` where it is none's; never with one a slot gives, which it joins to what the line does ({@link Part.line}). */
+function lineMerged<T extends boolean | "later" | null>(
+  { answer, line }: Part,
+  said: (merges: LineMerges) => T | undefined,
+  unsaid: T
+): T | false {
+  if (line) {
+    return false;
+  }
+  return answer?.kind === "literal"
+    ? (said(answer.lineMerges) ?? unsaid)
+    : unsaid;
+}
+
 /** Where This line adds a class (plan 3.5): at the innermost use site whose `class` prop the element's class reads, else on the tag's own class attribute or its own merging or recipe call. */
 function lineSpot(
   part: Part,
@@ -4984,7 +5045,6 @@ function lineSpot(
   tag: Node;
 } {
   const { ctx, answer } = part;
-  const literal = answer?.kind === "literal" ? answer : null;
   const [use] = line.props;
   const [stray] = line.strays;
   if (stray && !use) {
@@ -5011,15 +5071,16 @@ function lineSpot(
         "every"
       );
     }
+    const merges = lineMerged(part, ({ props }) => props[0], null);
     return {
       classes: use.classes,
       code,
       prop: use.key,
       tag,
       spot: attributeSpot(part, code, tag, use.key, use.calls),
-      merges: literal?.lineMerges.props[0] ?? null,
+      merges,
       own: false,
-      passes: literal?.lineMerges.props[0] ?? null,
+      passes: part.line ? null : merges,
     };
   }
   const code = ctx.reader.read(line.file);
@@ -5043,7 +5104,10 @@ function lineSpot(
     prop: null,
     tag,
     spot,
-    merges: spot.merges === false ? false : (literal?.lineMerges.call ?? known),
+    merges:
+      spot.merges === false
+        ? false
+        : lineMerged(part, ({ call: at }) => at, known),
     own: line.own,
     passes: spot.merges,
   };
@@ -5132,7 +5196,7 @@ function linePasses(part: Part, line: LineFacts): void {
   if (answer?.kind === "not-proven" && answer.opens.length > 0) {
     throw notProven(part);
   }
-  const [merger] = answer?.kind === "literal" ? [] : line.mergers;
+  const [merger] = answer?.kind === "literal" && !part.line ? [] : line.mergers;
   if (merger) {
     const { root } = ctx.host;
     throw new Refused({
@@ -6265,6 +6329,7 @@ async function removals(
 ): Promise<Removals> {
   const { property } = winner;
   const [first] = winner.chain;
+  const answer = ctx.answers.get(winner)?.[0] ?? null;
   /** A refusal before what sets it is placed: its pin names the element and the value as the page read it. */
   const early = (code: string, said: string): Removals =>
     refusedBoth(
@@ -6294,9 +6359,7 @@ async function removals(
   let setter: Setter;
   try {
     setter =
-      picked?.link === 0
-        ? picked.setter
-        : placed(ctx, first, winner, ctx.answers.get(winner)?.[0] ?? null);
+      picked?.link === 0 ? picked.setter : placed(ctx, first, winner, answer);
   } catch (error) {
     if (error instanceof Refused) {
       return early(error.refusal.code, error.refusal.words);
@@ -6304,8 +6367,8 @@ async function removals(
     throw error;
   }
   const part: Part = {
-    answer: ctx.answers.get(winner)?.[0] ?? null,
-    ctx,
+    answer,
+    ...ctxAt(ctx, first, answer),
     winner,
     setter,
     // The scale's steps, by which a runner-up This line writes is named as every step is (`--color-tx-2`, not its value).
@@ -6407,6 +6470,12 @@ async function tailwindIn(
   return null;
 }
 
+/** The components round an element, as the setter core reads them. */
+const wrapsRead = (
+  wraps: readonly TuneWrap[] | undefined
+): SetterElement["wraps"] =>
+  wraps?.map(({ calls, stamp }) => ({ place: stamp, uses: calls }));
+
 /** The element a link stands on, as the setter core reads it: the picked one with the classes its attribute gave, or the ancestor it inherits from. */
 const setterElement = (
   ask: TuneAsk,
@@ -6418,12 +6487,14 @@ const setterElement = (
         classes: holder.classes,
         place: holder.stamp,
         uses: holder.calls,
+        wraps: wrapsRead(holder.wraps),
       }
     : {
         attributeClasses: ask.attributeClasses,
         classes: ask.classes,
         place: ask.stamp,
         uses: ask.calls,
+        wraps: wrapsRead(ask.wraps),
       };
 
 /** The element a link's rule is set on: the ancestor whose class sets it for the element, else the one it stands on (none: the element), and its stamp's key. */
@@ -6435,25 +6506,17 @@ const linkOwner = (
   return { on, key: stampKey(on?.stamp ?? ask.stamp) };
 };
 
-/**
- * The setter of every link a rule sets, each winner's by its chain's
- * links (setter/setters.ts `settersOf`, plan 3.4): the elements' class
- * walked once per element the links stand on.
- */
-async function answersOf(
-  host: TuneHost,
-  ask: TuneAsk,
-  /** The stylesheet the trace loaded the project's Tailwind from. */
-  entry: string | null
-): Promise<Pick<Ctx, "answers" | "line">> {
-  const owners = new Map<
-    string,
-    {
-      element: SetterElement;
-      at: { link: number; winner: TuneWinner }[];
-      winners: SetterWinner[];
-    }
-  >();
+/** An element the links of an ask's winners stand on, with what each asks of it. */
+interface OwnerAsked {
+  at: { link: number; winner: TuneWinner }[];
+  element: SetterElement;
+  winners: SetterWinner[];
+  wraps: readonly TuneWrap[];
+}
+
+/** The elements the links an ask's rules set stand on, each once by its place, the clicked one's among them. */
+function ownersIn(ask: TuneAsk): OwnerAsked[] {
+  const owners = new Map<string, OwnerAsked>();
   for (const winner of ask.winners) {
     for (const [link, one] of winner.chain.entries()) {
       if (one.set.kind !== "rule") {
@@ -6464,6 +6527,7 @@ async function answersOf(
         element: setterElement(ask, on),
         at: [],
         winners: [],
+        wraps: (on ?? ask).wraps ?? [],
       };
       owner.at.push({ winner, link });
       owner.winners.push({
@@ -6483,12 +6547,27 @@ async function answersOf(
       element: setterElement(ask, null),
       at: [],
       winners: [],
+      wraps: ask.wraps ?? [],
     });
   }
+  return [...owners.values()];
+}
+
+/**
+ * The setter of every link a rule sets, each winner's by its chain's
+ * links (setter/setters.ts `settersOf`, plan 3.4): the elements' class
+ * walked once per element the links stand on.
+ */
+async function answersOf(
+  host: TuneHost,
+  ask: TuneAsk,
+  /** The stylesheet the trace loaded the project's Tailwind from. */
+  entry: string | null
+): Promise<Pick<Ctx, "answers" | "line" | "slots">> {
   const sheet =
     entry ?? (ask.utilities ? sheetFile(host.root, ask.utilities) : null);
   const answered = await runPromise(
-    Effect.forEach([...owners.values()], (owner) =>
+    Effect.forEach(ownersIn(ask), (owner) =>
       settersOf({
         element: owner.element,
         utilities: sheet,
@@ -6499,18 +6578,26 @@ async function answersOf(
     ).pipe(Effect.provide(projectOf(host, ask)))
   );
   const answers: Ctx["answers"] = new Map();
+  const slots = new Map<SetterAnswer, SlotAt>();
   let line: LineFacts | null = null;
   for (const { owner, setters } of answered) {
     if (owner.element.place === ask.stamp) {
       ({ line } = setters);
     }
+    const { slot } = setters;
+    const tag = owner.wraps.find(({ stamp }) => stamp === slot?.place);
     for (const [index, { winner, link }] of owner.at.entries()) {
       const list = answers.get(winner) ?? winner.chain.map(() => null);
-      list[link] = setters.winners[index] ?? null;
+      const answer = setters.winners[index] ?? null;
+      list[link] = answer;
       answers.set(winner, list);
+      if (answer && slot?.sets[index] && tag) {
+        const { calls, stamp } = tag;
+        slots.set(answer, { calls, line: slot.line, stamp });
+      }
     }
   }
-  return { answers, line };
+  return { answers, line, slots };
 }
 
 /** What sets a winner in source, as a name of its own: two sides one declaration, or one class, sets have the same. */
@@ -6661,18 +6748,37 @@ async function takersIn(
     els.map((one) => righted(host.root, reader, one))
   );
   return await runPromise(
-    Effect.forEach(standing, ({ attributeClasses, calls, classes, stamp }) =>
-      takesWrite(
-        places,
-        { attributeClasses, classes, place: stamp, uses: calls },
-        tw.entry
-      )
+    Effect.forEach(
+      standing,
+      ({ attributeClasses, calls, classes, stamp, wraps }) =>
+        takesWrite(
+          places,
+          {
+            attributeClasses,
+            classes,
+            place: stamp,
+            uses: calls,
+            wraps: wrapsRead(wraps),
+          },
+          tw.entry
+        )
     ).pipe(Effect.provide(projectOf(host, ask)))
   );
 }
 
+/** The elements the tag at `stamp` opens by a name its file binds, drawn from the use sites `calls` (setter/setters.ts `elementsAt`). */
+export const elementsOpened = (
+  host: TuneHost,
+  { calls, stamp }: Pick<TuneAsk, "calls" | "stamp">
+): Promise<string[]> =>
+  runPromise(
+    elementsAt({ place: stamp, uses: calls }).pipe(
+      Effect.provide(projectOf(host, {}))
+    )
+  );
+
 /** The project as the setter core reads it for `ask`: its host's parts, with the modules the page sent the source of, and those the stage's own server makes. */
-const projectOf = (host: TuneHost, { sources }: TuneAsk) =>
+const projectOf = (host: TuneHost, { sources }: Pick<TuneAsk, "sources">) =>
   TuneProject.layer({
     ...host,
     load: async (name) => {
@@ -6865,7 +6971,7 @@ const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
   now: Date.now(),
 });
 
-/** What is asked in place of a trace: what a keep would refuse, an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, what CSS Modules serve their classes as; null for a trace. */
+/** What is asked in place of a trace: what a keep would refuse, an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, where elements of no line are written, what CSS Modules serve their classes as; null for a trace. */
 async function askedAside(
   host: TuneHost,
   asked: TuneAsk,
@@ -6917,6 +7023,15 @@ async function askedAside(
   if (asked.elsewhere) {
     return {
       elsewhere: await elsewhereIn(host, asked, asked.elsewhere, reader),
+    };
+  }
+  if (asked.unlined) {
+    return {
+      unlined: await runPromise(
+        placesUnlined(asked.unlined).pipe(
+          Effect.provide(projectOf(host, asked))
+        )
+      ),
     };
   }
   if (asked.modules) {
@@ -6972,11 +7087,16 @@ export async function traced(
       )
     ),
     reader,
+    slots: new Map(),
     served: pipeline ? { missed: new Set() } : null,
     tw,
   };
   const sides = bySide(ask.winners);
-  ({ answers: ctx.answers, line: ctx.line } = await answersOf(
+  ({
+    answers: ctx.answers,
+    line: ctx.line,
+    slots: ctx.slots,
+  } = await answersOf(
     host,
     { ...ask, winners: [...ask.winners, ...[...sides.values()].flat()] },
     tw?.entry ?? null

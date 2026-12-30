@@ -6,6 +6,7 @@
 
 import type { TuneAsk, TuneTraced } from "@cawco/core/stage-tune";
 import { STYLESHEET } from "@cawco/core/tune-files";
+import { confirmedAsk } from "../place-confirm";
 import { appliedMoved, appliedUnder } from "./applied";
 import { forgetCallers } from "./callers";
 import {
@@ -29,7 +30,7 @@ import {
 } from "./tailwind";
 import { isTailwind3 } from "./tailwind-v3";
 import { sourceText } from "./text";
-import { traced } from "./trace";
+import { elementsOpened, type TuneHost, traced } from "./trace";
 import { variantsPlaced } from "./variants";
 
 let parsersKept: Promise<Parsers> | undefined;
@@ -147,7 +148,6 @@ export function preloadTune(root: string, parts: HostParts): void {
   preloadNow(root, parts).catch(() => undefined);
 }
 
-/** The host's trace of one clicked element (core stage-tune `TuneAsk`). */
 /** An ask's answer where the lines its page draws from have moved since ({@link movedIn}), before any place it names is confirmed; null for one to trace as it is. */
 export async function tuneLinesMoved(
   root: string,
@@ -167,19 +167,27 @@ export async function tuneLinesMoved(
     : null;
 }
 
-export function tuneTraced(
+/** The project as a trace reads it. */
+const hostOf = (root: string, parts: HostParts): TuneHost => ({
+  root,
+  resolve: parts.resolve,
+  parsers: () => parsersOf(parts),
+  pipeline: parts.pipeline,
+  postcss: () => postcssOf(root),
+});
+
+/** The host's trace of one clicked element (core stage-tune `TuneAsk`), each place it names confirmed first ({@link confirmedAsk}). */
+export const tuneTraced = async (
   root: string,
   ask: TuneAsk,
   parts: HostParts
-): Promise<TuneTraced> {
+): Promise<TuneTraced> => {
+  const host = hostOf(root, parts);
+  // Places of a text written since, a CSS Module's names, and elements of no line open no tag to confirm: what they are now is what is asked.
   return traced(
-    {
-      root,
-      resolve: parts.resolve,
-      parsers: () => parsersOf(parts),
-      pipeline: parts.pipeline,
-      postcss: () => postcssOf(root),
-    },
-    ask
+    host,
+    ask.since || ask.modules || ask.unlined
+      ? ask
+      : await confirmedAsk(root, ask, (one) => elementsOpened(host, one))
   );
-}
+};

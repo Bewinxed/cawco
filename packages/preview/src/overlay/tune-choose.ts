@@ -14,6 +14,7 @@ import {
   type TuneDrawn,
   type TuneMoved,
   type TuneStamp,
+  type TuneWrap,
 } from "@cawco/core/stage-tune";
 import {
   moveSvelte,
@@ -22,7 +23,7 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { tuneWords } from "@cawco/core/words/tune";
-import { reactPlaceReader, reactUntold } from "./react-place";
+import { type AskUnlined, reactPlaceReader, reactUntold } from "./react-place";
 import { type Steps, sliced } from "./tune-slices";
 
 /** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
@@ -52,6 +53,9 @@ export function placeWords(
 
 /** React elements' places read off their fibers (./react-place.ts), kept for the page's life. */
 const react = reactPlaceReader();
+
+/** Who says where the elements are written whose line the browser kept none of ({@link AskUnlined}): the host. */
+export const unlinedAskedOf = (ask: AskUnlined): void => react.asking(ask);
 
 /** An element's React places as read so far; null while they are being read, or where React didn't render it. */
 const reactRead = (el: Element) => {
@@ -271,6 +275,19 @@ const callOfUse = ({ component, column, file, line }: TuneCall): TuneCall => ({
   line,
 });
 
+/** The components round `el`, innermost first (core `TuneWrap`); undefined where the page can't tell (none but React says). */
+export const wrapsOf = (el: Element): TuneWrap[] | undefined => {
+  const read = svelteLoc(el) ? null : reactRead(el);
+  return read?.wraps?.map(({ place, uses }) => ({
+    calls: uses.map(callOfUse),
+    stamp: { column: place.column, file: place.file, line: place.line },
+  }));
+};
+
+/** Whether a component round `el` is one whose tag isn't known, so which are isn't told ({@link wrapsOf}). */
+export const wrapsUntold = (el: Element): boolean =>
+  !svelteLoc(el) && reactRead(el)?.wraps === null;
+
 /** The use sites `el` stands in past the first whose place nothing says ({@link callsOf}), and each component whose use site nothing says by the code that stands, with how far out it is and the component that uses it (`unsaid`): none but React's. */
 export function callsPast(el: Element): {
   calls: TuneCall[];
@@ -340,7 +357,7 @@ export const sameComponent = (a: Element, b: Element): boolean => {
   return name !== undefined && name === reactRead(b)?.component;
 };
 
-/** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, and its use sites. Not one read off the element last rendered, which is of the code the page runs now, as a stamp is. */
+/** The keys (`file:line:column`) of `el`'s places read off React's fibers at run time: its own where nothing wrote it in, its use sites, and those of the components round it. Not one read off the element last rendered, which is of the code the page runs now, as a stamp is. */
 export function runtimePlaces(el: Element): string[] {
   if (svelteLoc(el)) {
     return [];
@@ -350,9 +367,14 @@ export function runtimePlaces(el: Element): string[] {
     return callsOf(el).map(stampKey);
   }
   const own = writtenAt(el) || read.current ? null : read.own;
-  return [own, ...read.uses.filter((use) => !use.current)].flatMap((place) =>
-    place ? [stampKey(place)] : []
-  );
+  const wraps = (read.wraps ?? []).flatMap(({ place, uses }) => [
+    place,
+    ...uses,
+  ]);
+  return [
+    own,
+    ...[...read.uses, ...wraps].filter((use) => !use.current),
+  ].flatMap((place) => (place ? [stampKey(place)] : []));
 }
 
 /** Whether the use sites the page names `el` by are those it is drawn through now: Svelte makes a component anew with an edit of what uses it, and React's are told by the elements it last rendered. Vue names a use by its file alone. */

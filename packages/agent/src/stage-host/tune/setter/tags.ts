@@ -20,13 +20,17 @@ import {
 export const listAt = (node: Node | null, key: string): Node[] =>
   node ? nodesAt(node, key) : [];
 
-/** The ancestors of the first node `found` takes, outermost first, ending with it; null when none is. */
-function pathTo(root: Node, found: (node: Node) => boolean): Node[] | null {
+/** The ancestors of the first node `found` takes, outermost first, ending with it; null when none is. Only what `mayHold` says may hold it is gone through. */
+function pathTo(
+  root: Node,
+  found: (node: Node) => boolean,
+  mayHold: (node: Node) => boolean
+): Node[] | null {
   if (found(root)) {
     return [root];
   }
-  for (const child of childrenOf(root)) {
-    const tail = pathTo(child, found);
+  for (const child of childrenOf(root).filter(mayHold)) {
+    const tail = pathTo(child, found, mayHold);
     if (tail) {
       return [root, ...tail];
     }
@@ -69,13 +73,18 @@ function tagPathAt(
   offset: number,
   kinds: Set<string>
 ): Node[] | null {
+  // A script's nodes each stand inside the one that holds them; a template's may be made of parts that stand apart.
+  const mayHold = code.fragment
+    ? () => true
+    : ({ end, start }: Node) => start <= offset && offset < end;
   for (const root of tagRoots(code)) {
     const path = pathTo(
       root,
       (node) =>
         node.start === offset &&
         (kinds.has(node.type) ||
-          (node.type === "JSXElement" && kinds.has("JSXOpeningElement")))
+          (node.type === "JSXElement" && kinds.has("JSXOpeningElement"))),
+      mayHold
     );
     const last = path?.at(-1);
     if (path && last?.type === "JSXElement") {

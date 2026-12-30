@@ -28,8 +28,9 @@
  * why: a value from data, a spread of unknown props, a call into code
  * outside both tables, a function that calls itself, and every place a
  * library merges props into an element the project's tag doesn't show
- * (D4: Base UI's `render`, Radix's `asChild`, an element a library hook
- * draws inside a project component, bits-ui's `child` snippet props).
+ * (D4: Base UI's `render`, Radix's `asChild`, but where what they put on it
+ * is told apart, {@link Start.round}; an element a library hook draws
+ * inside a project component, bits-ui's `child` snippet props).
  */
 
 import { tuneWords as words } from "@cawco/core/words/tune";
@@ -505,8 +506,8 @@ function renderSites(
   return out;
 }
 
-/** Why a JSX tag's element gets props a library merges in (a `render` prop or key, an `asChild` parent); null when it doesn't (D4). */
-function mergedBy(path: Node[]): string | null {
+/** Why a JSX tag's element gets props a library merges in (a `render` prop or key, an `asChild` parent), with the tag that has it do so where there is one; null when it doesn't (D4). */
+function mergedBy(path: Node[]): { by: Node | null; why: string } | null {
   const opening = path.at(-1);
   let at = path.length - 2;
   if (
@@ -522,7 +523,10 @@ function mergedBy(path: Node[]): string | null {
     holder &&
     attributesOf(holder).some((one) => attributeName(one) === "asChild")
   ) {
-    return "the child of an `asChild` component, which merges props into it";
+    return {
+      by: holder,
+      why: "the child of an `asChild` component, which merges props into it",
+    };
   }
   at -= 1;
   while (at >= 0 && PASS_THROUGH.has((path[at] as Node).type)) {
@@ -530,10 +534,16 @@ function mergedBy(path: Node[]): string | null {
   }
   const above = path[at];
   if (above?.type === "JSXAttribute" && attributeName(above) === "render") {
-    return "rendered by its component through the `render` prop, which merges props into it";
+    return {
+      by: path[at - 1] ?? null,
+      why: "rendered by its component through the `render` prop, which merges props into it",
+    };
   }
   if (above?.type === "Property" && nameOf(nodeAt(above, "key")) === "render") {
-    return "handed to a library as `render`, which merges props into it";
+    return {
+      by: null,
+      why: "handed to a library as `render`, which merges props into it",
+    };
   }
   return null;
 }
@@ -655,9 +665,12 @@ class Walk {
   /** The spread on the start tag that can give its class in place of one written there. */
   replaced: Replacing | null = null;
   readonly #project: TuneProject["Service"];
+  /** What is known of the components round the element ({@link Start.round}). */
+  readonly #round: Start["round"];
 
-  constructor(project: TuneProject["Service"]) {
+  constructor(project: TuneProject["Service"], round?: Start["round"]) {
     this.#project = project;
+    this.#round = round;
   }
 
   /* --- Bookkeeping ---------------------------------------------------------- */
@@ -720,6 +733,20 @@ class Walk {
   templated(node: Node, ctx: Ctx, say: (construct: string) => string): void {
     const construct = textOf(ctx.scope.code, node);
     this.open(node, ctx, say(construct), say(construct));
+  }
+
+  /** The reach opened at the tag `path` ends with where a component it is given to may put classes on it ({@link mergedBy}), said after `where`. */
+  openMerged(path: Node[], ctx: Ctx, where = ""): void {
+    const merged = this.#round ? null : mergedBy(path);
+    if (merged) {
+      const name = merged.by && tagNameOf(ctx.scope.code, merged.by);
+      this.open(
+        path.at(-1) as Node,
+        ctx,
+        `${where}${merged.why}`,
+        words.mayClass(name)
+      );
+    }
   }
 
   /** `open` unless the walk only asks (`quiet`). */
@@ -2853,8 +2880,10 @@ class Walk {
     if ("module" in value) {
       return this.moduleMember(value, key, ctx, take, quiet, at);
     }
-    if ("pkg" in value && value.pkg.name === "*" && key) {
-      return take({ pkg: { ...value.pkg, name: key }, ctx: value.ctx });
+    if ("pkg" in value && key) {
+      const { name } = value.pkg;
+      const member = name === "*" ? key : `${name}.${key}`;
+      return take({ pkg: { ...value.pkg, name: member }, ctx: value.ctx });
     }
     if ("node" in value) {
       return this.nodeMember(value, key, ctx, take, quiet, at);
@@ -3216,13 +3245,11 @@ class Walk {
         );
         return { passed: true, values: [] };
       }
-      const merged = mergedBy(path);
-      if (merged) {
-        this.openUnless(
-          quiet,
-          tag,
+      if (!quiet) {
+        this.openMerged(
+          path,
           { ...at, scope: scopeAt(code, path, []) },
-          `its use site is ${merged}`
+          "its use site is "
         );
       }
       const scope = scopeAt(code, path, uses.slice(index + 1));
@@ -3728,6 +3755,8 @@ export interface Start {
   /** The element is a library's, placed at its nearest project use site (`path` ends at that component tag). */
   drawnByLibrary: boolean;
   path: Node[];
+  /** What the components round the element, which may have been given it to draw (`asChild`, `render`), put on it (setters.ts `slotOf`): `told`, nothing the walk doesn't have; or the tag of one that may (`by`), which opens the reach. Undefined where that isn't known, and the tag's own words say whether one may. */
+  round?: "told" | { by: Omit<Start, "round"> } | undefined;
   uses: Use[];
 }
 
@@ -3813,6 +3842,43 @@ export const drawnAt = Effect.fnUntraced(function* ({
   );
 });
 
+/** What the name of the tag `path` ends with can hold at this use. */
+const valuesNamed = Effect.fnUntraced(function* (
+  start: Omit<Start, "drawnByLibrary">
+): Effect.fn.Return<Value[], never, TuneProject> {
+  const walk = new Walk(yield* TuneProject);
+  const values = yield* walk.tagValues(
+    start.path.at(-1) as Node,
+    beginsAt(start)
+  );
+  return values.filter(({ ctx }) =>
+    ctx.choices.every(({ taken }) => taken !== false)
+  );
+});
+
+/** The element's name a value is; null for any other. */
+const elementIn = (value: Value): string | null =>
+  "node" in value && typeof value.node.value === "string"
+    ? value.node.value
+    : null;
+
+/** The elements the tag `path` ends with opens by a name its file binds (`<Comp>` of `const Comp = asChild ? Slot : "button"`): each its name can hold at this use. */
+export const elementsNamed = (start: Omit<Start, "drawnByLibrary">) =>
+  valuesNamed(start).pipe(
+    Effect.map((values) => values.map(elementIn).filter((one) => one !== null))
+  );
+
+/** The package's component the tag `path` ends with calls at this use, where it is no element's; null where that may be another. */
+export const packageNamed = (start: Omit<Start, "drawnByLibrary">) =>
+  valuesNamed(start).pipe(
+    Effect.map((values): PackageExport | null => {
+      const [one, ...others] = values.filter(
+        (value) => elementIn(value) === null
+      );
+      return one && "pkg" in one && others.length === 0 ? one.pkg : null;
+    })
+  );
+
 /**
  * The reach of the element whose tag ends `start.path`: every literal its
  * class can come from, every place the walk could not follow, the calls it
@@ -3822,12 +3888,21 @@ export const reachOf = Effect.fnUntraced(function* (
   start: Start
 ): Effect.fn.Return<Reach, never, TuneProject> {
   const project = yield* TuneProject;
-  const walk = new Walk(project);
+  const { round } = start;
+  const walk = new Walk(project, round);
   const tag = start.path.at(-1) as Node;
   const ctx = beginsAt(start);
-  const merged = mergedBy(start.path);
-  if (merged) {
-    walk.open(tag, ctx, merged);
+  walk.openMerged(start.path, ctx);
+  if (typeof round === "object") {
+    const { by } = round;
+    const at = by.path.at(-1) as Node;
+    const name = tagNameOf(by.code, at);
+    walk.open(
+      at,
+      beginsAt(by),
+      `drawn by \`${name}\`, which may add classes to what it is given`,
+      words.mayClass(name)
+    );
   }
   const component = start.drawnByLibrary
     ? yield* walk.projectComponentOf(tag, ctx)

@@ -229,7 +229,6 @@ import {
   nuxtApp,
   nuxtConfigModule,
 } from "./nuxt-app";
-import { confirmedAsk } from "./place-confirm";
 import {
   entryOf,
   type ProjectPackage,
@@ -5923,12 +5922,7 @@ const answerTune = (req: IncomingMessage, res: ServerResponse) =>
         ask,
         async (one) =>
           (await tuneLinesMoved(root, one, parts)) ??
-          // Places of a text written since, and a CSS Module's names, open no tag to confirm: what they are now is what is asked.
-          tuneTraced(
-            root,
-            one.since || one.modules ? one : confirmedAsk(root, one),
-            parts
-          )
+          tuneTraced(root, one, parts)
       );
     })
     .then(

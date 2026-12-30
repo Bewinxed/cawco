@@ -681,11 +681,13 @@ export const overriddenElsewhere = Effect.fn("overriddenElsewhere")(function* (
   readers: Readers
 ): Effect.fn.Return<(Elsewhere | null)[], never, TuneProject> {
   const walks = yield* Effect.forEach(elements, (element) =>
-    walked(element, utilities, { reads: {}, rules: true })
+    walked(element, utilities, { reads: {}, rules: true }).pipe(
+      Effect.map(({ own, slot }) => (slot ? [own, slot] : [own]))
+    )
   );
   return yield* Effect.forEach(writes, (write) =>
     Effect.gen(function* () {
-      for (const { ctx } of walks) {
+      for (const { ctx } of walks.flat()) {
         const literal = ctx.reach && literalOf(ctx.reach, write);
         if (ctx.reach && ctx.tw && literal) {
           return yield* overriddenBy(

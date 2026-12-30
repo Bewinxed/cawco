@@ -14,6 +14,7 @@
 export interface PackageExport {
   /** The file of the installed package an import of it loads, absolute. */
   file: string;
+  /** Its name; of a member of one, the way to it from there (`Slot.Root` of `radix-ui`). */
   name: string;
   package: string;
   /** `.` for the package's main entry, else `./lite`, `./config`. */

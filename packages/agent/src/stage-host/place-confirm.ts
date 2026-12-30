@@ -7,16 +7,22 @@
  * tag opening at that line and column is used (Tune plan v3 §3.3).
  *
  * - The element's own place must open its tag (`<button` for a `button`),
- *   or the trace is refused: a place a step away (another column, the
- *   element's component's call) would write someone else's class. An
- *   element a library draws (its place in a package's file, or none on
+ *   or a name its file binds that can hold that tag at the use it is drawn
+ *   from (`<Comp` of `const Comp = asChild ? Slot : "button"`, every shadcn
+ *   Button's; {@link OpensAs}), or the trace is refused: a place a step away
+ *   (another column, the element's component's call) would write someone
+ *   else's class. An element a library draws (its place in a package's file, or none on
  *   disk) is no one's to write there: it is kept as the page read it, and
  *   the trace starts at its nearest project use site (setter core
  *   `placeOf`), so it needs one.
- * - An ancestor's place that a value inherits from must open a host tag. One
+ * - An ancestor's place that a value inherits from must open a host tag, by
+ *   its own name or by such a one. One
  *   a library draws is kept as the page read it, as the element's own is:
  *   what it sets is traced from its nearest project use site, or is the
  *   agent's, and the element's other values are traced as they are.
+ * - The tag of each component round an element (core `TuneWrap`) is
+ *   confirmed as a use site is; where one isn't, none is told, as where
+ *   the page can't say.
  * - Each use site must open a component's tag at exactly its place (`<Button`,
  *   `<UI.Box`, or a renamed import's `<TogglePrimitive`). The chain ends at
  *   the first in the project that does not: the next one out is another
@@ -39,6 +45,7 @@ import {
   type TuneCall,
   type TuneHolder,
   type TuneStamp,
+  type TuneWrap,
 } from "@cawco/core/stage-tune";
 import { tuneWords as words } from "@cawco/core/words/tune";
 import { HTML_FILE } from "@cawco/preview/html-places";
@@ -133,6 +140,26 @@ function confirmed<T extends TuneStamp>(
   return opened && fits(opened.tag) ? { ...place, file: opened.file } : null;
 }
 
+/** The elements the tag at a place of the project's opens by a name its file binds, drawn from the use sites `calls`, as the class it gives is read (tune/trace.ts `elementsOpened`); none where the file can't say. */
+export type OpensAs = (
+  one: Pick<TuneAsk, "calls" | "stamp">
+) => Promise<readonly string[]>;
+
+/** `place` as confirmed opening an element `fits` takes ({@link confirmed}), by the tag's own name, or by what the name can hold at the use it is drawn from. */
+async function confirmedElement(
+  root: string,
+  { calls, stamp }: Pick<TuneAsk, "calls" | "stamp">,
+  fits: (tag: string) => boolean,
+  opensAs: OpensAs
+): Promise<TuneStamp | null> {
+  const own = confirmed(root, stamp, fits);
+  const named = own ?? confirmed(root, stamp, usesComponent);
+  if (own || !named) {
+    return own;
+  }
+  return (await opensAs({ calls, stamp: named })).some(fits) ? named : null;
+}
+
 /** Whether a tag as written is the element `tag` (a host tag's case is the DOM's to change). */
 const isTag =
   (tag: string) =>
@@ -174,31 +201,62 @@ function confirmedCalls(
   return out;
 }
 
+/** The components round an element (core `TuneWrap`), each one's tag with its use sites confirmed; undefined, as where the page can't tell, where one isn't. */
+function confirmedWraps(
+  root: string,
+  read: Read,
+  wraps: TuneWrap[] | undefined
+): TuneWrap[] | undefined {
+  const out: TuneWrap[] = [];
+  for (const one of wraps ?? []) {
+    const stamp = old(root, read, one.stamp)
+      ? null
+      : confirmed(root, one.stamp, usesComponent);
+    if (!stamp) {
+      return;
+    }
+    out.push({ ...one, calls: confirmedCalls(root, read, one.calls), stamp });
+  }
+  return wraps && out;
+}
+
 /** A Vue use site the page read off its component instance: its file, and line 0 for a place it can't read (tune/vue-uses.ts). */
 export const vueUnplaced = (call: TuneCall): boolean =>
   call.line === 0 && call.file.endsWith(".vue");
 
-function confirmedHolder(
+async function confirmedHolder(
   root: string,
   read: Read,
-  holder: TuneHolder
-): TuneHolder {
+  holder: TuneHolder,
+  opensAs: OpensAs
+): Promise<TuneHolder> {
   if (old(root, read, holder.stamp)) {
     throw new StoryRefusal({ message: words.placeOld(holder.stamp.file) });
   }
+  const calls = confirmedCalls(root, read, holder.calls);
   const stamp = library(root, holder.stamp)
     ? holder.stamp
-    : confirmed(root, holder.stamp, (tag) => HOST_TAG.test(tag));
+    : await confirmedElement(
+        root,
+        { calls, stamp: holder.stamp },
+        (tag) => HOST_TAG.test(tag),
+        opensAs
+      );
   if (!stamp) {
     throw new StoryRefusal({
       message: `${holder.stamp.file}:${holder.stamp.line}:${holder.stamp.column} opens no element there, so the value ${holder.name} passes on isn't traced from it.`,
     });
   }
-  return { ...holder, stamp, calls: confirmedCalls(root, read, holder.calls) };
+  const wraps = confirmedWraps(root, read, holder.wraps);
+  return { ...holder, stamp, calls, wraps };
 }
 
 /** `ask` with each place it names confirmed in its file under `root`; refused where the element's own isn't. */
-export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
+export async function confirmedAsk(
+  root: string,
+  ask: TuneAsk,
+  opensAs: OpensAs
+): Promise<TuneAsk> {
   const read: Read = {
     loaded: ask.loaded ?? null,
     runtime: new Set(ask.runtime ?? []),
@@ -216,7 +274,14 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
     library(root, ask.stamp) &&
     calls.some((call) => !library(root, call)) &&
     ask.stamp;
-  const stamp = drawn || confirmed(root, ask.stamp, isTag(ask.tag));
+  const stamp =
+    drawn ||
+    (await confirmedElement(
+      root,
+      { calls, stamp: ask.stamp },
+      isTag(ask.tag),
+      opensAs
+    ));
   if (!stamp) {
     const place = `${ask.stamp.file}:${ask.stamp.line}:${ask.stamp.column}`;
     const opened = confirmable(ask.stamp.file)
@@ -230,17 +295,24 @@ export function confirmedAsk(root: string, ask: TuneAsk): TuneAsk {
           : `${place} doesn't open a <${ask.tag}> there, so Tune won't trace or write at it.`,
     });
   }
+  const held = async (one: TuneHolder | null | undefined) =>
+    one ? await confirmedHolder(root, read, one, opensAs) : null;
   return {
     ...ask,
     stamp,
     calls,
-    winners: ask.winners.map((winner) => ({
-      ...winner,
-      chain: winner.chain.map((link) => ({
-        ...link,
-        holder: link.holder ? confirmedHolder(root, read, link.holder) : null,
-        bearer: link.bearer ? confirmedHolder(root, read, link.bearer) : null,
-      })),
-    })),
+    wraps: confirmedWraps(root, read, ask.wraps),
+    winners: await Promise.all(
+      ask.winners.map(async (winner) => ({
+        ...winner,
+        chain: await Promise.all(
+          winner.chain.map(async (link) => ({
+            ...link,
+            holder: await held(link.holder),
+            bearer: await held(link.bearer),
+          }))
+        ),
+      }))
+    ),
   };
 }
