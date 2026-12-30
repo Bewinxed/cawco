@@ -3490,44 +3490,14 @@ const shownAs = (
     : value;
 };
 
-/** A line style that draws no line. */
-const NO_LINE = /^(?:none|hidden)$/u;
-
-/**
- * Whether `property` is a line's colour that `el` draws on none of `sides`:
- * a border's side 0 wide or with no style, an outline with none. A colour
- * there moves nothing the page shows.
- */
-function colorUnseen(
-  el: Element,
-  property: TuneProperty,
-  sides: readonly TuneSide[]
-): boolean {
-  if (property !== "border-color" && property !== "outline-color") {
-    return false;
-  }
-  const style = styleOf(el);
-  const lines =
-    property === "outline-color"
-      ? ["outline"]
-      : sides.map((side) => `border-${side === "all" ? "top" : side}`);
-  return lines.every(
-    (line) =>
-      NO_LINE.test(style.getPropertyValue(`${line}-style`)) ||
-      Number.parseFloat(style.getPropertyValue(`${line}-width`)) === 0
-  );
-}
-
-/** Whether `el` shows `a` and `b`, values of `part`'s longhand at `sides`, alike: each as it is shown ({@link shownAs}), compared as the property's value and not as text (tune-color.ts `sameOn`: one colour reads as `oklab()` in one place and `oklch()` in another); any two where the part's property shows nothing there ({@link colorUnseen}). */
+/** Whether `el` shows `a` and `b`, values of `part`'s longhand, alike: each as it is shown ({@link shownAs}), compared as the property's value and not as text (tune-color.ts `sameOn`: one colour reads as `oklab()` in one place and `oklch()` in another). A line's colour is the one it computes whether or not the line is drawn: another is a change, which shows once the line is. */
 const showsAlike = (
   el: Element,
   part: ChosenPart,
-  sides: readonly TuneSide[],
   half: number | null,
   a: string,
   b: string
 ): boolean =>
-  colorUnseen(el, part.property, sides) ||
   sameOn(
     el,
     part.longhand,
@@ -7126,7 +7096,7 @@ export function startTune(deps: TuneDeps) {
       return (
         Boolean(value) &&
         part.each.every((side) =>
-          showsAlike(one.el, part, side.sides, half, value ?? "", side.value)
+          showsAlike(one.el, part, half, value ?? "", side.value)
         )
       );
     });
@@ -7324,7 +7294,7 @@ export function startTune(deps: TuneDeps) {
   const staysOf = (one: Chosen, said: readonly Fallen[]): Set<number> => {
     const alike = new Map<number, number>();
     for (const { ask, back } of said) {
-      const { longhand, p, side } = ask;
+      const { longhand, p } = ask;
       const part = one.parts[p];
       const now = one.read.values.get(longhand);
       const half = part?.property === "radius" ? halfOf(one) : null;
@@ -7332,7 +7302,7 @@ export function startTune(deps: TuneDeps) {
         part &&
         now &&
         back.value &&
-        showsAlike(one.el, part, [side], half, back.value, now)
+        showsAlike(one.el, part, half, back.value, now)
       ) {
         alike.set(p, (alike.get(p) ?? 0) + 1);
       }
@@ -10473,7 +10443,7 @@ export function startTune(deps: TuneDeps) {
       const half = part.property === "radius" ? halfOf(one) : null;
       return target !== undefined &&
         part.each.every((side) =>
-          showsAlike(one.el, part, side.sides, half, target, side.value)
+          showsAlike(one.el, part, half, target, side.value)
         )
         ? [at]
         : [];
@@ -10528,7 +10498,7 @@ export function startTune(deps: TuneDeps) {
           shorterSide(one.el) / 2)
         : null;
     const alike = (a: string, b: string) =>
-      showsAlike(one.el, part, part.sides, half, a, b);
+      showsAlike(one.el, part, half, a, b);
     const now = settledPart(one.el, part, (at) => drawings.has(at));
     const target = targetOf(one, partAtOf(one, change), change);
     if (target === undefined || !alike(now, part.value)) {
