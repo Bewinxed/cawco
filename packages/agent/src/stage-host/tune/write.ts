@@ -218,10 +218,11 @@ function placedNow<T extends Pick<Spot, "anchor" | "at">>(
 }
 
 /**
- * A write among a tag's classes, as `text` has them now, where someone else
- * wrote in that tag since: each stretch of it by its own words (since.ts),
- * which stand there still, not by the class list round them, which was
- * edited. Null where the edit wrote in one of them.
+ * A write among a tag's classes, or after a rule, as `text` has them now,
+ * where someone else wrote in that tag or rule since: each stretch of it by
+ * its own words (since.ts), which stand there still, not by the class list
+ * or the rule round them, which was edited. Null where the edit wrote in one
+ * of them.
  */
 function placedByWords<T extends Spot>(
   abs: string,
@@ -238,7 +239,9 @@ function placedByWords<T extends Spot>(
       return value;
     }
     const { anchor: _, ...own } = value as Record<string, unknown>;
-    const { end, start, text: held = "" } = own;
+    const { start, text: held = "" } = own;
+    // A declaration's value (core `TunePlanned.declared`) is told by where it starts.
+    const { end = Number(start) + String(held).length } = own;
     const now =
       typeof start === "number" && typeof end === "number"
         ? stretchSince(
@@ -249,12 +252,13 @@ function placedByWords<T extends Spot>(
           )
         : {};
     lost ||= now === null;
-    return {
-      ...Object.fromEntries(
-        Object.entries(own).map(([key, each]) => [key, placed(each)])
-      ),
-      ...now,
-    };
+    const moved = { ...own, ...now };
+    return Object.fromEntries(
+      Object.keys(own).map((key) => [
+        key,
+        placed(moved[key as keyof typeof moved]),
+      ])
+    );
   };
   const now = placed(one) as Omit<T, "anchor">;
   return lost
@@ -419,8 +423,8 @@ function removalMeans(
 const fileIn = (root: string, file: string): Place =>
   placeIn(root, file, readOnDisk);
 
-/** What a write among a tag's classes is held to where someone wrote in that tag since. */
-interface AmongClasses {
+/** What a write among a tag's classes, or after a rule, is held to where someone wrote in that tag or rule since. */
+interface Among {
   /** Whether what they wrote there is of what the write is, as `text` has it. */
   edited?: (abs: string, text: string, parsers: Parsers) => Promise<boolean>;
 }
@@ -430,7 +434,7 @@ async function standing<T extends Spot>(
   root: string,
   file: string,
   one: T,
-  among: AmongClasses | null
+  among: Among | null
 ): Promise<{ abs: string; now: T } | { code: string; said: string }> {
   const place = fileIn(root, file);
   if (place.abs === undefined) {
@@ -458,10 +462,58 @@ const placeAt = (
   return line === null ? file : `${file}:${line}`;
 };
 
-/** A change that writes a class held to what someone put in its tag since: a class that sets what it does is an edit of what the change is of. Null for one that writes a declaration, which is followed whole. */
-const amongClasses = (root: string, plan: TunePlan): AmongClasses | null =>
+/** The stretch of `plan`'s rule a step written after it stands over: the declaration it is of, its name and its value; null for one that names none. */
+function declaredStretch({
+  anchor,
+  declared,
+}: TunePlan): Spot["anchor"] | null {
+  if (!declared) {
+    return null;
+  }
+  const value = declared.start - anchor.start;
+  const head = anchor.text.slice(0, value);
+  const opens = Math.max(head.lastIndexOf(";"), head.lastIndexOf("{")) + 1;
+  const start =
+    opens + (head.slice(opens).length - head.slice(opens).trimStart().length);
+  const end = value + declared.text.length;
+  return {
+    start: anchor.start + start,
+    end: anchor.start + end,
+    text: anchor.text.slice(start, end),
+  };
+}
+
+/** A step written after a rule held to what someone wrote in the rule since: its selector and the declaration the step stands over are what the change is of, and the rule's others are not. Null for one written elsewhere, or that names no declaration, which is followed whole. */
+function afterRule(plan: TunePlan): Among | null {
+  const { anchor, at } = plan;
+  const opens = anchor.text.indexOf("{");
+  const over = declaredStretch(plan);
+  if (
+    opens === -1 ||
+    !over ||
+    anchor.text.startsWith("<") ||
+    plan.start !== anchor.end
+  ) {
+    return null;
+  }
+  const selector = {
+    start: anchor.start,
+    end: anchor.start + opens,
+    text: anchor.text.slice(0, opens),
+  };
+  return {
+    edited: async (abs, text, parsers) =>
+      [selector, over].some(
+        (stretch) =>
+          stretchSince(abs, { stretch, version: at }, text, parsers) === null
+      ),
+  };
+}
+
+/** A change that writes a class held to what someone put in its tag since: a class that sets what it does is an edit of what the change is of; one that writes a declaration, to what stands in its rule ({@link afterRule}). */
+const amongOthers = (root: string, plan: TunePlan): Among | null =>
   planWritesCssValue(plan)
-    ? null
+    ? afterRule(plan)
     : {
         edited: async (abs, text, parsers) => {
           const put = wordsPutIn(
@@ -512,7 +564,7 @@ async function checkedStep(
     root,
     traced.file,
     traced,
-    amongClasses(root, traced)
+    amongOthers(root, traced)
   );
   if ("code" in place) {
     return {
