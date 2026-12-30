@@ -111,10 +111,14 @@ export const nextTask = (): Promise<void> => {
       requestAnimationFrame(after);
     });
   }
-  return new Promise((resolve) => {
+  return messageTask();
+};
+
+/** A new task, by a message, and no frame waited for: for work on a page nobody waits on a frame of (the guides' read of a drawing, which stands still). */
+export const messageTask = (): Promise<void> =>
+  new Promise((resolve) => {
     posted(resolve);
   });
-};
 
 /** `then` in a task of its own, by a message. */
 const posted = (then: () => void): void => {
@@ -190,7 +194,11 @@ export function finished<T>(steps: Steps<T>): T {
  * where its `kind` (by default the generator function the steps are of) has
  * not yet run to its end on this page, at least {@link FIRST_RUN_MS}.
  */
-export function sliced<T>(steps: Steps<T>): Promise<T>;
+export function sliced<T>(
+  steps: Steps<T>,
+  live?: undefined,
+  turn?: () => Promise<void>
+): Promise<T>;
 export function sliced<T>(
   steps: Steps<T>,
   live: () => boolean,

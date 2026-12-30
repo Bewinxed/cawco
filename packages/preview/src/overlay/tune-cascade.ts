@@ -100,7 +100,13 @@ import { attributesIn, type ClassTest, ClassTests } from "./tune-class-text";
 import { referTo } from "./tune-container";
 import { nextFrame } from "./tune-frames";
 import { askOrder, declareNone, type LayerDeclaration } from "./tune-layers";
-import { nextTask, type Steps, sliced, stepSpent } from "./tune-slices";
+import {
+  messageTask,
+  nextTask,
+  type Steps,
+  sliced,
+  stepSpent,
+} from "./tune-slices";
 
 /** Where a probe sheet stands: a document, or a shadow root its own sheets style. */
 export type Root = Document | ShadowRoot;
@@ -2533,12 +2539,14 @@ export class Cascade {
   /** Whether its sheets are taken off as they are put away: where the engine does it narrowly ({@link DROPS_FREE}), and a drawing's in every engine, as the drawing is restyled past the read, for as long as it stands. */
   private readonly drops: boolean;
   private readonly readFor: ReadFor;
+  /** What a build's tasks wait for between them: the page's turn, or a task alone for a drawing's, which no one works on: in Firefox a turn is a frame, and the fifty a build of the dashboard's sheets takes were 600 ms of the guides' first read. */
+  private readonly turn: () => Promise<void>;
 
   constructor({
     adopted = () => undefined,
     readFor,
     referenceIn,
-    settled = nextTask,
+    settled,
   }: {
     adopted?: () => void;
     readFor: ReadFor;
@@ -2546,7 +2554,8 @@ export class Cascade {
     settled?: () => Promise<void>;
   }) {
     this.referenceIn = referenceIn;
-    this.settled = settled;
+    this.turn = readFor === "drawing" ? messageTask : nextTask;
+    this.settled = settled ?? this.turn;
     this.adopted = adopted;
     this.drops = DROPS_FREE || readFor === "drawing";
     this.readFor = readFor;
@@ -2786,7 +2795,11 @@ export class Cascade {
       // What the page left due (a save's new sheets, a menu that opened) paid in a task of its own, in WebKit its frame: a walk that began on it paid 9 to 11 ms of the page's restyle as Tune turned on with 400 rows more.
       await this.settled();
       const { edits } = this;
-      const { version, walk } = await sliced(walkSteps(root));
+      const { version, walk } = await sliced(
+        walkSteps(root),
+        undefined,
+        this.turn
+      );
       // The layers' order asked once what the walk's slices left the page due is settled (in WebKit, its frame): its read of a node of Tune's restyles the page's pending style first, 5 to 11 ms in WebKit as Tune turned on with 100 and 400 rows more.
       await this.settled();
       const ranks = await this.ranksOf(docOf(root), walk);
@@ -2805,11 +2818,13 @@ export class Cascade {
           version,
           view: win,
           walk,
-        })
+        }),
+        undefined,
+        this.turn
       );
       const sheets: CSSStyleSheet[] = [];
       for (const part of parts) {
-        await nextTask();
+        await this.turn();
         const sheet = parsePart(built, part);
         if (!sheet) {
           return null;
@@ -2817,8 +2832,10 @@ export class Cascade {
         sheets.push(sheet);
       }
       // The install reads the roots' flow: what the page has pending is its frame's, not the install's.
-      await nextFrame();
-      await nextTask();
+      if (this.readFor === "pick") {
+        await nextFrame();
+      }
+      await this.turn();
       if (epoch !== this.epoch) {
         return null;
       }
@@ -2896,7 +2913,8 @@ export class Cascade {
     if (isA(root, "Document")) {
       this.adoptGlide(doc);
     }
-    if (!(await this.pushed(built, sheets))) {
+    // A drawing's stand for the read alone, which puts them up itself ({@link standing}).
+    if (this.readFor === "pick" && !(await this.pushed(built, sheets))) {
       return null;
     }
     const previous = this.installs.get(root);
