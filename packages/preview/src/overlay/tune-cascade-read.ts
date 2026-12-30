@@ -1627,7 +1627,8 @@ export const readHeldSteps = (
 
 /** What a read of many elements is asked besides their answers ({@link readMany}). */
 interface ManyOptions {
-  gone?: string | null;
+  /** The classes that go: past every rule of each. */
+  gone?: readonly string[];
   off: readonly Entry[] | null;
   /** Whether the slot is tried on each. */
   trial?: boolean;
@@ -1692,19 +1693,19 @@ function* readMarkedSteps(
       out,
       longhands,
       options.off,
-      options.gone ?? null
+      options.gone ?? []
     );
   }
   return out;
 }
 
-/** Each read element's runner-up for `longhands`, with rules `entries` left out of every one of them at once, and past the other rules the one that wins on it goes with: those Tailwind prints beside it, or every one of class `gone` ({@link pastOwnClassSteps}). */
+/** Each read element's runner-up for `longhands`, with rules `entries` left out of every one of them at once, and past the other rules the one that wins on it goes with: those Tailwind prints beside it, or every one of the classes `gone` ({@link pastOwnClassSteps}). */
 function* runnersUpOffSteps(
   reader: Reader,
   out: Map<Element, Reached>,
   longhands: readonly string[],
   entries: readonly Entry[],
-  gone: string | null
+  gone: readonly string[]
 ): Steps<void> {
   const offs = entries.map(({ number }) => offOf(number));
   const winnerOn = ({ owns }: Reached, longhand: string): Entry | undefined => {
@@ -1739,7 +1740,8 @@ function* runnersUpOffSteps(
             : [];
         })
       ),
-      gone ? (_, other) => ofClass(gone, other) : oneRule
+      (winner, other) =>
+        gone.some((name) => ofClass(name, other)) || oneRule(winner, other)
     );
   } finally {
     for (const el of out.keys()) {

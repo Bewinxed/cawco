@@ -292,6 +292,46 @@ export function declarationsFor(offered: readonly string[]): string[] {
   return one ? [one] : [...offered];
 }
 
+/** Every logical longhand a declaration may say a side by. */
+const LOGICAL_LONGHANDS = [
+  ...new Set([
+    ...Object.keys(GRAMMARS).filter(isLogicalName).flatMap(namesIn),
+    ...["start-start", "start-end", "end-start", "end-end"].map(
+      (corner) => `border-${corner}-radius`
+    ),
+  ]),
+];
+
+/**
+ * {@link declarationsFor}, said as a declaration named `name` says its
+ * sides: where that is by the text's direction (`margin-inline-start`), so
+ * are these, and each element it reaches takes them on its own side.
+ */
+export function declarationsAs(
+  name: string,
+  offered: readonly string[],
+  flow: Flow
+): string[] {
+  if (!isLogicalName(name)) {
+    return declarationsFor(offered);
+  }
+  const one = Object.keys(GRAMMARS).find((each) => {
+    const all = longhandsOf(each, flow);
+    return (
+      isLogicalName(each) &&
+      all.length === offered.length &&
+      all.every((longhand) => offered.includes(longhand))
+    );
+  });
+  return one
+    ? [one]
+    : offered.map(
+        (longhand) =>
+          LOGICAL_LONGHANDS.find((each) => physical(each, flow) === longhand) ??
+          longhand
+      );
+}
+
 /**
  * What a write into the value of a declaration named `name` declares, where
  * the component it goes in gives `longhands` on an element of `flow`: the

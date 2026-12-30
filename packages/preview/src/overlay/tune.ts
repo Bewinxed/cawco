@@ -408,9 +408,11 @@ type Named = Map<
 /** What a merger of the project's drops for a class written: the classes each list it lands on loses, by the list's text and the step's token (the empty one for a value typed by hand), and the properties each of them sets. */
 interface Drops {
   by: ReadonlyMap<string, Readonly<Record<string, readonly string[]>>>;
+  /** The class each list keeps in place of the one written, by the same. */
+  over: ReadonlyMap<string, Readonly<Record<string, string>>>;
   sets: Readonly<Record<string, readonly string[]>>;
 }
-const NO_DROPS: Drops = { by: new Map(), sets: {} };
+const NO_DROPS: Drops = { by: new Map(), over: new Map(), sets: {} };
 /** What a rule tests by another name than an attribute's (`:disabled`, `:open`, `:dir()`), with an element's class and id. */
 const STATE_ATTRIBUTES = [
   "class",
@@ -1685,6 +1687,8 @@ interface Gate {
   variables: Map<Element, Set<string>>;
   /** The elements its use may give the class to as well, of a library's component whose source can't be read, which it isn't drawn on: a keep's check holds each to what it shows now. */
   watched: readonly Element[];
+  /** For a deletion: the other Removes it was read with, which may take away what it falls back to ({@link besideKey}). */
+  with: string;
 }
 
 /** An element's box asked of the browser: half its shorter side as last told, null until it is. */
@@ -3204,6 +3208,8 @@ function fallbacksBySide(
 interface GatePlan {
   /** The class it adds to elements that keep their own; null for a change that adds none, or one whose rule isn't told. */
   adds: AddedClass | null;
+  /** The Removes that go with a deletion, as {@link Gate.with} says them. */
+  beside: string;
   /** Every declaration the change writes over: the winner's, first, and each that has its body ({@link bodiesOf}); none where no rule sets it. */
   bodies: readonly Body[];
   /** Whether what it writes over is a class an ancestor carries (`space-y`), which moves what stands under that one. */
@@ -3227,7 +3233,141 @@ interface GatePlan {
   unsure: boolean;
   /** For a step, the custom properties its class declares: read on each element it lands on, where they stand whether or not its sides do. */
   variables: string[];
+  /** For a deletion, the other Removes of the property that go with it. */
+  with: readonly Beside[];
   won: Setter | null;
+}
+
+/** Another Remove of the same property made with one, which may delete what that one would fall back to (`px-4 pr-0`, both sides removed: `pr-0`'s is not `px-4`'s 16px). */
+interface Beside {
+  /** The rules whose declaration it deletes. */
+  entries: readonly Entry[];
+  /** The class it takes off, where it deletes one. */
+  gone: string | null;
+  key: string;
+  /** Whether its sides are said by logical names ({@link GatePlan.logical}). */
+  logical: boolean;
+  property: TuneProperty;
+  /** The elements it takes a class off; null where it deletes a rule's declaration, wherever that stands. */
+  reach: ReadonlySet<Element> | null;
+  /** The sides it writes again where it stands. */
+  stays: readonly TuneSide[];
+}
+
+/** The Removes of `changes` that go with `change`, itself a Remove, of the same property. */
+const removedBeside = (
+  change: TuneChange,
+  changes: readonly TuneChange[]
+): TuneChange[] =>
+  isRemoveStep(change.step)
+    ? changes.filter(
+        (other) =>
+          other !== change &&
+          other.property === change.property &&
+          other.sides.join() !== change.sides.join() &&
+          isRemoveStep(other.step)
+      )
+    : [];
+
+/** A Remove as another's gate is known by it. */
+const besideKey = (p: number, change: TuneChange): string =>
+  `${removalKey(p, change.scope)}:${(removedSides(change.step, change.sides) ?? []).join()}`;
+
+/** Whether `by` deletes what `link` says gives `el` its `longhand`; `from` is the chosen element's flow, whose sides its plan names. */
+const deletesOn = (
+  by: Beside,
+  el: Element,
+  longhand: string,
+  link: Link | undefined,
+  from: Flow
+): boolean => {
+  const setter = link?.holder === el ? link.setter : null;
+  if (setter?.kind !== "rule" || by.reach?.has(el) === false) {
+    return false;
+  }
+  const { entry } = setter.declaration;
+  if (
+    !(by.gone
+      ? selectorHasClass(entry.whole, by.gone)
+      : by.entries.some(
+          ({ number, whole }) =>
+            number === entry.number && whole === entry.whole
+        ))
+  ) {
+    return false;
+  }
+  const { direction, writingMode } = styleOf(el);
+  const at = by.logical
+    ? turnedLonghand(longhand, flowOf(writingMode, direction), from)
+    : longhand;
+  return !by.stays.some((side) => longhandOf(by.property, side) === at);
+};
+
+/** What a deletion's read leaves out: the rules of what it deletes and of what `by` does, and the classes that go with them; nothing for a change. */
+const goneWith = (
+  { bodies, removal, source }: GatePlan,
+  by: readonly Beside[]
+): { gone: string[]; off: Entry[] | null } => ({
+  off:
+    source === null && bodies.length > 0
+      ? [
+          ...bodies.map(({ declaration }) => declaration.entry),
+          ...by.flatMap(({ entries }) => entries),
+        ]
+      : null,
+  gone: [removal?.gone, ...by.map(({ gone }) => gone)].filter(
+    (name) => typeof name === "string"
+  ),
+});
+
+/** The elements of `readings` that would fall back to what one of `besides` deletes, by the Removes met there so far (`past`), each with the longhands it is so for. */
+function metBesides(
+  besides: readonly Beside[],
+  longhands: readonly string[],
+  readings: ReadonlyMap<Element, Reached>,
+  from: Flow,
+  past: Map<Element, Set<Beside>>
+): Iterable<{ by: readonly Beside[]; els: Map<Element, string[]> }> {
+  const met = new Map<
+    string,
+    { by: readonly Beside[]; els: Map<Element, string[]> }
+  >();
+  for (const [el, { runnersUp }] of readings) {
+    const by = new Set(past.get(el));
+    const sides = longhands.filter((longhand) => {
+      const more = besides.filter((one) =>
+        deletesOn(one, el, longhand, runnersUp.get(longhand), from)
+      );
+      for (const one of more) {
+        by.add(one);
+      }
+      return more.length > 0;
+    });
+    if (sides.length > 0) {
+      past.set(el, by);
+      const key = [...by].map((one) => one.key).join(" ");
+      const group = met.get(key) ?? { by: [...by], els: new Map() };
+      group.els.set(el, sides);
+      met.set(key, group);
+    }
+  }
+  return met.values();
+}
+
+/** `read`'s runner-up of each of `longhands` in place of `reading`'s. */
+function takeRunnersUp(
+  reading: Reached | undefined,
+  read: Reached | undefined,
+  longhands: readonly string[]
+): void {
+  for (const longhand of longhands) {
+    const next = read?.runnersUp.get(longhand);
+    if (next) {
+      reading?.runnersUp.set(longhand, next);
+    } else {
+      reading?.runnersUp.delete(longhand);
+    }
+  }
 }
 
 /** The shorter side of the box `el`'s corners round, its border box, before any transform: an inline element's too, which has no client size. */
@@ -3840,6 +3980,23 @@ const besideOn = (
     return fallback ? [[name, fallback.declaration[1]]] : [];
   });
 
+/** Whether another Remove deletes what the chosen element's own style falls back to, read at the pick: what stands past both isn't read. */
+const ownPast = (
+  { el, read }: { el: Element; read: Read },
+  plan: GatePlan
+): boolean =>
+  plan.longhands.some((longhand) =>
+    plan.with.some((by) =>
+      deletesOn(
+        by,
+        el,
+        longhand,
+        read.runnersUp.get(longhand),
+        read.flows.get(el) ?? "lt"
+      )
+    )
+  );
+
 /** What a deletion gives a reach element, each removed side's own fallback: none where the removed declaration doesn't win on it; null where it does, and what it falls back to can't be told. */
 function removalOn(
   one: { el: Element; read: Read },
@@ -3865,6 +4022,9 @@ function removalOn(
     return [];
   }
   if (!hidesAlike(el, one.el, removal?.hides)) {
+    return null;
+  }
+  if (el === one.el && won?.kind === "inline" && ownPast(one, plan)) {
     return null;
   }
   // An inline style's runner-up is read on the chosen element alone: the one that has the style. Every other's is read with what goes gone.
@@ -6958,7 +7118,7 @@ export function startTune(deps: TuneDeps) {
         Promise.resolve(
           readMany(envFor(), [el], takes, {
             off: [setter.declaration.entry],
-            gone: removal?.gone,
+            gone: removal?.gone ? [removal.gone] : [],
           }).get(el)
         )
       );
@@ -7379,7 +7539,7 @@ export function startTune(deps: TuneDeps) {
       await frames.settled();
       try {
         for (const change of changes) {
-          await gateOf(one, change, hold);
+          await gateOf(one, change, changes, hold);
         }
       } finally {
         // What the batches held taken off, the restyle of each turn's paid in a task of its own.
@@ -7390,16 +7550,19 @@ export function startTune(deps: TuneDeps) {
   /**
    * A source's or a removal's gate (3.5a.1, 4): its reach read in batches,
    * and drawn only where the written change wins too; for a removal, each
-   * element's own fallback. Its marks go in `hold`.
+   * element's own fallback once every Remove of `changes` is made. Its
+   * marks go in `hold`.
    */
   const gateOf = async (
     one: Chosen,
     change: TuneChange,
+    changes: readonly TuneChange[],
     hold: MarkHold
   ): Promise<Gate | string> => {
     const live = () => chosen.get(one.id) === one;
     const asked =
-      (await strayedWords(one, change, live)) ?? gatePlanOf(one, change);
+      (await strayedWords(one, change, live)) ??
+      gatePlanOf(one, change, changes);
     if (typeof asked === "string" || "drawn" in asked) {
       return asked;
     }
@@ -7416,7 +7579,7 @@ export function startTune(deps: TuneDeps) {
           { hold, live, passed }
         );
     if (passed()) {
-      return gateOf(one, change, hold);
+      return gateOf(one, change, changes, hold);
     }
     if (read === null) {
       return leftWords(one);
@@ -7434,12 +7597,12 @@ export function startTune(deps: TuneDeps) {
     });
     if (why !== null && undrawnDemotes(one, change, why)) {
       // Not offered as a write whose drawing shows all it moves: the agent's, drawn on the element alone.
-      return gateOf(one, change, hold);
+      return gateOf(one, change, changes, hold);
     }
     gate.watched = watched;
     await gateRead(one, change, plan, gate);
     if (passed()) {
-      return gateOf(one, change, hold);
+      return gateOf(one, change, changes, hold);
     }
     gates.set(plan.key, gate);
     // Who it moves, now each is read: what its outline marks.
@@ -7514,6 +7677,7 @@ export function startTune(deps: TuneDeps) {
         feeds: false,
         unsure: plan.unsure || plan.may.unsure,
         untold: 0,
+        with: plan.beside,
         untoldChosen: false,
         watched: [],
       };
@@ -7907,6 +8071,7 @@ export function startTune(deps: TuneDeps) {
     return said
       ? {
           by: new Map(texts.map((text, at) => [text, said.lost[at] ?? {}])),
+          over: new Map(texts.map((text, at) => [text, said.over[at] ?? {}])),
           sets: said.sets,
         }
       : NO_DROPS;
@@ -8292,7 +8457,8 @@ export function startTune(deps: TuneDeps) {
   /** What a gate reads for a change: its reach, the declaration it writes over, the longhands it moves; the gate where one stands; why there is none. */
   const gatePlanOf = (
     one: Chosen,
-    change: TuneChange
+    change: TuneChange,
+    changes: readonly TuneChange[]
   ):
     | Omit<GatePlan, "adds" | "drops" | "takes" | "variables">
     | Gate
@@ -8304,7 +8470,7 @@ export function startTune(deps: TuneDeps) {
     }
     const removed = isRemoveStep(change.step);
     const key = changeKeyOf(p, change);
-    const standing = one.gates.get(key);
+    const standing = gateStanding(one, change, changes);
     if (standing) {
       return standing;
     }
@@ -8325,6 +8491,7 @@ export function startTune(deps: TuneDeps) {
     const variable = variableOf(won);
     return {
       ...bodiesMoved(one, part, link, source?.reach ?? removal?.reach),
+      beside: besidesSaid(one, change, changes),
       borne: Boolean(at && bearerOf(at)),
       key,
       logical: saysLogically(source, won),
@@ -8335,9 +8502,69 @@ export function startTune(deps: TuneDeps) {
       reach,
       removal,
       source,
+      with: removal ? besidesWith(one, change, changes) : [],
       won,
     };
   };
+
+  /** A change's gate where it stands for the changes made with it: a Remove's is read again where the others that go with it are others. */
+  const gateStanding = (
+    one: Chosen,
+    change: TuneChange,
+    changes: readonly TuneChange[]
+  ): Gate | undefined => {
+    const gate = one.gates.get(changeKeyOf(partAtOf(one, change), change));
+    return gate?.with === besidesSaid(one, change, changes) ? gate : undefined;
+  };
+
+  /** The Removes of `changes` that go with `change`, as its gate says them. */
+  const besidesSaid = (
+    one: Chosen,
+    change: TuneChange,
+    changes: readonly TuneChange[]
+  ): string =>
+    removedBeside(change, changes)
+      .map((other) => besideKey(partAtOf(one, other), other))
+      .join(" ");
+
+  /** The other Removes of `changes` that go with `change`, as its gate reads past them. */
+  const besidesWith = (
+    one: Chosen,
+    change: TuneChange,
+    changes: readonly TuneChange[]
+  ): Beside[] =>
+    removedBeside(change, changes).flatMap((other): Beside[] => {
+      const p = partAtOf(one, other);
+      const part = one.parts[p];
+      const removal = removeOfferOf(one, p, other.scope)?.sources[0];
+      const plan = removal && !addedOf(removal) && removePlanOf(removal.plan);
+      if (!(part && removal && plan)) {
+        return [];
+      }
+      const goes = removedSides(other.step, plan.sides) ?? plan.sides;
+      const won = part.answer.links[0]?.setter ?? null;
+      const { bodies } = bodiesMoved(one, part, 0, removal.reach);
+      return [
+        {
+          entries: bodies.map(({ declaration }) => declaration.entry),
+          gone: removal.gone ?? null,
+          key: besideKey(p, other),
+          logical: saysLogically(null, won),
+          property: other.property,
+          reach: removal.gone
+            ? new Set(
+                one.gates.get(changeKeyOf(p, other))?.carries ??
+                  removalReachOf(one, p, other.scope)
+              )
+            : null,
+          stays: plan.spans.flatMap((span) =>
+            spanAfter(span, other.property, goes)
+              ? span.sides.filter((side) => !goes.includes(side))
+              : []
+          ),
+        },
+      ];
+    });
 
   /** The chosen element's reaches let go where the page mounted elements since they were found (a hover's card, a row opened): each is found again as it is first drawn. */
   const reachesFresh = (one: Chosen): void => {
@@ -8444,8 +8671,7 @@ export function startTune(deps: TuneDeps) {
     gate: Gate,
     hold: MarkHold
   ): Steps<Map<Element, Reached>> {
-    const { bodies, removal, source } = plan;
-    const deletes = source === null;
+    const deletes = plan.source === null;
     const plans = plansOn(one, plan, batch, gate);
     const every = [plan, ...plans.values()];
     const own = [
@@ -8477,15 +8703,12 @@ export function startTune(deps: TuneDeps) {
           ...plan.variables,
         ]),
       ],
-      {
-        off:
-          deletes && bodies.length > 0
-            ? bodies.map(({ declaration }) => declaration.entry)
-            : null,
-        gone: removal?.gone,
-      },
+      goneWith(plan, []),
       hold
     );
+    for (const on of every) {
+      yield* pastBesidesSteps(one, on, readings, env, hold);
+    }
     // A Remove's readings leave its rules out: what stands at rest is read with them in.
     const standing =
       deletes && under.length > 0
@@ -8509,6 +8732,38 @@ export function startTune(deps: TuneDeps) {
       }
     }
     return readings;
+  };
+
+  /**
+   * What each element of a deletion's batch falls back to once the Removes
+   * that go with it are made too ({@link Beside}): where one deletes what it
+   * would fall back to, read again past that one, and past the next.
+   */
+  const pastBesidesSteps = function* (
+    one: Chosen,
+    plan: GatePlan,
+    readings: ReadonlyMap<Element, Reached>,
+    env: ReturnType<typeof envFor>,
+    hold: MarkHold
+  ): Steps<void> {
+    const { longhands, with: besides } = plan;
+    const past = new Map<Element, Set<Beside>>();
+    for (const _ of besides) {
+      const met = metBesides(besides, longhands, readings, flowIn(one), past);
+      for (const { by, els } of met) {
+        const read = yield* readHeldSteps(
+          env,
+          [...els.keys()],
+          longhands,
+          goneWith(plan, by),
+          hold
+        );
+        for (const [el, sides] of els) {
+          takeRunnersUp(readings.get(el), read.get(el), sides);
+        }
+      }
+      yield;
+    }
   };
 
   /** The page's selectors whose rule has a property's value follow another element's ({@link aroundAtRest}), by the property and flow, found once a build. */
@@ -8993,6 +9248,31 @@ export function startTune(deps: TuneDeps) {
         manualValueOf(step) === null ? step : ""
       ] ?? [];
     return lost.map((name) => [name, drops.sets[name] ?? []]);
+  };
+
+  /** Why a merge keeps the class `change` writes off an element it lands on, for one of that element's own after it ({@link Drops.over}): the chosen one's first; null where it stays on each. */
+  const keptOverWhy = (one: Chosen, change: TuneChange): string | null => {
+    const p = partAtOf(one, change);
+    const gate = one.gates.get(changeKeyOf(p, change));
+    const step = writtenOf(one, p, change)?.step;
+    if (!(gate && step !== undefined)) {
+      return null;
+    }
+    const token = manualValueOf(step) === null ? step : "";
+    const over = gate.carries.flatMap((el) => {
+      const by = gate.drops.over.get(el.getAttribute("class") ?? "")?.[token];
+      return by ? [{ by, el }] : [];
+    });
+    const own = over.find(({ el }) => el === one.el);
+    if (own) {
+      return words.keptOver(own.by);
+    }
+    return over.length > 0
+      ? words.keptOverOthers(
+          [...new Set(over.map(({ by }) => by))],
+          over.length
+        )
+      : null;
   };
 
   /** The classes a write of `changes` puts on and takes off each element it lands on, those a merge drops for them among these. */
@@ -9487,13 +9767,10 @@ export function startTune(deps: TuneDeps) {
       standsAs(one, now);
     }
     latest.set(id, asked);
-    const due = changes.some((change) => {
-      const p = partAtOf(one, change);
-      const key = isRemoveStep(change.step)
-        ? removalKey(p, change.scope)
-        : sourceKey(p, change.scope, change.source);
-      return p >= 0 && !one.gates.has(key);
-    });
+    const due = changes.some(
+      (change) =>
+        partAtOf(one, change) >= 0 && !gateStanding(one, change, changes)
+    );
     const sorting = sortingOf(one, changes);
     const unordered =
       sorting.length > 0 && !one.ordered.has(sortingKey(sorting));
@@ -9854,13 +10131,16 @@ export function startTune(deps: TuneDeps) {
    * Each of `changes` a keep of them all wouldn't write, with why, asked of
    * the host by the keep's own steps ({@link TuneAsk.writes}): the offer was
    * made of the element alone, and a change may be one its file can't take,
-   * or can't stand with another that waits. Asked once of the same changes;
-   * none where the host doesn't say, and Keep's own answer tells.
+   * or can't stand with another that waits. One whose class a merge drops
+   * where it lands ({@link keptOverWhy}) isn't asked of. Asked once of the
+   * same changes; none where the host doesn't say, and Keep's own answer
+   * tells.
    */
   const keepRefuses = async (
     one: Chosen,
     changes: readonly TuneChange[]
   ): Promise<TunePreviewed["refused"]> => {
+    const dropped: TunePreviewed["refused"] = [];
     const written = changes.flatMap((change, at) => {
       const p = partAtOf(one, change);
       const removed = isRemoveStep(change.step);
@@ -9871,12 +10151,17 @@ export function startTune(deps: TuneDeps) {
       if (!(offered && offered.kind !== "agent" && source?.plan)) {
         return [];
       }
+      const why = keptOverWhy(one, change);
+      if (why) {
+        dropped.push({ change: at, words: why });
+        return [];
+      }
       return [
         { at, plan: source.plan, step: writtenStep(source) ?? change.step },
       ];
     });
     if (written.length === 0 || !one.ask) {
-      return [];
+      return dropped;
     }
     const asked = written.map(({ plan, step }) => ({ plan, step }));
     const key = JSON.stringify(asked);
@@ -9886,12 +10171,15 @@ export function startTune(deps: TuneDeps) {
     const said = await answer;
     if ("code" in said) {
       one.refuses.delete(key);
-      return [];
+      return dropped;
     }
-    return written.flatMap(({ at }, n) => {
-      const why = said.writes?.[n];
-      return why ? [{ change: at, words: why }] : [];
-    });
+    return [
+      ...dropped,
+      ...written.flatMap(({ at }, n) => {
+        const why = said.writes?.[n];
+        return why ? [{ change: at, words: why }] : [];
+      }),
+    ];
   };
 
   /**

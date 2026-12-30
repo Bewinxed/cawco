@@ -308,7 +308,11 @@ export function listsMerged(
   const plan = planOf(text);
   const through = (plan?.mergers ?? []).flatMap((key) => mergeNamed(key) ?? []);
   if (!plan || through.length === 0) {
-    return { lost: lists.map(() => ({})), sets: {} };
+    return {
+      lost: lists.map(() => ({})),
+      over: lists.map(() => ({})),
+      sets: {},
+    };
   }
   const typed = planKeyOf(plan, manualStep(sampleOf(plan.property)));
   const steps = Object.entries({
@@ -321,11 +325,25 @@ export function listsMerged(
       list
     );
   const gone = new Set<string>(plan.text.match(WORDS));
+  const over: Record<string, string>[] = [];
   const lost = lists.map((list) => {
     const before = keeps(list).filter((one) => !gone.has(one));
+    const inPlace: Record<string, string> = {};
+    over.push(inPlace);
     return Object.fromEntries(
       steps.flatMap(([token, added]) => {
-        const after = new Set(keeps(listWith(plan, list, added)));
+        const written = listWith(plan, list, added);
+        const after = new Set(keeps(written));
+        const own = added.find((one) => !after.has(one));
+        // The one that has it dropped: a later class of the list the merge doesn't keep it beside.
+        const by =
+          own &&
+          written
+            .slice(written.indexOf(own) + 1)
+            .find((one) => after.has(one) && !keeps([own, one]).includes(own));
+        if (by) {
+          inPlace[token] = by;
+        }
         const loses = before.filter((one) => !after.has(one));
         return loses.length > 0 ? [[token, loses]] : [];
       })
@@ -334,6 +352,7 @@ export function listsMerged(
   const names = new Set(lost.flatMap((each) => Object.values(each).flat()));
   return {
     lost,
+    over,
     sets: Object.fromEntries(
       [...names].map((name) => [
         name,

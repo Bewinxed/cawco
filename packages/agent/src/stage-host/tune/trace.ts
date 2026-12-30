@@ -21,7 +21,7 @@
 import { existsSync, statSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve, sep } from "node:path";
 import { sameCondition, sameSelector, varOf } from "@cawco/core/css-compare";
-import type { Flow } from "@cawco/core/flow";
+import { type Flow, isLogicalName } from "@cawco/core/flow";
 import {
   arbitraryClassOf,
   drawnBeside,
@@ -148,6 +148,7 @@ import {
 import type { Open } from "./setter/walk";
 import {
   componentOf,
+  declarationsAs,
   declarationsFor,
   declaredIn,
   fedBy,
@@ -1335,7 +1336,7 @@ function valueSpot(
     kind: "beside",
     at: whole.end + important.length,
     bang: bangOf(found, important),
-    names: declarationsFor(offered),
+    names: declarationsAs(found.property, offered, flow),
     text: value.trim(),
   };
 }
@@ -4213,13 +4214,10 @@ function ruleSource(
         (found.conditions[0]?.startsWith("@utility") ?? false))
         ? widerClass(ctx, setter.owner, winner, band.px, PLAIN)
         : null;
-    // A variable's declaration is the variable's under the band too. Else one shorthand where the change holds every side, as a rule is written, or the sides it changes.
-    const names = variable
-      ? [variable]
-      : declaredNames(winner.property, winner.sides, ctx.ask.flow);
-    const drawn = variable
-      ? [variable]
-      : winner.sides.map((side) => longhandOf(winner.property, side));
+    // A variable's declaration is the variable's under the band too.
+    const { drawn, names } = variable
+      ? { drawn: [variable], names: [variable] }
+      : bandedNames(found.property, winner, ctx.ask.flow);
     const place = bandedRule(found, condition, names, bang);
     const plan: TunePlan = {
       flow: ctx.ask.flow,
@@ -5374,6 +5372,20 @@ function styleSource(part: Part, code: Code, element: Node): TuneSource {
     },
     plan: planText(plan),
   };
+}
+
+/** What a rule of its own under a band declares for a part's sides, and what the page draws of it: one shorthand where the change holds every side, as a rule is written, or the sides it changes, named as declaration `name` names its own. */
+function bandedNames(
+  name: string,
+  { property, sides }: TuneWinner,
+  flow: Flow
+): { drawn: string[]; names: string[] } {
+  const longhands = sides.map((side) => longhandOf(property, side));
+  if (isLogicalName(name)) {
+    const names = declarationsAs(name, longhands, flow);
+    return { drawn: names, names };
+  }
+  return { drawn: longhands, names: declaredNames(property, sides, flow) };
 }
 
 /** The properties a written declaration sets a part's sides by (a style directive, a rule of its own under a band): the shorthand where it holds every side, the logical one where it holds just those on an element of `flow`, else each longhand. */
@@ -6875,7 +6887,11 @@ async function askedAside(
     return {
       merged: tw
         ? listsMerged(tw, asked.merged)
-        : { lost: asked.merged.lists.map(() => ({})), sets: {} },
+        : {
+            lost: asked.merged.lists.map(() => ({})),
+            over: asked.merged.lists.map(() => ({})),
+            sets: {},
+          },
     };
   }
   if (asked.takes) {

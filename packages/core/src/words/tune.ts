@@ -125,6 +125,9 @@ export const tuneWords = {
   /** The function that puts the element's classes together drops a class added here for one after it. */
   keptOver: (token: string) =>
     `${quoted(token)} comes after a class added here and replaces it.`,
+  /** The same, on other elements the change lands on. */
+  keptOverOthers: (over: readonly string[], count: number) =>
+    `Once written, ${firstOf(over)} ${over.length === 1 ? "replaces" : "replace"} this change${onOthers(count)}.`,
   /** Two classes of one property stand side by side, unmerged: Tailwind's order picks, and it picks the old one. */
   joined: (token: string) =>
     `${quoted(token)} stays beside the new class and wins by Tailwind's order.`,

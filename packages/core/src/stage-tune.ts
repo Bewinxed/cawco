@@ -435,6 +435,8 @@ export type TuneMergedAsk = InferOutput<typeof MERGED>;
 const MERGED_SAID = object({
   /** For each list, the classes it loses by each step's token, the empty one for a value typed by hand; none for a step that loses none. */
   lost: array(record(string(), array(string()))),
+  /** For each list, by each step's token as `lost` names it, the class of the list the merge keeps in place of the step's own (`text-label`, a size the project's merger takes for a colour, before `text-red-600`); none for a step whose class stays. */
+  over: array(record(string(), string())),
   /** Each class lost, with the properties it sets. */
   sets: record(string(), array(string())),
 });
