@@ -76,6 +76,7 @@ import {
 } from "@openuidev/lang-core";
 import { Predicate } from "effect";
 import { ElysiaStatus, problem } from "elysia";
+import type { MediaSource } from "./media-parts";
 
 process.env.OPENUI_TELEMETRY_DISABLED = "1";
 process.env.DO_NOT_TRACK = "1";
@@ -1081,11 +1082,11 @@ const ESCAPES: Record<string, string> = {
 const escaped = (value: string): string =>
   value.replaceAll(/[&<>"]/gu, (char) => ESCAPES[char] ?? char);
 
-/** A file an Image names, as the page keeps it: its address beside the page, and its bytes. */
+/** A file an Image names, as the page keeps it: its address beside the page, and where it is copied from as the page is written, a part at a time (media-parts.ts). */
 interface ProgramFile {
-  bytes: Uint8Array;
   /** `files/<n>-<name>`, from the page's folder. */
   path: string;
+  source: MediaSource;
 }
 
 /** A program built into its page: what it is, what it says, the files its Images show, and the host page around it. */
@@ -1094,8 +1095,8 @@ export interface BuiltProgram extends CheckedProgram {
   html: string;
 }
 
-/** What an Image's file reads as: its bytes, or why it can't be read, in a sentence. */
-export type ImageRead = { bytes: Uint8Array } | { problem: string };
+/** What an Image's file reads as: where it is copied from, or why it can't be read, in a sentence. */
+export type ImageRead = { source: MediaSource } | { problem: string };
 
 const FILE_NAME = /[^A-Za-z0-9._-]+/gu;
 
@@ -1143,8 +1144,8 @@ export const buildProgram = async (
     return programRefusal("program-image-unread", problems);
   }
   const files = reads.flatMap((read, index) =>
-    "bytes" in read
-      ? [{ path: imagePath(names[index], index), bytes: read.bytes }]
+    "source" in read
+      ? [{ path: imagePath(names[index], index), source: read.source }]
       : []
   );
   const addresses = Object.fromEntries(

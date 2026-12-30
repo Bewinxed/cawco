@@ -3037,6 +3037,7 @@ export const createServer = (
     artifactNamed: (instanceId, asked) => artifacts.named(instanceId, asked),
     ask: (id) => db.asks.get(id),
     instance: (instanceId) => db.getInstancesByIds([instanceId])[0],
+    lifetime,
     readMachineMedia,
   });
   const hubAsks = createAsks({

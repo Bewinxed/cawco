@@ -16,6 +16,8 @@
  * more, which says there is more. A download is the file itself, byte for
  * byte.
  */
+
+import { blobSha256 } from "@cawco/core/file-hash";
 import {
   drawnFromBytes,
   FILE_READ_HEADER,
@@ -26,15 +28,6 @@ import { TEXT_MOST } from "@cawco/core/file-text";
 import { Effect } from "effect";
 import type { HubLifetimeShape } from "./lifetime";
 import { calculatedCopy } from "./office-copy";
-
-/** A blob's SHA-256, read a piece at a time so a large file never holds the hub. */
-const sha256Of = async (bytes: Blob): Promise<string> => {
-  const hasher = new Bun.CryptoHasher("sha256");
-  for await (const piece of bytes.stream()) {
-    hasher.update(piece);
-  }
-  return hasher.digest("hex");
-};
 
 /** What a served file's headers hold. */
 interface Headers {
@@ -66,9 +59,9 @@ export const viewedFile = async (
   if (view && !drawnFromBytes(kind)) {
     body = bytes.slice(0, TEXT_MOST + 1);
   } else if (view && (kind === "document" || kind === "deck")) {
-    headers[FILE_READ_HEADER] = await sha256Of(bytes);
+    headers[FILE_READ_HEADER] = await blobSha256(bytes);
   } else if (view && kind === "sheet") {
-    const sha256 = await sha256Of(bytes);
+    const sha256 = await blobSha256(bytes);
     headers[FILE_READ_HEADER] = sha256;
     const copy = await lifetime.run(
       calculatedCopy(bytes, sha256).pipe(

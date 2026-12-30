@@ -22,3 +22,12 @@ export const hashFiles = (files: SkillFile[]): string => {
   }
   return hasher.digest("hex");
 };
+
+/** The SHA-256 of `blob`'s bytes, hex, read a chunk at a time: a file on disk is never held whole. */
+export const blobSha256 = async (blob: Blob): Promise<string> => {
+  const hasher = new Bun.CryptoHasher("sha256");
+  for await (const piece of blob.stream()) {
+    hasher.update(piece);
+  }
+  return hasher.digest("hex");
+};

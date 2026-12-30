@@ -1822,11 +1822,11 @@ export const servedFile = (bytes: Blob, type: string) =>
       "default-src 'none'; style-src 'unsafe-inline'; sandbox",
   });
 
-/** The largest file the raw route serves: a task's video or audio output. */
+/** The largest folder file the file viewer, an office edit or a delegate's inputs take; the raw route serves any size off the disk. */
 // @limit measured: the largest file in 15 project folders is 2.1 MiB (build-box, 2026-11-26)
 const FOLDER_RAW_LIMIT = 256 * 1024 * 1024;
 
-/** A file past the most the raw route serves. */
+/** A file past the most a read of the folder takes. */
 const rawTooLarge = (rel: string, bytes: number, limit: number) =>
   problem(413, {
     code: "folder-file-too-large",
@@ -4325,7 +4325,9 @@ export const projectFolderRoutes = (
         async ({ params, query }) =>
           unknown(params.id) ?? (await readFolderFile(params.id, query.path))
       )
-      // A file's bytes as it stands (viewed-file.ts).
+      // A file's bytes as it stands (viewed-file.ts), served off the disk
+      // as the browser reads it, a range at a time for a clip: no size
+      // bounds it.
       .get(
         "/api/projects/:id/folder/raw",
         { query: t.Object({ path: t.String() }) },
@@ -4334,7 +4336,11 @@ export const projectFolderRoutes = (
           if (missing) {
             return missing;
           }
-          const file = await folderFileRaw(params.id, query.path);
+          const file = await folderFileRaw(
+            params.id,
+            query.path,
+            Number.POSITIVE_INFINITY
+          );
           return file instanceof ElysiaStatus
             ? file
             : await viewedFile(

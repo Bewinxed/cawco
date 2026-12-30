@@ -19,6 +19,8 @@ import { AskCard } from "../ask-presentation";
 import { addressOf } from "../client-address";
 import { askedFrom } from "../hub-auth";
 import type { HubContext } from "../hub-context";
+import { partUnreadProblem } from "../machine-answers";
+import { isUnread, mediaAnswer } from "../media-parts";
 import { askCollapseId, turnCollapseId } from "../notifications";
 import { answerPermission } from "../pending";
 import { ANSWER_UNREAD } from "../relay-control";
@@ -30,6 +32,7 @@ export const pendingRoutes = ({
   db,
   handoffs,
   hubAuth,
+  machineFault,
   needsRows,
   notifications,
   pending,
@@ -41,6 +44,7 @@ export const pendingRoutes = ({
   | "db"
   | "handoffs"
   | "hubAuth"
+  | "machineFault"
   | "needsRows"
   | "notifications"
   | "pending"
@@ -148,26 +152,46 @@ export const pendingRoutes = ({
           o: t.Optional(t.String({ pattern: "^\\d+$" })),
         }),
       },
-      async ({ params, query, set }) => {
+      async ({ params, query, request, set }) => {
         const read = await askShown.read(params.id, {
           question: Number(query.q),
           ...(query.o === undefined ? {} : { option: Number(query.o) }),
         });
-        if (!("bytes" in read)) {
+        if ("status" in read) {
           return problem(read.status, {
             code: read.status === 404 ? "ask-shown-unknown" : "ask-shown-away",
             detail: read.detail,
           });
         }
-        // A video element asks for ranges: Elysia answers a Blob's `Range`
-        // itself, as the machine media route does. What a question showed
-        // never changes once held.
-        set.headers["Content-Type"] = read.mediaType;
-        // On the dashboard's own origin: an SVG opened on its own runs nothing.
-        set.headers["Content-Security-Policy"] = "sandbox; default-src 'none'";
-        set.headers["X-Content-Type-Options"] = "nosniff";
-        set.headers["Cache-Control"] = "private, max-age=86400";
-        return new Blob([read.bytes]);
+        const headers = {
+          // On the dashboard's own origin: an SVG opened on its own runs nothing.
+          "Content-Security-Policy": "sandbox; default-src 'none'",
+          "X-Content-Type-Options": "nosniff",
+        };
+        if ("parts" in read) {
+          // Not held yet: read where it is, as the transcript reads it.
+          const answer = await mediaAnswer(
+            read.parts,
+            request.headers.get("range"),
+            { ...headers, "Cache-Control": "no-store" }
+          );
+          return isUnread(answer)
+            ? partUnreadProblem(
+                read.machineId,
+                answer,
+                machineFault,
+                "ask-shown-unknown"
+              )
+            : answer;
+        }
+        // A video element asks for ranges: Elysia answers a file's `Range`
+        // itself, from the disk. What a question showed never changes once
+        // held.
+        Object.assign(set.headers, headers, {
+          "Content-Type": read.mediaType,
+          "Cache-Control": "private, max-age=86400",
+        });
+        return Bun.file(read.file);
       }
     )
     // One ask as it is parked, one off the person's list while what it asks

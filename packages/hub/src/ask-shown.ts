@@ -2,33 +2,48 @@
  * The pictures and clips a question shows (core ask-card.ts `Shown`: a
  * still `{ image }`, a clip `{ video }`), held by the hub under the ask's id
  * so every surface draws them while the asking machine is away (tsk-676).
- * Each is read once as the question is asked ({@link AskShown.hold}), from
- * where its name points (core inline-blocks.ts `blockFile`: an absolute
- * path on the asker's machine, or a path in its project's folder), and
- * kept on the hub's disk beside its media type. `GET /api/asks/:id/shown`
- * serves the held copy, reading and holding it then when the first read
- * found the machine away. They stay as long as the ask's row does. A design
+ * Each is copied once as the question is asked ({@link AskShown.hold}),
+ * a part at a time (media-parts.ts), from where its name points (core
+ * inline-blocks.ts `blockFile`: an absolute path on the asker's machine,
+ * or a path in its project's folder), and kept on the hub's disk beside
+ * its media type. `GET /api/asks/:id/shown` serves the held copy; until
+ * one is held (its copy under way, or the first found the machine away)
+ * it serves the file where it is, the way the transcript does, and starts
+ * the copy. They stay as long as the ask's row does. A design
  * a question shows is its artifact, which the hub holds already: it is kept
  * by its whole id ({@link AskShown.designs}).
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { CardQuestion, Shown } from "@cawco/core/ask-card";
 import type { AskRecord } from "@cawco/core/asks";
+import { detach } from "@cawco/core/detach";
 import { blockFile } from "@cawco/core/inline-blocks";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
-import { writeStateFileSync } from "@cawco/core/state-file";
+import { writeStateFile } from "@cawco/core/state-file";
 import { unstopped } from "@cawco/core/words/ask-lines";
+import { Effect, Result } from "effect";
 import { ElysiaStatus } from "elysia";
-import { readFolderBytes } from "./project-folder";
+import type { HubLifetimeShape } from "./lifetime";
+import {
+  isPart,
+  type MediaRange,
+  openMedia,
+  type PartRead,
+  placeMedia,
+  type ReadPart,
+} from "./media-parts";
+import { folderFileRaw } from "./project-folder";
 import type { AnyProblem } from "./refusal";
 
-/** A held picture or clip: its bytes and its media type. */
-interface ShownFile {
-  bytes: Uint8Array<ArrayBuffer>;
-  mediaType: string;
-}
+/**
+ * Where a shown picture or clip is served from: a file on the hub's disk
+ * (its held copy, or its project folder's file), or its machine's file, a
+ * part at a time.
+ */
+export type ShownFile =
+  { file: string; mediaType: string } | { machineId: string; parts: ReadPart };
 
 /** Why a shown file can't be served: none such, or its source can't be read now. */
 interface ShownMissing {
@@ -46,16 +61,14 @@ export interface AskShownDeps {
   readonly ask: (id: string) => AskRecord | undefined;
   /** The session that asked, as the hub holds it now. */
   readonly instance: (instanceId: string) => InstanceRow | undefined;
-  /** A file off a machine's disk (fleet-sources.ts `readMachineMedia`). */
+  /** The hub's lifetime, which a copy runs on: the hub's close ends one under way. */
+  readonly lifetime: Pick<HubLifetimeShape, "run">;
+  /** A part of a file off a machine's disk (fleet-sources.ts `readMachineMedia`). */
   readonly readMachineMedia: (
     machineId: string,
-    path: string
-  ) => Promise<
-    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string }
-    | "offline"
-    | "timeout"
-    | { refused: string }
-  >;
+    path: string,
+    range: MediaRange
+  ) => Promise<PartRead>;
   /** The folder held pictures are kept under, one folder per ask. */
   readonly root: string;
 }
@@ -108,21 +121,25 @@ const filesOf = (
   });
 };
 
+/** The first byte of a file: what tells it is there, read off its machine. */
+const FIRST_BYTE: MediaRange = { start: 0, end: 0 };
+
 export const createAskShown = (deps: AskShownDeps) => {
   const folder = (id: string) => join(deps.root, id);
+  /** One copy of a shown file at a time: a look while the question's own copy is under way waits on it, and copies nothing again. */
+  const copies = makeKeyedLock<string>();
 
   /** The held copy of `key` in ask `id`'s folder; null while none is held. */
   const held = (id: string, key: string): ShownFile | null => {
-    try {
-      const bytes = Uint8Array.from(readFileSync(join(folder(id), key)));
-      const mediaType = readFileSync(join(folder(id), `${key}.type`), "utf8");
-      return { bytes, mediaType };
-    } catch {
-      return null;
-    }
+    const file = join(folder(id), key);
+    const type = join(folder(id), `${key}.type`);
+    // The type is written once the copy is whole.
+    return existsSync(type) && existsSync(file)
+      ? { file, mediaType: readFileSync(type, "utf8") }
+      : null;
   };
 
-  /** A path in the asker's project's folder, read, or why it can't be. */
+  /** A path in the asker's project's folder, or why it can't be read. */
   const fromFolder = async (
     asker: InstanceRow | undefined,
     file: string,
@@ -138,39 +155,31 @@ export const createAskShown = (deps: AskShownDeps) => {
     if (!SEEN.test(mediaType)) {
       return { status: 404, detail: `${file} is no picture or clip.` };
     }
-    const read = await readFolderBytes(
+    // Served and copied from the disk as it reads: no size bounds it.
+    const found = await folderFileRaw(
       asker.projectId,
       path,
-      MEDIA_LIMIT_BYTES
+      Number.POSITIVE_INFINITY
     );
-    if (read instanceof ElysiaStatus) {
-      return { status: 404, detail: read.response.detail };
+    if (found instanceof ElysiaStatus) {
+      return { status: 404, detail: found.response.detail };
     }
-    return {
-      bytes: Uint8Array.from(read.bytes),
-      mediaType,
-    };
+    return { file: found.real, mediaType };
   };
 
-  /** A path on the asker's machine, read, or why it can't be now. */
-  const fromMachine = async (
+  /** A path on the asker's machine, read a part at a time. */
+  const fromMachine = (
     asker: InstanceRow | undefined,
     path: string
-  ): Promise<ShownFile | ShownMissing> => {
-    if (!asker) {
-      return { status: 404, detail: "The session that asked is gone." };
-    }
-    const read = await deps.readMachineMedia(asker.machineId, path);
-    if (read === "offline" || read === "timeout") {
-      return {
-        status: 503,
-        detail: `${path} is on a machine that is ${read === "offline" ? "offline" : "not answering"}, and the hub holds no copy yet.`,
-      };
-    }
-    return "refused" in read ? { status: 404, detail: read.refused } : read;
-  };
+  ): ShownFile | ShownMissing =>
+    asker
+      ? {
+          machineId: asker.machineId,
+          parts: (range) => deps.readMachineMedia(asker.machineId, path, range),
+        }
+      : { status: 404, detail: "The session that asked is gone." };
 
-  /** `file` read where its name points for `asker`, or why it can't be now. */
+  /** Where `file` is read for `asker`, or why it can't be. */
   const readSource = (
     asker: InstanceRow | undefined,
     file: string
@@ -184,21 +193,71 @@ export const createAskShown = (deps: AskShownDeps) => {
     }
     return named.on === "folder"
       ? fromFolder(asker, file, named.path)
-      : fromMachine(asker, named.path);
+      : Promise.resolve(fromMachine(asker, named.path));
   };
 
-  /** `file` of ask `ask` at `key`, read and held; or why it wasn't. */
-  const take = async (
+  /** Why `file` can't be shown for `asker` now: a 404 when it isn't there, a 503 when its machine is away; undefined when it is there. */
+  const unreadable = async (
+    asker: InstanceRow,
+    file: string
+  ): Promise<ShownMissing | undefined> => {
+    const source = await readSource(asker, file);
+    if ("status" in source) {
+      return source;
+    }
+    if (!("parts" in source)) {
+      return;
+    }
+    const first = await source.parts(FIRST_BYTE);
+    if (isPart(first)) {
+      return;
+    }
+    return typeof first === "string"
+      ? { status: 503, detail: `${file}'s machine is ${first}.` }
+      : { status: 404, detail: first.refused };
+  };
+
+  /** `file` of ask `ask` at `key`, copied to the hub's disk a part at a time and held; or why it wasn't. */
+  const take = (
     ask: AskRecord,
     key: string,
     file: string
-  ): Promise<ShownFile | ShownMissing> => {
-    const read = await readSource(deps.instance(ask.instanceId), file);
-    if ("bytes" in read) {
-      writeStateFileSync(join(folder(ask.id), key), read.bytes);
-      writeStateFileSync(join(folder(ask.id), `${key}.type`), read.mediaType);
+  ): Promise<ShownFile | ShownMissing> =>
+    copies.run(`${ask.id}/${key}`, async () => {
+      const kept = held(ask.id, key);
+      if (kept) {
+        return kept;
+      }
+      const source = await readSource(deps.instance(ask.instanceId), file);
+      if ("status" in source) {
+        return source;
+      }
+      const to = join(folder(ask.id), key);
+      const placed = await deps.lifetime.run(
+        openMedia(source).pipe(
+          Effect.flatMap((opened) =>
+            placeMedia(opened, to).pipe(Effect.as(opened.mediaType))
+          ),
+          Effect.result
+        )
+      );
+      if (Result.isFailure(placed)) {
+        const { reason, detail } = placed.failure;
+        return {
+          status: reason === "offline" || reason === "timeout" ? 503 : 404,
+          detail: `${file}: ${detail}`,
+        };
+      }
+      await writeStateFile(join(folder(ask.id), `${key}.type`), placed.success);
+      return { file: to, mediaType: placed.success };
+    });
+
+  /** {@link take}, its failure said in the hub's log. */
+  const holdOne = async (ask: AskRecord, key: string, file: string) => {
+    const read = await take(ask, key, file);
+    if ("status" in read) {
+      console.warn(`[asks] ${ask.id} holds no copy of ${file}: ${read.detail}`);
     }
-    return read;
   };
 
   /** `shows` with its design named by its whole id, or why it names none added to `unnamed`. */
@@ -249,8 +308,8 @@ export const createAskShown = (deps: AskShownDeps) => {
     ): Promise<string | undefined> => {
       const missing: string[] = [];
       for (const { file } of filesOf(questions)) {
-        const read = await readSource(asker, file);
-        if (!("bytes" in read) && read.status === 404) {
+        const read = await unreadable(asker, file);
+        if (read?.status === 404) {
           missing.push(read.detail);
         }
       }
@@ -260,24 +319,22 @@ export const createAskShown = (deps: AskShownDeps) => {
     },
 
     /**
-     * Every still and clip `ask` shows, read and held now; each one that
-     * can't be read is said in the hub's log, and its route reads it again
-     * when it is asked for.
+     * Every still and clip `ask` shows, copied and held now; each one that
+     * can't be is said in the hub's log, and its route reads it where it
+     * is when it is asked for.
      */
     hold: async (ask: AskRecord): Promise<void> => {
       const { asked } = ask;
       const files = asked.kind === "question" ? filesOf(asked.questions) : [];
       for (const { at, file } of files) {
-        const read = await take(ask, keyOf(at), file);
-        if (!("bytes" in read)) {
-          console.warn(
-            `[asks] ${ask.id} holds no copy of ${file}: ${read.detail}`
-          );
-        }
+        await holdOne(ask, keyOf(at), file);
       }
     },
 
-    /** What ask `id` shows at `at`, as held, else read and held now; or why it can't be served. */
+    /**
+     * Where what ask `id` shows at `at` is served from: its held copy; else
+     * the file where it is, its copy started; or why it can't be served.
+     */
     read: async (
       id: string,
       at: ShownAt
@@ -291,10 +348,17 @@ export const createAskShown = (deps: AskShownDeps) => {
         };
       }
       const key = keyOf(at);
-      return (
-        held(id, key) ??
-        (await take(ask, key, "image" in shown ? shown.image : shown.video))
-      );
+      const kept = held(id, key);
+      if (kept) {
+        return kept;
+      }
+      const file = "image" in shown ? shown.image : shown.video;
+      const source = await readSource(deps.instance(ask.instanceId), file);
+      if (!("status" in source)) {
+        // The copy runs on without the look that started it.
+        detach(holdOne(ask, key, file), `ask ${id}'s pictures`);
+      }
+      return source;
     },
   };
 };

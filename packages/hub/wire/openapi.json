@@ -2701,16 +2701,6 @@
               }
             }
           },
-          "416": {
-            "description": "getApiAgentsByMachineIdMedia 416",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/getApiAgentsByMachineIdMedia416"
-                }
-              }
-            }
-          },
           "422": {
             "description": "getApiAgentsByMachineIdMedia 422",
             "content": {
@@ -4375,6 +4365,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/getApiAsksByIdShown503"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "getApiAsksByIdShown 504",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/getApiAsksByIdShown504"
                 }
               }
             }
@@ -53931,7 +53931,7 @@
         ]
       },
       "FsMedia": {
-        "description": "What an `fs media` read answers with: the file's bytes, whole or the range\nasked for, base64, and what they are (a picture or a video).",
+        "description": "What an `fs media` read answers with: the part of the file asked for,\nbase64, and what it is (a picture, a video or a sound).",
         "type": "object",
         "properties": {
           "base64": {
@@ -53941,7 +53941,7 @@
             "type": "string"
           },
           "size": {
-            "description": "The whole file's size, where `base64` is the range asked for (none of it, where the range starts past the end); absent where it is the file whole.",
+            "description": "The whole file's size, `base64` being the part asked for (none of it, where the range starts past the end); absent from an agent older than {@link FsPayload.range}, which answers the file whole.",
             "type": "number"
           }
         },
@@ -53972,7 +53972,7 @@
             "type": "string"
           },
           "range": {
-            "description": "`media` only: the bytes wanted, by their places, `end` among them, cut\nat the file's end. Left out, the file whole, which an agent older than\nthis field answers whatever is asked ({@link FsMedia.size}).",
+            "description": "`media` only: the bytes wanted, by their places, `end` among them, cut\nat the file's end and at one part past `start` ({@link MEDIA_PART_BYTES}).\nLeft out, the file whole, answered only for a file of one part. An\nagent older than this field answers the file whole whatever is asked,\nwith no {@link FsMedia.size}.",
             "type": "object",
             "properties": {
               "end": {
@@ -54077,13 +54077,6 @@
           "soonest-reset",
           "spread",
           "type"
-        ]
-      },
-      "GetApiAsksByIdShown404Code": {
-        "type": "string",
-        "enum": [
-          "ask-shown-away",
-          "ask-shown-unknown"
         ]
       },
       "GetApiRulesByIdActivity200Status": {
@@ -95745,42 +95738,6 @@
           "type"
         ]
       },
-      "getApiAgentsByMachineIdMedia416": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string",
-            "enum": [
-              "no-such-range"
-            ]
-          },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "type": "number",
-            "enum": [
-              416
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
-        ]
-      },
       "getApiAgentsByMachineIdMedia422": {
         "anyOf": [
           {
@@ -98898,37 +98855,81 @@
         ]
       },
       "getApiAsksByIdShown404": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "$ref": "#/components/schemas/GetApiAsksByIdShown404Code"
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "ask-shown-unknown"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  404
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           },
-          "detail": {
-            "type": "string"
-          },
-          "instance": {
-            "type": "string"
-          },
-          "status": {
-            "enum": [
-              404,
-              503
-            ],
-            "type": "number"
-          },
-          "title": {
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "ask-shown-away",
+                  "ask-shown-unknown"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  404,
+                  503
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
           }
-        },
-        "required": [
-          "code",
-          "detail",
-          "status",
-          "title",
-          "type"
         ]
       },
       "getApiAsksByIdShown422": {
@@ -99031,10 +99032,95 @@
         ]
       },
       "getApiAsksByIdShown503": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "machine-away"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "machineId": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  503
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "machineId",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "enum": [
+                  "ask-shown-away",
+                  "ask-shown-unknown"
+                ],
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  404,
+                  503
+                ],
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "getApiAsksByIdShown504": {
         "type": "object",
         "properties": {
           "code": {
-            "$ref": "#/components/schemas/GetApiAsksByIdShown404Code"
+            "type": "string",
+            "enum": [
+              "machine-silent"
+            ]
           },
           "detail": {
             "type": "string"
@@ -99043,11 +99129,10 @@
             "type": "string"
           },
           "status": {
+            "type": "number",
             "enum": [
-              404,
-              503
-            ],
-            "type": "number"
+              504
+            ]
           },
           "title": {
             "type": "string"

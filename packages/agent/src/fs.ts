@@ -1,7 +1,8 @@
 /**
- * The `fs` verb (NEW.md §6): directory listings for the cwd picker and small
- * text reads/writes for editing a repo's markdown. Deliberately not a file
- * transfer — anything bigger belongs in a session, not in this tunnel.
+ * The `fs` verb (NEW.md §6): directory listings for the cwd picker, small
+ * text reads/writes for editing a repo's markdown, and the parts of a
+ * picture, video or sound an agent names, one part a frame ({@link media}).
+ * No other file travels this tunnel.
  */
 
 import { lstat, readdir, rm } from "node:fs/promises";
@@ -13,7 +14,7 @@ import {
   userLayerPath,
 } from "@cawco/core/paths/claude";
 import type { FsEntry, FsMedia, FsPayload } from "@cawco/core/protocol";
-import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
+import { MEDIA_PART_BYTES } from "@cawco/core/protocol";
 import { writeStateFile } from "@cawco/core/state-file";
 import { unhandled } from "@cawco/core/unhandled";
 import type { FolderState } from "@cawco/core/workspace/controls";
@@ -119,10 +120,10 @@ const read = async (path: string): Promise<string> => {
 /**
  * By extension, not by sniffing — a `.png` that is not one just fails to
  * render. No SVG: opened as a document it is script on the dashboard's origin.
- * A picture, a video or a sound is the one file the tunnel does carry whole:
- * a screenshot, a screen recording or a narration an agent made is worth
- * nothing as a path. A video's captions travel the same way: the `.vtt`
- * beside it.
+ * A picture, a video or a sound is the one file the tunnel does carry, a
+ * part at a time: a screenshot, a screen recording or a narration an agent
+ * made is worth nothing as a path. A video's captions travel the same way:
+ * the `.vtt` beside it.
  */
 const MEDIA_TYPES: Record<string, string> = {
   ".png": "image/png",
@@ -148,6 +149,13 @@ const MEDIA_TYPES: Record<string, string> = {
 const megabytes = (bytes: number): string =>
   `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 
+/**
+ * The part of a picture, video or sound `range` asks for, cut at one part
+ * ({@link MEDIA_PART_BYTES}) and at the file's end, with the file's size:
+ * the asker reads on from where a part stops. With no range, the file
+ * whole, which only a file of one part is: a larger one has no answer that
+ * says which of its bytes it holds.
+ */
 const media = async (
   path: string,
   range: FsPayload["range"]
@@ -162,16 +170,20 @@ const media = async (
   if (!(await file.exists())) {
     throw notThere(path);
   }
-  if (file.size > MEDIA_LIMIT_BYTES) {
+  const { size } = file;
+  if (!range && size > MEDIA_PART_BYTES) {
     throw new Error(
-      `${path} is ${megabytes(file.size)}; a picture, video or sound is shown up to ${megabytes(MEDIA_LIMIT_BYTES)}`
+      `${path} is ${megabytes(size)}; a file over ${megabytes(MEDIA_PART_BYTES)} is read a part at a time, by range`
     );
   }
-  const asked = range ? file.slice(range.start, range.end + 1) : file;
+  const start = range?.start ?? 0;
+  const end = Math.min(range?.end ?? size - 1, start + MEDIA_PART_BYTES - 1);
   return {
     mediaType,
-    base64: Buffer.from(await asked.arrayBuffer()).toString("base64"),
-    ...(range && { size: file.size }),
+    base64: Buffer.from(
+      await file.slice(start, end + 1).arrayBuffer()
+    ).toString("base64"),
+    size,
   };
 };
 

@@ -854,8 +854,10 @@ export interface FsPayload {
   path: string;
   /**
    * `media` only: the bytes wanted, by their places, `end` among them, cut
-   * at the file's end. Left out, the file whole, which an agent older than
-   * this field answers whatever is asked ({@link FsMedia.size}).
+   * at the file's end and at one part past `start` ({@link MEDIA_PART_BYTES}).
+   * Left out, the file whole, answered only for a file of one part. An
+   * agent older than this field answers the file whole whatever is asked,
+   * with no {@link FsMedia.size}.
    */
   range?: { end: number; start: number };
   requestId: string;
@@ -873,22 +875,23 @@ export interface FsPayload {
 }
 
 /**
- * The most an `fs media` read carries: one picture or video the transcript
- * card reads off a machine in a single frame (`show_image`).
+ * The most one `fs media` answer carries: one part of a picture, video or
+ * sound, in one frame. A file of any size travels as parts, each asked for
+ * by its range, so no frame, and no read the hub makes, holds a file whole.
  */
-// @limit measured: the largest media file the hub holds is 42.0 MiB of 30,389 (build-box, 2026-11-26)
-export const MEDIA_LIMIT_BYTES = 50 * 1024 * 1024;
+// @limit measured: 2 MiB off a machine's frame holds the hub's loop 4 ms, 50 MiB 181 ms (build-box, 2026-12-26)
+export const MEDIA_PART_BYTES = 2 * 1024 * 1024;
 
 /**
- * What an `fs media` read answers with: the file's bytes, whole or the range
- * asked for, base64, and what they are (a picture or a video).
+ * What an `fs media` read answers with: the part of the file asked for,
+ * base64, and what it is (a picture, a video or a sound).
  *
  * @socketFrame fromHub
  */
 export interface FsMedia {
   base64: string;
   mediaType: string;
-  /** The whole file's size, where `base64` is the range asked for (none of it, where the range starts past the end); absent where it is the file whole. */
+  /** The whole file's size, `base64` being the part asked for (none of it, where the range starts past the end); absent from an agent older than {@link FsPayload.range}, which answers the file whole. */
   size?: number;
 }
 

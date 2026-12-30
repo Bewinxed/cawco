@@ -198,6 +198,7 @@ import type { createMachineContact } from "./machine-contact";
 import type { MachineCredentials } from "./machine-credentials";
 import type { CommandOptions, MachinePause } from "./machine-pause";
 import type { MachineStages } from "./machine-stages";
+import type { MediaRange, PartRead } from "./media-parts";
 import type { createMemory } from "./memory";
 import type { createMoves } from "./moves";
 import type { NeedsRows } from "./needs-rows";
@@ -1148,13 +1149,8 @@ export interface ClosureContext {
   readMachineMedia: (
     machineId: string,
     path: string,
-    range?: FsPayload["range"]
-  ) => Promise<
-    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string; size?: number }
-    | "offline"
-    | "timeout"
-    | { refused: string }
-  >;
+    range: MediaRange
+  ) => Promise<PartRead>;
   readMarketplaceSource: (source: string) => Promise<MarketplaceRead>;
   rebalanceNotices: RebalanceNotice[];
   reconnectingFor: (machineId: string) => number;

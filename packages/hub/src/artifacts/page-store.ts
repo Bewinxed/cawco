@@ -8,24 +8,37 @@
  * artifact service reads and writes that folder through this alone; a
  * canvas's screen posts its picture through sync.ts `artifactPicture`.
  */
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
+import { rm } from "node:fs/promises";
+import { join, posix } from "node:path";
+import { blobSha256 } from "@cawco/core/file-hash";
+import { makeKeyedLock } from "@cawco/core/keyed-lock";
 import { DESIGN_FOLDER, type DesignMoved } from "@cawco/core/stage";
 import { parseRecord, writeStateFileSync } from "@cawco/core/state-file";
 import { ArtifactThumbnailSchema } from "@cawco/core/stored-shapes";
 import { folderKey } from "@cawco/preview/proxy";
+import { Effect, Result } from "effect";
 import {
   type BuiltProgram,
   keptImagePaths,
   PROGRAM_FILE,
 } from "../decision-program";
+import type { HubLifetimeShape } from "../lifetime";
+import { openMedia, placeMedia } from "../media-parts";
 import {
   type DesignFile,
   designFolderOf,
   writeDesignFolder,
   writeFolderInPlace,
 } from "./design-folder";
-import { bytesHash } from "./page-changes";
 import { pagePictures } from "./page-pictures";
 import { previewFolderOf } from "./preview-folder";
 import type { PageWas } from "./shapes";
@@ -54,9 +67,54 @@ const stillPath = (
   scheme: "light" | "dark"
 ): string => join(root, artifactId, "stills", `${key}-${scheme}.png`);
 
+/** Where a page's files stand while a write copies them in, and its last revision's while they go: beside `files/`, by this and a UUID. */
+const STAGED = ".files-";
+
+/** Each folder a write left in page folder `dir` when the hub stopped mid-copy, gone: no write holds one now. */
+const dropStaged = async (dir: string): Promise<void> => {
+  const names = existsSync(dir) ? readdirSync(dir) : [];
+  for (const name of names.filter((one) => one.startsWith(STAGED))) {
+    await rm(join(dir, name), { recursive: true, force: true });
+  }
+};
+
+/**
+ * Each file `program` shows copied into folder `next` a part at a time
+ * (media-parts.ts), by its address beside the page, with its SHA-256;
+ * thrown, saying why, with `next` gone, when one can't be.
+ */
+const copiedIn = async (
+  lifetime: Pick<HubLifetimeShape, "run">,
+  next: string,
+  program: BuiltProgram | undefined
+): Promise<Map<string, string>> => {
+  const placed = new Map<string, string>();
+  for (const file of program?.files ?? []) {
+    const copied = await lifetime.run(
+      openMedia(file.source).pipe(
+        Effect.flatMap((opened) =>
+          placeMedia(opened, join(next, posix.relative("files", file.path)))
+        ),
+        Effect.result
+      )
+    );
+    if (Result.isFailure(copied)) {
+      await rm(next, { recursive: true, force: true });
+      throw new Error(`${file.path}: ${copied.failure.detail}`);
+    }
+    placed.set(file.path, copied.success.sha256);
+  }
+  return placed;
+};
+
 /** The files of every artifact under `root`, by artifact id. */
-export const createPageStore = (root: string) => {
+export const createPageStore = (
+  root: string,
+  lifetime: Pick<HubLifetimeShape, "run">
+) => {
   const folder = (id: string) => join(root, id);
+  /** One write of a page's revision at a time. */
+  const writes = makeKeyedLock<string>();
   return {
     /** A page's HTML; thrown when it has none. */
     html: (id: string): string =>
@@ -77,7 +135,7 @@ export const createPageStore = (root: string) => {
     },
 
     /** A page's files as they stand before a revision writes the next: its HTML and a decision page's program; null before its first. */
-    revision: (id: string): PageWas | null => {
+    revision: async (id: string): Promise<PageWas | null> => {
       const html = join(folder(id), "index.html");
       if (!existsSync(html)) {
         return null;
@@ -90,7 +148,7 @@ export const createPageStore = (root: string) => {
         for (const name of readdirSync(pictures)) {
           files.set(
             `files/${name}`,
-            bytesHash(readFileSync(join(pictures, name)))
+            await blobSha256(Bun.file(join(pictures, name)))
           );
         }
       }
@@ -105,20 +163,40 @@ export const createPageStore = (root: string) => {
 
     /**
      * A page's revision written: its HTML, and a decision page's program and
-     * the pictures it shows; a page's files are its revision's alone, so
-     * what the last revision kept goes first.
+     * the pictures, clips and sounds it shows, each copied a part at a time
+     * (media-parts.ts), by its address beside the page with its SHA-256.
+     * A page's files are its revision's alone: they are copied into a
+     * folder of their own, which takes the last revision's place once
+     * every one is whole; one that can't be copied leaves the page as it
+     * was, and says why. One page's writes go one at a time, each whole.
      */
-    write: (id: string, html: string, program?: BuiltProgram) => {
-      rmSync(join(folder(id), "files"), { recursive: true, force: true });
-      rmSync(join(folder(id), PROGRAM_FILE), { force: true });
-      writeStateFileSync(join(folder(id), "index.html"), html);
-      if (program) {
-        writeStateFileSync(join(folder(id), PROGRAM_FILE), program.program);
-        for (const file of program.files) {
-          writeStateFileSync(join(folder(id), file.path), file.bytes);
+    write: async (
+      id: string,
+      html: string,
+      program?: BuiltProgram
+    ): Promise<Map<string, string>> =>
+      writes.run(id, async () => {
+        await dropStaged(folder(id));
+        const files = join(folder(id), "files");
+        const next = join(folder(id), `${STAGED}${randomUUID()}`);
+        const placed = await copiedIn(lifetime, next, program);
+        // From here on nothing waits, so no read of the page finds it half
+        // written: the last revision's files swapped out, these in.
+        const last = join(folder(id), `${STAGED}${randomUUID()}`);
+        if (existsSync(files)) {
+          renameSync(files, last);
         }
-      }
-    },
+        if (existsSync(next)) {
+          renameSync(next, files);
+        }
+        rmSync(join(folder(id), PROGRAM_FILE), { force: true });
+        writeStateFileSync(join(folder(id), "index.html"), html);
+        if (program) {
+          writeStateFileSync(join(folder(id), PROGRAM_FILE), program.program);
+        }
+        await rm(last, { recursive: true, force: true });
+        return placed;
+      }),
 
     /**
      * Design tree `tree`'s files written in place in its folder
@@ -152,13 +230,13 @@ export const createPageStore = (root: string) => {
         ? await folderKey(previewFolderOf(root, id))
         : null,
 
-    /** The pictures decision page `id` shows, by the name each Image of its kept program `program` gives. */
-    shownPictures: (id: string, program: string): Map<string, Uint8Array> => {
-      const shown = new Map<string, Uint8Array>();
+    /** The files decision page `id` keeps of what it shows, on this disk, by the name each Image of its kept program `program` gives. */
+    shownPictures: (id: string, program: string): Map<string, string> => {
+      const shown = new Map<string, string>();
       for (const [name, path] of keptImagePaths(program)) {
         const file = join(folder(id), path);
         if (existsSync(file)) {
-          shown.set(name, new Uint8Array(readFileSync(file)));
+          shown.set(name, file);
         }
       }
       return shown;

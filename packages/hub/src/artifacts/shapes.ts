@@ -916,12 +916,13 @@ export type PageFrom =
       program: string;
       work?: WorkFolder | undefined;
       /**
-       * A revision's: each picture the page shows, by the name its Image
-       * gives. A name is read where its file stands, as on a create; one
-       * whose file no longer stands there (its folder gone with the session
-       * that wrote it, its machine away) shows the picture the page keeps.
+       * A revision's: the file the page keeps of each picture it shows, on
+       * the hub's disk, by the name its Image gives. A name is read where
+       * its file stands, as on a create; one whose file no longer stands
+       * there (its folder gone with the session that wrote it, its machine
+       * away) shows the picture the page keeps.
        */
-      shown?: ReadonlyMap<string, Uint8Array>;
+      shown?: ReadonlyMap<string, string>;
       /**
        * A revision's: the machine each Image's file is read on (none known:
        * not read, the picture the page keeps or a refusal); the building

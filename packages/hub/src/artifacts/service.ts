@@ -862,7 +862,7 @@ const createdExtras = ({
 
 export const createArtifacts = (deps: ArtifactServiceDeps) => {
   const { db, docs } = deps;
-  const store = createPageStore(deps.root);
+  const store = createPageStore(deps.root, deps.lifetime);
   const {
     above,
     beyond,
@@ -1802,15 +1802,15 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * is its next revision, and what that changed is marked
    * ({@link markChanges}).
    */
-  const writeMade = (
+  const writeMade = async (
     row: ArtifactRow,
     html: string,
     program: BuiltProgram | undefined
-  ): ChangedItem[] => {
-    const was = store.revision(row.id);
-    writePage(row.id, html, program);
+  ): Promise<ChangedItem[]> => {
+    const was = await store.revision(row.id);
+    const placed = await writePage(row.id, html, program);
     return was
-      ? markChanges(row, pageChanges(row.id, was, { html, program }))
+      ? markChanges(row, pageChanges(row.id, was, { html, placed, program }))
       : [];
   };
 
@@ -5178,7 +5178,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       return unanswered;
     }
     letGo(movedFrom, row);
-    const made = writtenPlaced(row, making, work, {
+    const made = await writtenPlaced(row, making, work, {
       html,
       program,
       stage,
@@ -5221,7 +5221,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
    * next version's moves off none, its artifact still showing it until it
    * is opened (promote).
    */
-  const writtenPlaced = (
+  const writtenPlaced = async (
     row: ArtifactRow,
     making: Making,
     work: WorkFolder | undefined,
@@ -5235,7 +5235,7 @@ export const createArtifacts = (deps: ArtifactServiceDeps) => {
       stage: StageState | undefined;
     }
   ) => {
-    const made = html === null ? [] : writeMade(row, html, program);
+    const made = html === null ? [] : await writeMade(row, html, program);
     stampMeta(row, pageHashOf(html, program));
     keepPublishedSources(row, program, work, making.maker);
     if (stage) {

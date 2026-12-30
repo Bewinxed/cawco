@@ -396,3 +396,24 @@ export const failedProblem = (
 export interface RouteSet {
   headers: Record<string, string | number | string[]>;
 }
+
+/**
+ * A part of a machine's file that wasn't read (media-parts.ts), answered by
+ * why: its machine not connected ({@link awayProblem}) or silent
+ * ({@link silentProblem}), in `fault`'s words; refused, a 404 `code` in the
+ * machine's own words.
+ */
+export const partUnreadProblem = <C extends string>(
+  machineId: string,
+  unread: "offline" | "timeout" | { refused: string },
+  fault: (machineId: string, fault: "offline" | "silent") => string,
+  code: C
+) => {
+  if (unread === "offline") {
+    return awayProblem(machineId, fault(machineId, "offline"));
+  }
+  if (unread === "timeout") {
+    return silentProblem(fault(machineId, "silent"));
+  }
+  return problem(404, { code, detail: unread.refused });
+};

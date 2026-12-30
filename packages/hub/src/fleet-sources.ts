@@ -42,6 +42,7 @@ import type { HubContext } from "./hub-context";
 import { hubHttpUrl } from "./hub-self";
 import type { FetchedCopy, FolderSkillBody } from "./hub-shapes";
 import type { CallAnswer, FsAnswer } from "./machine-answers";
+import type { MediaRange, PartRead } from "./media-parts";
 import { nextTurn } from "./next-turn";
 import type { ResolvedPlugin } from "./plugins";
 import { readMarketplace, resolveMarketplacePlugins } from "./plugins";
@@ -442,24 +443,18 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
   };
 
   /**
-   * One picture or video off a machine's disk, read the moment someone looks
-   * at it: the transcript card points at the path an agent named, and
-   * nothing is copied anywhere in between. A file the
-   * machine will not hand over (moved, not a picture or video, over the size
-   * limit) answers with the machine's own reason. `range`: those bytes alone,
-   * with the whole file's `size`; an agent too old to read a range answers
-   * the file whole, with no `size`.
+   * One part of a picture, video or sound off a machine's disk, read the
+   * moment someone looks at it: the bytes `range` asks for, cut at one part
+   * (core `MEDIA_PART_BYTES`) and at the file's end, with where they start
+   * and the whole file's size; machine-media.ts reads a file of any size
+   * on from there. A file the machine will not hand over (moved, not a
+   * picture, video or sound) answers with the machine's own reason.
    */
   const readMachineMedia = async (
     machineId: string,
     path: string,
-    range?: FsPayload["range"]
-  ): Promise<
-    | { bytes: Uint8Array<ArrayBuffer>; mediaType: string; size?: number }
-    | "offline"
-    | "timeout"
-    | { refused: string }
-  > => {
+    range: MediaRange
+  ): Promise<PartRead> => {
     const agent = ctx.registry.agent(machineId);
     if (!agent) {
       return "offline";
@@ -487,7 +482,15 @@ export const createFleetSources = (ctx: FleetSourcesContext) => {
     // `new`, never `from`, which takes a byte at a time: 50 MB held the loop
     // 2.2 s so, and 0.2 s copied whole.
     const bytes = new Uint8Array(Buffer.from(base64, "base64"));
-    return { bytes, mediaType, size };
+    // An agent older than ranges answers the file whole, with no size.
+    return size === undefined
+      ? {
+          bytes: bytes.slice(range.start, range.end + 1),
+          mediaType,
+          size: bytes.byteLength,
+          start: range.start,
+        }
+      : { bytes, mediaType, size, start: range.start };
   };
 
   /**

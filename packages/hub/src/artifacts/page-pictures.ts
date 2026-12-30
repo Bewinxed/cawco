@@ -13,6 +13,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { PictureSize } from "@cawco/core/decisions-library";
+import { deliverableKind } from "@cawco/core/deliverables";
 import { pngScale } from "@cawco/core/picture-scale";
 import { imageSize } from "image-size";
 
@@ -54,7 +55,8 @@ export const pagePictures = (folder: string): Record<string, PictureSize> => {
   for (const name of names) {
     const path = join(dir, name);
     const stat = statSync(path, { throwIfNoEntry: false });
-    if (!stat?.isFile()) {
+    // A clip or a sound beside them, of any size, is never read for one.
+    if (!(stat?.isFile() && deliverableKind(name) === "image")) {
       continue;
     }
     let kept = read.get(path);

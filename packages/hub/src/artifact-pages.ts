@@ -5,7 +5,6 @@ import { deliverableKind } from "@cawco/core/deliverables";
 import { blockFile } from "@cawco/core/inline-blocks";
 import type { PreviewSource } from "@cawco/core/preview/protocol";
 import type { InstanceRow } from "@cawco/core/protocol";
-import { MEDIA_LIMIT_BYTES } from "@cawco/core/protocol";
 import { artifactToolWords } from "@cawco/core/words/artifact-tools";
 import { transcriptWords } from "@cawco/core/words/transcript";
 import { ElysiaStatus, problem } from "elysia";
@@ -30,6 +29,7 @@ import {
   pageSourcePaths,
 } from "./kept-blocks";
 import { sessionLabel } from "./labels";
+import { type MediaSource, mediaSourceOf } from "./media-parts";
 import type { PageBuilt, PageFolderProblem } from "./page-problems";
 import type { PreviewTarget } from "./preview";
 import { previewFrame, previewTargets, shownArtifact } from "./preview";
@@ -38,8 +38,8 @@ import type { OpenPassed, OpenStop } from "./preview-stops";
 import {
   changeFolderFiles,
   filesThere,
+  folderFileRaw,
   IMAGE_TYPES,
-  readFolderBytes,
   readFolderFile,
 } from "./project-folder";
 
@@ -72,8 +72,14 @@ interface ImageAt {
   block?: { projectId: string | null };
   inFolder?: true;
   readOn?: ((file: string) => string | undefined) | undefined;
-  shown?: ReadonlyMap<string, Uint8Array> | undefined;
+  shown?: ReadonlyMap<string, string> | undefined;
   work?: WorkRead | undefined;
+}
+
+/** An Image's file as it is copied into its page, and its size. */
+interface ImageFile {
+  size: number;
+  source: MediaSource;
 }
 
 export type ArtifactPagesContext = Pick<
@@ -597,10 +603,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
   };
 
   /** A relative Image `file` in its work folder's files, or why it isn't there, in a sentence. */
-  const workImage = (
-    file: string,
-    at: ImageAt
-  ): { bytes: Uint8Array } | string => {
+  const workImage = (file: string, at: ImageAt): ImageFile | string => {
     const { work } = at;
     if (!work) {
       return at.inFolder
@@ -612,7 +615,10 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     }
     const bytes = work.files.get(posix.normalize(file));
     return bytes
-      ? { bytes }
+      ? {
+          size: bytes.byteLength,
+          source: { bytes, mediaType: Bun.file(file).type },
+        }
       : `${posix.join(work.dir, file)} is not in its work folder.`;
   };
 
@@ -621,12 +627,22 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     file: string,
     path: string,
     projectId: string | null
-  ): Promise<{ bytes: Uint8Array } | string> => {
+  ): Promise<ImageFile | string> => {
     if (!projectId) {
       return transcriptWords.blockFileNoProject(file);
     }
-    const read = await readFolderBytes(projectId, path, MEDIA_LIMIT_BYTES);
-    return read instanceof ElysiaStatus ? read.response.detail : read;
+    // Copied off the disk as it reads: no size bounds it.
+    const found = await folderFileRaw(
+      projectId,
+      path,
+      Number.POSITIVE_INFINITY
+    );
+    return found instanceof ElysiaStatus
+      ? found.response.detail
+      : {
+          size: found.size,
+          source: { file: found.real, mediaType: Bun.file(path).type },
+        };
   };
 
   /** An Image's file as it stands where its name points, or why it can't be read there, in a sentence. */
@@ -634,7 +650,7 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     row: InstanceRow,
     file: string,
     at: ImageAt
-  ): Promise<{ bytes: Uint8Array } | string> => {
+  ): Promise<ImageFile | string> => {
     const named = at.block ? blockFile(file) : null;
     if (named?.on === "folder") {
       return blockFolderFile(file, named.path, at.block?.projectId ?? null);
@@ -647,7 +663,9 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     if (!machine) {
       return "the page doesn't know which machine its file is on: name the picture by its absolute path on your machine.";
     }
-    const read = await ctx.readMachineMedia(machine, file);
+    const read = await mediaSourceOf((range) =>
+      ctx.readMachineMedia(machine, file, range)
+    );
     if (read === "offline" || read === "timeout") {
       return machineAway(read, machine === row.machineId ? null : machine);
     }
@@ -717,22 +735,22 @@ export const createArtifactPages = (ctx: ArtifactPagesContext) => {
     const read = await imageFile(row, file, at);
     const kept = at.shown?.get(file);
     if (typeof read === "string" && kept) {
-      return { bytes: kept };
+      return { source: { file: kept, mediaType: Bun.file(kept).type } };
     }
     if (typeof read === "string") {
       return { problem: read };
     }
-    // A kept block's clip or sound is held to what a machine serves of one
-    // (agent fs.ts), its pictures to a page's.
+    // A kept block's clip or sound is copied whatever its size, a part at
+    // a time (media-parts.ts); its pictures are held to a page's.
     const kind = deliverableKind(file);
     if (at.block && (kind === "video" || kind === "audio")) {
-      return { bytes: read.bytes };
+      return { source: read.source };
     }
-    return read.bytes.byteLength > IMAGE_LIMIT
+    return read.size > IMAGE_LIMIT
       ? {
-          problem: `it is ${Math.round(read.bytes.byteLength / 1024)} KiB; a picture on a page is ${IMAGE_LIMIT / 1024 / 1024} MiB at most.`,
+          problem: `it is ${Math.round(read.size / 1024)} KiB; a picture on a page is ${IMAGE_LIMIT / 1024 / 1024} MiB at most.`,
         }
-      : { bytes: read.bytes };
+      : { source: read.source };
   };
 
   /**

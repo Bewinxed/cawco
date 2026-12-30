@@ -237,7 +237,11 @@ export const createPageKind = (ctx: PageKindContext) => {
    * and the files its Images show (an earlier revision's go first); an HTML
    * page keeps no program.
    */
-  const writePage = (id: string, html: string, program?: BuiltProgram) => {
+  const writePage = (
+    id: string,
+    html: string,
+    program?: BuiltProgram
+  ): Promise<Map<string, string>> => {
     // The Canvases and Previews this revision drops stay the page's pictures (needs.ts).
     const page = db.get(id);
     const was = page ? store.program(id) : undefined;
@@ -252,10 +256,11 @@ export const createPageKind = (ctx: PageKindContext) => {
           .filter((one) => !kept.has(one))
       );
     }
-    store.write(id, html, program);
+    const placed = store.write(id, html, program);
     if (program && page) {
       warmPreviews(page, program.read);
     }
+    return placed;
   };
   /**
    * Marks each of `ids`, an option's media on decision page `page` of its
@@ -281,12 +286,17 @@ export const createPageKind = (ctx: PageKindContext) => {
   const pageChanges = (
     id: string,
     was: PageWas,
-    now: { html: string; program?: BuiltProgram | undefined }
+    now: {
+      html: string;
+      /** Each file the revision wrote, by its address, with its SHA-256 (page-store.ts `write`). */
+      placed: ReadonlyMap<string, string>;
+      program?: BuiltProgram | undefined;
+    }
   ): ChangedItem[] => {
     if (now.program && was.program !== undefined) {
       return [
         ...cardChanges(readKept(was.program).cards, now.program.read.cards),
-        ...pictureChanges(was.files, now.program.files),
+        ...pictureChanges(was.files, now.placed),
       ];
     }
     const anchors = [...readPins(docs.doc(id)).values()].flatMap((pin) =>
@@ -508,7 +518,7 @@ export const createPageKind = (ctx: PageKindContext) => {
   const revisionReadsOn = (
     row: ArtifactRow,
     reviser: InstanceRow,
-    shown: ReadonlyMap<string, Uint8Array>
+    shown: ReadonlyMap<string, string>
   ): ((file: string) => string | undefined) => {
     const read = docMeta(docs.doc(row.id)).get("pictureMachines") ?? {};
     return (file) => {
@@ -786,14 +796,14 @@ export const createPageKind = (ctx: PageKindContext) => {
     }
     const { html } = page;
     const moved = stillThere(db.update(row.id, nextRevision(row)), row.id);
-    const was = store.revision(moved.id);
-    writePage(moved.id, html);
+    const was = await store.revision(moved.id);
+    const placed = await writePage(moved.id, html);
     // Every page open on it hears the new revision in the doc and morphs
     // in place (the overlay); nothing reloads.
     ctx.stampMeta(moved, pageHash(html));
     const fresh = markChanges(
       moved,
-      was ? pageChanges(moved.id, was, { html }) : []
+      was ? pageChanges(moved.id, was, { html, placed }) : []
     );
     const read: ArtifactRead = {
       ...ctx.read(moved, undefined, ownersRead),
@@ -919,14 +929,14 @@ export const createPageKind = (ctx: PageKindContext) => {
     const before = new Set(kept.map((card) => card.id));
     const after = program.read.cards.map((card) => card.id);
     const moved = stillThere(db.update(row.id, nextRevision(row)), row.id);
-    const was = store.revision(moved.id);
-    writePage(moved.id, page.html, program);
+    const was = await store.revision(moved.id);
+    const placed = await writePage(moved.id, page.html, program);
     keepPictureSources(moved, program, { read: readOn });
     const hash = pageHash(program.program);
     ctx.stampMeta(moved, hash);
     const changes = [
       ...cardChanges(kept, program.read.cards),
-      ...pictureChanges(was?.files ?? new Map(), program.files),
+      ...pictureChanges(was?.files ?? new Map(), placed),
     ];
     const fresh = markChanges(moved, changes);
     const touched = new Set(

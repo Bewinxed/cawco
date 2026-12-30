@@ -1404,7 +1404,7 @@ export function handoffTools(view: ToolView) {
     ),
     handoffTool(
       "show_image",
-      "An image or video file (50 MB at most) shown to the user in this session's transcript, by path, without you reading it. Use it whenever they should see a screenshot, render, diagram or recording.",
+      "An image or video file, any size, shown to the user in this session's transcript at its own quality, by path, without you reading it. Use it whenever they should see a screenshot, render, diagram or recording.",
       {
         path: z.string().describe("Absolute."),
         caption: z

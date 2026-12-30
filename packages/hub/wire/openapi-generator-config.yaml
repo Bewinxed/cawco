@@ -115,7 +115,6 @@ typeOverrides:
     FormName: OpenEnums.FormName
     FsEntryKind: OpenEnums.FsEntryKind
     GetApiAccountsPlacement200Strategy: OpenEnums.GetApiAccountsPlacement200Strategy
-    GetApiAsksByIdShown404Code: OpenEnums.GetApiAsksByIdShown404Code
     GetApiRulesByIdActivity200Status: OpenEnums.GetApiRulesByIdActivity200Status
     GetApiWorkItemsById200LandingPhase: OpenEnums.GetApiWorkItemsById200LandingPhase
     HarnessBlockType: OpenEnums.HarnessBlockType

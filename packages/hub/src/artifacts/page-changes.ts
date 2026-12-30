@@ -20,7 +20,6 @@
  * Each says the kind of thing it is and what the revision did to it (core
  * changed-things.ts), read here, where both pages are in hand.
  */
-import { createHash } from "node:crypto";
 import type { CanvasElement, CanvasEntry } from "@cawco/core/canvas";
 import type { ChangedThing } from "@cawco/core/changed-things";
 import { ANCHOR_IDENTITIES, generatedId } from "@cawco/core/comments/anchor";
@@ -718,28 +717,25 @@ export function sceneChanges(
   return items;
 }
 
-/** A file's bytes as a fingerprint: what tells a picture drawn again from the same one. */
-export const bytesHash = (bytes: Uint8Array): string =>
-  createHash("sha256").update(bytes).digest("hex");
-
 /**
  * What a decision page's revision changed in its pictures: each Image file
  * whose bytes are new under its address (`files/<n>-<name>`, hub
  * decision-program.ts), at the picture that shows it (its `src` ends with
- * that address). `before` is each address's fingerprint as the page stood.
+ * that address). `before` and `after` are each address's SHA-256 as the
+ * page stood and as its revision wrote it (page-store.ts `write`).
  */
 export function pictureChanges(
   before: ReadonlyMap<string, string>,
-  after: readonly { bytes: Uint8Array; path: string }[]
+  after: ReadonlyMap<string, string>
 ): ChangedItem[] {
-  return after
-    .filter((file) => before.get(file.path) !== bytesHash(file.bytes))
-    .map((file) => ({
+  return [...after]
+    .filter(([path, sha256]) => before.get(path) !== sha256)
+    .map(([path]) => ({
       kind: "element",
-      anchor: `img[src$="${file.path.replace(CSS_STRING, "\\$&")}"]`,
-      label: file.path.split("/").at(-1)?.replace(INDEXED, "") ?? file.path,
+      anchor: `img[src$="${path.replace(CSS_STRING, "\\$&")}"]`,
+      label: path.split("/").at(-1)?.replace(INDEXED, "") ?? path,
       changed: {
-        how: before.has(file.path) ? "updated" : "new",
+        how: before.has(path) ? "updated" : "new",
         thing: "picture",
       },
     }));
