@@ -46,8 +46,12 @@
  * short one drawn twice in a second by two files' updates. Where the
  * component that made one makes its type at one place in its code
  * ({@link madeOnce}), another it made there says the place
- * ({@link likeOf}); else its place isn't known, and a use site without one
- * ends what is known of the way out: the next is another component's.
+ * ({@link likeOf}). Else the tag that was given it does, where the same
+ * component wrote that one and its own place is known: React keeps what a
+ * tag is given in the order its code lists it ({@link handedIn}), and the
+ * host, which reads the code, says which tag that is. Else its place isn't
+ * known, and a use site without one ends what is known of the way out: the
+ * next is another component's.
  *
  * WebKit keeps no frame of a function that returns a call, as ES2015 has it
  * run one in that function's place: `return <Comp />` leaves a stack that
@@ -265,6 +269,9 @@ const keptOn = (el: Element, name: string): unknown => {
 const fiberOf = (el: Element): Fiber | undefined =>
   keptOn(el, "__reactFiber$") as Fiber | undefined;
 
+/** Whether two fibers are one, by either of its copies. */
+const isSame = (a: Fiber, b: Fiber): boolean => a === b || a.alternate === b;
+
 const hasChild = (parent: Fiber, child: Fiber): boolean => {
   for (let at = parent.child; at; at = at.sibling) {
     if (at === child) {
@@ -306,6 +313,45 @@ function elementOf(fiber: Fiber, parent: Fiber | undefined): Made | null {
   const one = (Array.isArray(children) ? children[fiber.index] : children) as
     Made | null | undefined;
   return one && one.props === fiber.memoizedProps ? one : null;
+}
+
+/** React's tag of a fragment's fiber, and of the one it stands a list of elements in. */
+const FRAGMENT = 7;
+
+/**
+ * How the tag that made fiber `by` was given the element `one` was last
+ * rendered from ({@link Handed}): it holds that element's own props, the
+ * very object. React freezes the list of what a tag's code lists inside it,
+ * and stands a list given among them, or in place of them, in a fragment.
+ * Null where `by` wasn't given it as it stands.
+ */
+function handedIn(by: Fiber, one: Fiber): Handed | null {
+  const own = one.memoizedProps;
+  const is = (made: unknown): boolean =>
+    !!own && (made as Made | null | undefined)?.props === own;
+  const round = one.return;
+  const list =
+    round?.tag === FRAGMENT && Array.isArray(round.memoizedProps)
+      ? round.index
+      : null;
+  for (const [prop, given] of Object.entries(by.memoizedProps ?? {})) {
+    if (is(given)) {
+      return { index: null, listed: false, prop, size: null };
+    }
+    if (!Array.isArray(given)) {
+      continue;
+    }
+    if (is(given[one.index])) {
+      return Object.isFrozen(given)
+        ? { index: one.index, listed: false, prop, size: given.length }
+        : { index: null, listed: true, prop, size: null };
+    }
+    const among: unknown = list === null ? null : given[list];
+    if (Array.isArray(among) && is(among[one.index])) {
+      return { index: list, listed: true, prop, size: given.length };
+    }
+  }
+  return null;
 }
 
 /** A frame as a dev server's stack names it: its script's address, line and column, 1-based. */
@@ -420,12 +466,23 @@ const returnedIt = (stack: unknown): boolean =>
   RENDERED.test(stackText(stack)) &&
   creationFrame(stack) === null;
 
-/** An element or a component's use the browser kept no line of, as the host is asked where it is written (core stage-tune `TuneUnlined`): by the use sites of the component that made it, or by the call whose callback did. */
-interface Unlined {
-  at: ReactPlace | null;
-  calls: ReactUse[];
+/** What a tag was given an element by, as React keeps it: a prop's whole value (`index` null), or the one at `index` of the `size` its code lists there; `listed` where a list given there holds it. */
+interface Handed {
+  index: number | null;
+  listed: boolean;
+  prop: string;
+  size: number | null;
+}
+/** What an element was made as: a host element's tag, or a component's name (`tag` null). */
+interface MadeAs {
   name: string;
   tag: string | null;
+}
+/** An element or a component's use with no line kept, as the host is asked where it is written (core stage-tune `TuneUnlined`): by the use sites of the component that made it, by the call whose callback did, or by the tag of the same component's that was given it. */
+interface Unlined extends MadeAs {
+  at: ReactPlace | null;
+  calls: ReactUse[];
+  within?: Handed & MadeAs & { place: ReactPlace };
 }
 /** Where each of some is written; null for one that can't be told. */
 export type AskUnlined = (
@@ -990,9 +1047,7 @@ const toldBy = (
   holder: Fiber,
   standing: readonly Fiber[]
 ): Told | "library" | null => {
-  const at = standing.findIndex(
-    (each) => each === holder || each.alternate === holder
-  );
+  const at = standing.findIndex((each) => isSame(each, holder));
   const one = standing[at];
   return one
     ? (stackOf(one, standing[at + 1]) ?? likeOf(one, standing.slice(at + 1)))
@@ -1077,7 +1132,9 @@ export function reactPlaces(
   };
   /** Where an unlined element is written, asked once of all that are asked alike. What a package's code made is that package's, its file the place. */
   const unlinedRead = (one: Unlined): Read => {
-    const { file } = one.at ?? one.calls[0] ?? { file: "" };
+    const { file } = one.at ??
+      one.within?.place ??
+      one.calls[0] ?? { file: "" };
     if (LIBRARY_URL.test(file)) {
       return { column: 0, file, line: 0 };
     }
@@ -1110,14 +1167,57 @@ export function reactPlaces(
       ? unlinedRead({ at, calls: [], ...madeAs(holder) })
       : at;
   };
-  /** The place of `holder` by what says it by the code that stands (`told`, {@link toldBy}): where nothing does, by the component that returned it, else its old one. */
+  /** The place of `holder` by the tag that was given it ({@link handedIn}): the nearest round it that its own component made, whose place says the code's. Null where none was, or nothing says. */
+  const placeHanded = (
+    holder: Fiber,
+    standing: readonly Fiber[],
+    placed: PlacedBy
+  ): ReturnType<PlacedBy> | null => {
+    const at = standing.findIndex((each) => isSame(each, holder));
+    const one = standing[at];
+    const maker = one?._debugOwner;
+    if (!(one && maker && isFiber(maker))) {
+      return null;
+    }
+    const by = standing
+      .slice(at + 1)
+      .find(
+        ({ _debugOwner: owner, tag }) =>
+          tag !== FRAGMENT && !!owner && isFiber(owner) && isSame(owner, maker)
+      );
+    const handed = by && handedIn(by, one);
+    if (!handed) {
+      return null;
+    }
+    const round = placed(by);
+    if (typeof round.place === "string") {
+      // Still read, or a package's, whose code made this one too.
+      return round;
+    }
+    const place =
+      round.told && round.place
+        ? unlinedRead({
+            at: null,
+            calls: [],
+            within: { ...handed, ...madeAs(by), place: round.place },
+            ...madeAs(one),
+          })
+        : null;
+    return place && { current: round.current, place, told: true };
+  };
+  /** The place of `holder` by what says it by the code that stands (`told`, {@link toldBy}): where nothing does, by the tag that was given it or the component that returned it, else its old one. */
   const placeTold = (
     holder: Fiber,
     told: ReturnType<typeof toldBy>,
+    standing: readonly Fiber[],
     placed: PlacedBy
   ): ReturnType<PlacedBy> => {
     if (told === "library") {
       return { current: false, place: told, told: true };
+    }
+    const handed = told === null ? placeHanded(holder, standing, placed) : null;
+    if (handed) {
+      return handed;
     }
     if (told === null && returnedIt(holder._debugStack)) {
       const place = returnedBy(holder, placed);
@@ -1149,7 +1249,7 @@ export function reactPlaces(
         return { current: false, place, told: true };
       }
       standing ??= standingFrom(el);
-      return placeTold(holder, toldBy(holder, standing), placed);
+      return placeTold(holder, toldBy(holder, standing), standing, placed);
     };
     return placed;
   };
@@ -1179,7 +1279,7 @@ export function reactPlaces(
 }
 
 /** What a holder's element is, as an unlined one is asked of: a host element's tag, or a component's name. */
-const madeAs = (holder: Fiber): Pick<Unlined, "name" | "tag"> =>
+const madeAs = (holder: Fiber): MadeAs =>
   typeof holder.type === "string"
     ? { name: "", tag: holder.type }
     : { name: nameOf(holder) ?? "", tag: null };

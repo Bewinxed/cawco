@@ -430,21 +430,34 @@ const WALKED = object({
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
 
+/** What an element was made as: a host element, by its `tag`, or a component, by its `name` (`tag` null). */
+const MADE_AS = { name: string(), tag: nullable(string()) };
 /**
- * An element whose line the page's browser didn't keep, asked where it is
- * written: WebKit leaves no frame of a function that returns a call, so
- * `return <Comp />` and `(row) => <Row />` say no line of what they make.
- * The component that made it, by its use sites (`calls`, innermost first),
- * or, where a callback did, the call it was handed to (`at`); and what was
- * made: an element, by its `tag`, or a component, by its `name` (`tag`
- * null). The answer is the trace's `unlined`, and nothing else is traced:
- * the place of its tag, or a package's file at line 0 where that made it.
+ * An element whose line the page doesn't have, asked where it is written.
+ * WebKit leaves no frame of a function that returns a call, so
+ * `return <Comp />` and `(row) => <Row />` say no line of what they make:
+ * asked by the component that made it, by its use sites (`calls`, innermost
+ * first), or, where a callback did, by the call it was handed to (`at`).
+ * React keeps no stack of what it makes past 10,000 elements in a second:
+ * asked by the tag the same component hands it on with (`within`). The
+ * answer is the trace's `unlined`, and nothing else is traced: the place of
+ * its tag, or a package's file at line 0 where that made it.
  */
 const UNLINED = object({
   at: nullable(STAMP),
   calls: array(CALL),
-  name: string(),
-  tag: nullable(string()),
+  ...MADE_AS,
+  /** The tag at `place` that was given it, by `prop` (`children` for what stands inside the tag): whole, or as the one at `index` of the `size` the tag lists there; `listed` where a list given there holds it. */
+  within: optional(
+    object({
+      index: nullable(number()),
+      listed: boolean(),
+      ...MADE_AS,
+      place: STAMP,
+      prop: string(),
+      size: nullable(number()),
+    })
+  ),
 });
 export type TuneUnlined = InferOutput<typeof UNLINED>;
 

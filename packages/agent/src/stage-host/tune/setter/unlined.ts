@@ -9,6 +9,11 @@
  * the call whose callback did, and the kind of element it made. The code
  * says the rest: of the tags that function returns, the one that can be of
  * that kind. Where several can, no line is told.
+ *
+ * React itself keeps the stacks of the first 10,000 elements it makes in a
+ * second alone. An element past them stands in what another of its
+ * component's tags was given, whose line is known: the nth of what that tag
+ * lists is the nth in the code, so its line is that one's.
  */
 
 import { isAbsolute, relative, resolve } from "node:path";
@@ -125,7 +130,7 @@ const callbackRan = Effect.fnUntraced(function* (
 /** Whether the tag `path` ends with can make an element asked of, drawn from `uses`: its own name says, or what that name holds there. */
 const canMake = Effect.fnUntraced(function* (
   { code, path, uses }: { code: Code; path: Node[]; uses: Use[] },
-  { tag }: TuneUnlined
+  { tag }: Pick<TuneUnlined, "tag">
 ): Effect.fn.Return<boolean, never, TuneProject> {
   const name = tagNameOf(code, path.at(-1) as Node);
   if (!COMPONENT.test(name)) {
@@ -211,10 +216,133 @@ const packageCalled = Effect.fnUntraced(function* (
 /** What a package made stands at: its file, no line of it. */
 const inPackage = (file: string): TuneStamp => ({ column: 0, file, line: 0 });
 
+/** White space JSX drops between tags: a line's end, and what is round it. */
+const BETWEEN = /^[ \t\r\n]*\n[ \t\r\n]*$/u;
+
+/** What stands inside a JSX element, as its `children` holds it: each tag, text and expression; null where a spread stands among them. */
+function childrenIn(element: Node): Node[] | null {
+  const inside = listAt(element, "children").filter(
+    (one) =>
+      !(
+        (one.type === "JSXText" && BETWEEN.test(String(one.value))) ||
+        nodeAt(one, "expression")?.type === "JSXEmptyExpression"
+      )
+  );
+  return inside.some(({ type }) => type === "JSXSpreadChild") ? null : inside;
+}
+
+/** What the JSX element `element` gives by prop `name`; null where it can't be told. */
+function givenBy(
+  element: Node,
+  { index, prop, size }: NonNullable<TuneUnlined["within"]>
+): Node | null {
+  if (prop !== "children") {
+    const attributes = listAt(nodeAt(element, "openingElement"), "attributes");
+    const at = attributes.findLastIndex(
+      (one) => nameOf(nodeAt(one, "name")) === prop
+    );
+    // A spread after it may give its own.
+    return attributes
+      .slice(at + 1)
+      .some(({ type }) => type === "JSXSpreadAttribute")
+      ? null
+      : nodeAt(attributes[at] ?? null, "value");
+  }
+  const inside = childrenIn(element) ?? [];
+  const [only] = inside;
+  if (size === null) {
+    return only && inside.length === 1 ? only : null;
+  }
+  return inside.length === size && index !== null
+    ? (inside[index] ?? null)
+    : null;
+}
+
+/** Every tag an expression can be, as its JSX elements: null where it can be one written elsewhere. `listed`, one of a list it gives. */
+function tagsMade(node: Node | null, listed: boolean): Node[] | null {
+  const all = (some: (Node | null)[], list = listed): Node[] | null => {
+    const each = some.map((one) => tagsMade(one, list));
+    return each.includes(null) ? null : each.flatMap((one) => one ?? []);
+  };
+  switch (node?.type) {
+    case "JSXElement":
+      return listed ? [] : [node];
+    case "ConditionalExpression":
+      return all([nodeAt(node, "consequent"), nodeAt(node, "alternate")]);
+    case "LogicalExpression":
+      // An `a` that stops `a && b` is falsy, so no element.
+      return all([
+        ...(node.operator === "&&" ? [] : [nodeAt(node, "left")]),
+        nodeAt(node, "right"),
+      ]);
+    case "CallExpression": {
+      const callee = nodeAt(node, "callee");
+      const [fn] = listAt(node, "arguments");
+      const isMapped =
+        listed &&
+        callee?.type === "MemberExpression" &&
+        nameOf(nodeAt(callee, "property")) === "map";
+      return isMapped && fn && isFunction(fn)
+        ? all(returnsOf(fn), false)
+        : null;
+    }
+    case "JSXExpressionContainer":
+    case "ParenthesizedExpression":
+    case "TSAsExpression":
+    case "TSNonNullExpression":
+    case "TSSatisfiesExpression":
+      return all([nodeAt(node, "expression")]);
+    case "JSXText":
+    case "BooleanLiteral":
+    case "Literal":
+    case "NullLiteral":
+    case "NumericLiteral":
+    case "StringLiteral":
+    case "TemplateLiteral":
+      return [];
+    default:
+      return null;
+  }
+}
+
+/** Where an element that a tag of the same component's was given is written: the one tag that can be what is given there. */
+const placeGiven = Effect.fnUntraced(function* (
+  asked: TuneUnlined,
+  within: NonNullable<TuneUnlined["within"]>
+): Effect.fn.Return<TuneStamp | null, never, TuneProject> {
+  const { root } = yield* TuneProject;
+  const at = yield* readAt(within.place);
+  const path = at && tagPathAtOffset(at.code, at.offset);
+  const element = path?.at(-2);
+  if (!(
+    at &&
+    path &&
+    element?.type === "JSXElement" &&
+    (yield* canMake({ code: at.code, path, uses: [] }, within))
+  )) {
+    return null;
+  }
+  const { code } = at;
+  const made = new Set(tagsMade(givenBy(element, within), within.listed));
+  const can: Node[] = [];
+  for (const one of tagsOf(code).filter((each) =>
+    made.has(each.at(-2) as Node)
+  )) {
+    if (yield* canMake({ code, path: one, uses: [] }, asked)) {
+      can.push(one.at(-1) as Node);
+    }
+  }
+  const [one, ...others] = can;
+  return one && others.length === 0 ? placeAt(root, code, one.start) : null;
+});
+
 /** Where one element is written: the one tag its function returns that can make it, or, of several, the one of its name; null for none, or several still, and where the function returns another's call too, which may have made it. */
 const placeUnlined = Effect.fnUntraced(function* (
   asked: TuneUnlined
 ): Effect.fn.Return<TuneStamp | null, never, TuneProject> {
+  if (asked.within) {
+    return yield* placeGiven(asked, asked.within);
+  }
   const { root } = yield* TuneProject;
   const ran = yield* ranFor(asked);
   if (!ran) {
