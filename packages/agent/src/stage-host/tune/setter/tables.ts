@@ -147,7 +147,7 @@ export const describeExport = (of: PackageExport): string =>
  * Where class strings stand in a recipe's config (the recipe-shapes
  * table). Every other key (`defaultVariants`, a compound entry's
  * conditions, a call's own variant picks) holds variant names, never
- * classes, and the walk reads none of it.
+ * classes: the walk reads those for which option a call takes alone.
  *
  * tailwind-variants `tv({ base, slots, variants, compoundVariants,
  * compoundSlots, extend }, options)`: `base` is the base slot's class; a

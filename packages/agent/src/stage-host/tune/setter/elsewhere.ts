@@ -257,7 +257,8 @@ function aroundIt(
       return [];
     }
     const meets = meetsAt(through, met);
-    const uses = "use" in one ? on.uses.slice(0, one.use) : on.uses;
+    const uses =
+      "out" in one ? on.uses.slice(0, on.uses.length - one.out) : on.uses;
     return [
       { key: meets && key, meets: meets ?? "after", of, on: { ...on, uses } },
     ];

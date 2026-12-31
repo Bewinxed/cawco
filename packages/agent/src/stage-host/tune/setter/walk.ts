@@ -3,8 +3,9 @@
  * place, every string literal, template part and class-object key the
  * element's class can come from, each with its span.
  *
- * It never works out which branch or variant gave a literal. It keeps two facts
- * per literal, for each route it was reached by:
+ * It works out which branch or variant gave a literal only where a constant
+ * at the element's use says so (`size="sm"`, a prop left at its default).
+ * It keeps two facts per literal, for each route it was reached by:
  * - the choices on the way (a conditional's branch, a variant group's
  *   option, a list's element, a snippet's render site): two literals whose
  *   routes take different branches of one choice exclude each other. A
@@ -20,9 +21,10 @@
  * arguments of its `{@render}`s (D3), a call into a project function
  * through its returns with its parameters bound to the call's arguments. A
  * recipe (`tv`, `cva`) and a merging call are known by `tables.ts`, matched
- * by resolved import. Only class positions are read: a recipe's variant
- * picks, `defaultVariants` and compound conditions are names, not classes,
- * and an object is a class dictionary only where it stands as a class.
+ * by resolved import. Only class positions are read for classes: a
+ * recipe's variant picks, `defaultVariants` and compound conditions are
+ * names, and an object is a class dictionary only where it stands as a
+ * class.
  *
  * Anything the walk can't follow leaves the reach open, with where and
  * why: a value from data, a spread of unknown props, a call into code
@@ -237,14 +239,14 @@ export interface Passage extends PropRead {
   /** The component the use site calls, as its tag names it. */
   component: string;
   file: string;
+  /** How many of the element's use sites stand from this one out, it among them. */
+  out: number;
   /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
   replaced: Replacing | null;
   /** Where the component stands something else in for the prop: where a use leaves it out (`absent`: its default, the other side of a `??`), or passes it empty too (`empty`: of a `||`); null where it doesn't. */
   spares: "absent" | "empty" | null;
   /** Where the use-site tag starts in its file. */
   tag: number;
-  /** Its index in the element's chain of use sites, innermost first. */
-  use: number;
 }
 
 /** Everything the walk found for one element. */
@@ -3425,7 +3427,7 @@ class Walk {
       if (!quiet) {
         this.passages.push({
           ...this.readOf(key, at, component),
-          use: index,
+          out: uses.length - index,
           bound: found.attribute?.type === "BindDirective",
           // A class written where the prop is left out makes the prop the one that stands.
           choices: at.choices.map(({ taken, ...one }) =>
