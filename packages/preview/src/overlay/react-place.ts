@@ -67,7 +67,7 @@
  * place-confirm.ts).
  */
 
-import type { TuneUnlined } from "@cawco/core/stage-tune";
+import type { TuneMayBe, TuneUnlined } from "@cawco/core/stage-tune";
 import {
   formatOwnerStack,
   getSourceFromSourceMap,
@@ -480,7 +480,7 @@ export type Unlined = Omit<TuneUnlined, "calls"> & { calls: ReactUse[] };
 /** Where each of some is written, or each place it may be; null for one that can't be told. */
 export type AskUnlined = (
   asked: readonly Unlined[]
-) => Promise<readonly (ReactPlace | readonly ReactPlace[] | null)[]>;
+) => Promise<readonly Answered[]>;
 
 /**
  * The base a Vite dev server serves the project under (`base`, `/` by
@@ -749,7 +749,7 @@ const fromNext = (frame: Frame): Promise<Placed> =>
   });
 
 /** Where an unlined element is written, as the host answers. */
-type Answered = ReactPlace | readonly ReactPlace[] | null;
+type Answered = ReactPlace | readonly TuneMayBe[] | null;
 
 /** Asks for unlined elements, those of one task together. */
 function unlinedTogether(
@@ -1058,12 +1058,12 @@ type Read = Placed | "pending";
 
 const isPlaces = (
   one: Answered | "pending" | undefined
-): one is readonly ReactPlace[] => Array.isArray(one);
+): one is readonly TuneMayBe[] => Array.isArray(one);
 
 /** Reads where unlined elements are written, each asked of the host once of all that are asked alike ({@link Unlined}), till `letGo`; `ended` runs once an answer comes. */
 function unlinedReader(ended: () => void): {
   /** Each place one may be written at, where the host tells it from no other. */
-  among: (one: Unlined) => readonly ReactPlace[];
+  among: (one: Unlined) => readonly TuneMayBe[];
   asking: (ask: AskUnlined) => void;
   letGo: () => void;
   read: (one: Unlined) => Read;
@@ -1432,7 +1432,7 @@ export function reactPlaceReader(): {
   now: (el: Element) => ReactPlaces | "pending" | null;
   settled: (el: Element) => Promise<ReactPlaces | null>;
   unlined: (one: Unlined) => ReactPlace | "pending" | null;
-  unlinedAmong: (one: Unlined) => readonly ReactPlace[];
+  unlinedAmong: (one: Unlined) => readonly TuneMayBe[];
 } {
   let next: PromiseWithResolvers<void> | null = null;
   const followed = new Map<string, ReactPlace>();

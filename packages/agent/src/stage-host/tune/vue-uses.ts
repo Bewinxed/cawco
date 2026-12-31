@@ -9,8 +9,10 @@
  * `components/base/Card.vue` is `<BaseCard>` or `<Card>`), the one that
  * gives those props, and as text those texts. A library component
  * (RouterLink, NuxtLink) is named by its name, and found as a tag written
- * as that name. Where no tag gives them, or several do, none is told:
- * nothing is written at a place the page can't tell apart.
+ * as that name. Where several give them, each is said with the element it
+ * stands in, by which the page tells which it is (preview overlay
+ * tune-choose.ts `vuePlaceOf`); where that can't, nothing is written at a
+ * place it can't tell apart.
  */
 
 import {
@@ -21,7 +23,7 @@ import {
   resolve,
   sep,
 } from "node:path";
-import type { TuneStamp, TuneUnlined } from "@cawco/core/stage-tune";
+import type { TuneMayBe, TuneStamp, TuneUnlined } from "@cawco/core/stage-tune";
 import {
   type Code,
   childrenOf,
@@ -46,21 +48,46 @@ const pascal = (name: string): string => {
   return camel.charAt(0).toUpperCase() + camel.slice(1);
 };
 
-/** A component's tag in a Vue template (vue.ts `Component`), and whether it stands in no other: what its own component's use gives falls through to it. */
-interface Tag {
+/** Where a tag of a Vue template stands (core `TuneMayBe`): in no other (`isRoot`), what its own component's use gives falls through to it. */
+interface Standing {
   isRoot: boolean;
+  moves: boolean;
+  repeats: boolean;
+  within: Node | null;
+}
+
+/** A component's tag in a Vue template (vue.ts `Component`), and where it stands. */
+interface Tag extends Standing {
   node: Node;
 }
 
+/** Vue's own tags that mount what they hold with no component of theirs: one that may put it elsewhere, and one that leaves it where it stands. */
+const TELEPORT = /^teleport$/iu;
+const SUSPENSE = /^suspense$/iu;
+
 /** Every component tag of a Vue template. */
-function componentTags(node: Node, isRoot = true, out: Tag[] = []): Tag[] {
+function componentTags(
+  node: Node,
+  at: Standing = { isRoot: true, moves: false, repeats: false, within: null },
+  out: Tag[] = []
+): Tag[] {
+  const isPlain = node.type === "RegularElement";
   const isComponent = node.type === "Component";
   if (isComponent) {
-    out.push({ isRoot, node });
+    out.push({ ...at, node });
   }
-  const isInside = isComponent || node.type === "RegularElement";
+  let inside = at;
+  if (isPlain) {
+    inside = { isRoot: false, moves: false, repeats: false, within: node };
+  } else if (isComponent && !SUSPENSE.test(nameOf(node) ?? "")) {
+    const moves = TELEPORT.test(nameOf(node) ?? "");
+    inside = { isRoot: false, moves, repeats: false, within: null };
+  } else if (node.type === "EachBlock") {
+    // What a block, a `<template>` or a slot's own content holds stands where that does.
+    inside = { ...at, repeats: true };
+  }
   for (const child of childrenOf(node)) {
-    componentTags(child, isRoot && !isInside, out);
+    componentTags(child, inside, out);
   }
   return out;
 }
@@ -148,9 +175,8 @@ const absolute = (root: string, file: string): string =>
 /** A tag that draws whatever component it is bound to (`<component :is="…">`). */
 const DYNAMIC = /^component$/iu;
 
-/** What Vue keeps among a use's props that its tag doesn't give the component by name: its own, a `v-if` branch's or a list's key, a model's modifiers, a handler, and what a build puts on every tag (`data-v-…`: a scoped style's, vite-plugin-vue-inspector's). */
-const NO_PROP =
-  /^(?:key|ref|ref_for|ref_key|on[A-Z].*|\w*Modifiers|dataV[A-Z\d].*)$/u;
+/** What Vue keeps among a use's props that its tag doesn't give the component by name: a model's modifiers, a handler, and what a build puts on every tag (`data-v-…`: a scoped style's, vite-plugin-vue-inspector's). */
+const NO_PROP = /^(?:on[A-Z].*|\w*Modifiers|dataV[A-Z\d].*)$/u;
 
 const SPACES = /\s+/u;
 /** Two texts given for prop `name`, compared as Vue hands them on: a class by its names. */
@@ -184,7 +210,7 @@ export async function vueUsePlaced(
   root: string,
   use: VueUse,
   reader: Reader
-): Promise<TuneStamp | TuneStamp[] | null> {
+): Promise<TuneStamp | TuneMayBe[] | null> {
   const file = absolute(root, use.file);
   const isNamed = byName(use.component);
   const component = isNamed ? use.component : absolute(root, use.component);
@@ -198,7 +224,7 @@ export async function vueUsePlaced(
     return null;
   }
   const imports = defaultImports(code);
-  const tags: Node[] = [];
+  const tags: Tag[] = [];
   for (const tag of componentTags(code.fragment)) {
     const { node } = tag;
     const isUse =
@@ -207,22 +233,27 @@ export async function vueUsePlaced(
         ? usesLibrary(node, component, imports)
         : await usesFile(code, node, component, imports, reader));
     if (isUse && gives(tag, use)) {
-      tags.push(node);
+      tags.push(tag);
     }
   }
-  const places = tags.map(({ start }): TuneStamp => {
+  const placeOf = ({ start }: Node): TuneStamp => {
     const before = code.text.slice(0, start).split("\n");
     return {
       file: relative(root, file).split(sep).join("/"),
       line: before.length,
       column: (before.at(-1)?.length ?? 0) + 1,
     };
-  });
-  const [only] = places;
+  };
+  const [only, ...others] = tags;
   if (!only) {
     return null;
   }
-  const isTold =
-    places.length === 1 && !DYNAMIC.test(nameOf(tags[0] ?? null) ?? "");
-  return isTold ? only : places;
+  return others.length === 0 && !DYNAMIC.test(nameOf(only.node) ?? "")
+    ? placeOf(only.node)
+    : tags.map(({ moves, node, repeats, within }) => ({
+        moves,
+        place: placeOf(node),
+        repeats,
+        within: within && placeOf(within),
+      }));
 }

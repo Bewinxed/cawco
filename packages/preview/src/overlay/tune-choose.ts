@@ -13,6 +13,7 @@ import {
   type TuneCall,
   type TuneDrawn,
   type TuneGiven,
+  type TuneMayBe,
   type TuneMoved,
   type TuneStamp,
   type TuneWrap,
@@ -128,6 +129,7 @@ export function placesOf(el: Element): TuneStamp[] {
 
 /** A Vue component instance, as far as Tune reads it: its component's file (plugin-vue's `__file`, in a dev build; none for a library's) and name, the instance that renders it, and the element its render's root drew. */
 interface VueInstance {
+  appContext?: { app?: { version?: string } };
   parent: VueInstance | null;
   subTree?: { el?: unknown } | null;
   type?: { __file?: string; __name?: string; name?: string };
@@ -204,6 +206,14 @@ const sameFile = (a: string, b: string): boolean =>
 const HOISTED = -1;
 const FULL_PROPS = 16;
 
+/** What Vue keeps among a use's props that is its own: a list's key, one its compiler gives a `v-if`'s branch, a ref. */
+const VUES_OWN: ReadonlySet<string> = new Set([
+  "key",
+  "ref",
+  "ref_for",
+  "ref_key",
+]);
+
 /** Each use of a Vue component, by what it made, as the host is asked where it is written. */
 const vueUses = new WeakMap<VueUse, Unlined>();
 
@@ -227,7 +237,9 @@ function vueUseOf(at: VueInstance): Unlined | null {
     return kept;
   }
   const { dynamicProps, patchFlag = 0 } = vnode;
-  const given = Object.entries(vnode.props ?? {});
+  const given = Object.entries(vnode.props ?? {}).filter(
+    ([name]) => !VUES_OWN.has(name)
+  );
   const isTold =
     patchFlag === HOISTED ||
     (patchFlag >= 0 && Math.floor(patchFlag / FULL_PROPS) % 2 === 0);
@@ -252,6 +264,116 @@ function vueUseOf(at: VueInstance): Unlined | null {
   return asked;
 }
 
+/** The components that draw `el` as their own root, each by its instance: innermost first. */
+function rootedAt(el: Element): VueInstance[] {
+  const out: VueInstance[] = [];
+  for (
+    let at = vueInstanceOf(el) ?? null;
+    at && at.subTree?.el === el;
+    at = at.parent
+  ) {
+    out.push(at);
+  }
+  return out;
+}
+
+/** The element Vue component `at` stands in with no component between: one that stood between would mount it. */
+function holderOf(at: VueInstance): Element | null {
+  const root = at.subTree?.el;
+  const holder = isA(root, "Element") ? root.parentElement : null;
+  return holder && vueInstanceOf(holder) === at.parent ? holder : null;
+}
+
+/** Vue's marks, in development, round what a `<Teleport>` leaves where it is written, and at what it puts elsewhere: the first since Vue 3.0, the last since 3.4.32. */
+const LEFT_HERE = "teleport start";
+const NONE_HERE = "teleport end";
+const PUT_HERE = "_vte";
+
+/** Whether `parent` holds what a `<Teleport>` of `at`'s page put or left there; true where its Vue doesn't mark that. */
+function holdsTeleported(at: VueInstance, parent: Element): boolean {
+  const [major = 0, minor = 0, patch = 0] = (at.appContext?.app?.version ?? "")
+    .split(".")
+    .map(Number);
+  const isMarked = major > 3 || minor > 4 || (minor === 4 && patch >= 32);
+  const isLeft = (node: Node): boolean =>
+    isA(node, "Comment") &&
+    node.data === LEFT_HERE &&
+    node.nextSibling?.nodeValue !== NONE_HERE;
+  const isPut = (node: Node): boolean =>
+    Object.getOwnPropertySymbols(node).some(
+      ({ description }) => description === PUT_HERE
+    );
+  return (
+    !isMarked ||
+    [...parent.childNodes].some((node) => isLeft(node) || isPut(node))
+  );
+}
+
+/** Those of several tags alike (core `TuneMayBe`) that may have written the use of `at`, by where it stands: those in the element it stands in, told by its line; standing in none its file writes, those in none. Every one where that element has no line. */
+function amongFor(at: VueInstance, asked: Unlined): readonly TuneMayBe[] {
+  const among = react.unlinedAmong(asked);
+  const holder = among.length > 0 ? holderOf(at) : null;
+  const stands = holder && writtenAt(holder);
+  if (holder && !stands) {
+    return among;
+  }
+  const own =
+    stands && asked.use && sameFile(stands.file, asked.use.file)
+      ? stands
+      : null;
+  const root = at.subTree?.el;
+  const parent = isA(root, "Element") ? root.parentElement : null;
+  const isTeleported =
+    among.some(({ moves }) => moves) &&
+    (!parent || holdsTeleported(at, parent));
+  return among.filter(({ moves, within }) =>
+    moves
+      ? isTeleported
+      : within?.line === own?.line && within?.column === own?.column
+  );
+}
+
+/**
+ * Which of `among`, tags alike ({@link amongFor}), wrote the use of `at`:
+ * the only one; or, of those right in one element, the one as far in as it
+ * is, where as many uses alike stand there as tags. Each of those is drawn
+ * once at most, so all of them are, in their order. Null where neither
+ * tells.
+ */
+function placeAmong(
+  at: VueInstance,
+  asked: Unlined,
+  among: readonly TuneMayBe[]
+): TuneStamp | null {
+  const [only, ...others] = among;
+  if (!only || others.length === 0) {
+    return only?.place ?? null;
+  }
+  const holder = holderOf(at);
+  if (!holder || among.some(({ repeats }) => repeats)) {
+    return null;
+  }
+  const said = JSON.stringify(asked);
+  const alike = [...holder.children].flatMap((each) =>
+    rootedAt(each).filter(
+      (one) =>
+        one.parent === at.parent &&
+        one.vnode?.ctx === at.vnode?.ctx &&
+        JSON.stringify(vueUseOf(one)) === said
+    )
+  );
+  return alike.length === among.length
+    ? (among[alike.indexOf(at)]?.place ?? null)
+    : null;
+}
+
+/** Where the use of Vue component `at` is written: at the one tag the host names for it, or, of several alike, by where it stands. Null where neither tells. */
+const vuePlaceOf = (
+  at: VueInstance,
+  asked: Unlined
+): TuneStamp | "pending" | null =>
+  react.unlined(asked) ?? placeAmong(at, asked, amongFor(at, asked));
+
 /** A Vue component's file's own name. */
 const VUE_BASE = /([^/\\]+)\.vue$/u;
 /** A Vue component's name as its tag has it. */
@@ -265,7 +387,7 @@ function vueCallOf(at: VueInstance): TuneCall[] {
     return [];
   }
   const { component, file } = asked.use;
-  const place = react.unlined(asked);
+  const place = vuePlaceOf(at, asked);
   return place && place !== "pending"
     ? [{ ...place, component: vueTagOf(at) }]
     : [{ column: 0, component, file, line: 0 }];
@@ -295,10 +417,10 @@ const vueUnsaid = (el: Element): Unsaid[] =>
     .filter((at) => vueUseOf(at) !== null)
     .flatMap((at, depth) => {
       const asked = vueUseOf(at);
-      if (!asked?.use || react.unlined(asked) !== null) {
+      if (!asked?.use || vuePlaceOf(at, asked) !== null) {
         return [];
       }
-      const among = react.unlinedAmong(asked);
+      const among = amongFor(at, asked).map(({ place }) => place);
       return [
         {
           ...(among.length > 0 ? { among } : {}),

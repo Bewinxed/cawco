@@ -3659,8 +3659,12 @@ class Walk {
     });
   }
 
-  /** What a component tag's name evaluates to (`Button`, `Sidebar.MenuButton`), asked quietly. */
+  /** What a component tag's name evaluates to (`Button`, `Sidebar.MenuButton`), or what a Vue one is bound to, asked quietly. */
   tagValues(tag: Node, at: Ctx): Walked<Value[]> {
+    const bound = boundComponent(tag);
+    if (bound) {
+      return this.valuesOf(bound, at, true);
+    }
     const [head, ...rest] = calledName(at.scope.code, tag).split(".");
     if (!head) {
       return Effect.succeed([]);
@@ -3758,7 +3762,10 @@ class Walk {
   /** What a tag draws by: each component it may call, null for one the walk can't tell; none for a tag that names an element (`<Comp>` of `const Comp = href ? "a" : "button"` too). */
   drawnByTag(tag: Node, at: Ctx): Walked<(Component | null)[]> {
     const head = calledName(at.scope.code, tag).split(".")[0] ?? "";
-    if (!isComponentTag(tag) || head[0] === head[0]?.toLowerCase()) {
+    if (
+      !isComponentTag(tag) ||
+      (head[0] === head[0]?.toLowerCase() && !boundComponent(tag))
+    ) {
       return Effect.succeed([]);
     }
     return this.tagValues(tag, at).pipe(
@@ -3787,6 +3794,16 @@ class Walk {
     );
   }
 }
+
+/** What Vue's `<component :is="…">` draws, as its expression; null for any other tag. */
+const boundComponent = (tag: Node): Node | null => {
+  const isDynamic =
+    tag.type === "Component" && nameOf(tag)?.toLowerCase() === "component";
+  const is = isDynamic
+    ? attributesOf(tag).find((one) => attributeName(one) === "is")
+    : undefined;
+  return nodeAt(nodeAt(is ?? null, "value"), "expression");
+};
 
 /** The component a value is: a function, one a wrapper holds (`memo(Card)`), or, in a package, whatever its file makes there (Vue's `defineComponent({ … })`); none for an element's name, null where it can't be told. */
 function componentIn({

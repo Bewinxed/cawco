@@ -430,6 +430,15 @@ const WALKED = object({
 const TAKES = object({ els: array(WALKED), plan: string() });
 export type TuneTakesAsk = InferOutput<typeof TAKES>;
 
+/** A tag a Vue component's use may be, of several that give what it is given: its place, the plain element it stands in with no component between (`within`, null for none), whether it is drawn many times there (`repeats`, by a `v-for`), and whether a `<Teleport>` holds it, which may put it elsewhere (`moves`). */
+const MAY_BE = object({
+  moves: boolean(),
+  place: STAMP,
+  repeats: boolean(),
+  within: nullable(STAMP),
+});
+export type TuneMayBe = InferOutput<typeof MAY_BE>;
+
 /** What an element was made as: a host element, by its `tag`, or a component, by its `name` (`tag` null). */
 const MADE_AS = { name: string(), tag: nullable(string()) };
 /**
@@ -1077,7 +1086,7 @@ const TRACED = object({
   /** By the sheet the page names each by, the CSS Modules among its rules: each class it serves, and the one its file writes. */
   modules: optional(record(string(), record(string(), string()))),
   /** For an ask of `unlined`: where each of its elements is written; each tag a Vue component's use may be, where several give what it is given; null for one no tag is told for. */
-  unlined: optional(array(nullable(union([STAMP, array(STAMP)])))),
+  unlined: optional(array(nullable(union([STAMP, array(MAY_BE)])))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),
   /**
