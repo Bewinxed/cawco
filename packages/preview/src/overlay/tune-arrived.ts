@@ -132,6 +132,8 @@ export const replacesModule = (payload: unknown, file: string): boolean =>
 export class ServerUpdates {
   /** When one last landed, epoch ms by the page's clock; 0 before any has. */
   landedAt = 0;
+  /** How many times one began or landed: the page draws its code between the two, so what is read across a turn may be of two texts. */
+  turns = 0;
   private readonly sent = new Map<unknown, Update>();
   /** What the page fetches while an update is on its way: a changed file that names no boundary of its own (a script a component imports) is fetched again under the update's stamp. */
   private fetches: PerformanceObserver | null = null;
@@ -139,6 +141,7 @@ export class ServerUpdates {
 
   /** An update's payload is in, its modules not yet fetched. */
   begun(payload: unknown): void {
+    this.turns += 1;
     this.sent.set(payload, {
       begun: Date.now(),
       landed: false,
@@ -160,6 +163,7 @@ export class ServerUpdates {
 
   /** That payload's modules are fetched and run. */
   landed(payload: unknown): void {
+    this.turns += 1;
     this.keep(this.fetches?.takeRecords() ?? []);
     const update = this.sent.get(payload);
     if (update) {

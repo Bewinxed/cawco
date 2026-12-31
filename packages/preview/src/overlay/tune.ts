@@ -4684,22 +4684,26 @@ export function startTune(deps: TuneDeps) {
   /**
    * Where the places of `texts` stand now (core `TuneSinceAsk`), once the
    * page draws the files that `shown` names as they are; null where nothing
-   * was written since, or it can't be told yet: a file someone is typing
-   * in, a page its dev server hasn't told, a host that doesn't answer.
+   * was written since; `untold` where it can't be told yet: a file someone
+   * is typing in, a page its dev server hasn't told, a host that doesn't
+   * answer.
    */
   const sinceOf = async (
     since: TuneSinceAsk,
     shown: (file: string) => boolean,
     /** The document that draws them. */
     doc: Document | null = document
-  ): Promise<NonNullable<TuneTraced["since"]> | null> => {
+  ): Promise<NonNullable<TuneTraced["since"]> | "untold" | null> => {
     const answer = await traceOf({
       ...NO_ELEMENT,
       since,
       stamp: since.places[0] ?? NO_ELEMENT.stamp,
     });
     const now = "code" in answer ? null : answer.since;
-    if ("code" in answer || !now || now.files.length === 0) {
+    if (!now) {
+      return "untold";
+    }
+    if (now.files.length === 0) {
       return null;
     }
     const due = now.files.filter(({ file }) => shown(file));
@@ -4716,7 +4720,7 @@ export function startTune(deps: TuneDeps) {
     while (!has() && Date.now() < until) {
       await waited(KEPT_READ_MS);
     }
-    return has() ? now : null;
+    return has() ? now : "untold";
   };
 
   /** What the CSS Modules of `was` serve their classes as now (core `TuneAsk.modules`); null where it is of none, or the host doesn't say. */
@@ -4985,7 +4989,9 @@ export function startTune(deps: TuneDeps) {
       isOwn,
       itsDocument(one.el, one.stood)
     );
-    return now && { ask, isOwn, now, read, uses, was };
+    return now === null || now === "untold"
+      ? null
+      : { ask, isOwn, now, read, uses, was };
   };
 
   /**
@@ -10981,6 +10987,19 @@ export function startTune(deps: TuneDeps) {
     return left ? null : differ;
   };
 
+  /** A kept change none of whose elements was read, with why ({@link unreadOf}). One not found hasn't left the page by that where nothing says the lines it was looked for by are where the page draws them now. */
+  const noneRead = (
+    check: KeptCheck,
+    { change, each, gone }: KeptChange,
+    found: number,
+    reached: number
+  ): KeptRead => {
+    const unread = unreadOf(each.length + gone, found, reached);
+    return unread === "left" && viteHeard && !checkFollowedAt.has(check)
+      ? lateRead(change)
+      : { change, held: null, missed: 0, unread };
+  };
+
   /** What one kept change gives once its files reach the page: each element the written change wins on, at the widths it covers, read against what it computed as drawn; a write that doesn't show on a page that hasn't it is unread, `late` ({@link arrivedSteps}). */
   const keptReadSteps = function* (
     check: KeptCheck,
@@ -10988,7 +11007,7 @@ export function startTune(deps: TuneDeps) {
     { settled, whole }: KeptReading,
     lines: Lines
   ): Steps<KeptRead> {
-    const { beaten, change, covers, each } = entry;
+    const { beaten, change, covers } = entry;
     const { root } = check;
     if (entry.over) {
       return { change, held: null, missed: 0, unread: "later" };
@@ -11013,16 +11032,7 @@ export function startTune(deps: TuneDeps) {
     );
     // None it is drawn on read: none on the page (its own update took them away, their layer closed, the route changed), or none at a width or in a state the change counts at. Nothing proves the write either way.
     if (reach.length === 0) {
-      return {
-        change,
-        held: null,
-        missed: 0,
-        unread: unreadOf(
-          each.length + entry.gone,
-          found.length,
-          reached.length
-        ),
-      };
+      return noneRead(check, entry, found.length, reached.length);
     }
     const differ = yield* keptShowsSteps(check, change, reach, whole);
     if (!differ) {
@@ -11130,7 +11140,7 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** When each check's lines were last followed, by the page's count of updates landed. */
+  /** When each check's lines were last followed, by the page's count of updates landed; none while where they stand can't be told, so they are asked of again. */
   const checkFollowedAt = new WeakMap<KeptCheck, number>();
   /** The lines a keep's check finds its elements by, followed as a pick's are ({@link follow}), once the page draws them as they stand: an edit above them that lands before the check answers makes each a neighbour's. */
   const followCheck = async (check: KeptCheck): Promise<void> => {
@@ -11143,7 +11153,6 @@ export function startTune(deps: TuneDeps) {
     if (viteHeard && checkFollowedAt.get(check) === landedAt) {
       return;
     }
-    checkFollowedAt.set(check, landedAt);
     const each = check.changes.flatMap((one) => one.each);
     const lines = [...new Set(each.map(({ key }) => key))].flatMap((key) => {
       const [, use = "", file, line, column] = key.match(LINE_KEY) ?? [];
@@ -11161,6 +11170,11 @@ export function startTune(deps: TuneDeps) {
       { places: lines.map(({ place }) => place), texts: check.texts },
       (file) => lines.some(({ place }) => file.endsWith(place.file))
     );
+    if (now === "untold") {
+      checkFollowedAt.delete(check);
+      return;
+    }
+    checkFollowedAt.set(check, landedAt);
     if (!now) {
       return;
     }
@@ -12000,6 +12014,8 @@ export function startTune(deps: TuneDeps) {
     let now = standingOf(one);
     while (!now && Date.now() < until) {
       await waited(KEPT_READ_MS);
+      // One the update drew at another line is known there once it is followed.
+      await follow(one);
       now = standingOf(one);
     }
     if (!now) {
@@ -12042,19 +12058,38 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** The check of a keep's changes, read off the gates of the element they are of and of those beside it, till one read has them whole; null once none stands for the element. */
+  /** Whether an update the server began a moment ago is still on its way: the page may draw its code before it is said to have landed. One that never lands is waited for no longer than a write's is. */
+  const updateOnWay = (): boolean => updates.due(Date.now() - KEPT_WAIT_MS);
+
+  /**
+   * The check of a keep's changes, read off the gates of the element they
+   * are of and of those beside it, till one read has them whole; null once
+   * none stands for the element. It holds each element by its line and the
+   * text that line is of, so both are read of one text: an update that
+   * draws the page while it is made has it made again. Keep pressed as an
+   * edit's update landed had the new line of the old text, where no tag
+   * stood, and a right write was said to have left the page.
+   */
   const checkRead = async (
     one: Chosen,
     { ask, beside, changes }: TuneKeptMessage
   ): Promise<{ check: KeptCheck; named: Named } | null> => {
     const always = () => true;
-    await follow(one);
-    if (reachedLate.has(one.id)) {
-      gatesGone(one);
-    }
     const until = Date.now() + KEPT_SETTLE_MS;
-    while (await takenAgain(one)) {
+    const followed = async (): Promise<boolean> => {
+      while (updateOnWay() && Date.now() < until) {
+        await waited(KEPT_READ_MS);
+      }
+      await follow(one);
+      if (reachedLate.has(one.id)) {
+        gatesGone(one);
+      }
+      return await takenAgain(one);
+    };
+    while (await followed()) {
       const { gates } = one;
+      const { turns } = updates;
+      const line = lineKeyOf(one.el, "");
       // Who each change moves, where its drawing hasn't found it yet (kept before it was drawn), and what stands beside it.
       await gatesOf(one, changes);
       const others = await besideGated(beside);
@@ -12066,6 +12101,13 @@ export function startTune(deps: TuneDeps) {
       );
       if (one.gates !== gates) {
         // Let go while it was read, by an update that landed: with no gate to say what the changes give, the check would hold each element to what it showed before them.
+        continue;
+      }
+      const drawnMeanwhile =
+        updates.turns !== turns ||
+        updateOnWay() ||
+        lineKeyOf(one.el, "") !== line;
+      if (drawnMeanwhile && Date.now() < until) {
         continue;
       }
       if (made && isShown(one.el) && (made.whole || Date.now() > until)) {
