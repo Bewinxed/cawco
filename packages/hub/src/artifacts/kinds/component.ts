@@ -635,10 +635,10 @@ export const createComponentKind = (ctx: ComponentKindContext) => {
 
   /** Why a check read none of a kept change's elements, as the session is told it (core stage-tune.ts `TuneUnread`). */
   const UNCHECKED: Record<TuneUnread, string> = {
-    left: "the elements it moves left the page before the check read them",
+    left: "the elements it changes left the page before the check read them",
     width:
-      "the page stands at a width the change doesn't cover, or one a wider class wins at",
-    state: "the elements it moves aren't in the state its rule applies in",
+      "the page stands at a width the change doesn't cover, or one a wider class overrides it at",
+    state: "the elements it changes aren't in the state its rule applies in",
     undecided:
       "the page can't tell whether the container query it is written under applies there",
     anew: "the page was loaded anew before the check read it",
