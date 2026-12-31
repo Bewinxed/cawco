@@ -1853,15 +1853,15 @@ interface PartTraced {
   traced: TuneTracedWinner;
 }
 
-/** Why a part has no class to write: its scale has no step, or Tailwind makes none at its first. */
+/** Why a part has no class to write: Tailwind writes its sides with no one class, whatever the value; else its scale has no step, or Tailwind makes none at its first. */
 const noUtilityWords = ({ steps, winner }: Part): string => {
-  const [first] = steps;
-  if (!first) {
-    return words.noScale(winner.property);
+  if (utilityRoot(winner.property, winner.sides) === null) {
+    return words.noSides(winner.property);
   }
-  return utilityRoot(winner.property, winner.sides) === null
-    ? words.noSides(winner.property)
-    : words.noUtility(winner.property, first.name);
+  const [first] = steps;
+  return first
+    ? words.noUtility(winner.property, first.name)
+    : words.noScale(winner.property);
 };
 
 /** Whether a property is driven by inline presets/manual CSS values when the design system defines no theme tokens for its scale. */
