@@ -31,7 +31,14 @@ import {
 import { tagsOf } from "./component-uses";
 import { imported, importOf } from "./modules";
 import { inPackages, TuneProject } from "./project";
-import { isFunction, returnsOf, type Use } from "./scope";
+import {
+  isFunction,
+  lookup,
+  returnsOf,
+  type Scope,
+  scopeAt,
+  type Use,
+} from "./scope";
 import { listAt, tagNameOf, tagPathAtOffset } from "./tags";
 import { calledAt, elementsNamed, packageNamed } from "./walk";
 
@@ -258,16 +265,44 @@ function givenBy(
     : null;
 }
 
-/** Every tag an expression can be, as its JSX elements: null where it can be one written elsewhere. `listed`, one of a list it gives. */
-function tagsMade(node: Node | null, listed: boolean): Node[] | null {
+/** What a name is where it stands, and where that is read, of one a declaration gives one value alone; null for any other: a parameter, a name written again. */
+function valueIn(
+  scope: Scope,
+  name: string
+): { node: Node; scope: Scope } | null {
+  const found = lookup(scope, name);
+  return found?.binding.kind === "value" &&
+    found.binding.alternatives.length === 0 &&
+    !found.binding.reassigned
+    ? { node: found.binding.node, scope: found.scope }
+    : null;
+}
+
+/** Every tag an expression can be where it stands, as its JSX elements: null where it can be one written elsewhere. `listed`, one of a list it gives. A name is its one value, followed once (`within`). */
+function tagsMade(
+  scope: Scope,
+  node: Node | null,
+  listed: boolean,
+  within: readonly string[] = []
+): Node[] | null {
   const all = (some: (Node | null)[], list = listed): Node[] | null => {
-    const each = some.map((one) => tagsMade(one, list));
+    const each = some.map((one) => tagsMade(scope, one, list, within));
     return each.includes(null) ? null : each.flatMap((one) => one ?? []);
   };
   if (!node) {
     return null;
   }
   switch (node.type) {
+    case "Identifier": {
+      const name = nameOf(node) ?? "";
+      if (name === "undefined") {
+        return [];
+      }
+      const value = within.includes(name) ? null : valueIn(scope, name);
+      return (
+        value && tagsMade(value.scope, value.node, listed, [...within, name])
+      );
+    }
     case "JSXElement":
       return listed ? [] : [node];
     case "ConditionalExpression":
@@ -281,6 +316,10 @@ function tagsMade(node: Node | null, listed: boolean): Node[] | null {
     case "CallExpression": {
       const callee = nodeAt(node, "callee");
       const [fn] = listAt(node, "arguments");
+      const called = nameOf(callee) ?? nameOf(nodeAt(callee, "property"));
+      if (called === "useMemo" && fn && isFunction(fn)) {
+        return all(returnsOf(fn));
+      }
       const isMapped =
         listed &&
         callee?.type === "MemberExpression" &&
@@ -326,7 +365,9 @@ const placeGiven = Effect.fnUntraced(function* (
     return null;
   }
   const { code } = at;
-  const made = new Set(tagsMade(givenBy(element, within), within.listed));
+  const made = new Set(
+    tagsMade(scopeAt(code, path, []), givenBy(element, within), within.listed)
+  );
   const can: Node[] = [];
   for (const one of tagsOf(code).filter((each) =>
     made.has(each.at(-2) as Node)

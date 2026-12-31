@@ -43,15 +43,16 @@
  * React 19 captures a stack for the first 10,000 elements made in a second
  * and gives every one after the same empty one (react-jsx-dev-runtime
  * `recentlyCreatedOwnerStacks`): the last rows of a long table, or of a
- * short one drawn twice in a second by two files' updates. Where the
- * component that made one makes its type at one place in its code
- * ({@link madeOnce}), another it made there says the place
- * ({@link likeOf}). Else the tag that was given it does, where the same
- * component wrote that one and its own place is known: React keeps what a
- * tag is given in the order its code lists it ({@link handedIn}), and the
- * host, which reads the code, says which tag that is. Else its place isn't
- * known, and a use site without one ends what is known of the way out: the
- * next is another component's.
+ * short one drawn twice in a second by two files' updates. One a tag of the
+ * same component's was given is placed by that tag, whose own place is
+ * known: React keeps what a tag is given in the order its code lists it
+ * ({@link handedIn}), and the host, which reads the code, says which tag
+ * that is, or that it can't, as of what a function the component calls
+ * made. One no tag was given, the component's own root, is placed by
+ * another like it ({@link likeOf}), where the component makes its type at
+ * one place in its code ({@link madeOnce}) and every root of it React kept
+ * says that one. Else its place isn't known, and a use site without one
+ * ends what is known of the way out: the next is another component's.
  *
  * WebKit keeps no frame of a function that returns a call, as ES2015 has it
  * run one in that function's place: `return <Comp />` leaves a stack that
@@ -849,15 +850,18 @@ function nameOf(holder: Fiber | ServerComponent): string | undefined {
 /** Whether React rendered `el`. */
 export const reactDrew = (el: Element): boolean => fiberOf(el) !== undefined;
 
-/** Why nothing says where React element `el` is written: its fiber is kept from code hot-updated since (`changed`), or React kept no stack for it (`unkept`, {@link likeOf}). Null where its place is told, or `el` isn't a dev build's. */
+/** Why nothing says where React element `el` is written, asked of one with no place: its fiber is kept from code hot-updated since (`changed`), or React kept no stack for it (`unkept`). Null where its own stack does, or a package's code made it, or `el` isn't a dev build's. */
 export const reactUntold = (el: Element): "changed" | "unkept" | null => {
   const fiber = fiberOf(el);
   if (
     !fiber ||
     fiber._debugSource !== undefined ||
-    fiber._debugStack === undefined ||
-    toldBy(fiber, standingFrom(el))
+    fiber._debugStack === undefined
   ) {
+    return null;
+  }
+  const { one, own, round } = ownStack(fiber, standingFrom(el));
+  if (own || (one && likeOf(one, round) === "library")) {
     return null;
   }
   return stale(fiber) ? "changed" : "unkept";
@@ -952,8 +956,8 @@ const madeOnce = (code: object, one: Fiber): boolean => {
   return name !== undefined && madeIn(code)?.get(name) === 1;
 };
 
-/** For each component's code, a stack that says where for each type it makes: one the code makes at one place is made there each time. */
-const toldIn = new WeakMap<object, Map<unknown, Told>>();
+/** For each component's code, a stack that says where for each type it makes: one the code makes at one place is made there each time. Null for a type two of its roots say two places of: a function it calls makes one of them. */
+const toldIn = new WeakMap<object, Map<unknown, Told | null>>();
 /** Each root as it stood when its elements were last gone through ({@link gather}). */
 const gathered = new WeakMap<object, { fiber: Fiber; at?: number }>();
 
@@ -976,21 +980,40 @@ function gather(top: Fiber): void {
   }
 }
 
-/** Fiber `at`'s stack kept for its type by the code that made it, where none is yet and it says a place, or that the component returned it ({@link returnedIt}); and its own code, where it is a component's, for those under it. */
+/** Whether two stacks say one place: by their text where that is one, which costs no reading of it. */
+const samePlace = (a: unknown, b: unknown): boolean =>
+  stackText(a) === stackText(b) || frameSaid(a) === frameSaid(b);
+
+/** Fiber `at`'s stack kept for its type by `code`, which made it, where none is yet and it says a place, or that the component returned it ({@link returnedIt}); and held to what each other root (`isRoot`) says ({@link toldIn}). */
+function holdTold(
+  code: object,
+  at: Fiber,
+  parent: Fiber | undefined,
+  isRoot: boolean
+): void {
+  const known = toldIn.get(code) ?? new Map<unknown, Told | null>();
+  const first = known.get(at.type);
+  if (first === null || (first && !isRoot)) {
+    return;
+  }
+  const told = stackOf(at, parent) ?? returnedStack(at);
+  if (told) {
+    const isAlike = !first || samePlace(first.stack, told.stack);
+    toldIn.set(code, known.set(at.type, isAlike ? (first ?? told) : null));
+  }
+}
+
+/** Fiber `at` gone through: what it says of its type's place ({@link holdTold}), and its own code, where it is a component's, for those under it. */
 function noteTold(
   at: Fiber,
   parent: Fiber | undefined,
   running: Map<Fiber, object>
 ): void {
   const owner = at._debugOwner;
-  const code = owner && isFiber(owner) ? running.get(owner) : undefined;
-  const known = code && toldIn.get(code);
-  const told =
-    code && at.type && !known?.has(at.type)
-      ? (stackOf(at, parent) ?? returnedStack(at))
-      : null;
-  if (code && told) {
-    toldIn.set(code, (known ?? new Map()).set(at.type, told));
+  const maker = owner && isFiber(owner) ? owner : null;
+  const code = maker ? running.get(maker) : undefined;
+  if (maker && code && at.type) {
+    holdTold(code, at, parent, !!parent && isSame(parent, maker));
   }
   const own = codeOf(at.type);
   if (own) {
@@ -1017,7 +1040,7 @@ const returnedStack = (one: Fiber): Told | null =>
     ? { current: true, stack: one._debugStack }
     : null;
 
-/** The stack that says where the elements like `one` are made, which stands inside `round`: where the component that made it makes its type at one place, another's it made there. Of one a package's component made, `library`. Null where neither is known. */
+/** The stack that says where the elements like `one` are made, which stands inside `round`: where the component that made it makes its type at one place, another's it made there ({@link toldIn}). Of one a package's component made, `library`. Null where neither is known. */
 function likeOf(one: Fiber, round: readonly Fiber[]): Told | "library" | null {
   const owner = one._debugOwner;
   const code = codeOf(
@@ -1040,24 +1063,23 @@ function likeOf(one: Fiber, round: readonly Fiber[]): Told | "library" | null {
   if (like) {
     return like;
   }
-  return [...(made?.values() ?? [])].some(({ stack }) =>
-    LIBRARY_URL.test(frameSaid(stack))
+  return [...(made?.values() ?? [])].some(
+    (told) => told && LIBRARY_URL.test(frameSaid(told.stack))
   )
     ? "library"
     : null;
 }
 
-/** The stack that says where `holder`'s element is made, by the code that stands: its own, its element's as last rendered, or one like it ({@link likeOf}). `standing` is every fiber from the element's own out ({@link standingFrom}). Null where nothing says. */
-const toldBy = (
+/** `holder`'s fiber as it stands on screen (`one`), those round it, innermost first, and the stack that says where its element was made by the code that stands: its own, or its element's as last rendered. `standing` is every fiber from the element's own out ({@link standingFrom}). */
+function ownStack(
   holder: Fiber,
   standing: readonly Fiber[]
-): Told | "library" | null => {
+): { one: Fiber | undefined; own: Told | null; round: readonly Fiber[] } {
   const at = standing.findIndex((each) => isSame(each, holder));
   const one = standing[at];
-  return one
-    ? (stackOf(one, standing[at + 1]) ?? likeOf(one, standing.slice(at + 1)))
-    : null;
-};
+  const round = standing.slice(at + 1);
+  return { one, own: one ? stackOf(one, round[0]) : null, round };
+}
 
 /** What a component with no name of its own is called (`memo((props) => …)`), as Svelte's is (tune-choose.ts `callsOf`). */
 const NAMELESS = "component";
@@ -1203,12 +1225,12 @@ function placesBy(
       ? unlinedRead({ at, calls: [], ...madeAs(holder) })
       : at;
   };
-  /** The place of `holder` by the tag that was given it ({@link handedIn}): the nearest round it that its own component made, whose place says the code's. Null where none was, or nothing says. */
+  /** The place of `holder` by the tag that was given it ({@link handedIn}): the nearest round it that its own component made, whose place says the code's. `untold` where that doesn't say; null where there is none, as of the component's own root. */
   const placeHanded = (
     holder: Fiber,
     standing: readonly Fiber[],
     placed: PlacedBy
-  ): ReturnType<PlacedBy> | null => {
+  ): ReturnType<PlacedBy> | "untold" | null => {
     const at = standing.findIndex((each) => isSame(each, holder));
     const one = standing[at];
     const maker = one?._debugOwner;
@@ -1221,9 +1243,12 @@ function placesBy(
         ({ _debugOwner: owner, tag }) =>
           tag !== FRAGMENT && !!owner && isFiber(owner) && isSame(owner, maker)
       );
-    const handed = by && handedIn(by, one);
-    if (!handed) {
+    if (!by) {
       return null;
+    }
+    const handed = handedIn(by, one);
+    if (!handed) {
+      return "untold";
     }
     const round = placed(by);
     if (typeof round.place === "string") {
@@ -1239,22 +1264,24 @@ function placesBy(
             ...madeAs(one),
           })
         : null;
-    return place && { current: round.current, place, told: true };
+    return place ? { current: round.current, place, told: true } : "untold";
   };
-  /** The place of `holder` by what says it by the code that stands (`told`, {@link toldBy}): where nothing does, by the tag that was given it or the component that returned it, else its old one. */
+  /** The place of `holder` by what says it by the code that stands: its own stack or its element's, the tag that was given it, one like it, or the component that returned it; else its old one. One like it says nothing of one a tag was given that the host can't place: another function may have made it. */
   const placeTold = (
     holder: Fiber,
-    told: ReturnType<typeof toldBy>,
     standing: readonly Fiber[],
     placed: PlacedBy
   ): ReturnType<PlacedBy> => {
-    if (told === "library") {
-      return { current: false, place: told, told: true };
-    }
-    const handed = told === null ? placeHanded(holder, standing, placed) : null;
-    if (handed) {
+    const { one, own, round } = ownStack(holder, standing);
+    const handed = own ? null : placeHanded(holder, standing, placed);
+    if (handed && handed !== "untold") {
       return handed;
     }
+    const like = one && !own ? likeOf(one, round) : null;
+    if (like === "library") {
+      return { current: false, place: like, told: true };
+    }
+    const told = own ?? (handed ? null : like);
     // Its own stack says so, or one's like it.
     if (returnedIt(told === null ? holder._debugStack : told.stack)) {
       const place = returnedBy(holder, placed);
@@ -1266,7 +1293,7 @@ function placesBy(
       told: told !== null,
     };
   };
-  /** The places of `el`'s holders: each by the stack that says it by the code that stands ({@link toldBy}); its old one, not `told`, where nothing does. */
+  /** The places of `el`'s holders: each by what says it by the code that stands; its old one, not `told`, where nothing does. */
   const placedFor = (el: Element) => {
     let standing: Fiber[] | null = null;
     const placed: PlacedBy = (holder) => {
@@ -1286,7 +1313,7 @@ function placesBy(
         return { current: false, place, told: true };
       }
       standing ??= standingFrom(el);
-      return placeTold(holder, toldBy(holder, standing), standing, placed);
+      return placeTold(holder, standing, placed);
     };
     return placed;
   };

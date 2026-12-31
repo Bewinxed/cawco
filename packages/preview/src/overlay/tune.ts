@@ -11055,6 +11055,9 @@ export function startTune(deps: TuneDeps) {
     return left ? null : differ;
   };
 
+  /** The checks whose lines may be of another text than the one they are followed from: made across updates that went on past the wait for them ({@link checkRead}). */
+  const ofTwoTexts = new WeakSet<KeptCheck>();
+
   /** A kept change none of whose elements was read, with why ({@link unreadOf}). One not found hasn't left the page by that where nothing says the lines it was looked for by are where the page draws them now. */
   const noneRead = (
     check: KeptCheck,
@@ -11063,7 +11066,8 @@ export function startTune(deps: TuneDeps) {
     reached: number
   ): KeptRead => {
     const unread = unreadOf(each.length + gone, found, reached);
-    return unread === "left" && viteHeard && !checkFollowedAt.has(check)
+    const isTold = checkFollowedAt.has(check) && !ofTwoTexts.has(check);
+    return unread === "left" && !isTold
       ? lateRead(change)
       : { change, held: null, missed: 0, unread };
   };
@@ -12134,7 +12138,9 @@ export function startTune(deps: TuneDeps) {
    * are of and of those beside it, till one read has them whole; null once
    * none stands for the element. It holds each element by its line and the
    * text that line is of, so both are read of one text: an update that
-   * draws the page while it is made has it made again. Keep pressed as an
+   * draws the page while it is made has it made again, and one made across
+   * updates that didn't stop is known as that ({@link ofTwoTexts}). Keep
+   * pressed as an
    * edit's update landed had the new line of the old text, where no tag
    * stood, and a right write was said to have left the page.
    */
@@ -12171,7 +12177,10 @@ export function startTune(deps: TuneDeps) {
         // Let go while it was read, by an update that landed: with no gate to say what the changes give, the check would hold each element to what it showed before them.
         continue;
       }
+      // Vite says when it draws the page; of any other server's update the text says it, asked for anew.
+      const isMoved = !viteHeard && (await follow(one)) === "moved";
       const drawnMeanwhile =
+        isMoved ||
         updates.turns !== turns ||
         updateOnWay() ||
         lineKeyOf(one.el, "") !== line;
@@ -12179,6 +12188,9 @@ export function startTune(deps: TuneDeps) {
         continue;
       }
       if (made && isShown(one.el) && (made.whole || Date.now() > until)) {
+        if (drawnMeanwhile) {
+          ofTwoTexts.add(made.check);
+        }
         return made;
       }
       // One of them replaced while it was read (WebKit lands an update between two slices): who the changes move is found again.
