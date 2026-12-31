@@ -749,6 +749,8 @@ export const tuneFaceWords = {
     `Kept in ${files.join(", ")}. ${shows} Agent asked to rebuild.`,
   /** A change that goes to the agent: its field and sides, and why. */
   handed: (what: string, why: string) => `${what} sent to the agent: ${why}`,
+  /** The same beside what a keep wrote ({@link kept}), whose end says the agent was told. */
+  keptBeside: (what: string, why: string) => `${what}: ${why}`,
   /** A kept change that didn't show on every element it should move. */
   missed: (what: string, missed: number) =>
     `${what} didn't show on ${missed} ${missed === 1 ? "element" : "elements"}. Agent notified.`,

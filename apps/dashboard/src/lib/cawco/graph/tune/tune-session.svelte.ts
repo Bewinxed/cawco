@@ -687,8 +687,11 @@ const sidesWords = ({ property, sides }: TuneChange): string =>
     .filter(Boolean)
     .join(" ");
 
-/** The changes that go to the agent as a keep's status says them: each field with its sides, and why; the parts of one that go for one reason said once. */
-const handedSaid = (why: ReadonlyMap<Keeping, string>): string[] => {
+/** The changes that go to the agent as a keep's status says them, each in `words`: each field with its sides, and why; the parts of one that go for one reason said once. */
+const handedSaid = (
+  why: ReadonlyMap<Keeping, string>,
+  words: (what: string, why: string) => string
+): string[] => {
   const groups = new Map<string, { of: TuneChange[]; said: string }>();
   for (const [{ at, change, key }, said] of why) {
     const id = [at, key, said].join("\0");
@@ -699,7 +702,7 @@ const handedSaid = (why: ReadonlyMap<Keeping, string>): string[] => {
     const [first] = of;
     return first
       ? [
-          tuneFaceWords.handed(
+          words(
             sidesWords({ ...first, sides: of.flatMap(({ sides }) => sides) }),
             said
           ),
@@ -2455,7 +2458,7 @@ export class TuneSession {
     if (!(this.status && KEPT_STATUS.has(this.status.kind))) {
       this.status = {
         kind: "asked",
-        words: tuneFaceWords.asked(handedSaid(why)),
+        words: tuneFaceWords.asked(handedSaid(why, tuneFaceWords.handed)),
       };
     }
   }
@@ -2707,7 +2710,7 @@ export class TuneSession {
     const byElement = this.#wroteOn(
       writing.filter((one) => !why.has(one)),
       written,
-      handedSaid(why)
+      handedSaid(why, tuneFaceWords.keptBeside)
     );
     this.#checkWritten(told, writing, written);
     if (told.size > 0) {
