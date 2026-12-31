@@ -42,8 +42,13 @@ export type Binding =
       /** The component writes it itself (`open = !open`, `bind:open`): what it was passed says nothing of it later. */
       written?: true;
     }
-  /** A component's props as an object (`props`, a rest `...rest`), less the keys taken out before it. */
-  | { component: Node | null; excluded: string[]; kind: "props" }
+  /** A component's props as an object (`props`, a rest `...rest`), less the keys taken out before it; `written`, those the component writes through it itself (`props.open = !props.open`). */
+  | {
+      component: Node | null;
+      excluded: string[];
+      kind: "props";
+      written?: ReadonlySet<string>;
+    }
   /** A key path into another value (`const { root } = recipe()`). */
   | { keys: Keys; kind: "pick"; of: Node }
   /** An element of a list, then a key path (`{#each items as item}`, `items.map((item) => …)`). */
@@ -216,11 +221,20 @@ interface Writes {
 
 const moduleFrames = new WeakMap<Code, Map<string, Binding>>();
 
-/** The name a template's `bind:` binds; null for any other node, or a path. */
-const boundBy = (node: Node): string | null =>
-  node.type === "BindDirective" ? nameOf(nodeAt(node, "expression")) : null;
+/** What an expression names to write to: a name, or a key of one (`props.open`), as text; null for any other. */
+function targetOf(node: Node | null): string | null {
+  const isMember = node?.type === "MemberExpression" && !node.computed;
+  const of = isMember ? nameOf(nodeAt(node, "object")) : null;
+  return isMember
+    ? of && `${of}.${nameOf(nodeAt(node, "property"))}`
+    : nameOf(node);
+}
 
-/** Every value assigned to each name anywhere under `roots` (`x = …`), the names a template binds, and those written other ways (`x += …`). */
+/** What a template's `bind:` binds ({@link targetOf}); null for any other node. */
+const boundBy = (node: Node): string | null =>
+  node.type === "BindDirective" ? targetOf(nodeAt(node, "expression")) : null;
+
+/** Every value assigned to each name anywhere under `roots` (`x = …`), the names a template binds, and those written other ways (`x += …`), a key of a name as a name is ({@link targetOf}). */
 function writesIn(roots: readonly Node[]): Writes {
   const assigned = new Map<string, Node[]>();
   const bound = new Set<string>();
@@ -228,10 +242,9 @@ function writesIn(roots: readonly Node[]): Writes {
   for (const root of roots) {
     for (const node of everyNode(root)) {
       bound.add(boundBy(node) ?? "");
-      const left = nodeAt(node, "left");
       const name =
-        node.type === "AssignmentExpression" && left?.type === "Identifier"
-          ? nameOf(left)
+        node.type === "AssignmentExpression"
+          ? targetOf(nodeAt(node, "left"))
           : null;
       const right = nodeAt(node, "right");
       if (name && node.operator === "=" && right) {
@@ -338,7 +351,17 @@ function namedBinding(
   writes: Writes | null
 ): Binding {
   if (isPropsCall(init)) {
-    return { kind: "props", excluded: [], component: null };
+    const keys = [
+      ...(writes?.assigned.keys() ?? []),
+      ...(writes?.bound ?? []),
+      ...(writes?.other ?? []),
+    ].filter((one) => one.startsWith(`${name}.`));
+    return {
+      kind: "props",
+      excluded: [],
+      component: null,
+      written: new Set(keys.map((one) => one.slice(name.length + 1))),
+    };
   }
   return init
     ? {

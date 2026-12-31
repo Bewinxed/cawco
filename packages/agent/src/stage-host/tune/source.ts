@@ -84,7 +84,7 @@ export interface StyleBlock {
   text: string;
 }
 
-/** What a Vue template reads as its component's props: each declared prop by key (its default when it has one), and the object names (`$attrs` less the declared ones, `$props`). */
+/** What a Vue template reads as its component's props: each declared prop by key (`fallback`, what it is where a use leaves it out, null for nothing), and the object names (`$attrs` less the declared ones, `$props`). */
 export interface TemplateProps {
   declared: { fallback: Node | null; key: string }[];
   objects: { excluded: string[]; name: string }[];

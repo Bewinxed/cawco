@@ -533,37 +533,149 @@ function objectEntries(node: Node | null): Map<string, Node> {
   return out;
 }
 
-/** The props a `defineProps` call or an options object's `props` declare, by key; null where their names aren't written here (a type from elsewhere). */
-function declaredProps(
-  call: Node | null,
-  options: Node | null
-): string[] | null {
-  if (call) {
-    const types =
-      nodeAt(call, "typeArguments") ?? nodeAt(call, "typeParameters");
-    const [typed] = types ? nodesAt(types, "params") : [];
-    if (typed) {
-      return typed.type === "TSTypeLiteral"
-        ? nodesAt(typed, "members").flatMap((one) => keyOf(one) ?? [])
+/** The interfaces and type aliases a component's scripts declare, by name. */
+const typesNamed = (programs: Node[]): ReadonlyMap<string, Node> =>
+  new Map(
+    programs
+      .flatMap(topLevel)
+      .filter(
+        ({ type }) =>
+          type === "TSInterfaceDeclaration" || type === "TSTypeAliasDeclaration"
+      )
+      .map((one) => [nameOf(nodeAt(one, "id")) ?? "", one])
+  );
+
+/** A type out of its name, its annotation and its parentheses, as far as `types` says: null for one named elsewhere. */
+function namedType(
+  type: Node | null,
+  types: ReadonlyMap<string, Node>,
+  seen: readonly Node[] = []
+): Node | null {
+  switch (type?.type) {
+    case "TSTypeAnnotation":
+    case "TSParenthesizedType":
+    case "TSTypeAliasDeclaration":
+      return namedType(nodeAt(type, "typeAnnotation"), types, seen);
+    case "TSTypeReference": {
+      const named = types.get(nameOf(nodeAt(type, "typeName")) ?? "");
+      return named && !seen.includes(named)
+        ? namedType(named, types, [...seen, named])
         : null;
     }
-    const [given] = nodesAt(call, "arguments");
-    return given ? propKeys(given) : [];
+    default:
+      return type ?? null;
   }
-  const props = objectEntries(options).get("props");
-  return props ? propKeys(props) : [];
 }
 
-/** The keys a props declaration names: an array of strings, or an object's keys. */
-function propKeys(node: Node): string[] | null {
-  if (node.type === "ArrayExpression") {
-    return nodesAt(node, "elements").flatMap((one) =>
-      typeof one.value === "string" ? [one.value] : []
-    );
+/** The properties a props type has, those of the types it joins and extends with them; none of a type named elsewhere. */
+function membersOf(
+  type: Node | null,
+  types: ReadonlyMap<string, Node>,
+  seen: readonly Node[] = []
+): Node[] {
+  const is = namedType(type, types);
+  if (!is || seen.includes(is)) {
+    return [];
   }
-  return node.type === "ObjectExpression"
-    ? [...objectEntries(node).keys()]
-    : null;
+  const within = [...seen, is];
+  switch (is.type) {
+    case "TSTypeLiteral":
+      return nodesAt(is, "members");
+    case "TSInterfaceDeclaration":
+      return [
+        ...nodesAt(nodeAt(is, "body") ?? is, "body"),
+        ...nodesAt(is, "extends").flatMap((one) =>
+          membersOf(
+            types.get(nameOf(nodeAt(one, "expression")) ?? "") ?? null,
+            types,
+            within
+          )
+        ),
+      ];
+    case "TSIntersectionType":
+    case "TSUnionType":
+      return nodesAt(is, "types").flatMap((one) =>
+        membersOf(one, types, within)
+      );
+    default:
+      return [];
+  }
+}
+
+/** Whether a prop's type takes a boolean, which Vue casts it by. */
+function takesBoolean(
+  type: Node | null,
+  types: ReadonlyMap<string, Node>
+): boolean {
+  const is = namedType(type, types);
+  switch (is?.type) {
+    case "TSBooleanKeyword":
+      return true;
+    case "TSLiteralType":
+      return typeof nodeAt(is, "literal")?.value === "boolean";
+    case "TSUnionType":
+      return nodesAt(is, "types").some((one) => takesBoolean(one, types));
+    default:
+      return false;
+  }
+}
+
+/** What Vue gives a prop with a Boolean type that is left out, as a value written at `at`. */
+const castFalse = ({ start }: Node): Node => ({
+  type: "BooleanLiteral",
+  value: false,
+  start,
+  end: start,
+});
+
+/** What a prop declared at run time is where it is left out: its `default`, `false` for a Boolean type, else null for nothing. */
+function runtimeDefault(declared: Node): Node | null {
+  const options =
+    declared.type === "ObjectExpression" ? objectEntries(declared) : null;
+  const type = options ? options.get("type") : declared;
+  const isBoolean = [
+    type,
+    ...(type?.type === "ArrayExpression" ? nodesAt(type, "elements") : []),
+  ].some((one) => one && nameOf(one) === "Boolean");
+  return options?.get("default") ?? (isBoolean ? castFalse(declared) : null);
+}
+
+/** The props an array of names or an object declares at run time, each with what it is where left out. */
+const runtimeProps = (node: Node | undefined): [string, Node | null][] =>
+  node?.type === "ArrayExpression"
+    ? nodesAt(node, "elements").flatMap((one): [string, null][] =>
+        typeof one.value === "string" ? [[one.value, null]] : []
+      )
+    : [...objectEntries(node ?? null)].map(([key, value]) => [
+        key,
+        runtimeDefault(value),
+      ]);
+
+/** The props a component's `defineProps` declares, or its options object's `props`, each with what it is where a use leaves it out: its default (`withDefaults`', or its own), `false` for one a Boolean type casts, null for nothing. Of a type named in another file, those its defaults name. */
+function declaredProps(programs: Node[]): ReadonlyMap<string, Node | null> {
+  const [defined] = programs.flatMap((one) => callsNamed(one, "defineProps"));
+  if (!defined) {
+    const options = objectEntries(optionsOf(programs));
+    return new Map(runtimeProps(options.get("props")));
+  }
+  const given =
+    nodeAt(defined, "typeArguments") ?? nodeAt(defined, "typeParameters");
+  const [typed] = given ? nodesAt(given, "params") : [];
+  if (!typed) {
+    return new Map(runtimeProps(nodesAt(defined, "arguments")[0]));
+  }
+  const types = typesNamed(programs);
+  const [defaults] = programs.flatMap((one) => callsNamed(one, "withDefaults"));
+  return new Map<string, Node | null>([
+    ...membersOf(typed, types).flatMap((one): [string, Node | null][] => {
+      const key = keyOf(one);
+      const isBoolean = takesBoolean(nodeAt(one, "typeAnnotation"), types);
+      return key ? [[key, isBoolean ? castFalse(one) : null]] : [];
+    }),
+    ...objectEntries(
+      defaults ? (nodesAt(defaults, "arguments")[1] ?? null) : null
+    ),
+  ]);
 }
 
 /** A component's options object: its `<script>`'s default export. */
@@ -595,22 +707,13 @@ function inheritsAttrs(programs: Node[], options: Node | null): boolean {
   });
 }
 
-/** What the template reads of its component's props: each declared prop (with its `withDefaults` default), `$attrs` less them, `$props`. */
+/** What the template reads of its component's props: each declared prop with what it is where left out, `$attrs` less them, `$props`. */
 function templateProps(programs: Node[]): TemplateProps {
-  const [defined] = programs.flatMap((one) => callsNamed(one, "defineProps"));
-  const [defaults] = programs.flatMap((one) => callsNamed(one, "withDefaults"));
-  const options = optionsOf(programs);
-  const keys = declaredProps(defined ?? null, defined ? null : options) ?? [];
-  const fallbacks = objectEntries(
-    defaults ? (nodesAt(defaults, "arguments")[1] ?? null) : null
-  );
+  const props = declaredProps(programs);
   return {
-    declared: keys.map((key) => ({
-      key,
-      fallback: fallbacks.get(key) ?? null,
-    })),
+    declared: [...props].map(([key, fallback]) => ({ key, fallback })),
     objects: [
-      { name: "$attrs", excluded: keys },
+      { name: "$attrs", excluded: [...props.keys()] },
       { name: "$props", excluded: [] },
     ],
   };

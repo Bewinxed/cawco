@@ -44,7 +44,7 @@ import {
   type Untold,
   usesOfComponent,
 } from "./component-uses";
-import { excludes, writtenAt } from "./eliminate";
+import { excludes, neverGiven, writtenAt } from "./eliminate";
 import { heldBy } from "./library";
 import { inPackages, TuneProject } from "./project";
 import type { Use } from "./scope";
@@ -86,6 +86,13 @@ export interface Elsewhere extends Untold {
 /** How a class given elsewhere meets the one written over: after it in a list that merges, or joined with it. */
 type Meets = "after" | "joined";
 
+/** An element the class written over is on, and the uses it stands in there, innermost first. */
+interface Stand {
+  code: Code;
+  path: Node[];
+  uses: readonly Use[];
+}
+
 /** What is still to be read of a component: what each of its uses gives it, or, where the class written over is itself given to it, what it puts round that. */
 type Asked =
   | {
@@ -94,6 +101,8 @@ type Asked =
       /** How the class each use gives that prop meets the one written over. */
       meets: Meets;
       of: Component;
+      /** The element that prop's class goes to beside it, up to the component. */
+      on: Stand;
     }
   | {
       of: Component | null;
@@ -200,12 +209,18 @@ const propsOf = ({ passages, unplaced }: Reach): (PropRead | Passage)[] => [
   ...unplaced,
 ];
 
-/** What stands round the class written over, `literal`, in one element's class: a class it would win over, or what is still to be read. `within` are the uses the walk was given, whose props it has read. */
+/**
+ * What stands round the class written over, `literal`, in one element's
+ * class: a class it would win over, or what is still to be read. `within`
+ * are the uses the walk was given, whose props it has read; null for the
+ * page's own element, one of several the class may be on, where another
+ * takes the options this one doesn't.
+ */
 function aroundIt(
   judge: Judge,
-  reach: Reach,
+  { on, reach }: Pick<Given, "on" | "reach">,
   literal: Literal,
-  within: readonly Use[]
+  within: readonly Use[] | null
 ): Found {
   const past = reach.literals.indexOf(literal) + 1;
   const merges = new Set(literal.routes.flatMap((route) => route.merges));
@@ -221,10 +236,11 @@ function aroundIt(
       one.routes.flatMap((route) => route.merges),
       at
     );
-    const found =
-      one === literal || !meets || excludes(one, literal)
-        ? null
-        : judge.over([one], meets);
+    const apart =
+      one === literal ||
+      excludes(one, literal) ||
+      (within !== null && neverGiven(one));
+    const found = apart || !meets ? null : judge.over([one], meets);
     if (found) {
       return { asks: [], found };
     }
@@ -237,17 +253,21 @@ function aroundIt(
       // The use that gives it: what its component puts round it on every element it hands it to.
       return [{ of, within: [use] }];
     }
-    if (use && within.some((each) => isUse(each, use))) {
+    if (use && within?.some((each) => isUse(each, use))) {
       return [];
     }
     const meets = meetsAt(through, met);
-    return [{ key: meets && key, meets: meets ?? "after", of }];
+    const uses = "use" in one ? on.uses.slice(0, one.use) : on.uses;
+    return [
+      { key: meets && key, meets: meets ?? "after", of, on: { ...on, uses } },
+    ];
   });
   return { asks, found: null };
 }
 
 const isUse = (a: Use, b: Use): boolean =>
   a.file === b.file && a.offset === b.offset;
+const placeOfUse = ({ file, offset }: Use): string => `${file}:${offset}`;
 
 /** A property's key as written: a name or a string. */
 const keyOf = (property: Node): unknown => {
@@ -335,9 +355,10 @@ function handedAt({ path }: ComponentCall): {
   return out;
 }
 
-/** A class as one tag gives it: an element's own, or, by one of its attributes, a component's (`into`, the use that is). */
+/** A class as one tag gives it, where that stands (`on`): an element's own, or, by one of its attributes, a component's (`into`, the use that is). */
 interface Given {
-  into: { path: Node[]; use: Use } | null;
+  into: Use | null;
+  on: Stand;
   reach: Reach;
 }
 
@@ -358,15 +379,16 @@ const readTag = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Given[], never, TuneProject> {
   const tag = path.at(-1) as Node;
   const uses = [...within];
+  const on = { code, path, uses };
   if (!callsComponent(code, tag)) {
-    const reach = yield* reachOf({ code, drawnByLibrary: false, path, uses });
-    return [{ into: null, reach }];
+    const reach = yield* reachOf({ ...on, drawnByLibrary: false });
+    return [{ into: null, on, reach }];
   }
   const keys = new Set(attributesOf(tag).map(attributeName).filter(Boolean));
   const use = { file: code.file, offset: tag.start };
   return yield* Effect.forEach(keys, (key) =>
-    givenTo({ code, path, uses }, key, null).pipe(
-      Effect.map((reach) => ({ into: { path, use }, reach }))
+    givenTo(on, key, null).pipe(
+      Effect.map((reach) => ({ into: use, on, reach }))
     )
   );
 });
@@ -381,20 +403,24 @@ const roundIn = Effect.fnUntraced(function* (
 ): Effect.fn.Return<Found & { holds: boolean }, never, TuneProject> {
   const asks: Asked[] = [];
   let holds = false;
-  for (const { into, reach } of givens) {
+  for (const given of givens) {
+    const { into, on, reach } = given;
     const own = reach.literals.find((one) => one.id === literal.id);
     if (!own) {
       continue;
     }
     holds = true;
-    const round = aroundIt(judge, reach, own, within);
+    if (neverGiven(own)) {
+      continue;
+    }
+    const round = aroundIt(judge, given, own, within);
     if (round.found) {
       return { ...round, holds };
     }
     asks.push(...round.asks);
     if (into) {
-      const drawn = yield* inPackages(componentsAt(code, into.path));
-      asks.push(...drawn.map((of) => ({ of, within: [into.use, ...within] })));
+      const drawn = yield* inPackages(componentsAt(code, on.path));
+      asks.push(...drawn.map((of) => ({ of, within: [into, ...within] })));
     }
   }
   return { asks, found: null, holds };
@@ -459,10 +485,45 @@ const readCall = Effect.fnUntraced(function* (
   return had;
 });
 
-/** What one call of a component gives beside the class written over. */
+/** Whether an element standing where `on` does may have the class written over, `literal`: not where what a use on the way passes keeps it off (another size of a recipe). */
+const mayStandOn = Effect.fnUntraced(function* (
+  { code, path, uses }: Stand,
+  literal: Literal
+): Effect.fn.Return<boolean, never, TuneProject> {
+  const givens = yield* readTag(code, path, uses);
+  const holders = givens.flatMap(({ reach }) =>
+    reach.literals.filter((one) => one.id === literal.id)
+  );
+  return holders.length === 0 || !holders.every(neverGiven);
+});
+
+/** What one call of a component gives beside the class written over, on the elements that have it there. */
 const atCall = Effect.fnUntraced(function* (
   call: ComponentCall,
-  { key, meets }: Extract<Asked, { meets: Meets }>,
+  ask: Extract<Asked, { meets: Meets }>,
+  literal: Literal,
+  judge: Judge
+): Effect.fn.Return<Found, never, TuneProject> {
+  const { untold } = judge;
+  const at = { file: call.code.file, offset: call.path.at(-1)?.start ?? 0 };
+  if (ask.on.uses.some((one) => isUse(one, at))) {
+    // A component that draws itself: this use is read already.
+    return { asks: [], found: null };
+  }
+  const on = { ...ask.on, uses: [...ask.on.uses, at] };
+  const round = yield* givenBy(call, { ...ask, on }, literal, judge);
+  const isMet = round.found !== null || judge.untold !== untold;
+  if (isMet && !(yield* mayStandOn(on, literal))) {
+    judge.untold = untold;
+    return { asks: [], found: null };
+  }
+  return round;
+});
+
+/** What one call of a component gives, `on` the element that takes it there. */
+const givenBy = Effect.fnUntraced(function* (
+  call: ComponentCall,
+  { key, meets, on }: Extract<Asked, { meets: Meets }>,
   literal: Literal,
   judge: Judge
 ): Effect.fn.Return<Found, never, TuneProject> {
@@ -487,6 +548,7 @@ const atCall = Effect.fnUntraced(function* (
         key: prop,
         meets: as,
         of,
+        on,
       }))
     );
   }
@@ -625,13 +687,19 @@ const nameOfAsk = (ask: Asked): string =>
     ask.of?.file ?? "",
     ask.of?.fn?.start ?? "",
     ...("within" in ask
-      ? ask.within.map(({ file, offset }) => `${file}:${offset}`)
-      : [ask.key ?? "", ask.meets]),
+      ? ask.within.map(placeOfUse)
+      : [
+          ask.key ?? "",
+          ask.meets,
+          ask.on.code.file,
+          ask.on.path.at(-1)?.start ?? "",
+          ...ask.on.uses.map(placeOfUse),
+        ]),
   ].join("\0");
 
 /** The first use a write would change of those `reach` leads to ({@link overriddenElsewhere}). */
 const overriddenBy = Effect.fnUntraced(function* (
-  reach: Reach,
+  given: Pick<Given, "on" | "reach">,
   literal: Literal,
   judge: Judge,
   readers: Readers
@@ -641,7 +709,7 @@ const overriddenBy = Effect.fnUntraced(function* (
     // Another package's, which others may read: only this one's files are searched.
     judge.untold = { file: literal.file, line: literal.line };
   }
-  const own = aroundIt(judge, reach, literal, []);
+  const own = aroundIt(judge, given, literal, null);
   const shared = own.found ? own : yield* roundShared(judge, literal, readers);
   if (shared.found) {
     return shared.found;
@@ -688,12 +756,13 @@ export const overriddenElsewhere = Effect.fn("overriddenElsewhere")(function* (
   return yield* Effect.forEach(writes, (write) =>
     Effect.gen(function* () {
       for (const { ctx } of walks.flat()) {
-        const literal = ctx.reach && literalOf(ctx.reach, write);
-        if (ctx.reach && ctx.tw && literal) {
+        const { reach, start, tw } = ctx;
+        const literal = reach && literalOf(reach, write);
+        if (start && tw && literal) {
           return yield* overriddenBy(
-            ctx.reach,
+            { on: start, reach },
             literal,
-            new Judge(ctx.tw, write),
+            new Judge(tw, write),
             readers
           );
         }

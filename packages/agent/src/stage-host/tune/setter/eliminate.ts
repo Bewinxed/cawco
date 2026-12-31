@@ -273,6 +273,10 @@ function appliesBeside(
 const routeHolds = ({ choices, held }: Route): boolean | null =>
   allHold([held, ...choices.map(({ taken }) => taken ?? null)]);
 
+/** Whether no route gives a literal at this use, by the tests that are constants there: each takes a branch it doesn't, or an option its call doesn't pick. */
+export const neverGiven = ({ routes }: Pick<Literal, "routes">): boolean =>
+  routes.every((route) => routeHolds(route) === false);
+
 /** Whether `literal`, one of `reach`'s, applies on the element: as the conditions it stands under say at this use, else by what is proven of the others ({@link appliesBeside}). */
 export function appliesOn(
   reach: Reach,

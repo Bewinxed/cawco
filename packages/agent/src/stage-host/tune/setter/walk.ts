@@ -271,7 +271,12 @@ interface Config {
   at: Ctx;
   fields: Map<string, Node>;
   tv: boolean;
+  /** Whether every field it has is told: it spreads no other object in. */
+  whole: boolean;
 }
+
+/** The option each variant group of one recipe call takes at this use ({@link Walk.pickOf}), null where it takes none; a group with no entry may take any. */
+type Picks = ReadonlyMap<string, string | null>;
 
 /** What an expression is, where it is a constant at this use ({@link Walk.constantOf}). */
 interface Constant {
@@ -428,9 +433,81 @@ function fieldsOf(node: Node): Map<string, Node> {
   return out;
 }
 
+/** Whether an object literal names all it holds: it spreads nothing in, and computes no key. */
+const namesAll = (node: Node): boolean =>
+  node.type === "ObjectExpression" &&
+  listAt(node, "properties").every(
+    (one) => one.type !== "SpreadElement" && !one.computed
+  );
+
 /** An object literal's own properties, in order; none for any other value. */
 const entriesOf = (node: Node | undefined): [string, Node][] =>
   node?.type === "ObjectExpression" ? [...fieldsOf(node)] : [];
+
+/** A recipe's variant groups, its own before those only the recipe it extends has. */
+const groupsOf = (configs: readonly Config[]): string[] => [
+  ...new Set(
+    configs
+      .toReversed()
+      .flatMap(({ fields }) => entriesOf(fields.get("variants")))
+      .map(([group]) => group)
+  ),
+];
+
+/** The branch option `option` of `group` is, of the recipe call `id` names: taken or not, where the call's pick is told. */
+function optionChoice(
+  { id, picks }: { id: string; picks: Picks },
+  group: string,
+  option: string
+): Choice {
+  const pick = picks.get(group);
+  return {
+    branch: option,
+    id: `${id}:${group}`,
+    ...(pick === undefined ? {} : { taken: pick === option }),
+  };
+}
+
+/** Where a recipe called with `props` reads its pick of `group`, in the order it asks: each of them, then its configs' defaults, its own before one it extends; `told` where what stands there is all it says. */
+const picksIn = (
+  group: string,
+  props: readonly { at: Ctx; node: Node }[],
+  configs: readonly Config[]
+): { at: Ctx; told: boolean; value: Node | undefined }[] => [
+  ...props.map(({ at, node }) => ({
+    at,
+    told: namesAll(node),
+    value: fieldsOf(node).get(group),
+  })),
+  ...configs.toReversed().map(({ at, fields, whole }) => {
+    const defaults = fields.get("defaultVariants");
+    return {
+      at,
+      told: whole && (defaults === undefined || namesAll(defaults)),
+      value: defaults && fieldsOf(defaults).get(group),
+    };
+  }),
+];
+
+/** What a recipe reads constant `value` of a variant group as: an option (null for none of them), or, with `option` undefined, as given nothing, which leaves it to what is asked next. Null for a value that can't be told. */
+function optionSaid(
+  value: unknown,
+  shape: Recipe["shape"]
+): { option: string | null | undefined } | null {
+  switch (typeof value) {
+    case "undefined":
+      return { option: undefined };
+    case "boolean":
+    case "number":
+      return { option: String(value) };
+    case "string":
+      // `cva` takes the default for empty text, `tv` its `false`.
+      return { option: value || (shape === "tv" ? "false" : undefined) };
+    default:
+      // `cva` takes no option for null; to `tv` it is `false` in a compound, and none elsewhere.
+      return value === null && shape === "cva" ? { option: null } : null;
+  }
+}
 
 /** The object literals of an array literal (a config's `compoundVariants`), each as its properties. */
 const objectsIn = (list: Node | undefined): Map<string, Node>[] =>
@@ -1230,9 +1307,28 @@ class Walk {
     if (node.type === "BinaryExpression" || node.type === "LogicalExpression") {
       return this.comparedOf(node, ctx);
     }
-    return node.type === "Identifier"
+    return this.isProp(node, ctx)
       ? this.propOf(node, ctx)
       : Effect.succeed(null);
+  }
+
+  /** Whether an expression is a prop the component never writes: one it takes by name, or a key of its props as one object (`props.size`), where a Vue file says what it is left out. */
+  isProp(node: Node, ctx: Ctx): boolean {
+    const isMember = node.type === "MemberExpression" && !node.computed;
+    const name = nameOf(isMember ? nodeAt(node, "object") : node);
+    const found = name ? lookup(ctx.scope, name) : null;
+    if (!(found && isMember)) {
+      return found?.binding.kind === "prop" && !found.binding.written;
+    }
+    const { binding, scope } = found;
+    const key = nameOf(nodeAt(node, "property")) ?? "";
+    const declared = scope.code.templateProps?.declared;
+    return (
+      binding.kind === "props" &&
+      !binding.excluded.includes(key) &&
+      !binding.written?.has(key) &&
+      (!declared || declared.some((one) => one.key === key))
+    );
   }
 
   /** What `a === b`, `a !== b`, `a && b` or `a || b` is ({@link constantOf}), as far as its two sides say; null for any other operator. */
@@ -1261,12 +1357,8 @@ class Walk {
     });
   }
 
-  /** What the prop a name is holds at this use ({@link constantOf}); null for any other name, and for a prop whose value the walk can't list. */
+  /** What a prop ({@link isProp}) holds at this use ({@link constantOf}); null for one whose value the walk can't list. */
   propOf(test: Node, ctx: Ctx): Walked<Constant | null> {
-    const binding = lookup(ctx.scope, nameOf(test) ?? "")?.binding;
-    if (binding?.kind !== "prop" || binding.written) {
-      return Effect.succeed(null);
-    }
     return Effect.gen({ self: this }, function* () {
       // Asked aloud, so what the walk can't follow is heard, then forgotten: the test gives the element no class.
       const opened = this.opens.length;
@@ -1609,7 +1701,8 @@ class Walk {
    * One slot's literals of a recipe called with props `asked` (plan 5): the
    * slot's base and slot classes, each variant option's class for the slot
    * (the options of one group exclude each other), each compound's, and the
-   * class the call passes. Which variant the call picks is never read.
+   * class the call passes. An option is told as the one taken, or not, where
+   * what the call picks it by is a constant at this use ({@link pickOf}).
    */
   recipeClasses(
     instance: Instance,
@@ -1620,20 +1713,31 @@ class Walk {
     return Effect.gen({ self: this }, function* () {
       const { recipe } = instance;
       const id = `${ctx.instance}|recipe:${instance.ctx.scope.code.file}:${instance.call.start}`;
-      yield* this.recipeConfig(recipe, slot, id, {
-        ...recipe.ctx,
-        choices: ctx.choices,
-        instance: ctx.instance,
-        held: ctx.held,
-        optional: ctx.optional,
-        merges: ctx.merges,
-        trail: ctx.trail,
-        depth: ctx.depth,
-      });
+      const [own] = listAt(instance.call, "arguments");
+      const props = [
+        ...(asked ? [{ at: ctx, node: asked }] : []),
+        ...(own && own !== asked && instance.call !== recipe.call
+          ? [{ at: instance.ctx, node: own }]
+          : []),
+      ];
+      yield* this.recipeConfig(
+        recipe,
+        slot,
+        { id, props },
+        {
+          ...recipe.ctx,
+          choices: ctx.choices,
+          instance: ctx.instance,
+          held: ctx.held,
+          optional: ctx.optional,
+          merges: ctx.merges,
+          trail: ctx.trail,
+          depth: ctx.depth,
+        }
+      );
       if (asked) {
         yield* this.passedClass(asked, ctx);
       }
-      const [own] = listAt(instance.call, "arguments");
       if (
         slot === "base" &&
         instance.call !== asked &&
@@ -1667,7 +1771,7 @@ class Walk {
   recipeConfig(
     recipe: Recipe,
     slot: string,
-    id: string,
+    { id, props }: { id: string; props: readonly { at: Ctx; node: Node }[] },
     ctx: Ctx
   ): Walked<void> {
     return Effect.gen({ self: this }, function* () {
@@ -1680,10 +1784,52 @@ class Walk {
       for (const { at, fields, tv } of configs) {
         yield* this.baseFields(fields, slot, slotted, tv, at);
       }
-      yield* this.variantFields(configs, slot, slotted, id);
-      for (const config of configs) {
-        yield* this.compoundFields(config, slot, slotted, id);
+      const groups = groupsOf(configs);
+      const picks = new Map<string, string | null>();
+      for (const group of groups) {
+        const pick = yield* this.pickOf(group, props, configs, recipe.shape);
+        if (pick !== undefined) {
+          picks.set(group, pick);
+        }
       }
+      const picked = { id, picks };
+      yield* this.variantFields(configs, groups, slot, slotted, picked);
+      for (const config of configs) {
+        yield* this.compoundFields(config, slot, slotted, picked);
+      }
+    });
+  }
+
+  /**
+   * The option of `group` a recipe called with `props` (a slot's own before
+   * its recipe's) takes at this use, as `cva` and `tv` read it: what the
+   * first of them that isn't undefined says, else the recipe's default,
+   * where either is a constant ({@link constantOf}). Null where it takes
+   * none; undefined where it can't be told.
+   */
+  pickOf(
+    group: string,
+    props: readonly { at: Ctx; node: Node }[],
+    configs: readonly Config[],
+    shape: Recipe["shape"]
+  ): Walked<string | null | undefined> {
+    return Effect.gen({ self: this }, function* () {
+      for (const { at, told, value } of picksIn(group, props, configs)) {
+        if (!told) {
+          return;
+        }
+        const one = value
+          ? yield* this.constantOf(value, at)
+          : { is: undefined };
+        const pick = one ? optionSaid(one.is, shape) : null;
+        if (!pick) {
+          return;
+        }
+        if (pick.option !== undefined) {
+          return pick.option;
+        }
+      }
+      return shape === "tv" ? "false" : null;
     });
   }
 
@@ -1710,6 +1856,7 @@ class Walk {
             at: value.ctx,
             fields,
             tv: recipe.shape === "tv",
+            whole: namesAll(value.node),
           }
         );
       }
@@ -1774,16 +1921,15 @@ class Walk {
     { at, fields }: Pick<Config, "at" | "fields">,
     slot: string,
     slotted: boolean,
-    id: string
+    picked: { id: string; picks: Picks }
   ): Walked<void> {
     const on = (entry: Map<string, Node>): Ctx => ({
       ...at,
       choices: [
         ...at.choices,
-        ...optionsOf(entry).map(([group, branch]) => ({
-          branch,
-          id: `${id}:${group}`,
-        })),
+        ...optionsOf(entry).map(([group, option]) =>
+          optionChoice(picked, group, option)
+        ),
       ],
       held: null,
       optional: true,
@@ -1812,9 +1958,10 @@ class Walk {
   /** Each variant group's options for one slot: the options of one group are branches of one choice. A recipe's own groups come before those only the recipe it extends has. */
   variantFields(
     configs: readonly Config[],
+    groups: readonly string[],
     slot: string,
     slotted: boolean,
-    id: string
+    picked: { id: string; picks: Picks }
   ): Walked<void> {
     const options = configs.flatMap(({ at, fields }) =>
       entriesOf(fields.get("variants")).flatMap(([group, each]) =>
@@ -1826,20 +1973,12 @@ class Walk {
         }))
       )
     );
-    const groups = new Set(
-      configs
-        .toReversed()
-        .flatMap(({ fields }) => entriesOf(fields.get("variants")))
-        .map(([group]) => group)
-    );
     return Effect.forEach(
-      [...groups].flatMap((group) =>
-        options.filter((one) => one.group === group)
-      ),
+      groups.flatMap((group) => options.filter((one) => one.group === group)),
       ({ at, classes, group, option }) =>
         this.forSlot(classes, slot, slotted, {
           ...at,
-          choices: [...at.choices, { id: `${id}:${group}`, branch: option }],
+          choices: [...at.choices, optionChoice(picked, group, option)],
         }),
       { discard: true }
     );
@@ -2920,7 +3059,17 @@ class Walk {
     return value.props.includes(key)
       ? Effect.void
       : this.takeEach(
-          this.propValues(key, null, at, value.ctx, quiet, value.component),
+          this.propValues(
+            key,
+            // A Vue file declares its props' defaults apart from the object that holds them.
+            value.ctx.scope.code.templateProps?.declared.find(
+              (one) => one.key === key
+            )?.fallback ?? null,
+            at,
+            value.ctx,
+            quiet,
+            value.component
+          ),
           take
         );
   }
