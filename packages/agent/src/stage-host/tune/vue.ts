@@ -311,13 +311,23 @@ function attributesOf(reading: Reading, element: VueNode): Node[] {
 /** Attributes that give a component no prop: Vue's own. */
 const OWN_ATTRIBUTES = new Set(["is", "key", "ref"]);
 
-/** The prop a directive gives a component, as it declares it: a bind's, a model's. Null for one whose name the template works out, or that gives a whole object's; undefined for any other directive. */
-function boundTo({ arg, name }: VueDirective): string | null | undefined {
+/** The prop a directive gives a component, as it declares it: a bind's, a model's. Null for one whose name the template works out or a modifier changes (`:look.prop`), or that gives a whole object's; undefined for any other directive. */
+function boundTo({
+  arg,
+  modifiers,
+  name,
+}: VueDirective): string | null | undefined {
   switch (name) {
     case "bind":
-      return arg && arg.isStatic !== false ? camelised(arg.content) : null;
+      return arg && arg.isStatic !== false && modifiers.length === 0
+        ? camelised(arg.content)
+        : null;
+    case "html":
+      return "innerHTML";
     case "model":
       return arg ? camelised(arg.content) : "modelValue";
+    case "text":
+      return "textContent";
     default:
       return;
   }

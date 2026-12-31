@@ -148,8 +148,9 @@ const absolute = (root: string, file: string): string =>
 /** A tag that draws whatever component it is bound to (`<component :is="…">`). */
 const DYNAMIC = /^component$/iu;
 
-/** What Vue keeps among a use's props that its tag doesn't give the component by name: its own, a `v-if` branch's or a list's key, a model's modifiers, a handler. */
-const NO_PROP = /^(?:key|ref|ref_for|ref_key|on[A-Z].*|\w*Modifiers)$/u;
+/** What Vue keeps among a use's props that its tag doesn't give the component by name: its own, a `v-if` branch's or a list's key, a model's modifiers, a handler, and what a build puts on every tag (`data-v-…`: a scoped style's, vite-plugin-vue-inspector's). */
+const NO_PROP =
+  /^(?:key|ref|ref_for|ref_key|on[A-Z].*|\w*Modifiers|dataV[A-Z\d].*)$/u;
 
 const SPACES = /\s+/u;
 /** Two texts given for prop `name`, compared as Vue hands them on: a class by its names. */
@@ -163,9 +164,9 @@ const sameText = (name: string, a: string, b: string): boolean =>
 function gives({ isRoot, node }: Tag, { fixed, props }: VueUse): boolean {
   const { fixed: texts, names, open } = node.gives as TagGives;
   const given = new Set(props.filter((one) => !NO_PROP.test(one)));
-  const named = new Set(names);
+  const named = new Set(names.filter((one) => !NO_PROP.test(one)));
   return (
-    names.every((name) => given.has(name)) &&
+    [...named].every((name) => given.has(name)) &&
     (open || isRoot || [...given].every((name) => named.has(name))) &&
     (fixed === undefined ||
       Object.entries(texts).every(
