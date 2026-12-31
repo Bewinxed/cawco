@@ -1361,6 +1361,8 @@ const heldAnswer = Effect.fnUntraced(function* <T>(
             url,
             {
               signal,
+              // Never on a kept connection: the host's one thread busy past node's idle limit (a trace of a long page) closes it before it reads what waits on it, 24 of 24 requests cut so, and a write can't be sent again.
+              keepalive: false,
               ...(body
                 ? {
                     method: "POST",
