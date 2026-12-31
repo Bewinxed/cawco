@@ -58,6 +58,7 @@ const SCRIPT_OR_SFC = /\.(?:[cm]?[jt]sx?|vue|astro)$/u;
 /** Whether this confirms a file's places: those, and an HTML file's or a server template's (the preview proxy's stamp, PortBay's `data-pb-loc` among them, agent served-stamp.ts). */
 const confirmable = (file: string): boolean =>
   SCRIPT_OR_SFC.test(file) || HTML_FILE.test(file);
+const isVue = (file: string): boolean => file.endsWith(".vue");
 /** A tag's name as written where it opens: a component's, a member's (`UI.Box`), a namespaced one. */
 const OPENING = /^<([\w$.:-]+)/u;
 /** A host element's tag: lower case first, as JSX tells it from a component's. */
@@ -174,13 +175,18 @@ const isTag =
  */
 const usesComponent = (written: string): boolean => !HOST_TAG.test(written);
 
+/** Whether a tag as written in a Vue file may be a component's use: any, since one is written in lower case too (`<base-card>`, `<router-link>`), and what it calls is the trace's to resolve (tune/setter/walk.ts `useSiteOf`). */
+const mayUseVue = (): boolean => true;
+
 /** A use site confirmed; null where none opens there. */
 function placedCall(root: string, read: Read, call: TuneCall): TuneCall | null {
   if (vueUnplaced(call)) {
     // A Vue use site the page names by its file alone: no tag there is told from the others (tune/vue-uses.ts), which the trace says.
     return call;
   }
-  return old(root, read, call) ? null : confirmed(root, call, usesComponent);
+  return old(root, read, call)
+    ? null
+    : confirmed(root, call, isVue(call.file) ? mayUseVue : usesComponent);
 }
 
 /** The use sites an element stands in, innermost first, as far as each in the project is confirmed. */
@@ -222,7 +228,7 @@ function confirmedWraps(
 
 /** A Vue use site the page read off its component instance and the host found no one tag for: its file, and line 0 (tune/vue-uses.ts). */
 export const vueUnplaced = (call: TuneCall): boolean =>
-  call.line === 0 && call.file.endsWith(".vue");
+  call.line === 0 && isVue(call.file);
 
 async function confirmedHolder(
   root: string,
