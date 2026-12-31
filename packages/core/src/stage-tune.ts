@@ -1487,9 +1487,9 @@ export type TuneMoves =
 export interface TunePreviewed {
   ask: number;
   id: string;
-  /** What a keep of the changes moves; null only where it writes none of them. The agent's move none. */
+  /** What a keep of the changes moves; null only where it writes none of them: each is in `refused`. */
   moves: TuneMoves | null;
-  /** Each change drawn that a keep of them all wouldn't write, by its place in the ask, and why: the agent's, however its offer reads. */
+  /** Each change that a keep of them all wouldn't write, by its place in the ask, and why: the agent's by its offer as the page holds it now, or however that reads. Any other is written, and `moves` says what of. */
   refused: { change: number; words: string }[];
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];

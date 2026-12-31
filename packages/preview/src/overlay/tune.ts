@@ -9727,9 +9727,25 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** Whether a keep of `one`'s changes writes `change`, as its offer stands: the agent's is asked of it. */
-  const isWritten = (one: Chosen, change: TuneChange): boolean =>
-    keptOffer(one, partAtOf(one, change), change).kind !== "agent";
+  /** Each of `changes` a keep of them wouldn't write, with why: those `said` to be refused, and each that is the agent's as its offer stands now. The panel may hold an earlier one, so it is told of every one: any other is written, and counted. */
+  const handedOf = (
+    one: Chosen,
+    changes: readonly TuneChange[],
+    said: TunePreviewed["refused"] = []
+  ): TunePreviewed["refused"] =>
+    changes.flatMap((change, at) => {
+      const had = said.find((each) => each.change === at);
+      if (had) {
+        return [had];
+      }
+      const p = partAtOf(one, change);
+      const offered = isRemoveStep(change.step)
+        ? removeOfferOf(one, p, change.scope)
+        : changeOfferOf(one, p, change.scope);
+      return offered && offered.kind !== "agent"
+        ? []
+        : [{ change: at, words: offered?.why ?? words.unseen }];
+    });
 
   /** A preview answered with none of its changes drawn, and why: they can't be read, or the element's document went ({@link isAway}), and nothing of it can be told until it is found and read again. The panel waits on an answer before it keeps, so one is always given. */
   const previewUndrawn = (
@@ -9737,13 +9753,15 @@ export function startTune(deps: TuneDeps) {
     { ask, changes }: Pick<Asked, "ask" | "changes">,
     why: string
   ): void => {
+    const refused = handedOf(one, changes);
     deps.post(TUNE_PREVIEWED, {
       ask,
       id: one.id,
-      moves: changes.some((change) => isWritten(one, change))
-        ? { kind: "uncounted", why: words.uncountedAs(why) }
-        : null,
-      refused: [],
+      moves:
+        refused.length < changes.length
+          ? { kind: "uncounted", why: words.uncountedAs(why) }
+          : null,
+      refused,
       still: [],
     } satisfies TunePreviewed);
   };
@@ -9813,24 +9831,27 @@ export function startTune(deps: TuneDeps) {
    * What a keep of `changes`, drawn and settled ({@link answerOnceDrawn}),
    * moves ({@link TuneMoves}): the elements it is checked on that now settle
    * at another value than at rest ({@link movesSteps}). One the agent gets
-   * moves nothing; null where every one is. Where one isn't drawn (`failed`),
+   * (`refused`) moves nothing; null where every one is. Where one isn't drawn (`failed`),
    * or those aren't every element it moves ({@link uncountedWhy}), why.
    * Also null once `live` says no, when nothing is answered.
    */
-  const keepMoves = async (
+  const keepMoves = (
     one: Chosen,
     changes: readonly TuneChange[],
     {
       failed,
+      gates,
       refused,
-    }: Pick<Drawing, "failed"> & Pick<TunePreviewed, "refused">,
+    }: Pick<Drawing, "failed"> &
+      Pick<TunePreviewed, "refused"> & {
+        gates: ReadonlyMap<TuneChange, Gate | string>;
+      },
     live: () => boolean
-  ): Promise<TuneMoves | null> => {
-    const gates = await gatesNow(one, changes);
+  ): Promise<TuneMoves | null> | TuneMoves | null => {
     const agents = new Set(refused.map(({ change }) => change));
     const written: Gated[] = [];
     for (const [at, change] of changes.entries()) {
-      if (agents.has(at) || !isWritten(one, change)) {
+      if (agents.has(at)) {
         continue;
       }
       const gate =
@@ -10301,7 +10322,15 @@ export function startTune(deps: TuneDeps) {
       redrawOne(one.id).catch(() => undefined);
       return;
     }
-    const moves = await keepMoves(one, changes, { failed, refused }, live);
+    // A gate read again may find that a change is the agent's after all: who gets each is said as it stands then.
+    const gates = await gatesNow(one, changes);
+    const handed = handedOf(one, changes, refused);
+    const moves = await keepMoves(
+      one,
+      changes,
+      { failed, gates, refused: handed },
+      live
+    );
     if (!live()) {
       return;
     }
@@ -10309,7 +10338,7 @@ export function startTune(deps: TuneDeps) {
       ask,
       id: one.id,
       moves,
-      refused,
+      refused: handed,
       still: stillNow(one, changes),
     } satisfies TunePreviewed);
   };
