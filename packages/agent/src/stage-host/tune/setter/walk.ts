@@ -496,19 +496,18 @@ function optionSaid(
   value: unknown,
   shape: Recipe["shape"]
 ): { option: string | null | undefined } | null {
-  switch (typeof value) {
-    case "undefined":
-      return { option: undefined };
-    case "boolean":
-    case "number":
-      return { option: String(value) };
-    case "string":
-      // `cva` takes the default for empty text, `tv` its `false`.
-      return { option: value || (shape === "tv" ? "false" : undefined) };
-    default:
-      // `cva` takes no option for null; to `tv` it is `false` in a compound, and none elsewhere.
-      return value === null && shape === "cva" ? { option: null } : null;
+  if (value === undefined) {
+    return { option: undefined };
   }
+  if (typeof value === "string") {
+    // `cva` takes the default for empty text, `tv` its `false`.
+    return { option: value || (shape === "tv" ? "false" : undefined) };
+  }
+  if (typeof value === "boolean" || typeof value === "number") {
+    return { option: String(value) };
+  }
+  // `cva` takes no option for null; to `tv` it is `false` in a compound, and none elsewhere.
+  return value === null && shape === "cva" ? { option: null } : null;
 }
 
 /** The object literals of an array literal (a config's `compoundVariants`), each as its properties. */

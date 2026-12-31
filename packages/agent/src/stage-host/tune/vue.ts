@@ -601,7 +601,10 @@ function namedType(
   types: ReadonlyMap<string, Node>,
   seen: readonly Node[] = []
 ): Node | null {
-  switch (type?.type) {
+  if (!type) {
+    return null;
+  }
+  switch (type.type) {
     case "TSTypeAnnotation":
     case "TSParenthesizedType":
     case "TSTypeAliasDeclaration":
@@ -613,7 +616,7 @@ function namedType(
         : null;
     }
     default:
-      return type ?? null;
+      return type;
   }
 }
 
@@ -658,7 +661,10 @@ function takesBoolean(
   types: ReadonlyMap<string, Node>
 ): boolean {
   const is = namedType(type, types);
-  switch (is?.type) {
+  if (!is) {
+    return false;
+  }
+  switch (is.type) {
     case "TSBooleanKeyword":
       return true;
     case "TSLiteralType":

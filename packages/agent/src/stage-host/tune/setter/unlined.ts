@@ -264,7 +264,10 @@ function tagsMade(node: Node | null, listed: boolean): Node[] | null {
     const each = some.map((one) => tagsMade(one, list));
     return each.includes(null) ? null : each.flatMap((one) => one ?? []);
   };
-  switch (node?.type) {
+  if (!node) {
+    return null;
+  }
+  switch (node.type) {
     case "JSXElement":
       return listed ? [] : [node];
     case "ConditionalExpression":
