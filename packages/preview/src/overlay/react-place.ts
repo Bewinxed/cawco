@@ -55,7 +55,8 @@
  *
  * WebKit keeps no frame of a function that returns a call, as ES2015 has it
  * run one in that function's place: `return <Comp />` leaves a stack that
- * says no place, and `rows.map((row) => <Row />)` one that says where the
+ * says no place, though that it was made in a render, which the one stack
+ * React gives past its 10,000 doesn't ({@link returnedStack}); and `rows.map((row) => <Row />)` one that says where the
  * `map` is called. The host, which reads the code, says which tag that is
  * ({@link Unlined}), by the component that ran or the call.
  *
@@ -975,7 +976,7 @@ function gather(top: Fiber): void {
   }
 }
 
-/** Fiber `at`'s stack kept for its type by the code that made it, where none is yet and it says a place; and its own code, where it is a component's, for those under it. */
+/** Fiber `at`'s stack kept for its type by the code that made it, where none is yet and it says a place, or that the component returned it ({@link returnedIt}); and its own code, where it is a component's, for those under it. */
 function noteTold(
   at: Fiber,
   parent: Fiber | undefined,
@@ -985,7 +986,9 @@ function noteTold(
   const code = owner && isFiber(owner) ? running.get(owner) : undefined;
   const known = code && toldIn.get(code);
   const told =
-    code && at.type && !known?.has(at.type) ? stackOf(at, parent) : null;
+    code && at.type && !known?.has(at.type)
+      ? (stackOf(at, parent) ?? returnedStack(at))
+      : null;
   if (code && told) {
     toldIn.set(code, (known ?? new Map()).set(at.type, told));
   }
@@ -1007,6 +1010,12 @@ const stackOf = (one: Fiber, parent: Fiber | undefined): Told | null => {
   const stack = elementOf(one, parent)?._debugStack;
   return frameSaid(stack) ? { current: true, stack } : null;
 };
+
+/** The stack of `one` that says its component returned it, by the code the page runs now: those like it are returned there too, though React kept them no stack, whose shared one says neither. Null for any other. */
+const returnedStack = (one: Fiber): Told | null =>
+  !stale(one) && returnedIt(one._debugStack)
+    ? { current: true, stack: one._debugStack }
+    : null;
 
 /** The stack that says where the elements like `one` are made, which stands inside `round`: where the component that made it makes its type at one place, another's it made there. Of one a package's component made, `library`. Null where neither is known. */
 function likeOf(one: Fiber, round: readonly Fiber[]): Told | "library" | null {
@@ -1246,7 +1255,8 @@ function placesBy(
     if (handed) {
       return handed;
     }
-    if (told === null && returnedIt(holder._debugStack)) {
+    // Its own stack says so, or one's like it.
+    if (returnedIt(told === null ? holder._debugStack : told.stack)) {
       const place = returnedBy(holder, placed);
       return { current: true, place, told: place !== null };
     }
