@@ -51,7 +51,7 @@ const shownSelector = (selector: string): string => {
     : selector.replace(SPACE_RUN, " ").trim();
 };
 
-/** A setter as a person reads it: its rule's selector, or the element's style. */
+/** A setter as a person reads it: its rule's selector, a nested one's (`&:hover`, `:is(.group &)`) by the rule it stands in, or the element's style. */
 export const shownSetter = (setter: Setter | null): string => {
   if (!setter) {
     return "";
@@ -59,7 +59,10 @@ export const shownSetter = (setter: Setter | null): string => {
   if (setter.kind === "inline") {
     return "style";
   }
-  return shownSelector(setter.declaration.entry.selector);
+  const { path, selector } = setter.declaration.entry;
+  return shownSelector(
+    path.find((frame) => !frame.startsWith("@")) ?? selector
+  );
 };
 
 /** One declaring style rule of a step's CSS: what it stands in, its own selector, and whether it declares `!important`. */
