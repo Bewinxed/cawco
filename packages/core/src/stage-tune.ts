@@ -1482,18 +1482,22 @@ export interface TunePreview {
  * follows its container's), an element it may move can't be told, or it
  * isn't drawn.
  */
-export type TuneMoves =
-  { count: number; kind: "counted" } | { kind: "uncounted"; why: string };
-export interface TunePreviewed {
-  ask: number;
-  id: string;
+const MOVES = union([
+  object({ count: number(), kind: literal("counted") }),
+  object({ kind: literal("uncounted"), why: string() }),
+]);
+export type TuneMoves = InferOutput<typeof MOVES>;
+const PREVIEWED = object({
+  ask: number(),
+  id: string(),
   /** What a keep of the changes moves; null only where it writes none of them: each is in `refused`. */
-  moves: TuneMoves | null;
+  moves: nullable(MOVES),
   /** Each change that a keep of them all wouldn't write, by its place in the ask, and why: the agent's by its offer as the page holds it now, or however that reads. Any other is written, and `moves` says what of. */
-  refused: { change: number; words: string }[];
+  refused: array(object({ change: number(), words: string() })),
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
-  still: number[];
-}
+  still: array(number()),
+});
+export type TunePreviewed = InferOutput<typeof PREVIEWED>;
 /** A chosen element's drawing taken off, or every one's (a null id). */
 export interface TuneClear {
   ask: number;
@@ -1624,12 +1628,12 @@ export interface TuneWritten {
 
 /* --- Readers --------------------------------------------------------- */
 
-/** A value read as `schema` says, or null. */
+/** A value read as `schema` says, or null. The schema reads a `T`: one left behind as its type changed refused every message of the new shape. */
 const readAs =
-  <T>(schema: Parameters<typeof safeParse>[0]) =>
+  <T>(schema: GenericSchema<unknown, T>) =>
   (value: unknown): T | null => {
     const read = safeParse(schema, value);
-    return read.success ? (read.output as T) : null;
+    return read.success ? read.output : null;
   };
 
 /** The page's ask, as the host reads its body; null for any other shape. */
@@ -1836,17 +1840,7 @@ const SELECTED = union([
 /** The page's chosen element, or why it can't be chosen, as the panel reads it. */
 export const tuneSelectedOf = readAs<TuneSelected>(SELECTED);
 /** Which changes the page drew, as the panel reads it. */
-export const tunePreviewedOf = readAs<TunePreviewed>(
-  object({
-    ask: number(),
-    id: string(),
-    failed: array(object({ change: number(), words: string() })),
-    moves: nullable(number()),
-    refused: array(object({ change: number(), words: string() })),
-    still: array(number()),
-    uncounted: nullable(string()),
-  })
-);
+export const tunePreviewedOf = readAs<TunePreviewed>(PREVIEWED);
 /** What the written changes gave on the page, as the panel reads it. */
 export const tuneCheckedOf = readAs<TuneChecked>(
   object({
