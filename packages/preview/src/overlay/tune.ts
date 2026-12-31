@@ -77,6 +77,7 @@ import {
   type TuneLink,
   type TuneMark,
   type TuneMoved,
+  type TuneMoves,
   type TuneOffer,
   type TuneOffers,
   type TunePart,
@@ -1732,6 +1733,12 @@ interface Candidates {
 /** How many times the page has mounted elements of its own (CawCo's aside) in a document Tune hears: a reach found at one count may leave out an element mounted after it. */
 interface Mounts {
   count: number;
+}
+
+/** A change with its gate, as a count of what it moves reads it. */
+interface Gated {
+  change: TuneChange;
+  gate: Gate;
 }
 
 /** A first use's gate (3.5a.1): who a source or a removal is drawn on, and for a removal each one's fallback. */
@@ -4063,6 +4070,7 @@ function asLonghands(tries: readonly Tried[]): [string, string][] {
 /** One drawing's parts as {@link startTune}'s `draw` gathers them. */
 interface Drawing {
   drawn: Map<Element, [string, string][]>;
+  /** Each change not drawn, by its place among them, and why. */
   failed: { change: number; words: string }[];
   proofs: { change: number; key: string; part: ChosenPart; step: string }[];
   /** Of what is drawn on each element, what counts only in a state of the page (tune-draw.ts `DrawnState`). */
@@ -5158,7 +5166,7 @@ export function startTune(deps: TuneDeps) {
         const asked = latest.get(id);
         latest.delete(id);
         if (asked) {
-          previewAway(id, asked.ask);
+          previewUndrawn(one, asked, words.awayNow);
         }
       }
     }
@@ -7541,22 +7549,43 @@ export function startTune(deps: TuneDeps) {
    * The gates of `changes` read, each where none stands. The elements they
    * mark are held from one to the next and let go after the last: a Remove
    * of four corners reads the same reach for each, and marked and let go of
-   * it four times over.
+   * it four times over. Each one's, or why it has none.
    */
-  const gatesOf = (one: Chosen, changes: readonly TuneChange[]) =>
+  const gatesOf = (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Promise<Map<TuneChange, Gate | string>> =>
     gating(async () => {
       const hold = newHold();
+      const out = new Map<TuneChange, Gate | string>();
       // Who each moves is found by queries and matches, which pay whatever the page has left due.
       await frames.settled();
       try {
         for (const change of changes) {
-          await gateOf(one, change, changes, hold);
+          out.set(change, await gateOf(one, change, changes, hold));
         }
       } finally {
         // What the batches held taken off, the restyle of each turn's paid in a task of its own.
         await releaseHold(hold, GATE_MARKS, frames.settled);
       }
+      return out;
     });
+
+  /** The gates of `changes` as they stand; read again where one was let go since they were drawn (an update that landed, a class the page turned on what one reaches), with no word that another drawing comes. */
+  const gatesNow = async (
+    one: Chosen,
+    changes: readonly TuneChange[]
+  ): Promise<ReadonlyMap<TuneChange, Gate | string>> => {
+    const out = new Map<TuneChange, Gate>();
+    for (const change of changes) {
+      const gate = gateStanding(one, change, changes);
+      if (!gate) {
+        return await gatesOf(one, changes);
+      }
+      out.set(change, gate);
+    }
+    return out;
+  };
 
   /**
    * A source's or a removal's gate (3.5a.1, 4): its reach read in batches,
@@ -8562,11 +8591,14 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** The longhands a change sets on `el` once written ({@link setLonghands}): its own sides, where its text runs another way than the chosen one's and the change is said by logical names ({@link Gate.turned}). */
-  const setOn = (one: Chosen, change: TuneChange, el: Element): string[] => {
+  const setOn = (
+    one: Chosen,
+    change: TuneChange,
+    el: Element,
+    gate = one.gates.get(changeKeyOf(partAtOf(one, change), change))
+  ): string[] => {
     const longhands = setLonghands(change);
-    const to = one.gates
-      .get(changeKeyOf(partAtOf(one, change), change))
-      ?.turned.get(el);
+    const to = gate?.turned.get(el);
     return to
       ? longhands.map((longhand) => turnedLonghand(longhand, flowIn(one), to))
       : longhands;
@@ -9695,38 +9727,30 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
-  /** A preview of an element whose document went ({@link isAway}) answered: nothing of it can be told until it is found and read again, and a keep that waits on the answer needn't. */
-  const previewAway = (id: string, ask: number): void =>
-    deps.post(TUNE_PREVIEWED, {
-      ask,
-      id,
-      failed: [],
-      moves: null,
-      refused: [],
-      still: [],
-      uncounted: null,
-    } satisfies TunePreviewed);
+  /** Whether a keep of `one`'s changes writes `change`, as its offer stands: the agent's is asked of it. */
+  const isWritten = (one: Chosen, change: TuneChange): boolean =>
+    keptOffer(one, partAtOf(one, change), change).kind !== "agent";
 
-  /** A preview answered with none of its changes drawn, `why` said of each: the panel waits on an answer before it keeps, so one is always given. */
-  const previewFailed = (
-    { id }: { id: string },
+  /** A preview answered with none of its changes drawn, and why: they can't be read, or the element's document went ({@link isAway}), and nothing of it can be told until it is found and read again. The panel waits on an answer before it keeps, so one is always given. */
+  const previewUndrawn = (
+    one: Chosen,
     { ask, changes }: Pick<Asked, "ask" | "changes">,
     why: string
   ): void => {
     deps.post(TUNE_PREVIEWED, {
       ask,
-      id,
-      failed: changes.map((_, change) => ({ change, words: why })),
-      moves: null,
+      id: one.id,
+      moves: changes.some((change) => isWritten(one, change))
+        ? { kind: "uncounted", why: words.uncountedAs(why) }
+        : null,
       refused: [],
       still: [],
-      uncounted: null,
     } satisfies TunePreviewed);
   };
 
   /** A chosen element's changes drawn, replacing what was drawn of them: each on the elements it moves, inline. */
   const preview = (id: string, asked: Asked) => {
-    const { ask, changes } = asked;
+    const { changes } = asked;
     const one = chosen.get(id);
     if (!one) {
       // Chosen on a page this one stands in the place of, which kept nothing of it.
@@ -9742,7 +9766,7 @@ export function startTune(deps: TuneDeps) {
       // Drawn by the panel's word once it is found.
       const { drawn = new Map(), states = new Map() } = held.get(id) ?? {};
       held.set(id, { ask: NO_ASK, changes, drawn, states });
-      previewAway(id, ask);
+      previewUndrawn(one, asked, words.awayNow);
       seek(id).catch(() => undefined);
       return;
     }
@@ -9776,7 +9800,7 @@ export function startTune(deps: TuneDeps) {
           // The newest one asked meanwhile: none after it is waited on.
           const newest = waiting.get(id) ?? asked;
           waiting.delete(id);
-          previewFailed(one, newest, unreadable(one.el, error));
+          previewUndrawn(one, newest, unreadable(one.el, error));
         });
       }
       return;
@@ -9786,35 +9810,55 @@ export function startTune(deps: TuneDeps) {
   };
 
   /**
-   * How many elements of the chosen one's frame a keep of `changes` moves,
-   * each once ({@link TunePreviewed}), read once the drawing has settled
-   * ({@link answerOnceDrawn}), as steps a slicer cuts apart: of those a keep
-   * of them is checked on, the ones that now settle at another value than
-   * at rest, with those that inherit what it sets
-   * ({@link inheritorsMovedSteps}) and those the classes' names move
-   * ({@link namedMovedSteps}). One the agent gets moves nothing; where every
-   * one is, nothing is counted. No number, and why, where those aren't
-   * every element they move ({@link uncountedWhy}).
+   * What a keep of `changes`, drawn and settled ({@link answerOnceDrawn}),
+   * moves ({@link TuneMoves}): the elements it is checked on that now settle
+   * at another value than at rest ({@link movesSteps}). One the agent gets
+   * moves nothing; null where every one is. Where one isn't drawn (`failed`),
+   * or those aren't every element it moves ({@link uncountedWhy}), why.
+   * Also null once `live` says no, when nothing is answered.
    */
+  const keepMoves = async (
+    one: Chosen,
+    changes: readonly TuneChange[],
+    {
+      failed,
+      refused,
+    }: Pick<Drawing, "failed"> & Pick<TunePreviewed, "refused">,
+    live: () => boolean
+  ): Promise<TuneMoves | null> => {
+    const gates = await gatesNow(one, changes);
+    const agents = new Set(refused.map(({ change }) => change));
+    const written: Gated[] = [];
+    for (const [at, change] of changes.entries()) {
+      if (agents.has(at) || !isWritten(one, change)) {
+        continue;
+      }
+      const gate =
+        failed.find((miss) => miss.change === at)?.words ??
+        gates.get(change) ??
+        leftWords(one);
+      if (typeof gate === "string") {
+        return { kind: "uncounted", why: words.uncountedAs(gate) };
+      }
+      const why = uncountedWhy(one, change, gate);
+      if (why !== null) {
+        return { kind: "uncounted", why };
+      }
+      written.push({ change, gate });
+    }
+    return written.length > 0
+      ? sliced(movesSteps(one, written), live, frames.settled)
+      : null;
+  };
+
+  /** How many elements of the chosen one's frame `written` move, each once, as steps a slicer cuts apart: of those a keep of them is checked on, the ones that now settle at another value than at rest, with those that inherit what it sets ({@link inheritorsMovedSteps}) and those the classes' names move ({@link namedMovedSteps}). */
   const movesSteps = function* (
     one: Chosen,
-    changes: TuneChange[],
-    refused: TunePreviewed["refused"]
-  ): Steps<Pick<TunePreviewed, "moves" | "uncounted">> {
-    const agents = new Set(refused.map(({ change }) => change));
-    const written = changes.filter(
-      (change, at) =>
-        !agents.has(at) &&
-        keptOffer(one, partAtOf(one, change), change).kind !== "agent"
-    );
+    written: readonly Gated[]
+  ): Steps<TuneMoves> {
     const moved = new Set<Element>();
-    for (const change of written) {
-      const gate = one.gates.get(changeKeyOf(partAtOf(one, change), change));
-      const uncounted = gate ? uncountedWhy(one, change, gate) : null;
-      if (!gate || uncounted) {
-        return { moves: null, uncounted };
-      }
-      for (const el of yield* movedBySteps(one, change, gate)) {
+    for (const each of written) {
+      for (const el of yield* movedBySteps(one, each)) {
         moved.add(el);
       }
     }
@@ -9827,7 +9871,7 @@ export function startTune(deps: TuneDeps) {
     // A rule for every element (`*`) is on the head's too, which show nothing.
     const { head } = one.el.ownerDocument;
     const count = [...moved].filter((el) => !head?.contains(el)).length;
-    return { moves: written.length > 0 ? count : null, uncounted: null };
+    return { count, kind: "counted" };
   };
 
   /** Why a written change's gate doesn't name every element it moves; null where it does. */
@@ -9882,9 +9926,9 @@ export function startTune(deps: TuneDeps) {
    */
   const inheritorsMovedSteps = function* (
     one: Chosen,
-    changes: readonly TuneChange[]
+    written: readonly Gated[]
   ): Steps<Element[]> {
-    const roots = inheritedFrom(one, changes);
+    const roots = inheritedFrom(one, written);
     const moved = new Set<Element>();
     for (const group of rootGroups(roots)) {
       const { pairs, under } = inheritorsOf(group, roots);
@@ -9962,19 +10006,18 @@ export function startTune(deps: TuneDeps) {
     };
   };
 
-  /** Each element of the chosen one's frame the drawing sets a longhand of `changes` on that inherits, with those longhands. */
+  /** Each element of the chosen one's frame the drawing sets a longhand of `written` on that inherits, with those longhands. */
   const inheritedFrom = (
     one: Chosen,
-    changes: readonly TuneChange[]
+    written: readonly Gated[]
   ): Map<Element, Set<string>> => {
     const frame = frameOf(one.el);
     const roots = new Map<Element, Set<string>>();
-    for (const change of changes) {
+    for (const { change, gate } of written) {
       const inherited = setLonghands(change).filter(inheritsLonghand);
-      const gate = one.gates.get(changeKeyOf(partAtOf(one, change), change));
       // Not the chosen one where it takes the value from one of them: it inherits as any other does.
-      const drawn = new Set(gate?.drawn);
-      const els = inherited.length > 0 ? keptOn(one, change) : [];
+      const drawn = new Set(gate.drawn);
+      const els = inherited.length > 0 ? keptOn(one, change, gate) : [];
       for (const el of els.filter(
         (each) => drawn.has(each) && frame.contains(each)
       )) {
@@ -10015,13 +10058,12 @@ export function startTune(deps: TuneDeps) {
   /** The elements of the chosen one's frame a drawn change moves from where they rest: each it is drawn on, by the sides it sets; each whose value follows another's ({@link Gate.around}), by every side; a code element ({@link CODE_ELEMENTS}) never. */
   const movedBySteps = function* (
     one: Chosen,
-    change: TuneChange,
-    gate: Gate
+    { change, gate }: Gated
   ): Steps<Element[]> {
     const frame = frameOf(one.el);
     const asked = new Map<Element, Map<string, string>>();
-    const kept = keptOn(one, change).filter((el) => frame.contains(el));
-    const own = new Map(kept.map((el) => [el, setOn(one, change, el)]));
+    const kept = keptOn(one, change, gate).filter((el) => frame.contains(el));
+    const own = new Map(kept.map((el) => [el, setOn(one, change, el, gate)]));
     readRest(gate, kept, [...new Set([...own.values()].flat())]);
     yield;
     for (const [el, longhands] of own) {
@@ -10107,7 +10149,7 @@ export function startTune(deps: TuneDeps) {
     answerOnceDrawn(one, { ask, changes }, { failed, proofs }).catch(
       (error: unknown) => {
         if (held.get(one.id)?.ask === ask) {
-          previewFailed(one, { ask, changes }, unreadable(one.el, error));
+          previewUndrawn(one, { ask, changes }, unreadable(one.el, error));
         }
       }
     );
@@ -10259,18 +10301,14 @@ export function startTune(deps: TuneDeps) {
       redrawOne(one.id).catch(() => undefined);
       return;
     }
-    const counted =
-      failed.length > 0
-        ? { moves: null, uncounted: null }
-        : await sliced(movesSteps(one, changes, refused), live, frames.settled);
-    if (!(counted && live())) {
+    const moves = await keepMoves(one, changes, { failed, refused }, live);
+    if (!live()) {
       return;
     }
     deps.post(TUNE_PREVIEWED, {
       ask,
       id: one.id,
-      failed,
-      ...counted,
+      moves,
       refused,
       still: stillNow(one, changes),
     } satisfies TunePreviewed);
@@ -11267,10 +11305,16 @@ export function startTune(deps: TuneDeps) {
   };
 
   /** Every element a kept change moves: those its gate found the written change wins on (a place he picked is a write), and the chosen one, which a variable's change on an ancestor moves; the agent's edit, the chosen one alone (whether it changed is what he is told). */
-  const keptOn = (one: Chosen, change: TuneChange): Element[] => {
-    const p = partAtOf(one, change);
-    const gate = one.gates.get(changeKeyOf(p, change));
-    const { covers, beaten, kind } = keptOffer(one, p, change);
+  const keptOn = (
+    one: Chosen,
+    change: TuneChange,
+    gate = one.gates.get(changeKeyOf(partAtOf(one, change), change))
+  ): Element[] => {
+    const { covers, beaten, kind } = keptOffer(
+      one,
+      partAtOf(one, change),
+      change
+    );
     const els =
       kind === "agent" ? [one.el] : new Set([one.el, ...(gate?.drawn ?? [])]);
     // One that has left the page since its gate was read shows nothing to check.

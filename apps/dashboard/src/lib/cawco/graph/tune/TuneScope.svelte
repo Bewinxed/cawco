@@ -11,7 +11,7 @@
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { IconLayers } from "#lib/icons.js";
-  import type { TuneReachSum } from "./tune-session.svelte";
+  import { countOf, type TuneReachSum } from "./tune-session.svelte";
 
   let {
     moves: scope,
@@ -30,8 +30,9 @@
 
   const NAMED = 3;
   const FILE_STEM = /^.*\/|\.[a-z]+$/gu;
-  const moves = $derived(line?.moves ?? null);
-  const uncounted = $derived((scope === "line" ? line : every)?.uncounted);
+  const moves = $derived(countOf(line?.moves));
+  const said = $derived((scope === "line" ? line : every)?.moves);
+  const uncounted = $derived(said?.kind === "uncounted" ? said.why : null);
   const files = $derived(every?.files.length ?? 0);
   const beyond = $derived.by(() => {
     if (scope !== "every" || !every || every.beyond.length === 0) {

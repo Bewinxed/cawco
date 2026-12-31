@@ -61,6 +61,7 @@ import {
   type TuneKeep,
   type TuneKeptMessage,
   type TuneMark,
+  type TuneMoves,
   type TuneOffer,
   type TunePart,
   type TunePlan,
@@ -109,12 +110,10 @@ export const fieldKey = (property: TuneProperty, field: string): FieldKey =>
 interface Held {
   /** Each field let go because the element shows its step already ({@link TunePreviewed.still}), by that step: its line says it is unchanged until the field is moved again. */
   alike: Partial<Record<FieldKey, string>>;
-  /** Why each field's change wasn't drawn (the page's words). */
-  failed: Partial<Record<FieldKey, string>>;
   /** Each field's step he moved it to, by token. */
   fields: Partial<Record<FieldKey, string>>;
-  /** How many elements of its frame the changes `of` names move ({@link movedBy}), as the page counted them once drawn; null before its first answer. */
-  moved: { count: number | null; of: string; uncounted: string | null } | null;
+  /** What a keep of the changes `of` names moves ({@link movedBy}), as the page said once they were drawn; null before its first answer. */
+  moved: { moves: TuneMoves | null; of: string } | null;
   /** Each field handed to the agent, by the change it waits on: in progress until the page reads the edit. */
   pending: Partial<Record<FieldKey, string>>;
   /** Why a keep of the changes that wait wouldn't write one of them, by {@link stillKey}, as the host said once they were drawn: the agent's, whatever its offer. */
@@ -143,11 +142,13 @@ export interface TuneReachSum {
   beyond: string[];
   /** Every file that uses what they write. */
   files: string[];
-  /** The elements of the chosen one's frame they move; null where the page hasn't counted them. */
-  moves: number | null;
-  /** Why it can't ({@link TunePreviewed.uncounted}). */
-  uncounted: string | null;
+  /** How many elements of the chosen one's frame they move, or why that isn't known; `counting` until the page answers. Null at the scope they aren't drawn at, and where a keep writes none of them. */
+  moves: TuneMoves | { kind: "counting" } | null;
 }
+
+/** The number of `moves`; null for one that has none. */
+export const countOf = (moves: TuneReachSum["moves"] | undefined) =>
+  moves?.kind === "counted" ? moves.count : null;
 
 /** What changes write over, whatever the step each stands on: a number for one step stands while the page counts the next, a frame later. */
 const movedBy = (changes: TuneChange[]): string =>
@@ -943,7 +944,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       before.flatMap(([at, one]) =>
         again && waits(one)
-          ? [[at, { ...one, failed: {}, moved: null, refused: new Map() }]]
+          ? [[at, { ...one, moved: null, refused: new Map() }]]
           : []
       )
     );
@@ -1296,7 +1297,6 @@ export class TuneSession {
       scope: chose?.scope ?? "line",
       fields: was?.fields ?? {},
       sources: chose?.sources ?? {},
-      failed: {},
       moved: null,
       refused: new Map(),
       pending: was?.pending ?? {},
@@ -1318,15 +1318,7 @@ export class TuneSession {
   }
 
   /** What the page drew of an element's newest preview: what it couldn't, and how many the changes move. Said again whenever it draws them again. */
-  #previewed({
-    ask,
-    failed,
-    id,
-    moves,
-    refused,
-    still,
-    uncounted,
-  }: TunePreviewed) {
+  #previewed({ ask, id, moves, refused, still }: TunePreviewed) {
     const entry = Object.entries(this.held).find(
       ([, each]) => each.selection.id === id
     );
@@ -1337,13 +1329,6 @@ export class TuneSession {
     const [at, one] = entry;
     this.#answered.set(at, ask);
     this.#isChecking(at, false);
-    const words: Partial<Record<FieldKey, string>> = {};
-    for (const miss of failed) {
-      const key = drawn.keys[miss.change];
-      if (key) {
-        words[key] = miss.words;
-      }
-    }
     const agents = new Map(
       refused.flatMap(({ change, words: why }) => {
         const key = drawn.keys[change];
@@ -1353,9 +1338,7 @@ export class TuneSession {
     );
     // A step only pointed at in another field is drawn too: what waits moves what it did.
     const counts = drawn.of === this.#waiting(one);
-    const moved = counts
-      ? { count: moves, of: drawn.of, uncounted }
-      : one.moved;
+    const moved = counts ? { moves, of: drawn.of } : one.moved;
     // A value the element shows already is no change: it waits no longer, and the next preview draws without it.
     const shown = still.flatMap((change) => {
       const key = drawn.keys[change];
@@ -1384,7 +1367,6 @@ export class TuneSession {
       ...this.held,
       [at]: {
         ...one,
-        failed: words,
         fields,
         moved,
         refused: agents,
@@ -1399,7 +1381,8 @@ export class TuneSession {
     }
     if (
       at === this.current &&
-      (moved?.of !== one.moved?.of || moved?.count !== one.moved?.count)
+      (moved?.of !== one.moved?.of ||
+        countOf(moved?.moves) !== countOf(one.moved?.moves))
     ) {
       this.#mark();
     }
@@ -1967,7 +1950,7 @@ export class TuneSession {
     this.held = Object.fromEntries(
       Object.entries(this.held).map(([at, one]) => [
         at,
-        { ...one, fields: {}, failed: {}, refused: new Map(), alike: {} },
+        { ...one, fields: {}, refused: new Map(), alike: {} },
       ])
     );
     this.pointing = null;
@@ -1985,7 +1968,7 @@ export class TuneSession {
     }
     this.held = {
       ...this.held,
-      [at]: { ...one, scope, failed: {}, refused: new Map(), alike: {} },
+      [at]: { ...one, scope, refused: new Map(), alike: {} },
     };
     this.#preview(at);
     this.#mark();
@@ -2015,8 +1998,8 @@ export class TuneSession {
   /**
    * What the waiting changes move at a scope on the face's element: the
    * files that use what they write there, and, at the scope they are drawn
-   * at, how many elements. Null where the scope can write none of them, or
-   * no value at all while none waits.
+   * at, what they move. Null where the scope can write none of them, or no
+   * value at all while none waits.
    */
   reachOf(scope: TuneScope): TuneReachSum | null {
     const one = this.element;
@@ -2046,16 +2029,12 @@ export class TuneSession {
       return null;
     }
     if (moved.length === 0) {
-      return { beyond: [], files: [], moves: null, uncounted: null };
+      return { beyond: [], files: [], moves: null };
     }
     return {
       beyond: [...new Set(sources.flatMap((each) => each.beyond))],
       files: [...new Set(sources.flatMap((each) => each.files))],
       moves: scope === one.scope ? this.#movesOf(one) : null,
-      uncounted:
-        scope === one.scope && one.moved?.of === this.#waiting(one)
-          ? one.moved.uncounted
-          : null,
     };
   }
 
@@ -2064,9 +2043,16 @@ export class TuneSession {
     return movedBy(this.#changesOf(one, null).map((each) => each.change));
   }
 
-  /** How many elements an element's waiting changes move: the page's count of the changes as they stand; null until it answers for them. */
-  #movesOf(one: Held): number | null {
-    return one.moved?.of === this.#waiting(one) ? one.moved.count : null;
+  /** What an element's waiting changes move ({@link TuneReachSum.moves}): the page's word on the changes as they stand, or that it is still to come; null where a keep writes none of them. */
+  #movesOf(one: Held): TuneReachSum["moves"] {
+    if (this.#changesOf(one, null).every(({ kind }) => kind === "agent")) {
+      return null;
+    }
+    return (
+      (one.moved?.of === this.#waiting(one) ? one.moved.moves : null) ?? {
+        kind: "counting",
+      }
+    );
   }
 
   #fieldKeys(one: Held): FieldKey[] {
@@ -2268,8 +2254,8 @@ export class TuneSession {
       },
     };
     if (one) {
-      const moves = this.#movesOf(one);
-      mark.tag = moves === null ? "" : tuneFaceWords.moves(moves);
+      const count = countOf(this.#movesOf(one));
+      mark.tag = count === null ? "" : tuneFaceWords.moves(count);
       const outlined = this.#outlineOf(one);
       mark.outline = outlined;
       for (const grip of TUNE_GRIPS) {

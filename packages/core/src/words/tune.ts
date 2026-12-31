@@ -316,6 +316,10 @@ export const tuneWords = {
   uncountedFed: "Not counted: others inside read a value this sets.",
   /** The same, of one that may move an element the page can't tell. */
   uncountedUntold: "Not counted: some it may move can't be told.",
+  /** The same, of a change that isn't drawn, or whose elements can't be read: `why`, as it is said on its own. */
+  uncountedAs: (why: string) => `Not counted: ${why}`,
+  /** Why a change isn't drawn while the element's page or frame is away, looked for as it loads again. */
+  awayNow: "Its element isn't on the page now.",
   /** An element with no tag of its own in the project's files (a page's script made it), placed by the nearest one above it that has. */
   notWrittenThere: (tag: string, place: string, opened: string) =>
     `This <${tag}> isn't written in the project's files: ${place} opens the <${opened}> it stands in.`,

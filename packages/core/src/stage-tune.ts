@@ -1473,30 +1473,26 @@ export interface TunePreview {
   /** Which of them, by their place, the person has just set: they stand on the element as it is now, whatever was edited before. */
   set?: number[];
 }
+/**
+ * How many elements of the chosen one's frame a keep of its changes moves,
+ * each once: those each written change wins on and gives another value, read
+ * one by one once drawn. Or why that isn't known, in the person's words
+ * (`Not counted: …`): one is made on a variable (all that read it move), its
+ * class's own variables set the property on others inside (a corner that
+ * follows its container's), an element it may move can't be told, or it
+ * isn't drawn.
+ */
+export type TuneMoves =
+  { count: number; kind: "counted" } | { kind: "uncounted"; why: string };
 export interface TunePreviewed {
   ask: number;
-  /** Each change not drawn, by its place in the ask, and why. */
-  failed: { change: number; words: string }[];
   id: string;
-  /**
-   * How many elements of the chosen one's frame a keep of the changes moves,
-   * each once: those each written change wins on and gives another value,
-   * read one by one once drawn. The agent's changes move none. Null where
-   * nothing would be written, one isn't drawn (`failed`), or the number
-   * isn't known (`uncounted`).
-   */
-  moves: number | null;
+  /** What a keep of the changes moves; null only where it writes none of them. The agent's move none. */
+  moves: TuneMoves | null;
   /** Each change drawn that a keep of them all wouldn't write, by its place in the ask, and why: the agent's, however its offer reads. */
   refused: { change: number; words: string }[];
   /** Each change, by its place in the ask, that the element would show as it does now (a value typed by hand equal to its own, in any unit): no change of it, so nothing is written or asked for it. */
   still: number[];
-  /**
-   * Why the number isn't known, where the changes would be written: one is
-   * made on a variable (all that read it move), its class's own variables
-   * set the property on others inside (a corner that follows its
-   * container's), or an element it may move can't be told.
-   */
-  uncounted: string | null;
 }
 /** A chosen element's drawing taken off, or every one's (a null id). */
 export interface TuneClear {
