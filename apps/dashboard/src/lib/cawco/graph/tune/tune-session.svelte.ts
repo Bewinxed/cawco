@@ -1494,14 +1494,10 @@ export class TuneSession {
         continue;
       }
       const { offer, source } = found;
-      const refused =
-        mine === undefined
-          ? undefined
-          : one.refused.get(stillKey(key, { sides: part.sides, step: mine }));
+      const handed =
+        mine === undefined ? null : this.#handed(one, key, part, found, mine);
       const { kind, why } =
-        refused === undefined
-          ? offer
-          : { kind: "agent" as const, why: refused };
+        handed === null ? offer : { kind: "agent" as const, why: handed };
       if (index === 0) {
         change = { ...change, kind, why };
       }
@@ -1802,7 +1798,7 @@ export class TuneSession {
     }
   }
 
-  /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. A token none of its offers holds is refused: nothing would be written for it. */
+  /** A field moved to step `token` (or manual `raw:<value>`) on the face's element; its written step again takes the change away. A token none of the property's steps has is refused: nothing would be written for it. */
   set(key: FieldKey, token: string, at = this.current) {
     const one = at ? this.held[at] : undefined;
     if (!(at && one)) {
@@ -1833,6 +1829,13 @@ export class TuneSession {
       nextToken = matched ? matched.token : manualStep(valid);
     }
     const [property] = key.split(":") as [TuneProperty];
+    if (
+      !isRemoveStep(nextToken) &&
+      manualValueOf(nextToken) === null &&
+      !this.#stepsNamed(one, property).some((each) => each.token === nextToken)
+    ) {
+      return;
+    }
     const parts = this.#partsOf(one, key);
     const written = standingOf(parts);
     const sameAsWritten =
@@ -2084,12 +2087,28 @@ export class TuneSession {
     }
     return (
       one.still.has(stillKey(key, { sides: part.sides, step })) ||
-      (manualValueOf(step) === null &&
-        !(
-          found.source.steps.includes(step) &&
-          !found.source.still.includes(step)
-        ))
+      found.source.still.includes(step)
     );
+  }
+
+  /** Why a keep of `step` at part `part` isn't written there, with what the page or the host said of it ({@link Held.refused}), or where its source writes no such step (one waiting from another scope, or from before the element was read again): the agent's. Null where its offer says. */
+  #handed(
+    one: Held,
+    key: FieldKey,
+    part: TunePart,
+    found: { source: TuneReached },
+    step: string
+  ): string | null {
+    const said = one.refused.get(stillKey(key, { sides: part.sides, step }));
+    if (said !== undefined) {
+      return said;
+    }
+    const [property] = key.split(":") as [TuneProperty];
+    return isRemoveStep(step) ||
+      manualValueOf(step) !== null ||
+      found.source.steps.includes(step)
+      ? null
+      : tuneWords.offStep(step, property);
   }
 
   /** An element's waiting changes, each part's, at its scope and source, with what writes it. */
@@ -2098,14 +2117,19 @@ export class TuneSession {
     pointed: Partial<Record<FieldKey, string>> | null
   ): Omit<Keeping, "at" | "step" | "took">[] {
     const fields = { ...one.fields, ...pointed };
-    const made = Object.entries(fields).flatMap(([name, step]) => {
+    return Object.entries(fields).flatMap(([name, step]) => {
       const key = name as FieldKey;
       if (step === undefined) {
         return [];
       }
       const parts = this.#partsOf(one, key);
       if (isRemoveStep(step)) {
-        return this.#removalsOf(one, key, parts, step);
+        return this.#removalsOf(one, key, parts, step).map((each) => {
+          const why = one.refused.get(stillKey(key, each.change));
+          return why === undefined
+            ? each
+            : { ...each, kind: "agent" as const, why };
+        });
       }
       return parts.flatMap((part) => {
         const found = this.#sourceOf(one, part);
@@ -2113,14 +2137,16 @@ export class TuneSession {
           return [];
         }
         const [property] = key.split(":") as [TuneProperty];
+        const handed = this.#handed(one, key, part, found, step);
+        const kind = handed === null ? found.offer.kind : "agent";
         return [
           {
             key,
-            kind: found.offer.kind,
+            kind,
             plan: found.source.plan,
-            rebuild: found.offer.kind === "agent" ? null : found.source.rebuild,
+            rebuild: kind === "agent" ? null : found.source.rebuild,
             brief: found.offer.brief,
-            why: found.offer.why,
+            why: handed ?? found.offer.why,
             change: {
               property,
               sides: part.sides,
@@ -2131,12 +2157,6 @@ export class TuneSession {
           },
         ];
       });
-    });
-    return made.map((each) => {
-      const why = one.refused.get(stillKey(each.key, each.change));
-      return why === undefined
-        ? each
-        : { ...each, kind: "agent" as const, rebuild: null, why };
     });
   }
 

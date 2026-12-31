@@ -185,20 +185,20 @@ class Standing {
       return null;
     }
     const own = new Map<string, string>();
-    const put = (value: string, seen: ReadonlySet<string>): string => {
-      for (const [, name = ""] of value.matchAll(VAR_NAME)) {
+    const put = (text: string, seen: ReadonlySet<string>): string => {
+      for (const [, name = ""] of text.matchAll(VAR_NAME)) {
         const set = seen.has(name) ? null : this.winner(name);
         if (set && !own.has(name)) {
           own.set(name, put(set.value, new Set([...seen, name])));
         }
       }
-      return ownVariablesIn(value, own);
+      return ownVariablesIn(text, own);
     };
     const value = put(won.value, new Set([property]));
-    const given =
+    const side =
       valueOn(won.property, value, property, this.#flow) ??
       `${won.property}: ${value}`;
-    return `${given}${won.important ? " !important" : ""}`;
+    return `${side}${won.important ? " !important" : ""}`;
   }
 
   /** The classes what `property` shows comes from: its winner, and what sets each variable it reads. */

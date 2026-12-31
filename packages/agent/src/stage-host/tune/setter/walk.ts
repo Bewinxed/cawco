@@ -2337,7 +2337,7 @@ class Walk {
     });
   }
 
-  /** Whether a name `fn` hands back merges what `fn` is passed: one of its own parameters, handed back as it came, joins; a name bound once in it says by its value, but a list or an object `fn` fills as it runs ({@link changedIn}), which holds more than it was declared with; anything else can't be told. */
+  /** Whether a name `fn` hands back merges what `fn` is passed: one of its own parameters, handed back as it came, joins; one taken out of a value (`const { tabindex, ...rest } = props`) says as that does; a name bound once in it says by its value, but a list or an object `fn` fills as it runs ({@link changedIn}), which holds more than it was declared with; anything else can't be told. */
   nameMerges(
     value: Node,
     fn: Node,
@@ -2351,6 +2351,9 @@ class Walk {
     );
     if (binding?.kind === "arg" && params.includes(name)) {
       return Effect.succeed(false);
+    }
+    if (binding?.kind === "pick") {
+      return again(binding.of);
     }
     return binding?.kind === "value" &&
       !binding.reassigned &&

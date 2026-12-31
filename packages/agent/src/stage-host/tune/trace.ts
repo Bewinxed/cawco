@@ -1028,6 +1028,40 @@ function servedOf(
   };
 }
 
+/**
+ * The rule of the project's that Tailwind's CLI printed into the stylesheet
+ * a page links (`dist.css`): in what it reads, a stylesheet that loads
+ * Tailwind and every file that imports, which is where a write of it goes,
+ * and the CLI prints it again. Refused for a rule none of them writes (a
+ * reset, a utility's), which is that stylesheet's alone, and for any of a
+ * sheet another generator prints whole, from no source Tune reads.
+ */
+function printedRule(
+  ctx: Ctx,
+  asked: Asked,
+  { built, file, pin }: { built: Built; file: string; pin: string }
+): NonNullable<ReturnType<typeof unbuiltAll>> {
+  const inputs = new Set(
+    built.by === words.tailwind
+      ? tailwindEntries(ctx.host.root).flatMap((entry) => sheetOrder(entry))
+      : []
+  );
+  const written =
+    inputs.size > 0
+      ? unbuiltAll(
+          ctx,
+          rulesMatching(ctx.css, ctx.host.root, asked).filter((one) =>
+            inputs.has(one.file)
+          ),
+          pin
+        )
+      : null;
+  if (!written) {
+    throw builtRefused(ctx, file, built, pin);
+  }
+  return written;
+}
+
 /** A link set by a rule written in a file: its declaration found in the file its sheet names (a component's style block, or a stylesheet and every file it imports). */
 function ruleSetter(
   ctx: Ctx,
@@ -1060,18 +1094,19 @@ function ruleSetter(
     );
   }
   const sheetBuilt = builtFile(ctx, file);
-  if (sheetBuilt?.source === null) {
-    // A sheet generated whole from no source Tune reads (Tailwind's CLI output): no rule of it is a place.
-    throw builtRefused(ctx, file, sheetBuilt, pin);
-  }
-  // The sheet's own rule, or one of a file it imports; in a file the project generates, the source declaration it copies.
-  const writable = unbuiltAll(
-    ctx,
-    block
-      ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
-      : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null),
-    pin
-  );
+  const writable =
+    sheetBuilt?.source === null
+      ? printedRule(ctx, asked, { built: sheetBuilt, file, pin })
+      : unbuiltAll(
+          ctx,
+          // The sheet's own rule, or one of a file it imports; in a file the project generates, the source declaration it copies.
+          block
+            ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
+            : [sheetRule(ctx, ctx.css, file, asked)].filter(
+                (one) => one !== null
+              ),
+          pin
+        );
   if (writable) {
     const { also, built, found } = writable;
     // Several rules of one style block alike (its selector written twice): each a place he picks among.

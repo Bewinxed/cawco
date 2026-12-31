@@ -9387,13 +9387,14 @@ export function startTune(deps: TuneDeps) {
     return found;
   };
 
-  /** `take`'s answer with `after` for `el`'s class attribute, which says `before` again once it returns. */
+  /** `take`'s answer with `after` for `el`'s class attribute, which says `before` again once it returns. Tune's own turn of it is heard as none of the page's ({@link hearClasses}): taken for one, whom the change moves was read again, by turning it again, with no end. */
   const withClass = <T>(
     el: Element,
     before: string | null,
     after: string,
     take: () => T
   ): T => {
+    const pages = classesHeard.takeRecords();
     el.setAttribute("class", after);
     try {
       return take();
@@ -9402,6 +9403,10 @@ export function startTune(deps: TuneDeps) {
         el.removeAttribute("class");
       } else {
         el.setAttribute("class", before);
+      }
+      classesHeard.takeRecords();
+      if (pages.length > 0) {
+        hearClasses(pages);
       }
     }
   };
@@ -10768,6 +10773,9 @@ export function startTune(deps: TuneDeps) {
       )
     );
   };
+
+  /** The page's turns of classes heard, in every document. */
+  const classesHeard = new MutationWatch(hearClasses);
 
   // And on Vite's own word that an update landed (`vite:afterUpdate`), where the page is served by Vite.
   /**
@@ -12616,7 +12624,7 @@ export function startTune(deps: TuneDeps) {
       hearTaken();
       hearReplaced(added);
     }).observe(doc.documentElement, { childList: true, subtree: true });
-    new MutationWatch(hearClasses).observe(doc.documentElement, {
+    classesHeard.observe(doc.documentElement, {
       attributes: true,
       attributeFilter: ["class"],
       attributeOldValue: true,
