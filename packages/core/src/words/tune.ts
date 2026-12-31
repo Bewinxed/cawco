@@ -147,9 +147,13 @@ export const tuneWords = {
   /** Elements a Remove takes the class off whose fallback the page can't tell: they carry other classes than the chosen one of those the class hides, or fall to a value the page can't read. */
   fallsUntold: (count: number) =>
     `Can't tell what ${count} ${count === 1 ? "element" : "elements"} this moves would show instead.`,
-  /** Elements at a written class list's places, of whose classes the page can't tell whether they come from it. */
-  takesUntold: (count: number) =>
-    `Can't tell whether ${count} other ${count === 1 ? "element takes" : "elements take"} this change.`,
+  /** Elements at a written class list's places, of whose classes the page can't tell whether they come from it; `one` of them, by where it is used. */
+  takesUntold: (count: number, one: string | null) => {
+    const named = one === null ? "" : `: ${one}`;
+    return count === 1
+      ? `Can't tell whether another element takes this change${named}.`
+      : `Can't tell whether ${count} other elements take this change${named && `${named} is one`}.`;
+  },
   /** A class written under a width that would win on other elements where the one it stands beside sets nothing (a merge dropped it for theirs): `over`, what sets the property there. */
   overridesOwn: (over: readonly string[], count: number) =>
     over.length === 0

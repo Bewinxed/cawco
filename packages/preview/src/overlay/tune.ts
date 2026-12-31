@@ -3809,6 +3809,21 @@ const undecidedOn = (
     ...source.preview.typed,
   ]);
 
+/** Where the first of `els` that has a line in the project is used, or, used by no component, written; null for none. */
+function usedAt(els: readonly Element[]): string | null {
+  for (const el of els) {
+    const use = callsOf(el).find(({ file }) => !inPackage(file));
+    const own = stampOf(el);
+    if (use) {
+      return `${use.component} at ${placeSaid(use)}`;
+    }
+    if (own) {
+      return `<${el.localName}> at ${placeSaid(own)}`;
+    }
+  }
+  return null;
+}
+
 /** Why whether a change wins on every element it lands on can't be told: on the chosen one (`own`) first, else on the others, over what sets the value there. */
 function doubtWords(doubts: ReadonlyMap<Element, Doubt>, own: Element): string {
   const chosen = doubts.get(own);
@@ -3818,7 +3833,9 @@ function doubtWords(doubts: ReadonlyMap<Element, Doubt>, own: Element): string {
     ...new Set(said.flatMap(({ by }) => (by ? [shownSetter(by)] : []))),
   ];
   if (over.length === 0) {
-    return chosen ? words.unproven : words.takesUntold(others);
+    return chosen
+      ? words.unproven
+      : words.takesUntold(others, usedAt([...doubts.keys()]));
   }
   return said.every(({ steps }) => steps)
     ? words.losesAtSteps(over, others)
@@ -8099,17 +8116,17 @@ export function startTune(deps: TuneDeps) {
       : NO_DROPS;
   };
 
-  /** How many elements neither the page nor the host can tell a change moves ({@link Gate.may}), but those inside one that takes it ({@link insideTaker}). */
+  /** The elements neither the page nor the host can tell a change moves ({@link Gate.may}), but those inside one that takes it ({@link insideTaker}). */
   const untoldTaking = (
     one: Chosen,
     { removal, source }: GatePlan,
     gate: Gate
-  ): number => {
+  ): Element[] => {
     const takers = new Set(gate.carries);
     const reaches = source ? [source.reach] : (removal?.reach ?? []);
     return [...gate.may.keys()].filter(
       (el) => !reaches.some((reach) => insideTaker(el, one, reach, takers))
-    ).length;
+    );
   };
 
   /** Why a write isn't offered for all it moves: some can't be read (tune-cascade-read.ts `unmarkedSteps`), what they fall back to can't be told ({@link Gate.untold}), whether it wins on them can't be ({@link Gate.doubts}), a class of their own would lose to it ({@link Gate.overrides}), or whether it moves them can't be told ({@link untoldTaking}); null where it draws every one it was told of. */
@@ -8119,7 +8136,7 @@ export function startTune(deps: TuneDeps) {
     falls: number;
     own: Element;
     overrides: ReadonlyMap<Element, string>;
-    taking: number;
+    taking: readonly Element[];
     unread: number;
   }): string | null => {
     if (not.unread > 0) {
@@ -8140,7 +8157,9 @@ export function startTune(deps: TuneDeps) {
         not.overrides.size
       );
     }
-    return not.taking > 0 ? words.takesUntold(not.taking) : null;
+    return not.taking.length > 0
+      ? words.takesUntold(not.taking.length, usedAt(not.taking))
+      : null;
   };
 
   /** A write that moves elements its drawing can't show ({@link undrawnWhy}) made the agent's, as a proof that fails makes it ({@link proveDrawn}), the panel told its offer anew; whether it was a write. */

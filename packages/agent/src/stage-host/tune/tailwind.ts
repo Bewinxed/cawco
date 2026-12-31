@@ -1085,7 +1085,8 @@ export const rootOfClass = (tw: Tailwind, candidate: string): string | null => {
  * the same utility with the token's key (`px-space-2` → `px-space-3`), the
  * same arbitrary property reading the token (`[--btn-gap:var(--a)]` →
  * `[--btn-gap:var(--b)]`), or, for a utility with no value (`type-label`),
- * the one of its family that gives the token (`type-body`). Its variants,
+ * the one of its family that gives the token (`type-body`), where each is a
+ * step of that one thing ({@link givesAlone}). Its variants,
  * modifier and importance are the candidate's. Null where Tailwind makes no
  * such class: Tune writes only a class that reads the step.
  */
@@ -1157,7 +1158,10 @@ function computeStepClass(
     cssOfMany(tw, tries.map(wholeOf));
     return tries.map(made).find((one) => one !== null) ?? null;
   }
-  // A utility with no value: one of its family (the classes that share its name up to its last dash) that reads the token.
+  // A utility with no value: one of its family (the classes that share its name up to its last dash) that reads the token. A part's own look (`session-row-item`, its box, its corners and its colour) is no scale's step, whatever else is named like it.
+  if (!givesAlone(tw, candidate, property, flow)) {
+    return null;
+  }
   const family = familyOf(parsed.root ?? base.replace(BANG, ""));
   const siblings = familyClasses(tw, family);
   cssOfMany(tw, siblings.map(wholeOf));
@@ -1166,10 +1170,31 @@ function computeStepClass(
     siblings
       .map(made)
       .find(
-        (one) => one !== null && givesToken(tw, one, token, property, flow)
+        (one) =>
+          one !== null &&
+          givesToken(tw, one, token, property, flow) &&
+          givesAlone(tw, one, property, flow)
       ) ?? null
   );
 }
+
+/** What a type role sets with its size (`type-label`): its face whole, and its tracking. */
+const TYPE = /^(?:font(?:-.+)?|letter-spacing|line-height)$/u;
+
+/** Whether class `candidate` gives `property` and nothing besides, its custom properties aside: a type role's size with the rest of its type is one. */
+const givesAlone = (
+  tw: Tailwind,
+  candidate: string,
+  property: string,
+  flow: Flow
+): boolean =>
+  (writtenBy(tw, candidate) ?? []).every(
+    ({ property: name }) =>
+      name.startsWith("--") ||
+      givesLonghand(name, property, flow) ||
+      givesLonghand(property, name, flow) ||
+      (TYPE.test(name) && TYPE.test(property))
+  );
 
 /**
  * The class of a one-multiplier namespace's step (which the page has no
