@@ -277,6 +277,10 @@ const routeHolds = ({ choices, held }: Route): boolean | null =>
 export const neverGiven = ({ routes }: Pick<Literal, "routes">): boolean =>
   routes.every((route) => routeHolds(route) === false);
 
+/** Whether a route gives a literal at this use for certain: by it, every branch is the one taken there, and every option the one its call picks. */
+export const surelyGiven = ({ routes }: Pick<Literal, "routes">): boolean =>
+  routes.some((route) => routeHolds(route) === true);
+
 /** Whether `literal`, one of `reach`'s, applies on the element: as the conditions it stands under say at this use, else by what is proven of the others ({@link appliesBeside}). */
 export function appliesOn(
   reach: Reach,

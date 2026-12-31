@@ -173,11 +173,13 @@ export const tuneWords = {
     by === null
       ? "Once written, this also changes other widths."
       : `Once written, this also changes other widths, through ${quoted(by)}.`,
-  /** The same of a use the source shows, drawn on this page or not: `over` null where the class it gives can't be read. */
-  overridesAt: (over: string | null, at: string) =>
-    over === null
-      ? `Can't tell whether this overrides a class given at ${at}.`
-      : `Once written, this overrides ${quoted(over)} at ${at}.`,
+  /** The same of a use the source shows, drawn on this page or not: `over` null where the class it gives can't be read, `sure` false where the source leaves open whether the two meet there (a condition, an option its use doesn't say). */
+  overridesAt: (over: string | null, at: string, sure: boolean) => {
+    if (over === null) {
+      return `Can't tell whether this overrides a class given at ${at}.`;
+    }
+    return `Once written, this ${sure ? "overrides" : "may override"} ${quoted(over)} at ${at}.`;
+  },
   /** A write in an `@utility`'s body that moves it past another class of elements it is on, which then show that one's value, or the utility's in its place. */
   turnsOrder: (by: string, over: string, count: number) =>
     `Once written, ${quoted(by)} wins over ${quoted(over)} on ${count} ${count === 1 ? "element" : "elements"}.`,

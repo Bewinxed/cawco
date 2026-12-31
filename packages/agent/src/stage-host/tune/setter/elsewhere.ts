@@ -44,7 +44,13 @@ import {
   type Untold,
   usesOfComponent,
 } from "./component-uses";
-import { excludes, neverGiven, writtenAt } from "./eliminate";
+import {
+  excludes,
+  type Hidden,
+  neverGiven,
+  surelyGiven,
+  writtenAt,
+} from "./eliminate";
 import { heldBy } from "./library";
 import { inPackages, TuneProject } from "./project";
 import type { Use } from "./scope";
@@ -78,9 +84,10 @@ export interface BesideWrite {
   token: string;
 }
 
-/** A place a use sets the property itself: the class the write would win over there, null where its class can't be read. */
+/** A place a use sets the property itself: the class the write would win over there, null where its class can't be read; and whether the two do meet there (`sure`), or only may, by a condition or an option the source leaves open. */
 export interface Elsewhere extends Untold {
   over: string | null;
+  sure: boolean;
 }
 
 /** How a class given elsewhere meets the one written over: after it in a list that merges, or joined with it. */
@@ -137,6 +144,8 @@ class Judge {
   readonly #gives: (name: string) => boolean;
   readonly #old: string;
   readonly #tw: Tailwind;
+  /** The first class the write may win over: said where none is found that it does. */
+  may: Elsewhere | null = null;
   /** The first place whose class can't be read: said where no use is found to lose its own. */
   untold: Untold | null = null;
 
@@ -170,13 +179,21 @@ class Judge {
     return null;
   }
 
-  /** The first class of `literals` the write would win over. */
-  over(literals: readonly Literal[], meets: Meets): Elsewhere | null {
-    for (const { file, line, tokens } of literals) {
+  /** The first class of `literals` the write wins over; one it only may, as its literal's own conditions say or as the class written over may not stand there (`stands` false), is kept as {@link may}. */
+  over(
+    literals: readonly Literal[],
+    meets: Meets,
+    stands: boolean
+  ): Elsewhere | null {
+    for (const literal of literals) {
+      const { file, line, tokens } = literal;
       const one = tokens.find(({ name }) => this.#wins(name, meets));
-      if (one) {
-        return { file, line, over: one.name };
+      const sure = stands && surelyGiven(literal);
+      const found = one && { file, line, over: one.name, sure };
+      if (found?.sure) {
+        return found;
       }
+      this.may ??= found ?? null;
     }
     return null;
   }
@@ -240,7 +257,8 @@ function aroundIt(
       one === literal ||
       excludes(one, literal) ||
       (within !== null && neverGiven(one));
-    const found = apart || !meets ? null : judge.over([one], meets);
+    const found =
+      apart || !meets ? null : judge.over([one], meets, surelyGiven(literal));
     if (found) {
       return { asks: [], found };
     }
@@ -486,16 +504,19 @@ const readCall = Effect.fnUntraced(function* (
   return had;
 });
 
-/** Whether an element standing where `on` does may have the class written over, `literal`: not where what a use on the way passes keeps it off (another size of a recipe). */
-const mayStandOn = Effect.fnUntraced(function* (
+/** Whether an element standing where `on` does has the class written over, `literal`: not (`no`) where what a use on the way passes keeps it off (another size of a recipe), and neither told (`unsure`) where the source leaves that open. */
+const standsOn = Effect.fnUntraced(function* (
   { code, path, uses }: Stand,
   literal: Literal
-): Effect.fn.Return<boolean, never, TuneProject> {
+): Effect.fn.Return<Hidden["applies"], never, TuneProject> {
   const givens = yield* readTag(code, path, uses);
   const holders = givens.flatMap(({ reach }) =>
     reach.literals.filter((one) => one.id === literal.id)
   );
-  return holders.length === 0 || !holders.every(neverGiven);
+  if (holders.some(surelyGiven)) {
+    return "yes";
+  }
+  return holders.length > 0 && holders.every(neverGiven) ? "no" : "unsure";
 });
 
 /** What one call of a component gives beside the class written over, on the elements that have it there. */
@@ -505,7 +526,7 @@ const atCall = Effect.fnUntraced(function* (
   literal: Literal,
   judge: Judge
 ): Effect.fn.Return<Found, never, TuneProject> {
-  const { untold } = judge;
+  const { may, untold } = judge;
   const at = { file: call.code.file, offset: call.path.at(-1)?.start ?? 0 };
   if (ask.on.uses.some((one) => isUse(one, at))) {
     // A component that draws itself: this use is read already.
@@ -513,10 +534,17 @@ const atCall = Effect.fnUntraced(function* (
   }
   const on = { ...ask.on, uses: [...ask.on.uses, at] };
   const round = yield* givenBy(call, { ...ask, on }, literal, judge);
-  const isMet = round.found !== null || judge.untold !== untold;
-  if (isMet && !(yield* mayStandOn(on, literal))) {
+  const isMet =
+    round.found !== null || judge.may !== may || judge.untold !== untold;
+  const stands = isMet ? yield* standsOn(on, literal) : "yes";
+  if (stands === "no") {
+    judge.may = may;
     judge.untold = untold;
     return { asks: [], found: null };
+  }
+  if (round.found && stands === "unsure") {
+    judge.may ??= { ...round.found, sure: false };
+    return { asks: round.asks, found: null };
   }
   return round;
 });
@@ -539,7 +567,7 @@ const givenBy = Effect.fnUntraced(function* (
     ...joined.map((reach) => ({ as: "joined" as const, reach })),
   ];
   for (const { as, reach } of reads) {
-    const found = judge.over(reach.literals, as);
+    const found = judge.over(reach.literals, as, true);
     if (found) {
       return { asks, found };
     }
@@ -732,7 +760,9 @@ const overriddenBy = Effect.fnUntraced(function* (
     }
     asks.push(...round.asks);
   }
-  return judge.untold && { ...judge.untold, over: null };
+  return (
+    judge.may ?? (judge.untold && { ...judge.untold, over: null, sure: false })
+  );
 });
 
 /**
@@ -768,7 +798,7 @@ export const overriddenElsewhere = Effect.fn("overriddenElsewhere")(function* (
           );
         }
       }
-      return { file: write.file, line: null, over: null };
+      return { file: write.file, line: null, over: null, sure: false };
     })
   );
 });

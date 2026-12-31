@@ -6915,7 +6915,8 @@ async function elsewhereIn(
     return at
       ? words.overridesAt(
           at.over,
-          `${fromRoot(host.root, at.file)}${at.line === null ? "" : `:${at.line}`}`
+          `${fromRoot(host.root, at.file)}${at.line === null ? "" : `:${at.line}`}`,
+          at.sure
         )
       : null;
   });
