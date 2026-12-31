@@ -20,7 +20,7 @@ import {
   specificityOf,
 } from "@cawco/core/specificity";
 import type { TuneCovers } from "@cawco/core/stage-tune";
-import { givesLonghand, longhandsOf } from "./shorthand";
+import { givesLonghand, longhandsOf, valueOn } from "./shorthand";
 import {
   classAs,
   ownVariablesIn,
@@ -178,7 +178,7 @@ class Standing {
     return won;
   }
 
-  /** The winner's declaration as text, the variables the list sets put in it; null where the list declares none. */
+  /** What `property` shows as text: what the winner's declaration gives it, the variables the list sets put in it, whichever name it is said by (a side of `p-6` is `py-6`'s); the declaration itself where that can't be read. Null where the list declares none. */
   text(property: string): string | null {
     const won = this.winner(property);
     if (!won) {
@@ -194,7 +194,11 @@ class Standing {
       }
       return ownVariablesIn(value, own);
     };
-    return `${won.property}: ${put(won.value, new Set([property]))}${won.important ? " !important" : ""}`;
+    const value = put(won.value, new Set([property]));
+    const given =
+      valueOn(won.property, value, property, this.#flow) ??
+      `${won.property}: ${value}`;
+    return `${given}${won.important ? " !important" : ""}`;
   }
 
   /** The classes what `property` shows comes from: its winner, and what sets each variable it reads. */

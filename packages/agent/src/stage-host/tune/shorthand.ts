@@ -749,6 +749,31 @@ function readValue(name: string, value: string, flow: Flow): ReadValue | null {
 }
 
 /**
+ * What a declaration a class prints, named `name` with value `value`, gives
+ * `longhand`, as it is written: all of it, or the component that gives that
+ * side; null where that can't be read. So `padding: 24px` and
+ * `padding-block: 24px` give one top. A theme's own value for a box's sides
+ * or corners (`var(--radius-lg)`) is one length, as each utility that takes
+ * it for fewer of them reads it.
+ */
+export function valueOn(
+  name: string,
+  value: string,
+  longhand: string,
+  flow: Flow
+): string | null {
+  const [only, more] = longhandsOf(name, flow);
+  const isWhole = only === longhand && more === undefined;
+  const kind = GRAMMARS[name]?.kind;
+  return isWhole ||
+    ((kind === "sides" || kind === "radius") && isSubstituted(value))
+    ? value.trim()
+    : (readValue(name, value, flow)?.components.find(({ longhands }) =>
+        longhands.includes(longhand)
+      )?.text ?? null);
+}
+
+/**
  * Where a write of exactly `offered` longhands goes in a declaration named
  * `name` whose value is `value`: the whole value where the declaration
  * sets those longhands and no other, else the one component that gives
