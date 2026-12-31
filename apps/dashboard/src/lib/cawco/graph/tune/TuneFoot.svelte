@@ -51,7 +51,7 @@
 {#if waiting || said.length > 0}
   <Unfold
     ><footer
-      class="flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items"
+      class="@container/foot flex min-w-0 flex-wrap items-center justify-between gap-x-items gap-y-items border-t border-ui pt-items pb-inside"
       data-slot="tune-foot"
     >
       {#if waiting}
@@ -87,16 +87,21 @@
           {/if}
         </div>
         <div class="flex flex-none items-center gap-inside">
+          <!-- Its glyph and its words, as the Controls face draws it; on a face too narrow for them the glyph alone, named by its tooltip. -->
           <Tip label={tuneFaceWords.resetAll}>
             {#snippet children(tip)}
               <Button
                 {...tip}
                 aria-label={tuneFaceWords.resetAll}
-                icon={IconReset}
                 onclick={onresetall}
-                size="icon-sm"
+                size="sm"
                 variant="ghost"
-              />
+              >
+                <IconReset />
+                <span class="hidden @min-[18rem]/foot:block"
+                  >{tuneFaceWords.resetAll}</span
+                >
+              </Button>
             {/snippet}
           </Tip>
           <Button

@@ -593,10 +593,15 @@ export const tuneFaceWords = {
   /** This line, with how many elements the waiting changes move in the element's frame. */
   thisLineCount: (count: number) =>
     `This line, ${count} ${count === 1 ? "element" : "elements"}`,
+  /** Beside This line: how many elements of this page the waiting changes move. */
+  thisLineHere: (count: number) => `${count} here`,
   everyUse: "Every use",
   /** Every use, with how many files use what the waiting changes write. */
   everyUseCount: (files: number) =>
     `Every use, ${files} ${files === 1 ? "file" : "files"}`,
+  /** Beside Every use: how many files use what the waiting changes write. */
+  everyUseFiles: (files: number) =>
+    `${files} ${files === 1 ? "file" : "files"}`,
   /** The files beyond the drawing Every use moves: the first few by name. */
   beyond: (names: string[], rest: number) =>
     rest > 0 ? `Also ${names.join(", ")} +${rest}` : `Also ${names.join(", ")}`,

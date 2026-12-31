@@ -118,8 +118,9 @@
           />
         </header>
 
+        <!-- The last row's whole shadow stands in its room, a step past `groups`. -->
         <div
-          class="-mx-items -mb-items min-h-0 flex-1 overflow-x-clip overflow-y-auto fold-room-groups border-t border-ui px-items pt-items"
+          class="-mx-items -mb-items min-h-0 flex-1 overflow-x-clip overflow-y-auto fold-room-5 border-t border-ui px-items pt-items"
         >
           <TuneInspector {session} />
         </div>

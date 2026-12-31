@@ -3,8 +3,8 @@
    * What a change moves, chosen at the top of Tune's inspector as one full-width
    * segmented control: This line (what this source line draws) or Every use (every
    * file using the shared declaration). While a change waits, each says what it
-   * moves: This line its elements in the frame once the page has counted them,
-   * Every use its files, with those beyond the drawing listed quietly underneath,
+   * moves, with its unit: This line its elements in the frame once the page has
+   * counted them ("6 here"), Every use its files ("1 file"), with those beyond the drawing listed quietly underneath,
    * and why no count can be made where one can't.
    */
   import type { TuneScope } from "@cawco/core/stage-tune";
@@ -46,7 +46,7 @@
   });
 </script>
 
-{#snippet counted(name: string, count: number | null)}
+{#snippet counted(name: string, count: string | null)}
   <!-- The name and its count on one baseline. -->
   <span class="flex min-w-0 items-baseline gap-x-items">
     <span class="truncate">{name}</span>
@@ -73,22 +73,28 @@
         ? tuneFaceWords.thisLine
         : tuneFaceWords.thisLineCount(moves)}
       class="flex-1"
-      compact
       disabled={!line}
+      fit
       value="line"
     >
-      {@render counted(tuneFaceWords.thisLine, moves)}
+      {@render counted(
+        tuneFaceWords.thisLine,
+        moves === null ? null : tuneFaceWords.thisLineHere(moves)
+      )}
     </ToggleGroup.Item>
     <ToggleGroup.Item
       aria-label={files > 0
         ? tuneFaceWords.everyUseCount(files)
         : tuneFaceWords.everyUse}
       class="flex-1"
-      compact
       disabled={!every}
+      fit
       value="every"
     >
-      {@render counted(tuneFaceWords.everyUse, files > 0 ? files : null)}
+      {@render counted(
+        tuneFaceWords.everyUse,
+        files > 0 ? tuneFaceWords.everyUseFiles(files) : null
+      )}
     </ToggleGroup.Item>
   </ToggleGroup.Root>
   {#if beyond}

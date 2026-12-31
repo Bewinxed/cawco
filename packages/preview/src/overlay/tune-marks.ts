@@ -389,7 +389,7 @@ const STYLE = `
 
   .tag {
     position:fixed; top:0; left:0; box-sizing:border-box; pointer-events:none;
-    display:flex; align-items:center; gap:var(--spacing-inside);
+    display:flex; align-items:center; gap:var(--spacing-items);
     max-width:min(calc(var(--cawco-rem) * 22), calc(100vw - 24px)); padding:3px 9px;
     border-radius:var(--radius-pill); font:var(--tune-type-meta); white-space:nowrap;
     translate:0 -100%;
@@ -1720,9 +1720,12 @@ export function tuneMarks(
   const tag = div("tag glass");
   const tagName = document.createElement("span");
   tagName.className = "name";
+  // What a held handle turns, and its value or what the change moves: each its own element, set apart by the tag's gap.
+  const tagField = document.createElement("span");
+  tagField.className = "said";
   const tagSaid = document.createElement("span");
   tagSaid.className = "said";
-  tag.append(tagName, tagSaid);
+  tag.append(tagName, tagField, tagSaid);
 
   const pill = div("pill");
 
@@ -2068,10 +2071,7 @@ export function tuneMarks(
     button.dataset.reveal = String(revealed);
     button.setAttribute(
       "aria-label",
-      tuneWords.grip(
-        tuneWords.grips[meta.grip],
-        info.said.replaceAll(" · ", ", ")
-      )
+      tuneWords.grip(tuneWords.grips[meta.grip], info.said)
     );
   };
 
@@ -2565,11 +2565,12 @@ export function tuneMarks(
     showEdge();
     tagName.textContent = one.name;
     const activeInfo = held ? one.grips[held.grip] : null;
-    const said = activeInfo
-      ? `${SHORT_TITLE[held?.grip ?? "across"]} · ${activeInfo.said}`
-      : one.tag;
-    tagSaid.textContent = said ? `· ${said}` : "";
-    tagSaid.toggleAttribute("data-active", Boolean(held));
+    tagField.textContent = held ? SHORT_TITLE[held.grip] : "";
+    tagSaid.textContent = activeInfo ? activeInfo.said : one.tag;
+    for (const part of [tagField, tagSaid]) {
+      part.hidden = part.textContent === "";
+      part.toggleAttribute("data-active", held !== null);
+    }
     placeHandles(one, rect, pad, scale, radPx);
     while (reachLayer.childElementCount < otherRects.length) {
       reachLayer.append(div("box reach"));

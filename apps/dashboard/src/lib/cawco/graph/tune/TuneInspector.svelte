@@ -31,7 +31,8 @@
 
   let { session }: { session: TuneSession } = $props();
 
-  const COLUMNS = "calc(var(--spacing) * 14) minmax(0, 1fr) auto";
+  /** The names, each with the mark that can stand after it ("Outline" and a glyph); the values; Remove. */
+  const COLUMNS = "calc(var(--spacing) * 15) minmax(0, 1fr) auto";
   const FILE_DIR = /^.*\//u;
   const words = tuneFaceWords;
 
@@ -245,6 +246,15 @@
   </div>
 {/snippet}
 
+{#snippet rowName(name: string, ink: string)}
+  <span
+    class={[
+      "flex-none type-meta font-medium select-none transition duration-(--duration-slow) ease-out",
+      ink,
+    ]}>{name}</span
+  >
+{/snippet}
+
 {#snippet rowLabel(
   name: string,
   changed: boolean,
@@ -252,42 +262,44 @@
   onreset: () => void,
   pending = false
 )}
-  <div class="col-start-1 flex h-row-compact min-w-0 items-center gap-inside">
-    {#if pending}
-      <Tip label={words.withAgent}>
-        {#snippet children(tip)}
-          <span {...tip} class="flex flex-none" role="status">
-            <Spinner aria-label={words.withAgent} tone="muted" />
-          </span>
-        {/snippet}
-      </Tip>
-    {:else if changed}
+  <!-- Every name starts on the face's edge: a changed one's dot hangs in the
+       room before it, and what acts on the value (its way back, the agent's
+       wait) follows the name. -->
+  <div class="col-start-1 flex h-row-compact items-center gap-inside">
+    {#if changed && !pending}
       <Tip label={graphWords.dials.resetTo(was)}>
         {#snippet children(tip)}
           <button
             {...tip}
             aria-label={graphWords.dials.resetSaid(name, was)}
-            class="focus-inset group/reset flex size-icon-16 flex-none cursor-pointer items-center justify-center rounded-xs text-accent transition duration-(--duration-slow) ease-out"
+            class="focus-inset group/reset relative flex h-full flex-none cursor-pointer items-center gap-inside rounded-xs text-accent"
             onclick={onreset}
             type="button"
           >
             <span
               aria-hidden="true"
-              class="size-1 rounded-pill bg-accent group-focus-visible/reset:hidden group-hover/row:hidden"
-            ></span>
+              class="absolute inset-y-0 end-full flex w-items items-center justify-center"
+              ><span class="size-1 rounded-pill bg-accent"></span></span
+            >
+            {@render rowName(name, "text-accent")}
             <IconReset
-              class="hidden size-icon-16 group-focus-visible/reset:block group-hover/row:block"
+              class="size-icon-16 flex-none opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-visible/reset:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
             />
           </button>
         {/snippet}
       </Tip>
+    {:else}
+      {@render rowName(name, changed ? "text-accent" : "text-tx-2")}
+      {#if pending}
+        <Tip label={words.withAgent}>
+          {#snippet children(tip)}
+            <span {...tip} class="flex flex-none" role="status">
+              <Spinner aria-label={words.withAgent} tone="muted" />
+            </span>
+          {/snippet}
+        </Tip>
+      {/if}
     {/if}
-    <span
-      class={[
-        "min-w-0 truncate type-meta font-medium select-none transition duration-(--duration-slow) ease-out",
-        changed ? "text-accent" : "text-tx-2",
-      ]}>{name}</span
-    >
   </div>
 {/snippet}
 
