@@ -598,6 +598,9 @@ function onlyNames(
     case "FunctionDeclaration":
     case "FunctionExpression":
       return true;
+    case "VariableDeclarator":
+      // `const Button = forwardRef(…)`.
+      return nodeAt(parent, "id") === node;
     case "MemberExpression":
     case "Property":
       // `Button.displayName`, and a key of that name.

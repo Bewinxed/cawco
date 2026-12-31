@@ -1062,6 +1062,31 @@ function printedRule(
   return written;
 }
 
+/** The rule `asked` names, where a write of it goes: the sheet's own or one of a file it imports, and in a file the project generates the source it comes from. Null where none is found. */
+function writableRule(
+  ctx: Ctx,
+  asked: Asked,
+  {
+    block,
+    built,
+    file,
+    pin,
+  }: {
+    block: RegExpMatchArray | null;
+    built: Built | null;
+    file: string;
+    pin: string;
+  }
+): ReturnType<typeof unbuiltAll> {
+  if (built?.source === null) {
+    return printedRule(ctx, asked, { built, file, pin });
+  }
+  const found = block
+    ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
+    : [sheetRule(ctx, ctx.css, file, asked)].filter((one) => one !== null);
+  return unbuiltAll(ctx, found, pin);
+}
+
 /** A link set by a rule written in a file: its declaration found in the file its sheet names (a component's style block, or a stylesheet and every file it imports). */
 function ruleSetter(
   ctx: Ctx,
@@ -1094,19 +1119,12 @@ function ruleSetter(
     );
   }
   const sheetBuilt = builtFile(ctx, file);
-  const writable =
-    sheetBuilt?.source === null
-      ? printedRule(ctx, asked, { built: sheetBuilt, file, pin })
-      : unbuiltAll(
-          ctx,
-          // The sheet's own rule, or one of a file it imports; in a file the project generates, the source declaration it copies.
-          block
-            ? styleBlockRules(ctx, ctx.css, file, Number(block[1] ?? 0), asked)
-            : [sheetRule(ctx, ctx.css, file, asked)].filter(
-                (one) => one !== null
-              ),
-          pin
-        );
+  const writable = writableRule(ctx, asked, {
+    block,
+    built: sheetBuilt,
+    file,
+    pin,
+  });
   if (writable) {
     const { also, built, found } = writable;
     // Several rules of one style block alike (its selector written twice): each a place he picks among.

@@ -98,6 +98,8 @@ const COMMENTS = new Set(["CommentBlock", "CommentLine", "Block", "Line"]);
 const STRINGS = new Set(["Literal", "StringLiteral"]);
 const QUOTES = new Set(['"', "'"]);
 const IMPORTANT_TAIL = /\s*!\s*important\s*$/iu;
+/** The keys a recipe takes one more class by (`looks.item({ class: "px-4" })`), which name no class themselves. */
+const CLASS_KEYS = new Set(["class", "className"]);
 /** The fields of a node that say something where they hold no node: its name, its value, how it is written. */
 const SAYING = [
   "name",
@@ -264,6 +266,9 @@ class Reading {
         typeof read === "string" ? read : null
       ),
     });
+    if (isKey && CLASS_KEYS.has(String(node.name ?? node.value))) {
+      return this.#plain(node, up);
+    }
     if (STRINGS.has(type) && typeof node.value === "string") {
       const isQuoted = QUOTES.has(this.#text[start] ?? "");
       return holding(
