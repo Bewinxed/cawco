@@ -90,6 +90,13 @@ export interface TemplateProps {
   objects: { excluded: string[]; name: string }[];
 }
 
+/** What a component's tag in a Vue template gives it, each prop by the name its component declares it by: those written as text with it (`fixed`), and whether it may give any besides (`v-bind="x"`). */
+export interface TagGives {
+  fixed: Readonly<Record<string, string>>;
+  names: readonly string[];
+  open: boolean;
+}
+
 /** Where tracing reaches files and the project's resolver. */
 export interface Reader {
   read: (file: string) => Code;

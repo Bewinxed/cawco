@@ -199,6 +199,7 @@ import {
   meantRung,
   nameOf,
   pickRung,
+  placesAsked,
   placesDrawn,
   placesDue,
   placesOf,
@@ -980,6 +981,14 @@ function resolvedSteps(
 const placeSaid = (place: TuneStamp): string =>
   place.line > 0 ? `${place.file}:${place.line}` : place.file;
 
+/** A file's own name, without its extension. */
+const FILE_BASE = /([^/\\]+?)(?:\.\w+)?$/u;
+/** A component's use as a person reads it: its name and its place, or, of a Vue one no tag is told for (tune-choose.ts `vueCallOf`), the file it is in. */
+const useSaid = (call: TuneCall, root: string): string =>
+  call.line > 0
+    ? `${call.component} at ${placeSaid(call)}`
+    : `${call.component.match(FILE_BASE)?.[1] ?? call.component} in ${fileFrom(call.file, root)}`;
+
 /** A stamp's key with its file from the toolchain root, as the host names it. */
 const keyOf = (stamp: TuneStamp, root: string): string =>
   stampKey({ ...stamp, file: fileFrom(stamp.file, root) });
@@ -1035,7 +1044,6 @@ class LineKeys {
   private wraps: ReadonlySet<string> | null = null;
   private used: {
     all: readonly string[];
-    bare: ReadonlyMap<string, string>;
     unsaid: ReturnType<typeof callsPast>["unsaid"];
   } | null = null;
 
@@ -1057,18 +1065,12 @@ class LineKeys {
   /** Its use sites, read as first asked: a line's reach needs none, and they are its chain of components up to the page's. */
   private uses() {
     if (!this.used) {
-      const bare = new Map<string, string>();
       const all = [...(this.own === null ? [] : [this.own]), ...this.places];
       const { calls, unsaid } = callsPast(this.at);
       for (const call of [...callsOf(this.at), ...calls]) {
-        const key = callKey(call, this.root);
-        all.push(key);
-        const file = fileFrom(call.file, this.root);
-        if (call.line === 0 && !bare.has(file)) {
-          bare.set(file, key);
-        }
+        all.push(callKey(call, this.root));
       }
-      this.used = { all, bare, unsaid };
+      this.used = { all, unsaid };
     }
     return this.used;
   }
@@ -1110,11 +1112,6 @@ class LineKeys {
   get unsaid(): ReturnType<typeof callsPast>["unsaid"] {
     return this.uses().unsaid;
   }
-
-  /** The key of its first use site in `file` with no line (a Vue one, {@link callKey}). */
-  bareIn(file: string): string | undefined {
-    return this.uses().bare.get(file);
-  }
 }
 /** A selector's elements by the line Svelte says each is written on, and those it says nothing of (a page another framework drew, an element a script made). */
 interface Lined {
@@ -1147,23 +1144,12 @@ const lineKeysAt = (at: Element, root: string): LineKeys => {
   return keys;
 };
 
-/**
- * Whether `keys` (an element's place and use sites, {@link callKey}) hold a
- * reach's place: its own key, or, where the chosen element's Vue use site
- * in that file has no line, that use site's (the host placed it there).
- */
+/** Whether `keys` (an element's place and use sites, {@link callKey}) hold a reach's place. */
 const holdsPlace = (
   keys: readonly string[],
-  one: { el: Element; root: string },
+  { root }: { root: string },
   place: TuneStamp
-): boolean => {
-  const { file, key } = placeKeyOf(place, one.root);
-  if (keys.includes(key)) {
-    return true;
-  }
-  const vue = lineKeysAt(one.el, one.root).bareIn(file);
-  return vue !== undefined && keys.includes(vue);
-};
+): boolean => keys.includes(placeKeyOf(place, root).key);
 
 /** The use site of the chosen element's at `place`, with the component used there and the one that uses it (`by`); undefined for a place that is none of its own. */
 const useAt = (
@@ -1209,23 +1195,28 @@ const mayBeWrappedIn = (
     lineKeysAt(at, root).mayBeWrappedAt(placeKeyOf(place, root).key)
   );
 
-/** Whether `at` stands drawn from the use site at `place`: one of its own use sites', or, where the chosen element's Vue use site in that file has no line, that one, by its file and its component's (another component used there draws none of it). Null where it stands in the component used there, by the one that uses it there, and nothing says at which of that one's places. */
+/** Whether `at` stands drawn from the use site at `place`: one of its own use sites'. Null where it stands in the component used there, by the one that uses it there, and nothing says at which of that one's places. */
 const drawnAtUse = (
   at: Element,
   one: { el: Element; root: string },
   place: TuneStamp
 ): boolean | null => {
   const keys = lineKeysAt(at, one.root);
-  const { file, key } = placeKeyOf(place, one.root);
-  const vue = lineKeysAt(one.el, one.root).bareIn(file);
-  if (keys.usedAt(key) || (vue !== undefined && keys.usedAt(vue))) {
+  if (keys.usedAt(placeKeyOf(place, one.root).key)) {
     return true;
   }
   const { unsaid } = keys;
   const used = unsaid.length > 0 ? useAt(one, place) : undefined;
   return used &&
     unsaid.some(
-      ({ by, component }) => component === used.call.component && by === used.by
+      ({ among, by, component }) =>
+        component === used.call.component &&
+        by === used.by &&
+        (!among ||
+          among.some(
+            (each) =>
+              placeKeyOf(each, one.root).key === placeKeyOf(place, one.root).key
+          ))
     )
     ? null
     : false;
@@ -1390,6 +1381,36 @@ const takesRendered = (
   return takes || null;
 };
 
+/** Whether `at`, which another file writes, takes a shared binding's class as what a component used at one of its places draws as its own root ({@link isRootAt}). Null where that is so and it carries it not, though the write adds a class of its own: the literal may not be on it, or a merge have dropped it. */
+const takesAtRoot = (
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "stamps" }>,
+  at: Element
+): boolean | null => {
+  const carries = [reach.token, ...reach.signature].every((name) =>
+    at.classList.contains(name)
+  );
+  return (carries || reach.added !== undefined) &&
+    reach.stamps.some((place) => isRootAt(at, one, place))
+    ? carries || null
+    : false;
+};
+
+/** Whether `at` takes a shared binding's class: standing at one of its places, by a snippet or as its component's root there. One its classes can't tell (null) stays so: the host is asked of it. */
+const takesShared = (
+  one: { el: Element; root: string },
+  reach: Extract<TuneReachRule, { kind: "stamps" }>,
+  at: Element
+): boolean | null => {
+  for (const takes of [atStamps, takesRendered, takesAtRoot]) {
+    const told = takes(one, reach, at);
+    if (told !== false) {
+      return told;
+    }
+  }
+  return false;
+};
+
 /** Whether `at` stands inside one of `on`, those that have the literal, drawn from a place it is drawn from: a place's use, or its snippet, gives its literal to one element, so what that one holds has none of its own. Never so of one whose own line reads the literal. */
 function insideTaker(
   at: Element,
@@ -1421,15 +1442,11 @@ function insideTaker(
 /** Whether `at`, which another file writes, is what the component used at `place` draws as its own root ({@link vueRootOf}): the class that use is given falls on it. */
 const isRootAt = (
   at: Element,
-  one: { el: Element; root: string },
+  { root }: { root: string },
   place: TuneStamp
 ): boolean => {
-  const { file } = placeKeyOf(place, one.root);
-  const use = lineKeysAt(one.el, one.root).bareIn(file);
-  return (
-    use !== undefined &&
-    vueRootOf(at).some((call) => callKey(call, one.root) === use)
-  );
+  const { key } = placeKeyOf(place, root);
+  return vueRootOf(at).some((call) => callKey(call, root) === key);
 };
 
 /** Whether `at` is drawn at a call reach's line, from its use site; null where the use site it is drawn from isn't known ({@link drawnAtUse}). */
@@ -2707,7 +2724,7 @@ function pageBrief(
       ? callsOf(one.anchor)
           .filter((call) => !call.file.includes("/node_modules/"))
           .slice(0, USES_SAID)
-          .map((call) => `${call.component} at ${placeSaid(call)}`)
+          .map((call) => useSaid(call, one.root))
       : [],
     property: part.property,
     value: part.value,
@@ -3810,12 +3827,12 @@ const undecidedOn = (
   ]);
 
 /** Where the first of `els` that has a line in the project is used, or, used by no component, written; null for none. */
-function usedAt(els: readonly Element[]): string | null {
+function usedAt(els: readonly Element[], root: string): string | null {
   for (const el of els) {
     const use = callsOf(el).find(({ file }) => !inPackage(file));
     const own = stampOf(el);
     if (use) {
-      return `${use.component} at ${placeSaid(use)}`;
+      return useSaid(use, root);
     }
     if (own) {
       return `<${el.localName}> at ${placeSaid(own)}`;
@@ -3825,7 +3842,10 @@ function usedAt(els: readonly Element[]): string | null {
 }
 
 /** Why whether a change wins on every element it lands on can't be told: on the chosen one (`own`) first, else on the others, over what sets the value there. */
-function doubtWords(doubts: ReadonlyMap<Element, Doubt>, own: Element): string {
+function doubtWords(
+  doubts: ReadonlyMap<Element, Doubt>,
+  { el: own, root }: Pick<Chosen, "el" | "root">
+): string {
   const chosen = doubts.get(own);
   const said = chosen ? [chosen] : [...doubts.values()];
   const others = chosen ? 0 : said.length;
@@ -3835,7 +3855,7 @@ function doubtWords(doubts: ReadonlyMap<Element, Doubt>, own: Element): string {
   if (over.length === 0) {
     return chosen
       ? words.unproven
-      : words.takesUntold(others, usedAt([...doubts.keys()]));
+      : words.takesUntold(others, usedAt([...doubts.keys()], root));
   }
   return said.every(({ steps }) => steps)
     ? words.losesAtSteps(over, others)
@@ -6163,11 +6183,8 @@ export function startTune(deps: TuneDeps) {
       }
       case "call":
         return atCall(one, reach, at);
-      case "stamps": {
-        // One its classes can't tell (null) stays so: the host is asked of it.
-        const told = atStamps(one, reach, at);
-        return told === false ? takesRendered(one, reach, at) : told;
-      }
+      case "stamps":
+        return takesShared(one, reach, at);
       case "rule": {
         return bodiesIn(one, part, reach, link).all.some(({ declaration }) =>
           stands(at, declaration.entry)
@@ -6898,14 +6915,14 @@ export function startTune(deps: TuneDeps) {
    * element's own place is its stamp's; its use sites are its fibers'.
    */
   const fiberPlaces = async (one: Chosen): Promise<void> => {
-    // A page React didn't draw has no place to read: the chosen element says which the page is.
-    if (!(reactDrew(one.el) || (one.anchor && reactDrew(one.anchor)))) {
+    // A page whose own elements keep their places has none to read: the chosen element says which the page is.
+    if (!(placesAsked(one.el) || (one.anchor && placesAsked(one.anchor)))) {
       return;
     }
     const els = new Set<Element>();
     for (const [selector, uses] of lineSelectorsOf(one)) {
       for (const el of queried(selector)) {
-        if (reactDrew(el) && (uses || stampOf(el) === null)) {
+        if (placesAsked(el) && (uses || stampOf(el) === null)) {
           els.add(el);
         }
       }
@@ -7657,7 +7674,7 @@ export function startTune(deps: TuneDeps) {
       beaten: gate.beaten ?? null,
       doubts: gate.doubts,
       falls: gate.untold + falls,
-      own: one.el,
+      one,
       overrides: gate.overrides,
       taking,
       unread,
@@ -7895,8 +7912,15 @@ export function startTune(deps: TuneDeps) {
     one: Chosen,
     plan: string,
     els: readonly Element[],
-    use: Extract<TuneReachRule, { kind: "call" }> | null
+    {
+      rules,
+      use,
+    }: {
+      rules: readonly TuneReachRule[];
+      use: Extract<TuneReachRule, { kind: "call" }> | null;
+    }
   ): Promise<Map<Element, boolean | "hides" | null>> => {
+    const shared = rules.filter((rule) => rule.kind === "stamps");
     const call = use ? useAt(one, use.call)?.call : undefined;
     const on = new Set(
       call ? els.filter((el) => drawnAtUse(el, one, call) === null) : []
@@ -7908,7 +7932,12 @@ export function startTune(deps: TuneDeps) {
         if (use && takes === false && isRootAt(el, one, use.call)) {
           return [el, true] as const;
         }
-        return [el, on.has(el) && takes !== false ? null : takes] as const;
+        // Its own line has nothing to do with what falls on it there.
+        const isUntold =
+          takes === false
+            ? shared.some((rule) => takesAtRoot(one, rule, el) === null)
+            : on.has(el);
+        return [el, isUntold ? null : takes] as const;
       })
     );
   };
@@ -8002,7 +8031,10 @@ export function startTune(deps: TuneDeps) {
     if (written === undefined || others.length + doubted.length === 0) {
       return { falls: 0, plan: { may, reach } };
     }
-    const told = await toldTakers(one, written, [...others, ...doubted], use);
+    const told = await toldTakers(one, written, [...others, ...doubted], {
+      rules,
+      use,
+    });
     const passed = new Set(doubted.filter((el) => told.get(el) === false));
     const left = others.filter((el) => told.get(el) === null);
     const unplaced = left.filter((el) =>
@@ -8134,7 +8166,7 @@ export function startTune(deps: TuneDeps) {
     beaten: string | null;
     doubts: ReadonlyMap<Element, Doubt>;
     falls: number;
-    own: Element;
+    one: Chosen;
     overrides: ReadonlyMap<Element, string>;
     taking: readonly Element[];
     unread: number;
@@ -8149,7 +8181,7 @@ export function startTune(deps: TuneDeps) {
       return beatenBy(not.beaten);
     }
     if (not.doubts.size > 0) {
-      return doubtWords(not.doubts, not.own);
+      return doubtWords(not.doubts, not.one);
     }
     if (not.overrides.size > 0) {
       return words.overridesOwn(
@@ -8158,7 +8190,7 @@ export function startTune(deps: TuneDeps) {
       );
     }
     return not.taking.length > 0
-      ? words.takesUntold(not.taking.length, usedAt(not.taking))
+      ? words.takesUntold(not.taking.length, usedAt(not.taking, not.one.root))
       : null;
   };
 

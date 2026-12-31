@@ -43,6 +43,7 @@ import {
   nodeAt,
   nodesAt,
   scriptProgram,
+  type TagGives,
   type TemplateProps,
 } from "./source";
 
@@ -307,6 +308,44 @@ function attributesOf(reading: Reading, element: VueNode): Node[] {
   return out;
 }
 
+/** Attributes that give a component no prop: Vue's own. */
+const OWN_ATTRIBUTES = new Set(["is", "key", "ref"]);
+
+/** The prop a directive gives a component, as it declares it: a bind's, a model's. Null for one whose name the template works out, or that gives a whole object's; undefined for any other directive. */
+function boundTo({ arg, name }: VueDirective): string | null | undefined {
+  switch (name) {
+    case "bind":
+      return arg && arg.isStatic !== false ? camelised(arg.content) : null;
+    case "model":
+      return arg ? camelised(arg.content) : "modelValue";
+    default:
+      return;
+  }
+}
+
+/** What a component's tag gives it ({@link TagGives}); its handlers aside, which every component takes. */
+function givesOf({ props = [] }: VueNode): TagGives {
+  const texts = props.flatMap((one): [string, string][] =>
+    one.type === VUE_ATTRIBUTE && !OWN_ATTRIBUTES.has(one.name)
+      ? [[camelised(one.name), one.value?.content ?? ""]]
+      : []
+  );
+  const bound = props.map((one) =>
+    one.type === VUE_DIRECTIVE ? boundTo(one) : undefined
+  );
+  const names = bound.flatMap((one) =>
+    typeof one === "string" && !OWN_ATTRIBUTES.has(one) ? [one] : []
+  );
+  return {
+    // One given both ways is what the two make together, and a style is handed on as an object.
+    fixed: Object.fromEntries(
+      texts.filter(([name]) => name !== "style" && !names.includes(name))
+    ),
+    names: [...new Set([...texts.map(([name]) => name), ...names])],
+    open: bound.includes(null),
+  };
+}
+
 /** A directive of `element` by name (`for`, `slot`). */
 const directiveNamed = (
   element: VueNode,
@@ -393,6 +432,7 @@ function elementNode(reading: Reading, element: VueNode): Node {
       ...(resolves && resolves !== tag ? { resolves } : {}),
       ...span,
       attributes: attributesOf(reading, element),
+      gives: givesOf(element),
       fragment: { nodes },
     };
   }

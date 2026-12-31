@@ -439,14 +439,25 @@ const MADE_AS = { name: string(), tag: nullable(string()) };
  * asked by the component that made it, by its use sites (`calls`, innermost
  * first), or, where a callback did, by the call it was handed to (`at`).
  * React keeps no stack of what it makes past 10,000 elements in a second:
- * asked by the tag the same component hands it on with (`within`). The
- * answer is the trace's `unlined`, and nothing else is traced: the place of
- * its tag, or a package's file at line 0 where that made it.
+ * asked by the tag the same component hands it on with (`within`). Vue
+ * keeps no place of a component's use at all: asked by the file whose
+ * template writes it and what its tag gives (`use`). The answer is the
+ * trace's `unlined`, and nothing else is traced: the place of its tag, or a
+ * package's file at line 0 where that made it.
  */
 const UNLINED = object({
   at: nullable(STAMP),
   calls: array(CALL),
   ...MADE_AS,
+  /** A Vue component's use: its own file, or its name where a library's, and in `file` the names of the props its tag gives, with those it gives as text (`fixed`, absent where which are text isn't told). */
+  use: optional(
+    object({
+      component: string(),
+      file: string(),
+      fixed: optional(record(string(), string())),
+      props: array(string()),
+    })
+  ),
   /** The tag at `place` that was given it, by `prop` (`children` for what stands inside the tag): whole, or as the one at `index` of the `size` the tag lists there; `listed` where a list given there holds it. */
   within: optional(
     object({
@@ -1065,8 +1076,8 @@ const TRACED = object({
   elsewhere: optional(array(nullable(string()))),
   /** By the sheet the page names each by, the CSS Modules among its rules: each class it serves, and the one its file writes. */
   modules: optional(record(string(), record(string(), string()))),
-  /** For an ask of `unlined`: where each of its elements is written; null for one no tag alone can be. */
-  unlined: optional(array(nullable(STAMP))),
+  /** For an ask of `unlined`: where each of its elements is written; each tag a Vue component's use may be, where several give what it is given; null for one no tag is told for. */
+  unlined: optional(array(nullable(union([STAMP, array(STAMP)])))),
   /** What a trace's answer is of: the texts it read, and the element's own place as the host found it, in the file that writes it (agent svelte-place.ts). */
   read: optional(object({ stamp: STAMP, texts: TEXTS })),
   /**

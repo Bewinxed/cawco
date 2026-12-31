@@ -297,6 +297,9 @@ export const tuneWords = {
   /** A rule written the same in several of the project's stylesheets: which the page serves isn't known. */
   severalRules: (selector: string, count: number) =>
     `${quoted(selector)} is written in ${count} of the project's stylesheets, and the page doesn't say which it serves.`,
+  /** A class that comes from where a Vue component is used, by one of several tags alike, or one the file writes no more. */
+  useUntold: (component: string, file: string) =>
+    `Its class comes from a <${component}> in ${file}, and Vue doesn't say which.`,
   /** One use of a component whose call site can't be found. */
   noCallSite: (component: string) =>
     `Can't find this use of ${component} in its file.`,

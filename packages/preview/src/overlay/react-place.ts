@@ -66,6 +66,8 @@
  * the tag opening there before anything writes at it (stage-host
  * place-confirm.ts).
  */
+
+import type { TuneUnlined } from "@cawco/core/stage-tune";
 import {
   formatOwnerStack,
   getSourceFromSourceMap,
@@ -466,28 +468,19 @@ const returnedIt = (stack: unknown): boolean =>
   RENDERED.test(stackText(stack)) &&
   creationFrame(stack) === null;
 
-/** What a tag was given an element by, as React keeps it: a prop's whole value (`index` null), or the one at `index` of the `size` its code lists there; `listed` where a list given there holds it. */
-interface Handed {
-  index: number | null;
-  listed: boolean;
-  prop: string;
-  size: number | null;
-}
+/** What a tag was given an element by, as React keeps it (core `TuneUnlined` `within`). */
+type Handed = Pick<
+  NonNullable<TuneUnlined["within"]>,
+  "index" | "listed" | "prop" | "size"
+>;
 /** What an element was made as: a host element's tag, or a component's name (`tag` null). */
-interface MadeAs {
-  name: string;
-  tag: string | null;
-}
-/** An element or a component's use with no line kept, as the host is asked where it is written (core stage-tune `TuneUnlined`): by the use sites of the component that made it, by the call whose callback did, or by the tag of the same component's that was given it. */
-interface Unlined extends MadeAs {
-  at: ReactPlace | null;
-  calls: ReactUse[];
-  within?: Handed & MadeAs & { place: ReactPlace };
-}
-/** Where each of some is written; null for one that can't be told. */
+type MadeAs = Pick<TuneUnlined, "name" | "tag">;
+/** An element or a component's use with no line kept, as the host is asked where it is written (core stage-tune `TuneUnlined`): by the use sites of the component that made it, by the call whose callback did, or by the tag of the same component's that was given it; a Vue component's, by what its use gives it. */
+export type Unlined = Omit<TuneUnlined, "calls"> & { calls: ReactUse[] };
+/** Where each of some is written, or each place it may be; null for one that can't be told. */
 export type AskUnlined = (
   asked: readonly Unlined[]
-) => Promise<readonly (ReactPlace | null)[]>;
+) => Promise<readonly (ReactPlace | readonly ReactPlace[] | null)[]>;
 
 /**
  * The base a Vite dev server serves the project under (`base`, `/` by
@@ -755,11 +748,14 @@ const fromNext = (frame: Frame): Promise<Placed> =>
     asking.push({ frame, done });
   });
 
+/** Where an unlined element is written, as the host answers. */
+type Answered = ReactPlace | readonly ReactPlace[] | null;
+
 /** Asks for unlined elements, those of one task together. */
 function unlinedTogether(
   ask: () => AskUnlined | null
-): (one: Unlined) => Promise<Placed> {
-  let waiting: { done: (place: Placed) => void; one: Unlined }[] = [];
+): (one: Unlined) => Promise<Answered> {
+  let waiting: { done: (place: Answered) => void; one: Unlined }[] = [];
   const send = async () => {
     const sent = waiting;
     waiting = [];
@@ -1060,39 +1056,83 @@ const NAMELESS = "component";
 /** What a holder's read stands at: what was found, or still reading. */
 type Read = Placed | "pending";
 
+const isPlaces = (
+  one: Answered | "pending" | undefined
+): one is readonly ReactPlace[] => Array.isArray(one);
+
+/** Reads where unlined elements are written, each asked of the host once of all that are asked alike ({@link Unlined}), till `letGo`; `ended` runs once an answer comes. */
+function unlinedReader(ended: () => void): {
+  /** Each place one may be written at, where the host tells it from no other. */
+  among: (one: Unlined) => readonly ReactPlace[];
+  asking: (ask: AskUnlined) => void;
+  letGo: () => void;
+  read: (one: Unlined) => Read;
+} {
+  const told = new Map<string, Answered | "pending">();
+  const keys = new WeakMap<Unlined, string>();
+  let asked: AskUnlined | null = null;
+  const ask = unlinedTogether(() => asked);
+  const keyOf = (one: Unlined): string => {
+    const key = keys.get(one) ?? JSON.stringify(one);
+    keys.set(one, key);
+    return key;
+  };
+  return {
+    among: (one) => {
+      const kept = told.get(keyOf(one));
+      return Array.isArray(kept) ? kept : [];
+    },
+    asking: (by) => {
+      asked = by;
+    },
+    letGo: () => told.clear(),
+    read: (one) => {
+      const key = keyOf(one);
+      const kept = told.get(key);
+      if (kept !== undefined || !asked) {
+        return isPlaces(kept) ? null : (kept ?? null);
+      }
+      told.set(key, "pending");
+      ask(one).then((place) => {
+        told.set(key, place);
+        ended();
+      });
+      return "pending";
+    },
+  };
+}
+
+/** `run` once for all the calls of one task: the reads one look started end together, and one read again is for them all. */
+function once(run: () => void): () => void {
+  let isDue = false;
+  return () => {
+    if (isDue) {
+      return;
+    }
+    isDue = true;
+    setTimeout(() => {
+      isDue = false;
+      run();
+    });
+  };
+}
+
 /**
  * React elements' places, each holder's (a fiber's or a server
  * component's) read once and kept with it. A place still being read is
- * `"pending"`, and `arrived` runs once reads end, for whatever showed one
+ * `"pending"`, and `ended` runs as each read ends, for whatever showed one
  * to read it again. Null for an element React didn't render. `followed` is
  * where the lines of code since replaced stand now, each by the frame that
- * wrote it ({@link frameSaid}).
+ * wrote it ({@link frameSaid}); `unlined` reads those with no line.
  */
-export function reactPlaces(
-  arrived: () => void,
-  followed: ReadonlyMap<string, ReactPlace> = new Map(),
-  /** Where unlined elements are written as asked so far, each by what was asked ({@link Unlined}), and who is asked. */
-  unlined: { ask: AskUnlined | null; told: Map<string, Read> } = {
-    ask: null,
-    told: new Map(),
-  }
+function placesBy(
+  ended: () => void,
+  followed: ReadonlyMap<string, ReactPlace>,
+  unlined: (one: Unlined) => Read
 ): (el: Element) => ReactPlaces | "pending" | null {
   const reads = new WeakMap<object, Read>();
-  const askUnlined = unlinedTogether(() => unlined.ask);
   /** Each place found, by the frame that names it. */
   const byFrame = new Map<string, ReactPlace>();
-  let telling = false;
-  const ended = () => {
-    if (telling) {
-      return;
-    }
-    telling = true;
-    // The reads one look started end together: one read again for them all.
-    setTimeout(() => {
-      telling = false;
-      arrived();
-    });
-  };
   /** The place of `holder` by `stack`, its element's own. */
   const readOf = (holder: Fiber | ServerComponent, stack: unknown): Read => {
     // A fiber is copied between renders; its element's stack or source is not.
@@ -1135,20 +1175,7 @@ export function reactPlaces(
     const { file } = one.at ??
       one.within?.place ??
       one.calls[0] ?? { file: "" };
-    if (LIBRARY_URL.test(file)) {
-      return { column: 0, file, line: 0 };
-    }
-    const key = JSON.stringify(one);
-    const kept = unlined.told.get(key);
-    if (kept !== undefined || !unlined.ask) {
-      return kept ?? null;
-    }
-    unlined.told.set(key, "pending");
-    askUnlined(one).then((place) => {
-      unlined.told.set(key, place);
-      ended();
-    });
-    return "pending";
+    return LIBRARY_URL.test(file) ? { column: 0, file, line: 0 } : unlined(one);
   };
   /** The place of `holder`, which the component that made it returned ({@link returnedIt}): by that one's own use sites. */
   const returnedBy = (holder: Fiber, placed: PlacedBy): Read => {
@@ -1278,6 +1305,12 @@ export function reactPlaces(
   };
 }
 
+/** React elements' places as {@link placesBy} reads them, for a reader that asks no one of unlined ones: `arrived` runs once reads end. */
+export const reactPlaces = (
+  arrived: () => void
+): ((el: Element) => ReactPlaces | "pending" | null) =>
+  placesBy(once(arrived), new Map(), () => null);
+
 /** What a holder's element is, as an unlined one is asked of: a host element's tag, or a component's name. */
 const madeAs = (holder: Fiber): MadeAs =>
   typeof holder.type === "string"
@@ -1387,7 +1420,9 @@ export const settledReactPlaces = (): ((
  * every other the same code drew; `letGo` forgets those of the files an
  * update replaced again, and what the host said of unlined elements.
  * `arrival` is the end of the next reads under way. `asking` names who is
- * asked of those ({@link Unlined}).
+ * asked of those ({@link Unlined}), and `unlined` asks of one another
+ * framework drew, `unlinedAmong` saying each place it may be where none is
+ * told.
  */
 export function reactPlaceReader(): {
   arrival: () => Promise<void>;
@@ -1396,30 +1431,24 @@ export function reactPlaceReader(): {
   letGo: (replaced: (file: string) => boolean) => void;
   now: (el: Element) => ReactPlaces | "pending" | null;
   settled: (el: Element) => Promise<ReactPlaces | null>;
+  unlined: (one: Unlined) => ReactPlace | "pending" | null;
+  unlinedAmong: (one: Unlined) => readonly ReactPlace[];
 } {
   let next: PromiseWithResolvers<void> | null = null;
   const followed = new Map<string, ReactPlace>();
-  const unlined: { ask: AskUnlined | null; told: Map<string, Read> } = {
-    ask: null,
-    told: new Map(),
-  };
-  const read = reactPlaces(
-    () => {
-      next?.resolve();
-      next = null;
-    },
-    followed,
-    unlined
-  );
+  const ended = once(() => {
+    next?.resolve();
+    next = null;
+  });
+  const unlined = unlinedReader(ended);
+  const read = placesBy(ended, followed, unlined.read);
   const arrival = () => {
     next ??= Promise.withResolvers<void>();
     return next.promise;
   };
   return {
     arrival,
-    asking: (ask) => {
-      unlined.ask = ask;
-    },
+    asking: unlined.asking,
     follow: (el, place) => {
       const said =
         reactUntold(el) === "changed"
@@ -1435,9 +1464,14 @@ export function reactPlaceReader(): {
           followed.delete(said);
         }
       }
-      unlined.told.clear();
+      unlined.letGo();
     },
     now: read,
+    unlined: (one) => {
+      const place = unlined.read(one);
+      return place === "library" ? null : place;
+    },
+    unlinedAmong: unlined.among,
     settled: async (el) => {
       let got = read(el);
       while (got === "pending") {

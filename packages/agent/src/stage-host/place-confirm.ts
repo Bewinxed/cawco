@@ -177,7 +177,7 @@ const usesComponent = (written: string): boolean => !HOST_TAG.test(written);
 /** A use site confirmed; null where none opens there. */
 function placedCall(root: string, read: Read, call: TuneCall): TuneCall | null {
   if (vueUnplaced(call)) {
-    // A Vue use site the page names by its file alone: the trace finds its one tag there (tune/vue-uses.ts), or none.
+    // A Vue use site the page names by its file alone: no tag there is told from the others (tune/vue-uses.ts), which the trace says.
     return call;
   }
   return old(root, read, call) ? null : confirmed(root, call, usesComponent);
@@ -220,7 +220,7 @@ function confirmedWraps(
   return wraps && out;
 }
 
-/** A Vue use site the page read off its component instance: its file, and line 0 for a place it can't read (tune/vue-uses.ts). */
+/** A Vue use site the page read off its component instance and the host found no one tag for: its file, and line 0 (tune/vue-uses.ts). */
 export const vueUnplaced = (call: TuneCall): boolean =>
   call.line === 0 && call.file.endsWith(".vue");
 

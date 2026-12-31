@@ -72,6 +72,7 @@ import {
   type TuneTexts,
   type TuneTraced,
   type TuneTracedWinner,
+  type TuneUnlined,
   type TuneWhen,
   type TuneWinner,
   type TuneWrap,
@@ -88,6 +89,7 @@ import { HTML_FILE } from "@cawco/preview/html-places";
 import { Effect } from "effect";
 import { runPromise } from "../../daemon-runtime";
 import { fromPromise } from "../../rejected";
+import { vueUnplaced } from "../place-confirm";
 import { appliedUnder, bodyTakenBy, classesIn } from "./applied";
 import { callersOf } from "./callers";
 import {
@@ -230,7 +232,7 @@ import {
 import { isTailwind3, preflightOf } from "./tailwind-v3";
 import { sourceText } from "./text";
 import { variantsPlaced } from "./variants";
-import { placedVueCalls } from "./vue-uses";
+import { vueUsePlaced } from "./vue-uses";
 import { givenByEach, movedElsewhere } from "./widths";
 import { writesSaid } from "./write";
 
@@ -2809,6 +2811,22 @@ function libraryUnplaced(
   return words.drawnBy(library, use.line > 0 ? `${file}:${use.line}` : file);
 }
 
+/** Why nothing says what the component in `component` was given where a Vue file uses it: no one of that file's tags is told from the others ({@link vueUnplaced}). Null for one whose use is told. */
+function useUntold(ctx: Ctx, component: string): string | null {
+  const { root } = ctx.host;
+  const use = ctx.asked.calls.find(
+    (one) => vueUnplaced(one) && fileOf(root, one.component) === component
+  );
+  return (
+    (use &&
+      words.useUntold(
+        basename(component).replace(EXTENSION, ""),
+        fromRoot(root, fileOf(root, use.file))
+      )) ??
+    null
+  );
+}
+
 /** Where the walk stopped, as a refusal names it: the first place's code and line. */
 const stoppedAt = (root: string, open: Open): string =>
   openSaid(
@@ -2841,6 +2859,7 @@ function notProven(part: Part): Refused {
     });
   }
   const [open] = answer.opens;
+  const use = open?.prop ? useUntold(ctx, open.file) : null;
   const candidates = [
     ...answer.holders.map(
       (one) =>
@@ -2849,7 +2868,7 @@ function notProven(part: Part): Refused {
     ...openCandidates(root, answer.opens),
   ];
   const said = open
-    ? stoppedAt(root, open)
+    ? (use ?? stoppedAt(root, open))
     : (libraryUnplaced(ctx, setter.owner, answer.reason) ??
       `${answer.said.charAt(0).toUpperCase()}${answer.said.slice(1)}.`);
   return new Refused({
@@ -6727,40 +6746,28 @@ const sidesApart = (
     return groups.size > 1 ? [{ sides: [...groups.values()], winner: at }] : [];
   });
 
-/** An element the page names with each place it couldn't name rightly put right: a Vue use site named by its file alone placed at its tag, or left out (./vue-uses.ts), and an element Svelte names by another component's file placed in its own (./svelte-place.ts). */
-const righted = async <T extends Pick<TuneAsk, "calls" | "stamp">>(
+/** An element the page names with each place it couldn't name rightly put right: a Vue use site no one tag is told for left out ({@link vueUnplaced}), and an element Svelte names by another component's file placed in its own (./svelte-place.ts). */
+const righted = <T extends Pick<TuneAsk, "calls" | "stamp">>(
   root: string,
   reader: Reader,
   one: T
-): Promise<T> => ({
+): T => ({
   ...one,
-  calls: await placedVueCalls(root, one.calls, reader),
+  calls: one.calls.filter((call) => !vueUnplaced(call)),
   stamp: placedStamp(root, one.stamp, one.calls, reader),
 });
 
 /** `ask` with its element, and each that holds or bears a link of its chain, {@link righted}. */
-const askPlaced = async (
-  root: string,
-  ask: TuneAsk,
-  reader: Reader
-): Promise<TuneAsk> => ({
-  ...(await righted(root, reader, ask)),
-  winners: await Promise.all(
-    ask.winners.map(async (winner) => ({
-      ...winner,
-      chain: await Promise.all(
-        winner.chain.map(async (link) => ({
-          ...link,
-          ...(link.holder
-            ? { holder: await righted(root, reader, link.holder) }
-            : {}),
-          ...(link.bearer
-            ? { bearer: await righted(root, reader, link.bearer) }
-            : {}),
-        }))
-      ),
-    }))
-  ),
+const askPlaced = (root: string, ask: TuneAsk, reader: Reader): TuneAsk => ({
+  ...righted(root, reader, ask),
+  winners: ask.winners.map((winner) => ({
+    ...winner,
+    chain: winner.chain.map((link) => ({
+      ...link,
+      ...(link.holder ? { holder: righted(root, reader, link.holder) } : {}),
+      ...(link.bearer ? { bearer: righted(root, reader, link.bearer) } : {}),
+    })),
+  })),
 });
 
 /** Where a plan writes: a change's place, or every class a removal takes out. */
@@ -6799,9 +6806,7 @@ async function takersIn(
   if (places.length === 0 || !tw) {
     return els.map(() => null);
   }
-  const standing = await Promise.all(
-    els.map((one) => righted(host.root, reader, one))
-  );
+  const standing = els.map((one) => righted(host.root, reader, one));
   return await runPromise(
     Effect.forEach(
       standing,
@@ -6871,7 +6876,7 @@ async function elsewhereIn(
   plans: readonly string[],
   reader: Reader
 ): Promise<(string | null)[]> {
-  const ask = await askPlaced(host.root, asked, reader);
+  const ask = askPlaced(host.root, asked, reader);
   const tw = await tailwindOf(host, ask);
   const writes = plans.map((text) => {
     const change = planOf(text);
@@ -7027,6 +7032,30 @@ const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
   now: Date.now(),
 });
 
+/** Where each of `unlined` is written: a Vue component's use by what its tag gives (./vue-uses.ts), any other by what ran (setter/unlined.ts). */
+async function unlinedIn(
+  host: TuneHost,
+  asked: TuneAsk,
+  unlined: readonly TuneUnlined[],
+  reader: Reader
+): Promise<NonNullable<TuneTraced["unlined"]>> {
+  const read = await runPromise(
+    placesUnlined(unlined.filter(({ use }) => !use)).pipe(
+      Effect.provide(projectOf(host, asked))
+    )
+  );
+  const places = read.values();
+  const out: NonNullable<TuneTraced["unlined"]> = [];
+  for (const { use } of unlined) {
+    out.push(
+      use
+        ? await vueUsePlaced(host.root, use, reader)
+        : (places.next().value ?? null)
+    );
+  }
+  return out;
+}
+
 /** What is asked in place of a trace: what a keep would refuse, an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, where elements of no line are written, what CSS Modules serve their classes as; null for a trace. */
 async function askedAside(
   host: TuneHost,
@@ -7082,13 +7111,7 @@ async function askedAside(
     };
   }
   if (asked.unlined) {
-    return {
-      unlined: await runPromise(
-        placesUnlined(asked.unlined).pipe(
-          Effect.provide(projectOf(host, asked))
-        )
-      ),
-    };
+    return { unlined: await unlinedIn(host, asked, asked.unlined, reader) };
   }
   if (asked.modules) {
     const modules = await modulesOf(host, reader, asked.modules);
@@ -7121,7 +7144,7 @@ export async function traced(
   if (aside) {
     return { root: host.root, scales: {}, winners: [], ...aside };
   }
-  const ask = await askPlaced(host.root, asked, reader);
+  const ask = askPlaced(host.root, asked, reader);
   const tw = await tailwindOf(host, ask);
   // Tailwind v3 meets a class by its config's `content`, which no compile is handed.
   const pipeline = tw && !isTailwind3(host.root) ? host.pipeline() : null;

@@ -1,16 +1,16 @@
 /**
- * A Vue element's use sites (Tune plan v3 §4.1's Vue row). The page reads
- * each from the component instances it stands in (`__vueParentComponent`):
- * the file that uses the component and the component's own file, with no
- * line, since the stamp leaves a component's tag unstamped and Vue keeps
- * no place for it. Here each is found in that file: the one tag the
- * compiler resolves to a component that is the component's file, through
- * the script's import of it, else by the name Vue or Nuxt registers it
- * under (an auto-import: `components/base/Card.vue` is `<BaseCard>` or
- * `<Card>`). A library component (RouterLink, NuxtLink) is named by its
- * name, and found as a tag written as that name. A file with no such tag,
- * or with several, gives no use site: nothing is written at a place the
- * page can't tell apart.
+ * Where a Vue component is used (Tune plan v3 §4.1's Vue row). The page
+ * reads each use off the component's instance: the file whose template
+ * wrote it, the component's own file, and what its tag gives it, with no
+ * line, since the stamp leaves a component's tag unstamped and Vue keeps no
+ * place for it. Here it is found in that file: of the tags the compiler
+ * resolves to the component's file, through the script's import of it, else
+ * by the name Vue or Nuxt registers it under (an auto-import:
+ * `components/base/Card.vue` is `<BaseCard>` or `<Card>`), the one that
+ * gives those props, and as text those texts. A library component
+ * (RouterLink, NuxtLink) is named by its name, and found as a tag written
+ * as that name. Where no tag gives them, or several do, none is told:
+ * nothing is written at a place the page can't tell apart.
  */
 
 import {
@@ -21,8 +21,7 @@ import {
   resolve,
   sep,
 } from "node:path";
-import type { TuneCall } from "@cawco/core/stage-tune";
-import { vueUnplaced } from "../place-confirm";
+import type { TuneStamp, TuneUnlined } from "@cawco/core/stage-tune";
 import {
   type Code,
   childrenOf,
@@ -31,6 +30,7 @@ import {
   nodeAt,
   nodesAt,
   type Reader,
+  type TagGives,
 } from "./source";
 
 const HYPHEN_LETTER = /-(\w)/gu;
@@ -46,13 +46,21 @@ const pascal = (name: string): string => {
   return camel.charAt(0).toUpperCase() + camel.slice(1);
 };
 
-/** Every component tag of a Vue template (vue.ts `Component`). */
-function componentTags(node: Node, out: Node[] = []): Node[] {
-  if (node.type === "Component") {
-    out.push(node);
+/** A component's tag in a Vue template (vue.ts `Component`), and whether it stands in no other: what its own component's use gives falls through to it. */
+interface Tag {
+  isRoot: boolean;
+  node: Node;
+}
+
+/** Every component tag of a Vue template. */
+function componentTags(node: Node, isRoot = true, out: Tag[] = []): Tag[] {
+  const isComponent = node.type === "Component";
+  if (isComponent) {
+    out.push({ isRoot, node });
   }
+  const isInside = isComponent || node.type === "RegularElement";
   for (const child of childrenOf(node)) {
-    componentTags(child, out);
+    componentTags(child, isRoot && !isInside, out);
   }
   return out;
 }
@@ -137,15 +145,48 @@ function usesLibrary(
 const absolute = (root: string, file: string): string =>
   isAbsolute(file) ? file : resolve(root, file);
 
-/** `call`'s one tag in its file, placed; null where the file has none or several. */
-async function placed(
+/** A tag that draws whatever component it is bound to (`<component :is="…">`). */
+const DYNAMIC = /^component$/iu;
+
+/** What Vue keeps among a use's props that its tag doesn't give the component by name: its own, a `v-if` branch's or a list's key, a model's modifiers, a handler. */
+const NO_PROP = /^(?:key|ref|ref_for|ref_key|on[A-Z].*|\w*Modifiers)$/u;
+
+const SPACES = /\s+/u;
+/** Two texts given for prop `name`, compared as Vue hands them on: a class by its names. */
+const sameText = (name: string, a: string, b: string): boolean =>
+  name === "class"
+    ? a.split(SPACES).filter(Boolean).join(" ") ===
+      b.split(SPACES).filter(Boolean).join(" ")
+    : a === b;
+
+/** Whether tag `one` gives what the use asked of is given: each prop it names, no other but where it may (one it spreads, or, at its component's root, one that falls through), and as text the same. */
+function gives({ isRoot, node }: Tag, { fixed, props }: VueUse): boolean {
+  const { fixed: texts, names, open } = node.gives as TagGives;
+  const given = new Set(props.filter((one) => !NO_PROP.test(one)));
+  const named = new Set(names);
+  return (
+    names.every((name) => given.has(name)) &&
+    (open || isRoot || [...given].every((name) => named.has(name))) &&
+    (fixed === undefined ||
+      Object.entries(texts).every(
+        ([name, text]) =>
+          fixed[name] !== undefined && sameText(name, text, fixed[name])
+      ))
+  );
+}
+
+/** A Vue component's use as the page reads it (core stage-tune `TuneUnlined`). */
+type VueUse = NonNullable<TuneUnlined["use"]>;
+
+/** The tag of a Vue component's use, from the root; each where several give what it is given, or the one may draw any component; null where its file has none. */
+export async function vueUsePlaced(
   root: string,
-  call: TuneCall,
+  use: VueUse,
   reader: Reader
-): Promise<TuneCall | null> {
-  const file = absolute(root, call.file);
-  const named = byName(call.component);
-  const component = named ? call.component : absolute(root, call.component);
+): Promise<TuneStamp | TuneStamp[] | null> {
+  const file = absolute(root, use.file);
+  const isNamed = byName(use.component);
+  const component = isNamed ? use.component : absolute(root, use.component);
   let code: Code;
   try {
     code = reader.read(file);
@@ -158,43 +199,29 @@ async function placed(
   const imports = defaultImports(code);
   const tags: Node[] = [];
   for (const tag of componentTags(code.fragment)) {
-    if (
-      named
-        ? usesLibrary(tag, component, imports)
-        : await usesFile(code, tag, component, imports, reader)
-    ) {
-      tags.push(tag);
+    const { node } = tag;
+    const isUse =
+      DYNAMIC.test(nameOf(node) ?? "") ||
+      (isNamed
+        ? usesLibrary(node, component, imports)
+        : await usesFile(code, node, component, imports, reader));
+    if (isUse && gives(tag, use)) {
+      tags.push(node);
     }
   }
-  const [only] = tags;
-  if (!only || tags.length > 1) {
+  const places = tags.map(({ start }): TuneStamp => {
+    const before = code.text.slice(0, start).split("\n");
+    return {
+      file: relative(root, file).split(sep).join("/"),
+      line: before.length,
+      column: (before.at(-1)?.length ?? 0) + 1,
+    };
+  });
+  const [only] = places;
+  if (!only) {
     return null;
   }
-  const before = code.text.slice(0, only.start).split("\n");
-  return {
-    file: relative(root, file).split(sep).join("/"),
-    line: before.length,
-    column: (before.at(-1)?.length ?? 0) + 1,
-    component: nameOf(only) ?? call.component,
-  };
-}
-
-/** `calls` with each Vue use site the page named by its file alone placed at its one tag, or left out. */
-export async function placedVueCalls(
-  root: string,
-  calls: TuneCall[],
-  reader: Reader
-): Promise<TuneCall[]> {
-  const out: TuneCall[] = [];
-  for (const call of calls) {
-    if (!vueUnplaced(call)) {
-      out.push(call);
-      continue;
-    }
-    const one = await placed(root, call, reader);
-    if (one) {
-      out.push(one);
-    }
-  }
-  return out;
+  const isTold =
+    places.length === 1 && !DYNAMIC.test(nameOf(tags[0] ?? null) ?? "");
+  return isTold ? only : places;
 }

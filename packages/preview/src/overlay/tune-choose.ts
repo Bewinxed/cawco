@@ -24,7 +24,13 @@ import {
   svelteParent,
 } from "@cawco/core/svelte-meta";
 import { tuneWords } from "@cawco/core/words/tune";
-import { type AskUnlined, reactPlaceReader, reactUntold } from "./react-place";
+import {
+  type AskUnlined,
+  reactDrew,
+  reactPlaceReader,
+  reactUntold,
+  type Unlined,
+} from "./react-place";
 import { type Steps, sliced } from "./tune-slices";
 
 /** The stage's stamp of an element's place, `<file>:<line>:<column>:<tag>`: every element one line draws carries it alike. */
@@ -125,8 +131,20 @@ interface VueInstance {
   parent: VueInstance | null;
   subTree?: { el?: unknown } | null;
   type?: { __file?: string; __name?: string; name?: string };
-  /** What its use made of it: the props it gives, none for an app's root mounted with none. */
-  vnode?: { props?: Record<string, unknown> | null };
+  /** What its use made of it. */
+  vnode?: VueUse;
+}
+
+/** A component's use as Vue made it, anew with each render of the component that writes it. */
+interface VueUse {
+  /** The component whose template wrote it: null for an app's root; absent before Vue 3.2.45. */
+  ctx?: VueInstance | null;
+  /** The props its template works out, by name, as Vue's compiler marked them; null for none. */
+  dynamicProps?: string[] | null;
+  /** The compiler's marks of what else changes. */
+  patchFlag?: number;
+  /** The props it gives, none for an app's root mounted with none. */
+  props?: Record<string, unknown> | null;
 }
 
 /** The Vue instance whose render drew `el`; undefined where Vue didn't. */
@@ -182,26 +200,114 @@ export const drawnByOf = (el: Element): string | null => {
 const sameFile = (a: string, b: string): boolean =>
   a === b || a.endsWith(`/${b}`) || b.endsWith(`/${a}`);
 
+/** Vue's mark of a use hoisted out of its render, which gives texts alone, and of one that takes props its tag doesn't name (`v-bind="x"`, what falls through to it). */
+const HOISTED = -1;
+const FULL_PROPS = 16;
+
+/** Each use of a Vue component, by what it made, as the host is asked where it is written. */
+const vueUses = new WeakMap<VueUse, Unlined>();
+
 /**
- * The component call sites a Vue element stands in, innermost first: each
- * instance from the one whose file writes the element (slot content is
- * mounted by the component it is passed to, `__vueParentComponent`), each
- * named by the file that uses it and the component's own file, its line 0:
- * the host finds its one tag in that file (agent tune/vue-uses.ts). A
- * library component's root starts at the library component, named by its
- * name; any other library component (no `__file`) ends the chain. Null
- * where Vue didn't render the element.
+ * A Vue component's use as the host is asked where it is written (core
+ * stage-tune `TuneUnlined` `use`): in the file whose template wrote it,
+ * which for what a slot is given isn't the component that mounts it, by
+ * what it gives. The props its template works out aren't said by their
+ * values, which a list's every row gives its own of. Null where no project
+ * file wrote it.
  */
-function vueCalls(el: Element): TuneCall[] | null {
-  if (!vueInstanceOf(el)) {
+function vueUseOf(at: VueInstance): Unlined | null {
+  const { parent, type, vnode } = at;
+  const component = type?.__file ?? vueNameOf(at);
+  const file = (vnode?.ctx === undefined ? parent : vnode.ctx)?.type?.__file;
+  if (!(vnode && component && file)) {
     return null;
   }
-  return vueStands(el).flatMap((at) => {
-    const file = at.parent?.type?.__file;
-    const component = at.type?.__file ?? vueNameOf(at);
-    return file && component ? [{ file, line: 0, column: 0, component }] : [];
-  });
+  const kept = vueUses.get(vnode);
+  if (kept) {
+    return kept;
+  }
+  const { dynamicProps, patchFlag = 0 } = vnode;
+  const given = Object.entries(vnode.props ?? {});
+  const isTold =
+    patchFlag === HOISTED ||
+    (patchFlag >= 0 && Math.floor(patchFlag / FULL_PROPS) % 2 === 0);
+  const fixed = given.flatMap(([name, value]) =>
+    typeof value === "string" && !dynamicProps?.includes(name)
+      ? [[camelised(name), value] as const]
+      : []
+  );
+  const asked: Unlined = {
+    at: null,
+    calls: [],
+    name: "",
+    tag: null,
+    use: {
+      component,
+      file,
+      props: given.map(([name]) => camelised(name)),
+      ...(isTold ? { fixed: Object.fromEntries(fixed) } : {}),
+    },
+  };
+  vueUses.set(vnode, asked);
+  return asked;
 }
+
+/** A Vue component's file's own name. */
+const VUE_BASE = /([^/\\]+)\.vue$/u;
+/** A Vue component's name as its tag has it. */
+const vueTagOf = (at: VueInstance): string =>
+  vueNameOf(at) ?? at.type?.__file?.match(VUE_BASE)?.[1] ?? "";
+
+/** A Vue component's use as a call site: at its tag; or, while the host is asked, or where it tells none from the others, at line 0 of its file, named by the component's own. None where no project file wrote it. */
+function vueCallOf(at: VueInstance): TuneCall[] {
+  const asked = vueUseOf(at);
+  if (!asked?.use) {
+    return [];
+  }
+  const { component, file } = asked.use;
+  const place = react.unlined(asked);
+  return place && place !== "pending"
+    ? [{ ...place, component: vueTagOf(at) }]
+    : [{ column: 0, component, file, line: 0 }];
+}
+
+/**
+ * The component call sites a Vue element stands in, innermost first: each
+ * instance's from the one whose file writes the element, as
+ * {@link vueCallOf} names it. A library component's root starts at the
+ * library component, named by its name; any other library component (no
+ * `__file`) ends the chain. Null where Vue didn't render the element.
+ */
+const vueCalls = (el: Element): TuneCall[] | null =>
+  vueInstanceOf(el) ? vueStands(el).flatMap(vueCallOf) : null;
+
+/** A component whose use site nothing says, how far out it is, and what uses it ({@link callsPast}); `among`, the places its use may be, where that much is told. */
+interface Unsaid {
+  among?: readonly TuneStamp[];
+  by: string;
+  component: string;
+  depth: number;
+}
+
+/** Those of a Vue element's use sites no tag is told for, by the file that writes each. */
+const vueUnsaid = (el: Element): Unsaid[] =>
+  vueStands(el)
+    .filter((at) => vueUseOf(at) !== null)
+    .flatMap((at, depth) => {
+      const asked = vueUseOf(at);
+      if (!asked?.use || react.unlined(asked) !== null) {
+        return [];
+      }
+      const among = react.unlinedAmong(asked);
+      return [
+        {
+          ...(among.length > 0 ? { among } : {}),
+          by: asked.use.file,
+          component: vueTagOf(at),
+          depth,
+        },
+      ];
+    });
 
 /** The instances Vue element `el` stands in, innermost first, from the one whose file writes it, or the library's it is the root of, out to the first whose use no project file is known to write: an app's root, a router's page. */
 function vueStands(el: Element): VueInstance[] {
@@ -242,14 +348,14 @@ const camelised = (name: string): string =>
   name.replace(HYPHENED, (_, letter: string) => letter.toUpperCase());
 
 /**
- * The use sites whose component drew Vue element `el` as its own root,
- * though another file writes it: one passed to a component that renders
- * what it is passed as itself (`<Primitive as-child>`), which takes the
- * class its use gives. Named as {@link vueCalls} names one.
+ * The components that drew Vue element `el` as their own root, though
+ * another file writes it: one passed to a component that renders what it is
+ * passed as itself (`<Primitive as-child>`), which takes the class its use
+ * gives. Innermost first.
  */
-export function vueRootOf(el: Element): TuneCall[] {
+function vueRoots(el: Element): VueInstance[] {
   const own = writtenAt(el)?.file;
-  const uses: TuneCall[] = [];
+  const out: VueInstance[] = [];
   for (
     let at = vueInstanceOf(el);
     own && at?.parent && at.subTree?.el === el;
@@ -259,13 +365,14 @@ export function vueRootOf(el: Element): TuneCall[] {
     if (component && sameFile(component, own)) {
       break;
     }
-    const file = at.parent.type?.__file;
-    if (file && component) {
-      uses.push({ file, line: 0, column: 0, component });
-    }
+    out.push(at);
   }
-  return uses;
+  return out;
 }
+
+/** The use sites of the components that drew Vue element `el` as their own root ({@link vueRoots}), named as {@link vueCalls} names one. */
+export const vueRootOf = (el: Element): TuneCall[] =>
+  vueRoots(el).flatMap(vueCallOf);
 
 /** The component call sites an element stands in, innermost first: Svelte's dev stack, else Vue's instances, else React's owners, as far out as each one's place is known: the next one out is another component's use, never one's that isn't. */
 export function callsOf(el: Element): TuneCall[] {
@@ -315,21 +422,35 @@ export const wrapsOf = (el: Element): TuneWrap[] | undefined => {
 export const wrapsUntold = (el: Element): boolean =>
   !svelteLoc(el) && reactRead(el)?.wraps === null;
 
-/** The use sites `el` stands in past the first whose place nothing says ({@link callsOf}), and each component whose use site nothing says by the code that stands, with how far out it is and the component that uses it (`unsaid`): none but React's. */
+/** The use sites `el` stands in past the first whose place nothing says ({@link callsOf}; none but React's), and each component whose use site nothing says by the code that stands, with how far out it is and what uses it (`unsaid`): the component, or, a Vue one's, its file. */
 export function callsPast(el: Element): {
   calls: TuneCall[];
-  unsaid: readonly { by: string; component: string; depth: number }[];
+  unsaid: readonly Unsaid[];
 } {
-  const read = svelteLoc(el) ? null : reactRead(el);
+  if (svelteLoc(el)) {
+    return { calls: [], unsaid: [] };
+  }
+  if (vueInstanceOf(el)) {
+    return { calls: [], unsaid: vueUnsaid(el) };
+  }
+  const read = reactRead(el);
   return {
     calls: (read?.past ?? []).map(callOfUse),
     unsaid: read?.unsaid ?? [],
   };
 }
 
-/** The component that writes `el`'s use site at `place`, by name; undefined where React doesn't say it. */
-export const writerOf = (el: Element, place: TuneStamp): string | undefined =>
-  reactRead(el)?.uses.find((use) => stampKey(use) === stampKey(place))?.by;
+/** What writes `el`'s use site at `place`, as {@link callsPast} says it; undefined where the page doesn't say. */
+export const writerOf = (el: Element, place: TuneStamp): string | undefined => {
+  const key = stampKey(place);
+  if (!vueInstanceOf(el)) {
+    return reactRead(el)?.uses.find((use) => stampKey(use) === key)?.by;
+  }
+  const at = vueStands(el).find((each) =>
+    vueCallOf(each).some((call) => stampKey(call) === key)
+  );
+  return at && vueUseOf(at)?.use?.file;
+};
 
 /** The use sites `el` stands in were `call` the one that draws the component used there, whose own nothing says ({@link callsPast}); null where that isn't the first one nothing says. */
 export function callsWith(el: Element, call: TuneCall): TuneCall[] | null {
@@ -339,7 +460,7 @@ export function callsWith(el: Element, call: TuneCall): TuneCall[] | null {
     : null;
 }
 
-/** Those of `els` whose React places are still being read. */
+/** Those of `els` whose places are still being read ({@link placesDue}). */
 const dueSteps = function* (els: readonly Element[]): Steps<Element[]> {
   const due: Element[] = [];
   for (const el of els) {
@@ -351,7 +472,7 @@ const dueSteps = function* (els: readonly Element[]): Steps<Element[]> {
   return due;
 };
 
-/** `els`' React places read to their end (each read is bounded, ./react-place.ts), in slices, since a page has thousands: one React didn't render answers at once. */
+/** `els`' places read to their end (each read is bounded, ./react-place.ts), in slices, since a page has thousands: one whose places the page keeps answers at once. */
 export const placesRead = async (els: readonly Element[]): Promise<void> => {
   for (let due = els; due.length > 0;) {
     // Asked before they are looked at: a read that ends meanwhile is heard.
@@ -363,8 +484,18 @@ export const placesRead = async (els: readonly Element[]): Promise<void> => {
   }
 };
 
-/** Whether React's places of `el` are still being read: what it says of its line says nothing yet. */
-export const placesDue = (el: Element): boolean => react.now(el) === "pending";
+/** Whether places of `el` are still being read, React's or the use sites of what Vue drew it in: what the page says of them says nothing yet. */
+export const placesDue = (el: Element): boolean =>
+  react.now(el) === "pending" ||
+  (vueInstanceOf(el) !== undefined &&
+    [...vueStands(el), ...vueRoots(el)].some((at) => {
+      const asked = vueUseOf(at);
+      return asked !== null && react.unlined(asked) === "pending";
+    }));
+
+/** Whether what places `el`, or what it is drawn in, is read at run time: React's fibers, Vue's instances. */
+export const placesAsked = (el: Element): boolean =>
+  reactDrew(el) || vueInstanceOf(el) !== undefined;
 
 /** Why no one says which line draws `el`: React kept it through a hot update of the component that returns it (`changed`), and keeps nowhere where the new code writes it, nor has the line it had been followed there ({@link lineFollowed}); or React kept no line for it at all (`unkept`, ./react-place.ts `reactUntold`). Null where one is told, and while its places are still being read. */
 export const lineUntold = (el: Element): "changed" | "unkept" | null =>
@@ -391,7 +522,7 @@ export function runtimePlaces(el: Element): string[] {
   }
   const read = reactRead(el);
   if (!read) {
-    return callsOf(el).map(stampKey);
+    return [];
   }
   const own = writtenAt(el) || read.current ? null : read.own;
   const wraps = (read.wraps ?? []).flatMap(({ place, uses }) => [
@@ -404,7 +535,7 @@ export function runtimePlaces(el: Element): string[] {
   ].flatMap((place) => (place ? [stampKey(place)] : []));
 }
 
-/** Whether the use sites the page names `el` by are those it is drawn through now: Svelte makes a component anew with an edit of what uses it, and React's are told by the elements it last rendered. Vue names a use by its file alone. */
+/** Whether the use sites the page names `el` by are those it is drawn through now: Svelte makes a component anew with an edit of what uses it, and React's are told by the elements it last rendered. A Vue one's is where the file has it as it is asked, which the element may have been drawn from before an edit. */
 export const usesTold = (el: Element): boolean => {
   if (svelteLoc(el)) {
     return true;
@@ -460,11 +591,12 @@ export function placesDrawn(el: Element): TuneDrawn[] | null {
   return [...drawn.values()];
 }
 
-/** The page's elements put where their file has them now ({@link TuneMoved}), in every one of `docs`: a Svelte one's place as Svelte keeps it, any other's stamp. */
+/** The page's elements put where their file has them now ({@link TuneMoved}), in every one of `docs`: a Svelte one's place as Svelte keeps it, any other's stamp; and the use sites the host was asked of, asked again. */
 export function linesPut(
   docs: readonly Document[],
   { file, places }: TuneMoved
 ): void {
+  react.letGo(() => false);
   const svelte = new Map(
     places.map(({ from, to }) => [
       `${from.line}:${from.column - 1}`,
