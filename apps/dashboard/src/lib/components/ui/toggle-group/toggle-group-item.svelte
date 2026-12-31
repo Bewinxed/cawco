@@ -26,7 +26,9 @@
      * at their own width (each track holds an empty cell, so the words, bare
      * text the mark line leaves as it was, fall in the middle one). A group
      * a little wider than its row fits whole; only a row narrower than the
-     * words alone leaves the group to its caller's scroller. Words only.
+     * words alone leaves the group to its caller's scroller. Its baseline
+     * is its words', where a grid's own is its first cell's, an empty one
+     * here, so a row lines it up with the words beside it. Words only.
      */
     fit?: boolean;
   } = $props();
@@ -47,7 +49,7 @@
     segmentedVariants({ compact }).segment(),
     "focus-fill hitbox pointer-coarse:hitbox:touch-area shrink-0 disabled:pointer-events-none disabled:opacity-50 [&_svg:not([class*='size-'])]:size-mark-size [&_svg]:pointer-events-none [&_svg]:shrink-0",
     fit &&
-      "grid shrink grid-cols-[minmax(0,var(--mark-px))_max-content_minmax(0,var(--mark-px))] gap-0 px-0",
+      "grid shrink content-center items-baseline grid-cols-[minmax(0,var(--mark-px))_max-content_minmax(0,var(--mark-px))] gap-0 px-0",
     className
   )}
   children={fit ? fitted : children}

@@ -58,12 +58,16 @@
     return t === "" || t === "none";
   };
 
+  /** `css` as a swatch draws it. Its ring is a shadow of the same list, and `none` in a list takes every shadow of it away: no shadow is one that draws nothing. */
+  const inList = (css: string, value = css) =>
+    isNone(value) ? "0 0 transparent" : css;
+
   const options = $derived<readonly ShadowOption[]>(
     view.steps.length > 0
       ? view.steps.map((step: TuneStep) => ({
           name: step.name,
           token: step.token,
-          css: `var(${step.token})`,
+          css: inList(`var(${step.token})`, step.value),
         }))
       : FALLBACK_SHADOWS
   );
@@ -95,12 +99,9 @@
   });
   const previewShadow = $derived.by(() => {
     if (hoveredNone) {
-      return "none";
+      return inList("none");
     }
-    if (shown) {
-      return shown.css;
-    }
-    return view.manual ?? view.value;
+    return shown?.css ?? inList(view.manual ?? view.value);
   });
 
   const syncDraft = () => {
@@ -184,10 +185,10 @@
             }
           }}
         >
-          <span class="flex min-w-0 items-center gap-items">
+          <span class="flex min-w-0 items-baseline gap-items">
             <span
               aria-hidden="true"
-              class="block size-icon-16 flex-none rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
+              class="block size-icon-16 flex-none self-center rounded-xs inset-ring inset-ring-ui shadow-(--shadow-swatch) transition duration-(--duration-slow) ease-out"
               style:--shadow-swatch={previewShadow}
             ></span>
             <span class={["min-w-0 truncate type-label", labelTone]}

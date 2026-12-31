@@ -9,6 +9,7 @@
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconMonitor, IconReset, IconWarningTriangle } from "#lib/icons.js";
+  import Coded from "../../Coded.svelte";
   import type { TuneStatus, TuneWidths } from "./tune-session.svelte";
 
   const primary = claimPrimary();
@@ -37,6 +38,12 @@
     onkeep: () => void;
   } = $props();
 
+  /** The statuses that say a change isn't on the page, or can't be told. */
+  const FAULTS: ReadonlySet<TuneStatus["kind"]> = new Set([
+    "failed",
+    "missed",
+    "unseen",
+  ]);
   const waiting = $derived(pending > 0 || keeping);
   const said = $derived([lost, status].filter((one) => one !== null));
 </script>
@@ -106,7 +113,7 @@
         </div>
       {/if}
       {#each said as one (one)}
-        {const fault = $derived(one.kind !== "kept" && one.kind !== "asked")}
+        {const fault = $derived(FAULTS.has(one.kind))}
         <p
           class={[
             "mark-line m-0 flex min-w-0 basis-full items-start mark-inside type-meta text-pretty",
@@ -117,7 +124,7 @@
           {#if fault}
             <IconWarningTriangle class="size-icon-16 flex-none" data-box />
           {/if}
-          <span class="min-w-0 wrap-anywhere">{one.words}</span>
+          <span class="min-w-0 wrap-anywhere"><Coded text={one.words} /></span>
         </p>
       {/each}
     </footer></Unfold

@@ -16,6 +16,7 @@
   import { Spinner } from "#lib/components/ui/spinner/index.js";
   import Tip from "#lib/components/ui/tooltip/tip.svelte";
   import { IconClose, IconReset, IconTrash } from "#lib/icons.js";
+  import Coded from "../../Coded.svelte";
   import TuneInkPicker from "./TuneInkPicker.svelte";
   import TuneShadowPicker from "./TuneShadowPicker.svelte";
   import TuneStrokePicker from "./TuneStrokePicker.svelte";
@@ -139,7 +140,9 @@
 
 {#snippet lines(said: string[])}
   {#each said as line (line)}
-    <p class="m-0 type-meta text-pretty text-tx-2">{line}</p>
+    <p class="m-0 type-meta text-pretty wrap-anywhere text-tx-2">
+      <Coded text={line} />
+    </p>
   {/each}
 {/snippet}
 
@@ -157,7 +160,9 @@
     )
   )}
   {#if said.length > 0 || listed.length > 0}
-    <div class="col-span-full flex min-w-0 flex-col gap-inside pt-inside">
+    <div
+      class="col-span-full flex min-w-0 flex-col gap-inside pt-inside pb-inside"
+    >
       {@render lines(said)}
       {#each listed as view (view.key)}
         {@render places(view, label)}
@@ -186,10 +191,16 @@
     {#each view.offer.change.places as place (place.index)}
       <OptionGroupItem value={String(place.index)}>
         <span class="flex min-w-0 flex-col">
-          <span class="flex min-w-0 items-baseline gap-x-items">
-            <span class="truncate type-code text-tx">{place.set}</span>
+          <!-- What tells the place apart keeps its words: beside its class, or on the line under it. -->
+          <span class="flex min-w-0 flex-wrap items-baseline gap-x-items">
+            <span class="max-w-full truncate type-code text-tx"
+              >{place.set}</span
+            >
             {#if place.note}
-              <span class="truncate type-meta text-tx-2">{place.note}</span>
+              <span
+                class="max-w-full type-meta text-pretty wrap-anywhere text-tx-2"
+                ><Coded text={place.note} /></span
+              >
             {/if}
           </span>
           <span class="truncate type-meta text-tx-3 num"
@@ -217,7 +228,7 @@
 
 {#snippet removeButton(name: string, onremove: () => void)}
   <div
-    class="col-start-3 flex items-center opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
+    class="col-start-3 flex items-center self-center opacity-0 transition-opacity duration-(--duration-fast) ease-out group-focus-within/row:opacity-100 group-hover/row:opacity-100 pointer-coarse:opacity-100"
   >
     <Tip label={words.remove}>
       {#snippet children(tip)}
@@ -289,8 +300,12 @@
       {#if row.kind === "single"}
         {const view = $derived(session.field(row.key))}
         {#if view}
+          <!-- Its name and its value on one baseline; the swatches of an ink are centred on it. -->
           <div
-            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
+            class={[
+              "group/row col-span-full grid grid-cols-subgrid gap-y-inside",
+              row.draw === "ink" ? "items-center" : "items-baseline",
+            ]}
             data-tune-row={row.name}
           >
             {@render rowLabel(
@@ -345,7 +360,7 @@
             widthView.changed ? widthView.was : colorView.was
           )}
           <div
-            class="group/row col-span-full grid grid-cols-subgrid items-center gap-y-inside"
+            class="group/row col-span-full grid grid-cols-subgrid items-baseline gap-y-inside"
             data-tune-row={row.name}
           >
             {@render rowLabel(

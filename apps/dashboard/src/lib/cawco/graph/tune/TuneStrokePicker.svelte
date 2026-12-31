@@ -127,7 +127,7 @@
 </script>
 
 <div
-  class="flex min-w-0 items-center gap-inside"
+  class="flex min-w-0 items-baseline gap-inside"
   data-tune-field={widthView.key}
 >
   <!-- One width of the house's: the kit's segmented pick across the row,
@@ -135,6 +135,7 @@
        on it. -->
   <ToggleGroup.Root
     aria-label="{label} width"
+    class="min-w-0"
     disabled={widthDisabled}
     fill
     onpointerleave={() => onpointWidth(null)}
@@ -159,6 +160,7 @@
       <ToggleGroup.Item
         aria-label="{label} {preset.value}"
         class="grow"
+        fit
         onblur={() => onpointWidth(null)}
         onfocus={() => onpointWidth(manualStep(preset.value))}
         onpointerenter={() => onpointWidth(manualStep(preset.value))}
@@ -185,12 +187,13 @@
         <Tip label={colorName || `${label} colour`}>
           {#snippet children(tip)}
             <Button
+              gap="loose"
               size="compact"
               variant="field"
               {...tip}
               {...props}
               aria-label="{label} colour: {colorName || swatchPaint}"
-              class="flex-none"
+              class="flex-none self-center"
               disabled={colorDisabled && widthDisabled}
             >
               <span

@@ -11,6 +11,7 @@
   import { tuneFaceWords } from "@cawco/core/words/tune";
   import * as ToggleGroup from "#lib/components/ui/toggle-group/index.js";
   import { IconLayers } from "#lib/icons.js";
+  import Coded from "../../Coded.svelte";
   import { countOf, type TuneReachSum } from "./tune-session.svelte";
 
   let {
@@ -45,6 +46,16 @@
   });
 </script>
 
+{#snippet counted(name: string, count: number | null)}
+  <!-- The name and its count on one baseline. -->
+  <span class="flex min-w-0 items-baseline gap-x-items">
+    <span class="truncate">{name}</span>
+    {#if count !== null}
+      <span class="type-meta text-tx-3 num">{count}</span>
+    {/if}
+  </span>
+{/snippet}
+
 <div class="flex min-w-0 flex-col gap-inside" data-slot="tune-scope">
   <ToggleGroup.Root
     aria-label={tuneFaceWords.scope}
@@ -66,10 +77,7 @@
       disabled={!line}
       value="line"
     >
-      <span class="truncate">{tuneFaceWords.thisLine}</span>
-      {#if moves !== null}
-        <span class="type-meta text-tx-3 num">{moves}</span>
-      {/if}
+      {@render counted(tuneFaceWords.thisLine, moves)}
     </ToggleGroup.Item>
     <ToggleGroup.Item
       aria-label={files > 0
@@ -80,10 +88,7 @@
       disabled={!every}
       value="every"
     >
-      <span class="truncate">{tuneFaceWords.everyUse}</span>
-      {#if files > 0}
-        <span class="type-meta text-tx-3 num">{files}</span>
-      {/if}
+      {@render counted(tuneFaceWords.everyUse, files > 0 ? files : null)}
     </ToggleGroup.Item>
   </ToggleGroup.Root>
   {#if beyond}
@@ -91,10 +96,12 @@
       class="mark-line m-0 flex min-w-0 items-start mark-inside pt-inside type-meta text-tx-3 text-pretty"
     >
       <IconLayers class="size-icon-16 flex-none" data-box />
-      <span class="min-w-0 truncate">{beyond}</span>
+      <span class="min-w-0 wrap-anywhere">{beyond}</span>
     </p>
   {/if}
   {#if uncounted}
-    <p class="m-0 pt-inside type-meta text-tx-2 text-pretty">{uncounted}</p>
+    <p class="m-0 pt-inside type-meta text-tx-2 text-pretty">
+      <Coded text={uncounted} />
+    </p>
   {/if}
 </div>

@@ -20,6 +20,7 @@
     IconTune,
   } from "#lib/icons.js";
   import { fades } from "#lib/platform/arrives.js";
+  import Coded from "../../Coded.svelte";
   import TuneFoot from "./TuneFoot.svelte";
   import TuneInspector from "./TuneInspector.svelte";
   import TuneScope from "./TuneScope.svelte";
@@ -66,7 +67,7 @@
 >
   {#if session.refusal}
     <Alert role="status" variant="warning">
-      <AlertTitle>{session.refusal}</AlertTitle>
+      <AlertTitle><Coded text={session.refusal} /></AlertTitle>
     </Alert>
   {/if}
 
@@ -118,7 +119,7 @@
         </header>
 
         <div
-          class="-mx-items min-h-0 flex-1 overflow-x-clip overflow-y-auto fold-room-0 border-t border-ui px-items pt-items"
+          class="-mx-items -mb-items min-h-0 flex-1 overflow-x-clip overflow-y-auto fold-room-groups border-t border-ui px-items pt-items"
         >
           <TuneInspector {session} />
         </div>

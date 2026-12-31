@@ -21,6 +21,7 @@
  *   with live curved-corner / proportional-spacing previews and one-click Reset.
  */
 
+import { codedRuns } from "@cawco/core/coded";
 import { isA, isShown, MoveWatch, sameBox, styleOf } from "@cawco/core/realm";
 import {
   emptyGripStates,
@@ -614,6 +615,7 @@ const STYLE = `
     margin:0; padding:2px 7px 4px;
     font:var(--tune-type-meta); color:var(--tune-muted); text-wrap:pretty;
   }
+  .pop-why code { font-family:var(--font-mono); }
   .pop-place {
     border:0; background:transparent; width:100%; box-sizing:border-box;
     display:grid; grid-template-columns:minmax(0,auto) minmax(0,1fr); align-items:baseline; gap:0 8px;
@@ -1579,7 +1581,11 @@ const buildPopWhy = (lines: string[]): HTMLElement[] =>
   lines.map((line) => {
     const why = document.createElement("p");
     why.className = "pop-why";
-    why.textContent = line;
+    for (const { code, words } of codedRuns(line)) {
+      const run = document.createElement(code ? "code" : "span");
+      run.textContent = words;
+      why.append(run);
+    }
     return why;
   });
 

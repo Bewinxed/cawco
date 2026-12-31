@@ -91,14 +91,15 @@
   ]}
   onsubmit={set}
 >
-  <div class="flex items-center gap-inside">
+  <!-- The word, the value and Set on one baseline; the well, which has none, in the row's middle. -->
+  <div class="flex items-baseline gap-inside">
     {#if word}
       <span class="flex-none type-meta text-tx-2">{word}</span>
     {/if}
     {#if isColorProperty(property)}
       <input
         aria-label="Pick {name}"
-        class="h-control-xs w-control-xs flex-none cursor-pointer rounded-sm border border-ui-2 bg-transparent p-0"
+        class="h-control-xs w-control-xs flex-none cursor-pointer self-center rounded-sm border border-ui-2 bg-transparent p-0"
         oninput={(event) => {
           draft = event.currentTarget.value;
           point();

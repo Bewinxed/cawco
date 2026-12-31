@@ -136,50 +136,55 @@
           {disabled}
           onkeydown={triggerKey}
         >
-          <span class="flex min-w-0 items-center gap-inside">
-            <IconTypeSize
-              class={[
-                "size-icon-16 flex-none transition duration-(--duration-slow) ease-out",
-                hovered || view.changed
-                  ? "text-accent"
-                  : "text-tx-3 group-hover/button:text-tx-2",
-              ]}
-            />
-            {#if offWarn && !hovered}
-              <Tip label={said}>
-                {#snippet children(tip)}
-                  <span
-                    {...tip}
-                    class="flex min-w-0 items-center gap-inside type-code text-caution"
-                  >
-                    <span
-                      aria-hidden="true"
-                      class="size-1 flex-none rounded-pill bg-caution"
-                    ></span>
-                    <span class="truncate">{shownName}</span>
-                  </span>
-                {/snippet}
-              </Tip>
-            {:else}
-              <span
+          <!-- The step's name and its size on one baseline. -->
+          <span
+            class="flex w-full min-w-0 items-baseline justify-between gap-items"
+          >
+            <span class="flex min-w-0 items-baseline gap-inside">
+              <IconTypeSize
                 class={[
-                  "min-w-0 truncate type-label",
-                  hovered || view.changed ? "text-accent" : "text-tx",
-                ]}>{shownName}</span
+                  "size-icon-16 flex-none self-center transition duration-(--duration-slow) ease-out",
+                  hovered || view.changed
+                    ? "text-accent"
+                    : "text-tx-3 group-hover/button:text-tx-2",
+                ]}
+              />
+              {#if offWarn && !hovered}
+                <Tip label={said}>
+                  {#snippet children(tip)}
+                    <span
+                      {...tip}
+                      class="flex min-w-0 items-center gap-inside type-code text-caution"
+                    >
+                      <span
+                        aria-hidden="true"
+                        class="size-1 flex-none rounded-pill bg-caution"
+                      ></span>
+                      <span class="truncate">{shownName}</span>
+                    </span>
+                  {/snippet}
+                </Tip>
+              {:else}
+                <span
+                  class={[
+                    "min-w-0 truncate type-label",
+                    hovered || view.changed ? "text-accent" : "text-tx",
+                  ]}>{shownName}</span
+                >
+              {/if}
+            </span>
+            <span class="flex flex-none items-baseline gap-inside">
+              <span
+                class={["type-meta num", hovered ? "text-accent" : "text-tx-3"]}
+                >{shownPx}</span
               >
-            {/if}
-          </span>
-          <span class="flex flex-none items-center gap-inside">
-            <span
-              class={["type-meta num", hovered ? "text-accent" : "text-tx-3"]}
-              >{shownPx}</span
-            >
-            <IconChevronDown
-              class={[
-                "size-icon-16 flex-none text-tx-3 transition duration-(--duration-slow) ease-out",
-                open && "rotate-180 text-tx",
-              ]}
-            />
+              <IconChevronDown
+                class={[
+                  "size-icon-16 flex-none self-center text-tx-3 transition duration-(--duration-slow) ease-out",
+                  open && "rotate-180 text-tx",
+                ]}
+              />
+            </span>
           </span>
         </Button>
       {/snippet}

@@ -196,8 +196,8 @@ export const tuneWords = {
   /** A rule a change is drawn over, gone from the page's sheets since the element was chosen, or standing there more than once. */
   ruleStrayed: (selector: string) =>
     `${quoted(selector)} changed. Choose the element again.`,
-  /** The span a keep writes changed since the element was chosen. */
-  changed: (at: string) => `${at} changed. Choose the element again.`,
+  /** The span a keep writes changed since the element was read: the write is refused, and the agent handed the change. */
+  changed: (at: string) => `${at} changed before this was kept.`,
   /** What a waiting change is of, edited in its file since the person set it: theirs would write over the edit. */
   editedSince: (at: string) => `${at} changed after you set this.`,
   /** The file kept changing under the write (Save's words). */
