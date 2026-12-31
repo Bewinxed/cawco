@@ -189,6 +189,7 @@
     word,
     quiet = false,
     regroup,
+    listed = false,
   }: {
     instance?: BoardRow | null;
     info?: NeutralSessionInfo | null;
@@ -234,6 +235,13 @@
     quiet?: boolean;
     /** Its key for a regroup's flight (motion/share `regroup`): its own box moves, never its item. */
     regroup?: string;
+    /**
+     * It stands in a `reflow` list in an item that is a box of it
+     * (`data-flip="box"`): what unfolds under it (its question, its faults)
+     * is in the layout at once, and the list moves the rows after it on
+     * transforms (ui/collapsible `Unfold`).
+     */
+    listed?: boolean;
   } = $props();
 
   const sessionId = $derived(instance?.id ?? info?.sessionId ?? "");
@@ -711,18 +719,25 @@
   {@attach notesRow}
 >
   <!-- A delete's question, under the row it was asked from. -->
-  <AskHere asker={asks} at={sessionId} data-compact={compact || undefined} />
+  <AskHere
+    asker={asks}
+    at={sessionId}
+    data-compact={compact || undefined}
+    {listed}
+  />
   <!-- What did not go, under the row that asked: a rename's reason here, any
      other action's on every row of this session (session-acts). -->
   <RowFault
     again={commitTitle}
     data-compact={compact || undefined}
+    {listed}
     reason={renameFault}
   />
   <RowFault
     again={act?.fault?.again}
     againLabel={act?.fault?.againLabel}
     data-compact={compact || undefined}
+    {listed}
     reason={act?.fault?.reason}
   />
 </div>

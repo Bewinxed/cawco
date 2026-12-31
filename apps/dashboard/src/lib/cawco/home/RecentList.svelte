@@ -456,6 +456,7 @@
           href={rowHref(row.id)}
           instance={row}
           line={tall ? projectOfRow(row) : ""}
+          listed
           machineId={row.machineId}
           mark={entry?.mark ?? markOver(row, node.node?.under ?? [])}
           onarchive={entry?.rests && home.archivable(row)
@@ -480,6 +481,7 @@
           href={rowHref(info.sessionId)}
           {info}
           line={node.tall ? project.name : ""}
+          listed
           {machineId}
           mark={node.entry.mark}
           quiet

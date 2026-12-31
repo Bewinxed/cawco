@@ -19,6 +19,9 @@
    * `children`: what the question asks him to choose before he confirms
    * (a kind to move decisions to), drawn under its words.
    *
+   * `listed`: it stands under a row of a `reflow` list, which makes its
+   * room (ui/collapsible `Unfold`).
+   *
    * `indent` and `end`: where it starts and stops, to line up with the
    * control above; a host that sets `--ask-indent` and `--ask-end` for every
    * question inside it passes neither.
@@ -36,6 +39,7 @@
     room,
     indent = "var(--ask-indent, 0)",
     end = "var(--ask-end, 0)",
+    listed = false,
     children,
     ...rest
   }: {
@@ -50,6 +54,8 @@
     indent?: string;
     /** Its inline-end inset: a space token or a calc() of tokens. */
     end?: string;
+    /** Its `reflow` list makes its room, rather than its own fold. */
+    listed?: boolean;
     /** A choice the question holds, under its words. */
     children?: Snippet;
     /** Data attributes for the host's styling (`data-compact`). */
@@ -125,7 +131,7 @@
 </script>
 
 {#if asked}
-  <Unfold class={className}
+  <Unfold class={className} {listed}
     ><section
       {...rest}
       aria-labelledby="{id}-title"

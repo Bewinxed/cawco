@@ -829,6 +829,7 @@
           hint={ageHint(row)}
           href={rowHref(row.id)}
           instance={row}
+          listed
           machineId={row.machineId}
           mark={markOver(row, node.under)}
           stale={home.stale}

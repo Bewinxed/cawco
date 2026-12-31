@@ -60,6 +60,7 @@
     class: className,
     room,
     inline = false,
+    listed = false,
     children,
     details,
     command,
@@ -73,6 +74,8 @@
     room?: string;
     /** It stands in a line of words. */
     inline?: boolean;
+    /** It stands under a row of a `reflow` list, which makes its room (ui/collapsible `Unfold`). */
+    listed?: boolean;
     /** Why it did not go; nothing is drawn while it is empty. */
     reason?: string | null;
     /** What refused it, word for word, folded under Show details. */
@@ -188,7 +191,7 @@
 {/snippet}
 
 {#if said || children}
-  <Unfold class={className} {inline}
+  <Unfold class={className} {inline} {listed}
     ><div
       data-slot="row-fault"
       data-row-fault

@@ -1,6 +1,11 @@
 <script lang="ts" module>
   import type { TransitionConfig } from "svelte/transition";
-  import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+  import {
+    type ReflowClock,
+    reflowOn,
+    reflowsFrom,
+  } from "#lib/platform/motion/rows.svelte.js";
   import { opensFromNothing } from "./opens.js";
 
   /**
@@ -61,6 +66,111 @@
     }
     return stays("--duration-base");
   }
+
+  /** Each element its list makes room for (`listed`) and the fade it is on. */
+  const fades = new WeakMap<HTMLElement, Animation>();
+
+  /**
+   * One of its list's (`listed`) comes or goes: from now, over the fold's
+   * own times on --ease-out, every move its `reflow` lists make for it and
+   * its own fade. Null with reduced motion: it is there or gone at once,
+   * and its lists land.
+   */
+  function listClock(
+    node: HTMLElement,
+    token: "--duration-base" | "--duration-slow"
+  ): ReflowClock | null {
+    if (!motionOk.current) {
+      return null;
+    }
+    const clock = {
+      start: Number(document.timeline.currentTime),
+      duration: dur(token),
+      easing: ease("--ease-out"),
+    };
+    for (const list of reflowsFrom(node)) {
+      reflowOn(list, clock);
+    }
+    return clock;
+  }
+
+  /**
+   * It fades to `to` on `clock`, from where a fade turned back left it; its
+   * end is written on it, under the run.
+   */
+  function fadeOn(node: HTMLElement, to: 0 | 1, clock: ReflowClock): void {
+    const running = fades.get(node);
+    const from =
+      running?.playState === "running"
+        ? Number(getComputedStyle(node).opacity)
+        : 1 - to;
+    running?.cancel();
+    node.style.opacity = to === 0 ? "0" : "";
+    // CSS can't: it starts on the clock its lists move on, from where a turned-back fade had it.
+    const fade = node.animate([{ opacity: from }, { opacity: to }], {
+      duration: clock.duration,
+      easing: clock.easing,
+    });
+    fade.startTime = clock.start;
+    fade.onfinish = () => fade.cancel();
+    fades.set(node, fade);
+  }
+
+  /**
+   * It comes into a list (`listed`): in the layout at once, so its list
+   * reads one change and makes its room on transforms and a clip (the row
+   * round it a box whose edge travels, the rows after it sliding), and it
+   * fades in on that clock. Turned back on its way out, it takes its room
+   * again from where the list has drawn it.
+   */
+  function joins(node: HTMLElement, on: boolean): TransitionConfig {
+    if (node.classList.contains("absolute")) {
+      node.classList.remove("absolute");
+      node.style.removeProperty("inline-size");
+    }
+    const clock = on ? listClock(node, "--duration-slow") : null;
+    if (clock) {
+      fadeOn(node, 1, clock);
+    } else {
+      fades.get(node)?.cancel();
+      node.style.removeProperty("opacity");
+    }
+    return { duration: 0 };
+  }
+
+  /**
+   * It leaves a list (`listed`): out of the flow at once, drawn where it
+   * stood at the width it stood at (Svelte makes it inert), so its list
+   * reads one change (the class turning) and closes on it while the rows
+   * after it slide up; it fades out on that clock, and Svelte takes it away
+   * once it has.
+   */
+  function leaves(node: HTMLElement): TransitionConfig {
+    const clock = listClock(node, "--duration-base");
+    if (!clock) {
+      return { duration: 0 };
+    }
+    node.style.inlineSize = `${node.offsetWidth}px`;
+    node.classList.add("absolute");
+    fadeOn(node, 0, clock);
+    return { duration: clock.duration };
+  }
+
+  /** It comes: into its list, or folding open on its own. */
+  const come = (
+    node: HTMLElement,
+    { on, listed }: { on: boolean; listed: boolean }
+  ): TransitionConfig => (listed ? joins(node, on) : comes(node, on));
+  /** It goes: out of its list, or folding shut on its own. */
+  const go = (
+    node: HTMLElement,
+    { on, listed }: { on: boolean; listed: boolean }
+  ): TransitionConfig => {
+    if (listed) {
+      return on ? leaves(node) : { duration: 0 };
+    }
+    return goes(node, on);
+  };
 </script>
 
 <script lang="ts">
@@ -72,6 +182,13 @@
    * change part way turns it back from where it is drawn. One in the page as
    * its parent mounts stands open. In a line of a mark and its words it is a
    * box (`data-box`), its words' room their own.
+   *
+   * `listed`: it stands in a `reflow` list (motion/rows), under a row that
+   * is a box of it (`data-flip="box"`), and the list makes its room: it is
+   * in the layout or out of it at once, so the list reads one change, the
+   * row's edge travels on a clip and the rows after it slide on transforms,
+   * on the fold's own times. Folded on its own track there, it laid the
+   * list out on every frame, and every row under it was painted again.
    */
   import type { Snippet } from "svelte";
   import type { HTMLAttributes } from "svelte/elements";
@@ -84,6 +201,7 @@
     goesOut = true,
     enters = false,
     inline = false,
+    listed = false,
     children,
     ...rest
   }: Omit<HTMLAttributes<HTMLElement>, "class"> & {
@@ -99,6 +217,8 @@
     enters?: boolean;
     /** It stands in a line of words, on their baseline. */
     inline?: boolean;
+    /** Its `reflow` list makes its room, rather than its own fold. */
+    listed?: boolean;
     children: Snippet;
   } = $props();
 
@@ -110,15 +230,15 @@
 
 <svelte:element
   this={as}
-  data-slot="fold"
+  data-slot={listed ? "listed" : "fold"}
   {...rest}
-  class={cn("fold", className)}
-  data-box
-  data-inline={inline || undefined}
-  data-open
-  {@attach enters ? withParent : undefined}
-  in:comes={comesIn}
-  out:goes={goesOut}
+  class={listed ? className : cn("fold", className)}
+  data-box={!listed || undefined}
+  data-inline={(inline && !listed) || undefined}
+  data-open={!listed || undefined}
+  {@attach enters && !listed ? withParent : undefined}
+  in:come={{ on: comesIn, listed }}
+  out:go={{ on: goesOut, listed }}
 >
   <svelte:element this={as} data-slot="fold-clip"
     >{@render children()}</svelte:element
