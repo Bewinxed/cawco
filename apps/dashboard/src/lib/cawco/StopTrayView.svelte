@@ -120,6 +120,7 @@
     ondepart,
     ongone,
     look = "section",
+    listed: inList = false,
     ...rest
   }: {
     /** The host's indent for the tray (`--ask-indent`, `--ask-end`). */
@@ -161,6 +162,8 @@
      * card hung from Caw's switch (`card`), whose surface it is.
      */
     look?: "section" | "card";
+    /** It stands under a row of a `reflow` list, which makes its room (ui/collapsible `Unfold`). */
+    listed?: boolean;
     /** Its attachments (where it stands, its place to park): on its section. */
     [key: symbol]: unknown;
   } = $props();
@@ -822,7 +825,7 @@
   <!-- Unfolds under what asked for it, in the page's flow. In a card, its
        words and actions stand on the card's inset, the rows' fills an item's
        room past them. -->
-  <Unfold class={className}
+  <Unfold class={className} listed={inList}
     ><section
       aria-labelledby="{uid}-title"
       class={[

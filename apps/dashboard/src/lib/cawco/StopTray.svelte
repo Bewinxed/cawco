@@ -27,6 +27,7 @@
     job,
     opener,
     look = "section",
+    listed = false,
   }: {
     /** The host's indent for the tray (`--ask-indent`, `--ask-end`). */
     class?: string;
@@ -35,6 +36,8 @@
     look?: "section" | "card";
     /** What asked for the tray: the focus goes back to it as the tray is put away. */
     opener?: () => HTMLElement | null | undefined;
+    /** It stands under a row of a `reflow` list, which makes its room (ui/collapsible `Unfold`). */
+    listed?: boolean;
   } = $props();
 
   let view = $state<StopTrayView | null>(null);
@@ -61,6 +64,7 @@
   class={className}
   agentOf={(row: StopRow) => sessionHarness(row.s.id)}
   {job}
+  {listed}
   {look}
   nameOf={machineName}
   onarrive={(row) => stopWork.arrive(job, row)}

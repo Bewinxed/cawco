@@ -4,7 +4,8 @@
    * for the project: its row in Projects, its group in Recent. A line there
    * (a fault, the read, a parked stop) starts and ends where the row's words
    * do; the tray, a card, steps in with the row and stands a notch off the
-   * rail's edges (theme.css `project-end-under`).
+   * rail's edges (theme.css `project-end-under`). The row is a box of the
+   * rail's `reflow` list, which makes the room of what unfolds here.
    */
   import ProjectEndTray from "./ProjectEndTray.svelte";
   import { notesRow } from "./row-noted";
@@ -30,5 +31,5 @@
   class="contents project-end-under"
   {@attach notesRow}
 >
-  <ProjectEndTray {at} {opener} {parks} {projectId} />
+  <ProjectEndTray {at} listed {opener} {parks} {projectId} />
 </div>

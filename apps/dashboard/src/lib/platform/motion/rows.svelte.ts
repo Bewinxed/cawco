@@ -189,7 +189,7 @@ interface Placed extends Box {
   /** Against the container, where a copy of it would stand. */
   cx: number;
   cy: number;
-  /** The element it stood in, as it was placed: the grid a copy of it takes its columns from (`columnsOf`). */
+  /** The element it stood in, as it was placed: where a copy of it stands, and the grid it takes its columns from (`copyLooksOf`). */
   parent: HTMLElement | null;
   /** The nearest marked ancestor `x` and `y` are read against, or the container. */
   ref: HTMLElement;
@@ -1102,21 +1102,115 @@ function linesIn(node: HTMLElement): (parent: HTMLElement) => Lines | null {
 }
 
 /**
- * The tracks each departing row ran across in the grid it stood in
- * ({@link Columns}), by what reads its grid (`linesOf`).
- * A row stands in a copy of its own columns only where they run its box
- * edge to edge: a row in no grid, in a grid laid right to left, or across
- * tracks that moved since it was placed, leaves as its box alone.
+ * Where a copy of a row that left stands: in the element the row stood in,
+ * placed against the box that holds what is absolutely placed there (its
+ * padding box's corner in the container, as places are read).
  */
-function columnsOf(
+interface Stand {
+  parent: HTMLElement;
+  x: number;
+  y: number;
+}
+
+/** How a copy of a row that left is drawn: the columns it ran across, and where it stands. */
+interface CopyLook {
+  columns?: Columns;
+  stand?: Stand;
+}
+
+/** A `contain` that holds what is absolutely placed inside. */
+const HOLDING_CONTAINS = /layout|paint|strict|content/u;
+/** A `will-change` that holds what is absolutely placed inside. */
+const HOLDING_PROMISES = /transform|translate|scale|rotate|perspective|filter/u;
+
+/**
+ * The box that holds what is absolutely placed in `parent`: the nearest of
+ * it and its ancestors, up to the container, that is positioned or holds
+ * them by a transform, a filter, a perspective, a containment or a promise
+ * of one. One whose box is its children's (`display: contents`) holds
+ * nothing.
+ */
+function holderIn(node: HTMLElement, parent: HTMLElement): HTMLElement {
+  for (let at: HTMLElement | null = parent; at && at !== node;) {
+    const style = getComputedStyle(at);
+    if (
+      style.display !== "contents" &&
+      (style.position !== "static" ||
+        [
+          style.transform,
+          style.translate,
+          style.scale,
+          style.rotate,
+          style.perspective,
+          style.filter,
+          style.backdropFilter,
+        ].some((value) => value !== "none" && value !== "") ||
+        HOLDING_CONTAINS.test(style.contain) ||
+        HOLDING_PROMISES.test(style.willChange))
+    ) {
+      return at;
+    }
+    at = at.parentElement;
+  }
+  return node;
+}
+
+/**
+ * How each departing row's copy is drawn ({@link CopyLook}), read with the
+ * change's other styles.
+ *
+ * It stands in the element its row stood in, while that is still in the
+ * page: there it inherits what the row inherited and is matched by what
+ * matched the row (a tree's `.kit-tree-rail > .kit-tree-row`, the indent a
+ * row's under-box hands what stands in it), is clipped by what clipped it,
+ * and rides what carries it. Put in the container instead, a copy lost all
+ * of that and was drawn shifted while it closed. With its element gone too,
+ * it stands in the container.
+ *
+ * It stands in a copy of its own columns, by what reads its grid
+ * (`linesOf`), only where they run its box edge to edge: a row in no grid,
+ * in a grid laid right to left, or across tracks that moved since it was
+ * placed, leaves as its box alone.
+ */
+function copyLooksOf(
+  node: HTMLElement,
+  placed: ReadonlyMap<HTMLElement, Placed>,
   departures: readonly [HTMLElement, Placed, unknown][],
   linesOf: (parent: HTMLElement) => Lines | null
-): Map<HTMLElement, Columns> {
-  const columns = new Map<HTMLElement, Columns>();
+): Map<HTMLElement, CopyLook> {
+  const looks = new Map<HTMLElement, CopyLook>();
+  const boxIn = boxesIn(node);
+  /**
+   * Where the holder's corner was as the row was placed: its step inside
+   * the marked box that carries it (itself, or the nearest round it), from
+   * where that box was placed. The copy is put there, and rides the box's
+   * slide from where it was drawn; placed against the holder's new place,
+   * it stood off by as far as the box moved.
+   */
+  const wasCorner = (holder: HTMLElement): { x: number; y: number } | null => {
+    const mark = holder.closest<HTMLElement>(MARKED);
+    const then = mark && node.contains(mark) ? placed.get(mark) : undefined;
+    const box = boxIn(holder);
+    const markBox = then && mark ? boxIn(mark) : null;
+    if (!(box && then && markBox)) {
+      return box;
+    }
+    return { x: then.cx + box.x - markBox.x, y: then.cy + box.y - markBox.y };
+  };
   for (const [element, was] of departures) {
     const { parent } = was;
-    if (!parent?.isConnected) {
+    if (!(parent?.isConnected && node.contains(parent))) {
       continue;
+    }
+    const look: CopyLook = {};
+    const holder = holderIn(node, parent);
+    const corner = holder === node ? { x: 0, y: 0 } : wasCorner(holder);
+    if (corner) {
+      look.stand = {
+        parent,
+        x: corner.x + (holder === node ? 0 : holder.clientLeft),
+        y: corner.y + (holder === node ? 0 : holder.clientTop),
+      };
     }
     const lines = linesOf(parent);
     const across = lines?.tracks.filter(
@@ -1134,30 +1228,32 @@ function columnsOf(
       Math.abs(first.start - was.cx) <= 1 &&
       Math.abs(last.start + last.size - (was.cx + was.w)) <= 1
     ) {
-      columns.set(element, {
+      look.columns = {
         tracks: across.map((track) => `${track.size}px`).join(" "),
         gap: `${lines.gap}px`,
-      });
+      };
     }
+    looks.set(element, look);
   }
-  return columns;
+  return looks;
 }
 
 /**
- * A copy of what left, where it was drawn. A row
- * that stood in a grid stands in a grid of the columns it ran across
- * (`columns`), so a row drawn on them (a subgrid, or cells placed by
- * column lines) is drawn on them still: taken out of its grid's flow alone,
- * a subgrid row had no grid to take columns from, its tracks fell to none,
- * and every cell stacked in one column the row's whole width (a
- * repository's description drawn under its lock and time).
+ * A copy of what left, where it was drawn, standing where its look says
+ * (`copyLooksOf`). A row that stood in a grid stands in a grid of the
+ * columns it ran across, so a row drawn on them (a subgrid, or cells placed
+ * by column lines) is drawn on them still: taken out of its grid's flow
+ * alone, a subgrid row had no grid to take columns from, its tracks fell to
+ * none, and every cell stacked in one column the row's whole width (a
+ * repository's description drawn under its lock and time). Its coming and
+ * going moves no row, and is no change to hear (`data-out-of-flow`).
  */
 function copyOf(
   node: HTMLElement,
   element: HTMLElement,
   was: Placed,
   at: { x: number; y: number },
-  columns: Columns | undefined
+  look: CopyLook | undefined
 ): HTMLElement | null {
   const clone = element.cloneNode(true);
   if (!(clone instanceof HTMLElement)) {
@@ -1165,9 +1261,10 @@ function copyOf(
   }
   anonymous(clone);
   untimed(clone);
+  const { columns, stand } = look ?? {};
   const place = {
     position: "absolute",
-    top: `${was.cy + at.y}px`,
+    top: `${was.cy + at.y - (stand?.y ?? 0)}px`,
     height: `${was.h}px`,
     margin: "0",
     boxSizing: "border-box",
@@ -1192,10 +1289,18 @@ function copyOf(
     copy.append(clone);
   }
   Object.assign(copy.style, place, {
-    left: `${was.cx + at.x}px`,
+    left: `${was.cx + at.x - (stand?.x ?? 0)}px`,
     width: `${was.w}px`,
   });
-  node.append(copy);
+  copy.dataset.outOfFlow = "";
+  // Nobody's row is nobody's choice: the choice has moved on to a row that
+  // is there, and a copy among the rows squares no corner beside it.
+  for (const lit of [copy, ...copy.querySelectorAll("[data-row-lit]")]) {
+    if (lit.getAttribute("data-row-lit") === "true") {
+      lit.setAttribute("data-row-lit", "false");
+    }
+  }
+  (stand?.parent ?? node).append(copy);
   return copy;
 }
 
@@ -1206,9 +1311,9 @@ function departure(
   was: Placed,
   at: { x: number; y: number },
   still: boolean,
-  columns: Columns | undefined
+  look: CopyLook | undefined
 ) {
-  const copy = copyOf(node, element, was, at, columns);
+  const copy = copyOf(node, element, was, at, look);
   if (!copy) {
     return;
   }
@@ -2069,7 +2174,9 @@ class Reflow {
     );
     if (this.#ownClock) {
       const drawnOn = this.#lines;
-      const columns = columnsOf(
+      const looks = copyLooksOf(
+        this.#node,
+        placed,
         departures,
         (parent) => drawnOn.get(parent) ?? null
       );
@@ -2080,13 +2187,18 @@ class Reflow {
       return this.#onOneClock(this.#ownClock, {
         arrivals,
         cells,
-        columns,
+        looks,
         departures,
         now,
         plan,
       });
     }
-    const columns = columnsOf(departures, linesIn(this.#node));
+    const looks = copyLooksOf(
+      this.#node,
+      placed,
+      departures,
+      linesIn(this.#node)
+    );
     // Every style the writes need, in one pass. An element under a slide or
     // its hold has its own transforms as the slide began (`Move.own`,
     // `Move.bare`): read with its hold dropped instead, the drop laid the
@@ -2115,7 +2227,7 @@ class Reflow {
     return () =>
       this.#write(plan, {
         arrivals,
-        columns,
+        looks,
         departures,
         now,
         own,
@@ -2178,7 +2290,7 @@ class Reflow {
     {
       arrivals,
       cells,
-      columns,
+      looks,
       departures,
       now,
       plan,
@@ -2186,7 +2298,7 @@ class Reflow {
       arrivals: [HTMLElement, number][];
       /** Where the cells of each row that was there are drawn (`#cellsDrawn`). */
       cells: ReadonlyMap<HTMLElement, number[]>;
-      columns: Map<HTMLElement, Columns>;
+      looks: Map<HTMLElement, CopyLook>;
       departures: [HTMLElement, Placed, { x: number; y: number }][];
       now: Map<HTMLElement, Placed>;
       plan: Plan;
@@ -2274,7 +2386,7 @@ class Reflow {
           was,
           at,
           drawn,
-          columns.get(element),
+          looks.get(element),
           from,
           clock,
           fades.length > 0 ? "first" : undefined
@@ -2345,22 +2457,16 @@ class Reflow {
     was: Placed,
     at: { x: number; y: number },
     cells: number[],
-    columns: Columns | undefined,
+    look: CopyLook | undefined,
     from: number,
     clock: ReflowClock,
     half: "first" | undefined
   ): void {
-    const copy = copyOf(this.#node, element, was, at, columns);
+    const copy = copyOf(this.#node, element, was, at, look);
     if (!copy) {
       return;
     }
-    // Its coming and going moves no row, and is no change to hear.
-    copy.dataset.outOfFlow = "";
     standInStep(copy);
-    // The choice has moved on to a row that is there.
-    for (const lit of copy.querySelectorAll('[data-row-lit="true"]')) {
-      lit.setAttribute("data-row-lit", "false");
-    }
     copy.style.zIndex = element.dataset.flipOver === undefined ? "-2" : "-1";
     copy.style.opacity = "0";
     const fade = fadeOn(copy, from, 0, clock, half);
@@ -2387,7 +2493,7 @@ class Reflow {
     plan: Plan,
     {
       arrivals,
-      columns,
+      looks,
       departures,
       now,
       own,
@@ -2396,7 +2502,7 @@ class Reflow {
       still,
     }: {
       arrivals: [HTMLElement, number][];
-      columns: Map<HTMLElement, Columns>;
+      looks: Map<HTMLElement, CopyLook>;
       departures: [HTMLElement, Placed, { x: number; y: number }][];
       now: Map<HTMLElement, Placed>;
       own: Transforms[];
@@ -2467,7 +2573,7 @@ class Reflow {
       arrival(element, still, height, room);
     }
     for (const [element, was, at] of departures) {
-      departure(this.#node, element, was, at, still, columns.get(element));
+      departure(this.#node, element, was, at, still, looks.get(element));
     }
     this.#placed = now;
     this.#next = null;

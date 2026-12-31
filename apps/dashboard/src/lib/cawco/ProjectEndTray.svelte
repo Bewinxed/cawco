@@ -46,6 +46,7 @@
     projectId,
     parks = false,
     opener,
+    listed = false,
     class: className,
   }: {
     /** This place: the end asked here (`head:<id>`, `rail:<id>`) shows here. */
@@ -61,6 +62,8 @@
     parks?: boolean;
     /** What asks here (the head's More, the row's link): the focus goes back to it as the tray is put away. */
     opener?: () => HTMLElement | null | undefined;
+    /** It stands under a row of a `reflow` list, which makes the room of what unfolds here (ui/collapsible `Unfold`). */
+    listed?: boolean;
     class?: string;
   } = $props();
 
@@ -175,13 +178,14 @@
       reads
       again={() => read(asked, end)}
       class={className}
+      {listed}
       reason={unread}
     />
   </div>
 {/if}
 {#each jobs as job (job.kind)}
   {#if job.at === at}
-    <StopTray class={className} {job} {opener} />
+    <StopTray class={className} {job} {listed} {opener} />
   {/if}
   <!-- Caw's off tray put away in his settings is said there while they
        stand open (CawLeadSwitch); here once they close. Reopened here (his
