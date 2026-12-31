@@ -224,6 +224,7 @@ import {
   Drawings,
   type DrawnState,
   easesOf,
+  type Gliding,
   type NamesRead,
 } from "./tune-draw";
 import { RulesRead, type ServedNames, servedNow } from "./tune-followed";
@@ -4242,17 +4243,22 @@ export function startTune(deps: TuneDeps) {
   cascade.outside(document);
   /** The elements whose glide's attribute came off, till none of its transitions runs: WebKit goes on with one it began late, on a busy page, after the attribute that asked for it is gone. */
   const easing = new Set<Element>();
-  /** Whether `el` eases to or from a drawing now. */
-  const isGliding = (el: Element): boolean => {
-    if (el.hasAttribute(GLIDE)) {
-      return true;
-    }
-    if (easing.has(el) && easesOf(el).length === 0) {
-      easing.delete(el);
-    }
-    return easing.has(el);
+  const gliding: Gliding = {
+    among: (els) => {
+      const eases = easesOf(
+        els.filter((el) => el.hasAttribute(GLIDE) || easing.has(el))
+      );
+      for (const el of els) {
+        if (!(el.hasAttribute(GLIDE) || eases.has(el))) {
+          easing.delete(el);
+        }
+      }
+      return eases;
+    },
+    has: (el) =>
+      el.hasAttribute(GLIDE) || (easing.has(el) && gliding.among([el]).has(el)),
   };
-  const drawings = new Drawings(isGliding);
+  const drawings = new Drawings(gliding);
   /**
    * `take`'s answer with nothing of Tune's on `els` or on what they inherit
    * from: what they compute is the page's own, where a change drawn on them
@@ -7557,7 +7563,7 @@ export function startTune(deps: TuneDeps) {
       ends = Math.max(0, ...glideEnds.values());
     }
     await frames.settled();
-    const late = [...easing].filter(isGliding).flatMap(easesOf);
+    const late = [...gliding.among([...easing]).values()].flat();
     await Promise.allSettled(late.map((one) => one.finished));
     await nextFrame();
     await frames.settled();

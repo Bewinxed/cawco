@@ -90,23 +90,28 @@ const standing = (
   return new Map([...all].filter(([name]) => !out.has(name)));
 };
 
+/** The elements that ease to or from a drawing: whether one does, and which of many, each with the transitions that run on it now. */
+export interface Gliding {
+  among: (els: readonly Element[]) => Eases;
+  has: (el: Element) => boolean;
+}
+
 /** Every drawing standing, across the documents Tune reaches. */
 export class Drawings {
   private readonly held = new Map<Element, Held>();
   private readonly observers = new WeakMap<Window, MutationWatch>();
   /** Called when the page undoes an element's drawing for good ({@link UNDONE_MOST}): none stands on it then. */
   onLost: (el: Element) => void = () => undefined;
-  /** Whether an element is easing to or from a drawing. */
-  private readonly gliding: (el: Element) => boolean;
+  private readonly gliding: Gliding;
 
-  constructor(gliding: (el: Element) => boolean) {
+  constructor(gliding: Gliding) {
     this.gliding = gliding;
   }
 
   /** Whether `name` computes on `el` as Tune has it now: what it draws there sets it, by that name, a shorthand or a logical name of it (`padding-inline`, as a rule's own declaration is drawn); or `el` eases to or from a drawing. */
   drawn(el: Element, name: string): boolean {
     return (
-      this.gliding(el) ||
+      this.gliding.has(el) ||
       [...(this.held.get(el)?.set.keys() ?? [])].some((one) =>
         writes(one, name)
       )
@@ -281,8 +286,7 @@ export class Drawings {
     const off = new Set(drawn.map(({ el }) => el));
     const all = reads.length > 0 ? [...new Set([...els, ...reads])] : els;
     const glides = new Map(
-      all.flatMap((el) => {
-        const eases = this.gliding(el) ? easesOf(el) : [];
+      [...this.gliding.among(all)].flatMap(([el, eases]) => {
         const eased = mattering(
           el,
           eases.map((one) => one.transitionProperty)
@@ -362,14 +366,34 @@ export class Drawings {
   }
 }
 
-/** The transitions that run on `el` now. */
-export const easesOf = (el: Element): CSSTransition[] =>
-  el
-    .getAnimations()
-    .filter(
-      (one): one is CSSTransition =>
-        isA(one, "CSSTransition") && one.playState === "running"
-    );
+/** Elements, each with the transitions that run on it. */
+export type Eases = ReadonlyMap<Element, readonly CSSTransition[]>;
+
+/** The transitions that run on `els` now, by their element; one none runs on is left out. Each root is asked once: an element asked alone goes through every animation of its document, so a page of cells easing in asked one by one stood still for 0.6 s at 4,800. */
+export function easesOf(els: readonly Element[]): Eases {
+  const asked = new Set(els);
+  const out = new Map<Element, CSSTransition[]>();
+  for (const root of new Set(els.map((el) => el.getRootNode()))) {
+    // One off the page, whose root is an element or a fragment, runs none.
+    const running = isDocumentOrShadow(root) ? root.getAnimations() : [];
+    for (const one of running) {
+      const effect = one.effect as KeyframeEffect | null;
+      const el = effect?.pseudoElement === null ? effect.target : null;
+      if (
+        el &&
+        asked.has(el) &&
+        isA(one, "CSSTransition") &&
+        one.playState === "running"
+      ) {
+        out.set(el, [...(out.get(el) ?? []), one]);
+      }
+    }
+  }
+  return out;
+}
+
+const isDocumentOrShadow = (root: Node): root is Document | ShadowRoot =>
+  "getAnimations" in root && !isA(root, "Element");
 
 /** Whether an element is one of `those` or stands in one, slots and shadow hosts followed as what inherits is: each asked once. */
 const standsIn = (those: ReadonlySet<Element>): ((el: Element) => boolean) => {
