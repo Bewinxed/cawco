@@ -692,7 +692,13 @@ export function themeValueOf(tw: Tailwind, token: string): string | null {
 }
 
 function readThemeValue(tw: Tailwind, token: string): string | null {
-  const name = tw.system.theme.keyOf(token)?.slice(2) ?? "";
+  const key = tw.system.theme.keyOf(token) ?? "";
+  // A namespace's own value, of no name in it: the multiplier every spacing class reads (`--spacing`).
+  const own = tw.system.theme.namespace(key).get(null);
+  if (own !== undefined) {
+    return own;
+  }
+  const name = key.slice(2);
   for (let at = name.indexOf("-"); at > 0; at = name.indexOf("-", at + 1)) {
     const value = tw.system.theme
       .namespace(`--${name.slice(0, at)}`)

@@ -21,11 +21,13 @@
  *   class.
  *
  * A class is written once its rule is in the page's sheets too
- * ({@link ruled}): a build that makes its stylesheet apart from its modules
- * (a Tailwind CLI's) puts the class on the element first.
+ * ({@link ruled}), and a style on an element once what it reads is
+ * ({@link readsStand}): a build that makes its stylesheet apart from its
+ * modules (a Tailwind CLI's) puts either on the element first.
  */
 
-import type { Built } from "./tune-cascade";
+import { styleOf } from "@cawco/core/realm";
+import { type Built, readsIn } from "./tune-cascade";
 import { classKey } from "./tune-cascade-names";
 import { declares } from "./tune-declared";
 import type { Written } from "./tune-owed";
@@ -54,6 +56,20 @@ export const givenEither = (
 /** Whether the page's sheets, as `built` read them, hold a rule for every class a write adds. */
 export const ruled = ({ classes }: Written, built: Built): boolean =>
   (classes?.added ?? []).every((name) => built.keys.has(classKey(name)));
+
+/** Whether each custom property the values of a write read has a value on `on`: a theme's (`--spacing`) is printed once a file of the project reads it, so the first to read one reads nothing till the sheet is built again. */
+export const readsStand = (
+  { declares: list }: Written,
+  on: Element,
+  built: Built
+): boolean =>
+  list
+    .flatMap(([, value]) => readsIn(value))
+    .every(
+      (name) =>
+        built.allCustoms.includes(name) ||
+        styleOf(on).getPropertyValue(name).trim() !== ""
+    );
 
 /** Whether a write's text stands on `on`, the element it writes on with its own style as the page set it (null where the element read is another), or in the page's sheets as `built` read them. */
 export function textStands(

@@ -133,6 +133,7 @@ import { TraceRefused, traceTuned } from "./page-hub";
 import { reactClasses, reactDrew, reactUntold } from "./react-place";
 import {
   givenEither,
+  readsStand,
   replacesModule,
   ruled,
   ServerUpdates,
@@ -10883,7 +10884,8 @@ export function startTune(deps: TuneDeps) {
             const on = one.bears === undefined ? null : outFrom(el, one.bears);
             return (
               on !== null &&
-              textStands(written, { el: on, style: env.inlineOf(on) }, built)
+              textStands(written, { el: on, style: env.inlineOf(on) }, built) &&
+              readsStand(written, on, built)
             );
           })
         );
