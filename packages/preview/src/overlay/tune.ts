@@ -480,6 +480,9 @@ const LAYOUT_RESOLVED = /\bauto\b|%/u;
 const TRIES = "position-try-fallbacks";
 /** A layer with no fallbacks to try. */
 const NO_TRIES = /^\s*(?:none)?\s*$/u;
+/** Whether the browser places `el` by one of several fallbacks. */
+const triesPlaces = (el: Element): boolean =>
+  !NO_TRIES.test(styleOf(el).getPropertyValue(TRIES));
 /** A value that is its parent's. */
 const INHERITS = /^\s*inherit\b/u;
 /** Whether a declared `value` is another element's to say: its parent's, or, for one the layout resolves (`laidOut`), a box's round it. */
@@ -8882,7 +8885,8 @@ export function startTune(deps: TuneDeps) {
    * the page writes `inherit` (Tailwind's `table { border-color: inherit }`).
    * A layer under anchor positioning takes the margins of the
    * `@position-try` the browser picks for its size (the kit's popovers): a
-   * box the change grows may change which, so its margins follow too.
+   * box the change grows may change which, so its margins follow too, and
+   * where they did none is counted ({@link movesSteps}).
    */
   const aroundAtRest = function* (
     one: Chosen,
@@ -9892,6 +9896,9 @@ export function startTune(deps: TuneDeps) {
     const moved = new Set<Element>();
     for (const each of written) {
       for (const el of yield* movedBySteps(one, each)) {
+        if (each.gate.around.has(el) && triesPlaces(el)) {
+          return { kind: "uncounted", why: words.uncountedPlaced };
+        }
         moved.add(el);
       }
     }

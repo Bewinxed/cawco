@@ -235,9 +235,9 @@ export const tuneWords = {
   /** Only the page's reset sets it (`*, ::before, ::after`, a normalize sheet's `h1`), which sets every element it matches. */
   reset: (property: string, selector: string) =>
     `Only the page's reset (${quoted(selector)}) sets ${property}. Editing it changes every element it matches.`,
-  /** Nothing sets it; the browser's initial value stands. */
+  /** Nothing sets it, so what every use shares has no value of it to change: the browser's initial one stands. */
   noSetter: (property: string) =>
-    `Nothing sets its ${property}; it's the browser's default.`,
+    `Nothing sets its ${property}, so there's no shared value to change.`,
   /** No class of the project's Tailwind writes the property from that step. */
   noUtility: (property: string, step: string) =>
     `This project's Tailwind has no class for ${property} at ${step}.`,
@@ -314,6 +314,8 @@ export const tuneWords = {
     `Not counted: all inside the <${tag}> that take its value move.`,
   /** The same, of a class whose own variables others inside read. */
   uncountedFed: "Not counted: others inside read a value this sets.",
+  /** The same, of one whose drawing had the browser place a layer another way, with that place's margins: which it takes once kept follows what it tried before. */
+  uncountedPlaced: "Not counted: the browser may place a popover another way.",
   /** The same, of one that may move an element the page can't tell. */
   uncountedUntold: "Not counted: some it may move can't be told.",
   /** The same, of a change that isn't drawn, or whose elements can't be read: `why`, as it is said on its own. */
