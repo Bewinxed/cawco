@@ -32,7 +32,8 @@
  * library merges props into an element the project's tag doesn't show
  * (D4: Base UI's `render`, Radix's `asChild`, but where what they put on it
  * is told apart, {@link Start.round}; an element a library hook draws
- * inside a project component, bits-ui's `child` snippet props).
+ * inside a project component). What a library's component hands a snippet
+ * (bits-ui's `child`) is read in its own source.
  */
 
 import { tuneWords as words } from "@cawco/core/words/tune";
@@ -52,7 +53,7 @@ import { autoImports } from "../vue-uses";
 import type { Merge } from "./merged";
 import { mergerOf } from "./merger";
 import { exported, imported } from "./modules";
-import { TuneProject } from "./project";
+import { inPackages, TuneProject } from "./project";
 import {
   type Binding,
   callScope,
@@ -65,6 +66,7 @@ import {
   returnsOf,
   type Scope,
   scopeAt,
+  thisScope,
   type Use,
 } from "./scope";
 import {
@@ -76,6 +78,7 @@ import {
 } from "./tables";
 import {
   classKeysOf,
+  everyNode,
   isComponentTag,
   listAt,
   tagNameOf,
@@ -239,6 +242,8 @@ export interface Passage extends PropRead {
   /** The component the use site calls, as its tag names it. */
   component: string;
   file: string;
+  /** The component hands the element its props by a snippet, and doesn't draw it ({@link Use}): a class given here reaches the element, whose own tag stands elsewhere. */
+  handed: boolean;
   /** How many of the element's use sites stand from this one out, it among them. */
   out: number;
   /** The spread on the use-site tag that can give the prop in place of one written there ({@link Replacing}); null for none. */
@@ -326,6 +331,7 @@ type Callee =
   | { instance: Instance; kind: "slot"; slot: string }
   | { ctx: Ctx; fn: Node; kind: "function" }
   | { kind: "list-method"; method: string }
+  | { identity: string; kind: "joins-props" }
   | { kind: "unknown"; why: string };
 
 /** What a recipe config's `twMerge` option holds: absent, `false`, a merging function, another value, or unknown. */
@@ -338,6 +344,8 @@ type Take = (value: Value) => Walked<void>;
 const DEPTH = 60;
 /** How deep a project function's returns are followed to tell whether it merges. */
 const MERGE_DEPTH = 4;
+/** How many components a snippet is followed through, each handing it on among the rest of its props. */
+const HANDED_DEPTH = 8;
 const WHITESPACE = /\s/u;
 const SPACES = /\s+/gu;
 const WRAPPERS = new Set([
@@ -1592,6 +1600,7 @@ class Walk {
         );
       case "curried":
       case "instance":
+      case "joins-props":
       case "maker":
       case "makes-joiner":
       case "makes-merge":
@@ -2121,7 +2130,8 @@ class Walk {
           options: null,
         };
       case "join":
-        return { kind: "join", identity };
+      case "joins-props":
+        return { kind: kind.kind, identity };
       case "merge":
         return {
           kind: "merge",
@@ -2274,6 +2284,7 @@ class Walk {
         case "function":
         case "instance":
         case "join":
+        case "joins-props":
         case "list-method":
         case "merge":
         case "slot":
@@ -2515,6 +2526,7 @@ class Walk {
       case "function":
         return this.functionMerges(kind.fn, kind.ctx, depth + 1);
       case "join":
+      case "joins-props":
       case "list-method":
         return Effect.succeed(false);
       case "curried":
@@ -2554,6 +2566,18 @@ class Walk {
             : yield* this.identifier(node, inner, quiet);
         case "MemberExpression":
           return yield* this.member(node, inner, quiet);
+        case "ThisExpression": {
+          const own = lookup(inner.scope, "this");
+          return own
+            ? yield* this.binding(
+                own.binding,
+                node,
+                { ...inner, scope: own.scope },
+                inner,
+                quiet
+              )
+            : [{ node, ctx: inner }];
+        }
         case "ConditionalExpression":
         case "LogicalExpression": {
           const out: Value[] = [];
@@ -2611,7 +2635,7 @@ class Walk {
     });
   }
 
-  /** What a call can evaluate to: a rune's value, a function's returns, else the call itself. */
+  /** What a call can evaluate to: a rune's value, what the function it derives by returns ({@link derivesBy}), a function's returns, else the call itself. */
   callValues(node: Node, ctx: Ctx, quiet: boolean): Walked<Value[]> {
     return Effect.gen({ self: this }, function* () {
       const args = listAt(node, "arguments");
@@ -2620,14 +2644,40 @@ class Walk {
         return yield* this.valuesOf(first, ctx, quiet);
       }
       const callee = nodeAt(node, "callee") as Node;
-      const derivedBy =
-        callee.type === "MemberExpression" &&
-        nameOf(nodeAt(callee, "object")) === "$derived" &&
-        nameOf(nodeAt(callee, "property")) === "by";
-      if (derivedBy && first) {
-        return yield* this.returnValues(first, ctx, [], ctx, quiet, null);
+      if (first && derivesBy(callee, first, ctx.scope)) {
+        const given = yield* this.returnValues(
+          first,
+          ctx,
+          [],
+          ctx,
+          quiet,
+          null
+        );
+        return callee.type === "Identifier"
+          ? given.map((one) => ({ ...one, ref: true as const }))
+          : given;
       }
       const kind = yield* this.calleeOf(callee, ctx);
+      if (kind.kind === "joins-props") {
+        // What it hands back holds what each object it is given does, as a literal that spreads them all.
+        const spread = args.map((one) =>
+          one.type === "SpreadElement"
+            ? one
+            : {
+                type: "SpreadElement",
+                start: one.start,
+                end: one.end,
+                argument: one,
+              }
+        );
+        const joined: Node = {
+          type: "ObjectExpression",
+          start: node.start,
+          end: node.end,
+          properties: spread,
+        };
+        return [{ node: joined, ctx }];
+      }
       if (kind.kind === "function") {
         // A class taken from the call passes through the function: its merge judged as at a call in a class's place, before anything inside it is walked.
         if (!quiet) {
@@ -2736,6 +2786,7 @@ class Walk {
     switch (binding.kind) {
       case "value":
         return this.valueBinding(binding, node, at, ctx, quiet);
+      case "class":
       case "function":
         return Effect.succeed([{ node: binding.node, ctx: at }]);
       case "import":
@@ -2925,7 +2976,10 @@ class Walk {
     return Effect.gen({ self: this }, function* () {
       const values = yield* this.valuesOf(binding.of, at, quiet);
       if (binding.kind === "pick") {
-        return yield* this.keyed(values, binding.keys, at, node, quiet);
+        return lessOf(
+          yield* this.keyed(values, binding.keys, at, node, quiet),
+          binding.without
+        );
       }
       const items: Value[] = [];
       const id = `${ctx.instance}|item:${at.scope.code.file}:${binding.of.start}`;
@@ -2986,7 +3040,10 @@ class Walk {
       const values = binding.node
         ? yield* this.valuesOf(binding.node, caller, quiet)
         : [];
-      return yield* this.keyed(values, binding.keys, caller, node, quiet);
+      return lessOf(
+        yield* this.keyed(values, binding.keys, caller, node, quiet),
+        binding.without
+      );
     });
   }
 
@@ -3006,6 +3063,27 @@ class Walk {
     quiet = false,
     at: Node | null = null
   ): Walked<void> {
+    if (key !== null && value.without?.includes(key)) {
+      return Effect.void;
+    }
+    if (value.ref && key === "value") {
+      // A template reads the `value` key of an object a `computed` gives with the same words a script reads the `computed` itself.
+      const isEither =
+        "node" in value &&
+        value.node.type === "ObjectExpression" &&
+        fieldsOf(value.node).has("value");
+      const { ref: _ref, ...own } = value;
+      return isEither
+        ? Effect.sync(() =>
+            this.openUnless(
+              quiet,
+              at,
+              ctx,
+              "`.value` of a `computed` that gives an object with a `value` of its own"
+            )
+          )
+        : take(own);
+    }
     if ("props" in value) {
       return this.propsMember(value, key, ctx, take, quiet, at);
     }
@@ -3143,6 +3221,12 @@ class Walk {
     if (node.type === "ArrayExpression") {
       return this.arrayMember(value, key, ctx, take, quiet, at);
     }
+    if (key !== null && node.type === "ClassDeclaration") {
+      return this.staticMember(value, key, ctx, take, quiet, at);
+    }
+    if (key !== null && node.type === "NewExpression") {
+      return this.instanceMember(value, key, ctx, take, quiet, at);
+    }
     return Effect.gen({ self: this }, function* () {
       const kind =
         node.type === "CallExpression" && key !== null
@@ -3153,6 +3237,68 @@ class Walk {
         return;
       }
       this.openUnless(quiet, at, ctx, `\`.${key ?? "[…]"}\` of a ${node.type}`);
+    });
+  }
+
+  /** Static method `key` of a class. */
+  staticMember(
+    value: Extract<Value, { node: Node }>,
+    key: string,
+    ctx: Ctx,
+    take: Take,
+    quiet: boolean,
+    at: Node | null
+  ): Walked<void> {
+    const method = membersOf(value.node).find(
+      (one) =>
+        one.type === "MethodDefinition" &&
+        one.kind === "method" &&
+        one.static === true &&
+        keyNamed(one) === key
+    );
+    const fn = nodeAt(method ?? null, "value");
+    return fn
+      ? take({ node: fn, ctx: value.ctx })
+      : Effect.sync(() =>
+          this.openUnless(quiet, at, ctx, `\`.${key}\` of a class`)
+        );
+  }
+
+  /** Field `key` of the instance `new X(…)` makes: what its class declares it with, or what its constructor assigns it, read with `this` the instance. A field written anywhere else in the class, and one it doesn't declare so, can't be told. */
+  instanceMember(
+    value: Extract<Value, { node: Node }>,
+    key: string,
+    ctx: Ctx,
+    take: Take,
+    quiet: boolean,
+    at: Node | null
+  ): Walked<void> {
+    const { node: made } = value;
+    return Effect.gen({ self: this }, function* () {
+      const callee = nodeAt(made, "callee");
+      const [of] = callee ? yield* this.valuesOf(callee, value.ctx, true) : [];
+      const field =
+        of && "node" in of && of.node.type === "ClassDeclaration"
+          ? fieldOf(of.node, key)
+          : null;
+      if (!(of && field)) {
+        this.openUnless(
+          quiet,
+          at,
+          ctx,
+          `\`.${key}\` of an instance the walk can't read`
+        );
+        return;
+      }
+      const { scope: caller } = value.ctx;
+      const defined = field.by
+        ? callScope(field.by, of.ctx.scope, listAt(made, "arguments"), caller)
+        : of.ctx.scope;
+      const inside: Ctx = {
+        ...value.ctx,
+        scope: thisScope(defined, made, caller),
+      };
+      yield* this.takeEach(this.valuesOf(field.value, inside, quiet), take);
     });
   }
 
@@ -3426,6 +3572,7 @@ class Walk {
       if (!quiet) {
         this.passages.push({
           ...this.readOf(key, at, component),
+          handed: use.handed === true,
           out: uses.length - index,
           bound: found.attribute?.type === "BindDirective",
           // A class written where the prop is left out makes the prop the one that stands.
@@ -3594,35 +3741,17 @@ class Walk {
       let { uses } = at.scope;
       let callee = name;
       if (binding.holder) {
-        const component = yield* this.componentOf(binding.holder, at);
-        const holderName = tagNameOf(at.scope.code, binding.holder);
-        if (!component) {
+        const renderer = yield* this.rendererOf(binding.holder, name, at);
+        if ("why" in renderer) {
           this.openUnless(
             quiet,
             node,
             ctx,
-            `\`${nameOf(node)}\` is a parameter of a snippet a library renders (<${holderName}>)`
+            `\`${nameOf(node)}\` is a parameter of ${renderer.why}`
           );
           return [];
         }
-        host = component;
-        uses = [
-          { file: at.scope.code.file, offset: binding.holder.start },
-          ...at.scope.uses,
-        ];
-        const local = [...moduleFrame(component).entries()].find(
-          ([, one]) => one.kind === "prop" && one.key === name
-        )?.[0];
-        if (!local) {
-          this.openUnless(
-            quiet,
-            node,
-            ctx,
-            `\`${nameOf(node)}\` is a parameter of the snippet \`${name}\`, which <${holderName}> takes through a rest prop`
-          );
-          return [];
-        }
-        callee = local;
+        ({ callee, host, uses } = renderer);
       }
       const sites = renderSites(host, callee);
       if (sites.length === 0) {
@@ -3655,6 +3784,55 @@ class Walk {
         out.push(...(yield* this.keyed(values, binding.keys, at, node, quiet)));
       }
       return out;
+    });
+  }
+
+  /**
+   * The component that renders snippet `name` given to component tag
+   * `holder`, as its file names it: the one the tag calls, or, where that
+   * takes it among the rest of its props, the one it hands those on to
+   * (`<Primitive.Trigger {...restProps} />`); a library's is read in its
+   * package. With the use sites from there out.
+   */
+  rendererOf(
+    holder: Node,
+    name: string,
+    at: Ctx,
+    hops = 0
+  ): Walked<{ callee: string; host: Code; uses: Use[] } | { why: string }> {
+    return Effect.gen({ self: this }, function* () {
+      const { code } = at.scope;
+      const holderName = tagNameOf(code, holder);
+      const host = yield* inPackages(this.componentOf(holder, at));
+      if (!host) {
+        return { why: `a snippet a library renders (<${holderName}>)` };
+      }
+      const uses: Use[] = [
+        { file: code.file, offset: holder.start, handed: true },
+        ...at.scope.uses,
+      ];
+      const bound = [...moduleFrame(host).entries()];
+      const callee = bound.find(
+        ([, one]) => one.kind === "prop" && one.key === name
+      )?.[0];
+      if (callee) {
+        return { callee, host, uses };
+      }
+      const rests = bound.flatMap(([local, one]) =>
+        one.kind === "props" && !one.excluded.includes(name) ? [local] : []
+      );
+      const [path, ...others] = handedOn(host, rests, name);
+      if (!path || others.length > 0 || hops > HANDED_DEPTH) {
+        return {
+          why: `the snippet \`${name}\`, which <${holderName}> takes through a rest prop`,
+        };
+      }
+      return yield* this.rendererOf(
+        path.at(-1) as Node,
+        name,
+        { ...at, scope: scopeAt(host, path, uses) },
+        hops + 1
+      );
     });
   }
 
@@ -3714,8 +3892,8 @@ class Walk {
 
   /** The index in the scope's use chain of the tag that calls the scope's component (`component`, a function; null: the Svelte file itself). */
   useSiteOf(at: Ctx, component: Node | null): Walked<number | null> {
-    return Effect.gen({ self: this }, function* () {
-      const owner = at.scope.code.file;
+    const owner = at.scope.code.file;
+    const found = Effect.gen({ self: this }, function* () {
       for (const [index, use] of at.scope.uses.entries()) {
         const code = yield* this.#project
           .read(use.file)
@@ -3749,6 +3927,8 @@ class Walk {
       }
       return null;
     });
+    // A library's component is called by the name its package exports it by.
+    return owner.includes(NODE_MODULES) ? inPackages(found) : found;
   }
 
   /** What a component tag calls: the component's function (through `forwardRef`/`memo`), or a component file. */
@@ -3794,6 +3974,134 @@ class Walk {
   }
 }
 
+/** `values` less the keys a destructuring took out before its rest. */
+const lessOf = (
+  values: Value[],
+  without: readonly string[] | undefined
+): Value[] =>
+  without?.length
+    ? values.map((one) => ({
+        ...one,
+        without: [...(one.without ?? []), ...without],
+      }))
+    : values;
+
+/** The name a class declares `member` by; null for a computed or a private one. */
+const keyNamed = (member: Node): string | null =>
+  member.computed ? null : keyText(nodeAt(member, "key"));
+
+/** What a class declares, in order. */
+const membersOf = (of: Node): Node[] =>
+  listAt(nodeAt(of, "body") as Node, "body");
+
+/** The value field `key` of class `of`'s instances holds: what the class declares it with, or what its constructor (`by`) assigns it. Null where the class declares no such field, or writes it any other way. */
+function fieldOf(
+  of: Node,
+  key: string
+): { by: Node | null; value: Node } | null {
+  const members = membersOf(of);
+  const field = members.find(
+    (one) =>
+      one.type === "PropertyDefinition" &&
+      one.static !== true &&
+      keyNamed(one) === key
+  );
+  if (!field) {
+    return null;
+  }
+  const written = members.flatMap((member) =>
+    [...everyNode(member)]
+      .filter((one) => one.type === "AssignmentExpression" && isOwn(one, key))
+      .map((one) => ({ member, one }))
+  );
+  const declared = nodeAt(field, "value");
+  const [first, ...more] = written;
+  if (!first) {
+    return declared && { by: null, value: declared };
+  }
+  const value = nodeAt(first.one, "right");
+  return !declared &&
+    more.length === 0 &&
+    first.member.kind === "constructor" &&
+    first.one.operator === "=" &&
+    value
+    ? { by: nodeAt(first.member, "value"), value }
+    : null;
+}
+
+/** Whether an assignment writes `this.key`. */
+function isOwn(assignment: Node, key: string): boolean {
+  const left = nodeAt(assignment, "left");
+  return (
+    left?.type === "MemberExpression" &&
+    !left.computed &&
+    nodeAt(left, "object")?.type === "ThisExpression" &&
+    keyText(nodeAt(left, "property")) === key
+  );
+}
+
+/** Whether component tag `tag` is given a prop or a snippet `name` of its own: an attribute, a snippet written in it, or, for `children`, what else stands in it. */
+function givesOwn(tag: Node, name: string): boolean {
+  const { nodes = [] } = (tag.fragment ?? {}) as { nodes?: Node[] };
+  return (
+    attributesOf(tag).some((one) => attributeName(one) === name) ||
+    nodes.some((one) =>
+      one.type === "SnippetBlock"
+        ? nameOf(nodeAt(one, "expression")) === name
+        : name === "children" &&
+          one.type !== "Comment" &&
+          !(one.type === "Text" && String(one.data).trim() === "")
+    )
+  );
+}
+
+/** The component tags of `host`'s template that take props `rests` whole (`{...restProps}`), each as the nodes down to it: none of them where one is given a `name` of its own beside them ({@link givesOwn}). */
+function handedOn(
+  { fragment }: Code,
+  rests: readonly string[],
+  name: string
+): Node[][] {
+  const out: Node[][] = [];
+  const visit = (node: Node, above: Node[]): boolean => {
+    const path = [...above, node];
+    const takes =
+      isComponentTag(node) &&
+      attributesOf(node).some(
+        (one) =>
+          one.type === "SpreadAttribute" &&
+          rests.includes(nameOf(nodeAt(one, "expression")) ?? "")
+      );
+    if (takes) {
+      out.push(path);
+    }
+    return (
+      !(takes && givesOwn(node, name)) &&
+      childrenOf(node).every((one) => visit(one, path))
+    );
+  };
+  return fragment && visit(fragment, []) ? out : [];
+}
+
+/** Whether a call of `callee` is a value worked out by the function it is given first: Svelte's `$derived.by`, Vue's `computed`, by its import or, in a Vue file that binds no such name, as Nuxt gives it. A Vue one given a getter and a setter (`computed({ get, set })`) isn't told. */
+function derivesBy(callee: Node, first: Node, scope: Scope): boolean {
+  if (callee.type === "MemberExpression") {
+    return (
+      nameOf(nodeAt(callee, "object")) === "$derived" &&
+      nameOf(nodeAt(callee, "property")) === "by"
+    );
+  }
+  const name = nameOf(callee);
+  if (!(name && isFunction(first))) {
+    return false;
+  }
+  const binding = lookup(scope, name)?.binding;
+  return binding
+    ? binding.kind === "import" &&
+        binding.source === "vue" &&
+        binding.imported === "computed"
+    : name === "computed" && scope.code.file.endsWith(".vue");
+}
+
 /** What Vue's `<component :is="…">` draws, as its expression; null for any other tag. */
 const boundComponent = (tag: Node): Node | null => {
   const isDynamic =
@@ -3821,6 +4129,9 @@ function componentIn({
   if (wrapped && isFunction(wrapped)) {
     return [{ file, fn: wrapped }];
   }
+  if (node.type === "ClassDeclaration") {
+    return [null];
+  }
   return [file.includes(NODE_MODULES) ? { file, fn: null } : null];
 }
 
@@ -3831,7 +4142,9 @@ const OWN_VALUES = new Set([
   "NumericLiteral",
   "BooleanLiteral",
   "NullLiteral",
+  // What is read of an object, or of an instance, is walked where it is read, each call in it judged there.
   "ObjectExpression",
+  "NewExpression",
 ]);
 
 /** Values a function can fill after it declares them: a list, an object. */

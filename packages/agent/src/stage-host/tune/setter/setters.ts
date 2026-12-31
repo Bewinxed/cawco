@@ -743,8 +743,10 @@ function lineFacts(
   }
   const props: LineFacts["props"] = [];
   const strays: LineFacts["strays"] = [];
-  // A use-site prop is a place for a class only where its value is what reaches the element's class, by every way its component takes there ({@link lands}); a prop the tag spreads as an object passes keys, and a class written there reaches nothing.
-  const carrying = reach.passages.filter((each) => each.carriesClass);
+  // A use-site prop is a place for a class only where its value is what reaches the element's class, by every way its component takes there ({@link lands}); a prop the tag spreads as an object passes keys, and a class written there reaches nothing. The use of a component that only hands the element its props is no line of the element's.
+  const carrying = reach.passages.filter(
+    (each) => each.carriesClass && !each.handed
+  );
   const met = new Set<string>();
   for (const one of carrying) {
     const keyed = (each: typeof one) => `${each.file}:${each.tag}:${each.key}`;

@@ -1100,6 +1100,8 @@ function unlinedReader(ended: () => void): {
   read: (one: Unlined) => Read;
 } {
   const told = new Map<string, Answered | "pending">();
+  /** How many times what was told was let go: an answer asked for before is of the text before. */
+  let turn = 0;
   const keys = new WeakMap<Unlined, string>();
   let asked: AskUnlined | null = null;
   const ask = unlinedTogether(() => asked);
@@ -1116,7 +1118,10 @@ function unlinedReader(ended: () => void): {
     asking: (by) => {
       asked = by;
     },
-    letGo: () => told.clear(),
+    letGo: () => {
+      turn += 1;
+      told.clear();
+    },
     read: (one) => {
       const key = keyOf(one);
       const kept = told.get(key);
@@ -1124,8 +1129,11 @@ function unlinedReader(ended: () => void): {
         return isPlaces(kept) ? null : (kept ?? null);
       }
       told.set(key, "pending");
+      const askedAt = turn;
       ask(one).then((place) => {
-        told.set(key, place);
+        if (turn === askedAt) {
+          told.set(key, place);
+        }
         ended();
       });
       return "pending";

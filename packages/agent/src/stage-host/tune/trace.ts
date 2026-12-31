@@ -7032,13 +7032,13 @@ const lastWritten = (files: readonly string[]): TuneTraced["written"] => ({
   now: Date.now(),
 });
 
-/** Where each of `unlined` is written: a Vue component's use by what its tag gives (./vue-uses.ts), any other by what ran (setter/unlined.ts). */
+/** Where each of `unlined` is written: a Vue component's use by what its tag gives (./vue-uses.ts), any other by what ran (setter/unlined.ts); with when the files that say so were written, which the page may not draw yet. */
 async function unlinedIn(
   host: TuneHost,
   asked: TuneAsk,
   unlined: readonly TuneUnlined[],
   reader: Reader
-): Promise<NonNullable<TuneTraced["unlined"]>> {
+): Promise<Pick<TuneTraced, "unlined" | "written">> {
   const read = await runPromise(
     placesUnlined(unlined.filter(({ use }) => !use)).pipe(
       Effect.provide(projectOf(host, asked))
@@ -7053,7 +7053,21 @@ async function unlinedIn(
         : (places.next().value ?? null)
     );
   }
-  return out;
+  const files = [
+    ...unlined.flatMap(({ at, calls, use, within }) => [
+      at?.file,
+      calls[0]?.file,
+      use?.file,
+      within?.place.file,
+    ]),
+    ...read.map((one) => one?.file),
+  ].filter((file) => file !== undefined);
+  return {
+    unlined: out,
+    written: lastWritten(
+      [...new Set(files)].map((file) => fileOf(host.root, file))
+    ),
+  };
 }
 
 /** What is asked in place of a trace: what a keep would refuse, an order a write leaves, where places stand now, who takes a write, how a class it adds stands to others, what its merge drops, where elements of no line are written, what CSS Modules serve their classes as; null for a trace. */
@@ -7111,7 +7125,7 @@ async function askedAside(
     };
   }
   if (asked.unlined) {
-    return { unlined: await unlinedIn(host, asked, asked.unlined, reader) };
+    return await unlinedIn(host, asked, asked.unlined, reader);
   }
   if (asked.modules) {
     const modules = await modulesOf(host, reader, asked.modules);

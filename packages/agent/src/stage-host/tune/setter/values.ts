@@ -76,7 +76,7 @@ export interface Instance {
 }
 
 /** What an expression can evaluate to, as far as the walk follows it. */
-export type Value =
+export type Value = (
   | { ctx: Ctx; node: Node }
   /** A Svelte attribute's value: true, an expression tag, or text and expression tags. */
   | { ctx: Ctx; parts: unknown }
@@ -90,4 +90,10 @@ export type Value =
   /** A Svelte component (its file). */
   | { ctx: Ctx; svelte: Code }
   /** A module's namespace. */
-  | { ctx: Ctx; module: Code };
+  | { ctx: Ctx; module: Code }
+) & {
+  /** What a Vue `computed` gives, which a script reads as its `.value` and a template reads as it stands. */
+  ref?: true;
+  /** The keys a destructuring took out of the object it is the rest of. */
+  without?: readonly string[];
+};

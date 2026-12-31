@@ -203,9 +203,9 @@ const literalOf = (
       one.tokens.some(({ name }) => name === token)
   );
 
-/** The component props a class is read from, each with the use that gives it where that is known. */
+/** The component props a class is read from, each with the use that gives it where that is known: those of the components the element stands in, not of one that hands it props where its tag is written, which each use of the element's own component is read with. */
 const propsOf = ({ passages, unplaced }: Reach): (PropRead | Passage)[] => [
-  ...passages.filter((one) => one.carriesClass),
+  ...passages.filter((one) => one.carriesClass && !one.handed),
   ...unplaced,
 ];
 

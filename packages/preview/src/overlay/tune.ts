@@ -4333,9 +4333,19 @@ export function startTune(deps: TuneDeps) {
     }
   };
 
+  // Answered from the files as they stand: one written a moment ago is waited for till the page draws it, which asks for its places anew.
   unlinedAskedOf(async (unlined) => {
+    const since = Date.now();
     const answer = await traceOf({ ...NO_ELEMENT, unlined: [...unlined] });
-    return "code" in answer ? [] : (answer.unlined ?? []);
+    if ("code" in answer) {
+      return [];
+    }
+    await updated(
+      answer.written,
+      { by: since + KEPT_SETTLE_MS, since },
+      () => true
+    );
+    return answer.unlined ?? [];
   });
 
   /** The newest pick: an older one still between tasks answers nothing. */

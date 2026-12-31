@@ -251,7 +251,9 @@ export const imported = Effect.fnUntraced(function* (
     };
   }
   const pkg = packageOf(target, source);
-  if (pkg && !(project.packages && callKindOf({ ...pkg, name }) === null)) {
+  // What a package's own file imports is read as that file is.
+  const isRead = project.packages || importer.includes(NODE_MODULES);
+  if (pkg && !(isRead && callKindOf({ ...pkg, name }) === null)) {
     return { kind: "package", of: { ...pkg, file: target, name } };
   }
   const code = yield* project.read(target).pipe(

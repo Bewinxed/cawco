@@ -14,6 +14,8 @@ import { everyNode, listAt } from "./tags";
 /** A component call site an element stands in: its file (absolute) and the offset its tag starts at. */
 export interface Use {
   file: string;
+  /** A tag given a snippet the element stands in: its component hands the element props by the snippet's parameter, and doesn't draw it. */
+  handed?: true;
   offset: number;
 }
 
@@ -50,7 +52,7 @@ export type Binding =
       written?: ReadonlySet<string>;
     }
   /** A key path into another value (`const { root } = recipe()`). */
-  | { keys: Keys; kind: "pick"; of: Node }
+  | { keys: Keys; kind: "pick"; of: Node; without?: readonly string[] }
   /** An element of a list, then a key path (`{#each items as item}`, `items.map((item) => …)`). */
   | { keys: Keys; kind: "item"; of: Node }
   /** A snippet's parameter: the argument each `{@render}` of the snippet passes, then a key path. `holder` is the component tag the snippet is passed to as a prop, when it stands inside one. */
@@ -68,7 +70,10 @@ export type Binding =
       kind: "arg";
       node: Node | null;
       rest: Node[] | null;
+      /** The keys taken out before it, for the rest of a destructured one (`({ a, ...rest }) =>`). */
+      without?: readonly string[];
     }
+  | { kind: "class"; node: Node }
   /** A name with no value the walk can read (an index, an awaited value); `said`, what a class read through it comes from, for the person, where the file says. */
   | { kind: "opaque"; said?: string; why: string };
 
@@ -337,10 +342,14 @@ const propBinding = (
           : {}),
       };
 
+/** The keys a destructuring takes out before its rest `one`; nothing for any other name. */
+const leftBy = ({ rest }: Named): { without?: readonly string[] } =>
+  rest ? { without: rest } : {};
+
 /** A name a destructuring declares: a key path into its initialiser. */
 const pickBinding = (one: Named, init: Node | null): Binding =>
   init
-    ? { kind: "pick", of: init, keys: one.keys }
+    ? { kind: "pick", of: init, keys: one.keys, ...leftBy(one) }
     : { kind: "opaque", why: "declared with no value" };
 
 /** What a variable declared by name binds: the component's props as one object (`const props = defineProps(…)`), its value and every value assigned it later, or nothing readable. */
@@ -412,9 +421,13 @@ function declareStatement(
       }
       return;
     case "ClassDeclaration":
+      if (name) {
+        frame.set(name, { kind: "class", node: statement });
+      }
+      return;
     case "TSEnumDeclaration":
       if (name) {
-        frame.set(name, { kind: "opaque", why: "a class or an enum" });
+        frame.set(name, { kind: "opaque", why: "an enum" });
       }
       return;
     case "VariableDeclaration":
@@ -748,8 +761,12 @@ export function callScope(
         rest: null,
         caller: from,
         keys: one.keys,
+        ...leftBy(one),
       });
     }
+  }
+  if (fn.type !== "ArrowFunctionExpression") {
+    frame.set("this", { kind: "opaque", why: "its function's own" });
   }
   const body = nodeAt(fn, "body");
   if (body?.type === "BlockStatement") {
@@ -785,3 +802,14 @@ export function returnsOf(fn: Node): Node[] {
   visit(body);
   return out;
 }
+
+/** `scope` where `this` is the instance `made` makes (`new State(…)`), read where that stands. */
+export const thisScope = (scope: Scope, made: Node, caller: Scope): Scope => ({
+  ...scope,
+  frames: [
+    ...scope.frames,
+    new Map<string, Binding>([
+      ["this", { kind: "arg", node: made, rest: null, caller, keys: [] }],
+    ]),
+  ],
+});

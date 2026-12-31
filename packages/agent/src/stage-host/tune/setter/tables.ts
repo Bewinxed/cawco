@@ -47,7 +47,9 @@ export type CallKind =
   /** Returns a recipe maker configured by its argument (`createTV(options)`). */
   | { kind: "makes-recipe"; merges: MergeRule; shape: "tv" }
   /** Joins its arguments and returns a function that merges them by the config it is called with (`cn(…)(config)`). */
-  | { kind: "curried"; merges: MergeRule };
+  | { kind: "curried"; merges: MergeRule }
+  /** Puts several props objects in one: a class of each is joined, and of any other key the last one's stands. */
+  | { kind: "joins-props" };
 
 const keyOf = (pkg: string, subpath: string, name: string): string =>
   `${pkg}|${subpath}|${name}`;
@@ -55,6 +57,7 @@ const keyOf = (pkg: string, subpath: string, name: string): string =>
 const JOIN: CallKind = { kind: "join" };
 const MERGE: CallKind = { kind: "merge" };
 const MAKES_MERGE: CallKind = { kind: "makes-merge" };
+const JOINS_PROPS: CallKind = { kind: "joins-props" };
 
 const TABLE = new Map<string, CallKind>([
   // tailwind-merge: twMerge merges, twJoin joins, the factories return a merge.
@@ -133,6 +136,10 @@ const TABLE = new Map<string, CallKind>([
   [keyOf("cn", "./config", "extendTailwindMerge"), MAKES_MERGE],
   [keyOf("cn", "./lite", "clsx"), JOIN],
   [keyOf("cn", "./lite", "default"), JOIN],
+  // svelte-toolbelt's (`dist/utils/merge-props.js`), which bits-ui exports as its own, and Vue's (`runtime-core`).
+  [keyOf("svelte-toolbelt", ".", "mergeProps"), JOINS_PROPS],
+  [keyOf("bits-ui", ".", "mergeProps"), JOINS_PROPS],
+  [keyOf("vue", ".", "mergeProps"), JOINS_PROPS],
 ]);
 
 /** What calling `of` does to classes; null for an export neither table holds. */
