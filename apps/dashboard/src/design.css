@@ -4603,7 +4603,7 @@
       animation-name: press-beat-again;
     }
   }
-  /* A transcript row's content coming up into its place once that is open
+  /* A transcript row's content coming up in its place as that opens
      (transcript/Row `draw`), `--content-after` from now, less how long it has
      already played. With less motion it only fades, at once. */
   :where([data-content-arrives]) {

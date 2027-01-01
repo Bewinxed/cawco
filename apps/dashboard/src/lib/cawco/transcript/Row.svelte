@@ -108,17 +108,19 @@
    * ticket is spent, and the reader scrolling back to the row, or a pane
    * coming back into view, finds none.
    *
-   * THE ARRIVAL: THE RAIL FIRST, THEN WHAT STANDS ON IT. Every row that
-   * arrives opens its place first — from nothing, or from the height of the
+   * THE ARRIVAL: THE PLACE OPENS, UNCOVERING WHAT STANDS IN IT. Every row
+   * that arrives opens its place — from nothing, or from the height of the
    * row it took over, to its own measured height over --duration-base on
    * --ease-out — and a rail row's rail, being its own background, draws down
-   * with that opening as one stroke. Only once the place is open does the
-   * content fade up into it (--duration-fast, 8px). A rail row's content is what
-   * stands on the rail — its children — so the rail is never faded with it;
-   * any other row's content is the row. The rows above make room on that one
-   * clock instead of jumping by the row's height in the frame it lands: the
-   * transcript pins its bottom to the opening edge for as long as it runs.
-   * Without motion nothing opens: the content fades in over --duration-fast.
+   * with that opening as one stroke. The content fades up (--duration-fast,
+   * 8px) on the opening's clock, from its first frame: --ease-out opens most
+   * of the place in its first frames, and every frame of it shows the words
+   * that stand there. A rail row's content is what stands on the rail — its
+   * children — so the rail is never faded with it; any other row's content
+   * is the row. The rows above make room on that one clock instead of
+   * jumping by the row's height in the frame it lands: the transcript pins
+   * its bottom to the opening edge for as long as it runs. Without motion
+   * nothing opens: the content fades in over --duration-fast.
    *
    * The reader's own message (`emerge`) opens on the composer's clock instead
    * (--duration-fast, --ease-out: the field's own collapse), because the room it
@@ -292,7 +294,7 @@
   let toDraw = ticket?.kind === "arrive";
 
   /**
-   * What fades in once the place is open. A rail row's content is what
+   * What fades up as the place opens. A rail row's content is what
    * stands on its rail (its children), found through the single-child
    * wrappers a row can sit in (the live row's face); a rail row says so
    * (`data-tx-rail`), and a surface that draws its own frame (`data-frame`)
@@ -317,7 +319,7 @@
   interface Draw {
     /** Clipped to the height it has got to. */
     clip: boolean;
-    /** Its content fades in once the place is open. */
+    /** Its content fades up as the place opens. */
     content: boolean;
     /** Starts after this long; negative resumes an arrival mid-way. */
     delay: number;
@@ -374,7 +376,7 @@
   }
 
   /**
-   * The one arrival: the place opens, then the content fades up into it.
+   * The one arrival: the place opens as the content fades up in it.
    * Null when nothing plays; else resolves once the last of it is over, to
    * whether it ran to its end with the row still in the page.
    */
@@ -402,8 +404,8 @@
     if (!content) {
       return ran(place);
     }
-    // Held back until the place has opened; with nothing to open, at once.
-    const after = place ? delay + opening : Math.max(delay, 0);
+    // On the place's clock, resumed mid-way as it is; with nothing to open, whole.
+    const after = place ? delay : Math.max(delay, 0);
     const arrives = contentOf(row);
     row.style.setProperty("--content-after", `${after}ms`);
     for (const element of arrives) {
@@ -446,7 +448,7 @@
 
   /**
    * It takes the place it was handed: no entrance of its own. A new row fades
-   * in over that place once it has opened; a row that was already the object
+   * up in that place as it opens; a row that was already the object
    * on screen (a settled answer, a run taking its call in) only resizes.
    */
   function takePlace(row: HTMLElement, given: Handoff, own: number): void {
