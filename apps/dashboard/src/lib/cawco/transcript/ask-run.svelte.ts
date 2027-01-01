@@ -98,6 +98,22 @@ export class AskRun {
     return waiting.find(up) ?? minimizedCards.lastOf(this.waiting) ?? null;
   });
 
+  /**
+   * The asks that come up after the one in front as each is answered, in
+   * the order {@link front} takes them: their cards are built behind the
+   * front's, so the press that answers one stands the next in its place.
+   * None that is folded.
+   */
+  readonly after = $derived.by((): readonly string[] => {
+    const { front, ids } = this;
+    if (front === null) {
+      return [];
+    }
+    return after({ id: front, ids }, ids).filter(
+      (id) => this.#comes(id) && !minimizedCards.has(id)
+    );
+  });
+
   constructor(parts: AskRunParts) {
     this.#parts = parts;
     this.#at = null;

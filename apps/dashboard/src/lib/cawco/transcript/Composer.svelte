@@ -1019,7 +1019,9 @@
    * folded it to its bar, when it is kept built in the pill; each other
    * conversation's ask is built hidden, so handing the composer that
    * conversation, or bringing a question back from its bar, builds nothing.
-   * The away note stands in the same pile, behind the ask, and the project
+   * The asks of its run after it are built behind it, waiting in the pill,
+   * so the press that answers one stands the next in its place, measured,
+   * in that press's own frame. The away note stands in the same pile, behind the ask, and the project
    * offer behind them both. The plan or the list of what waits, opened from
    * the tray row, stands in front of them all while it is open, and is kept
    * built in the pill while it is shut.
@@ -1039,6 +1041,9 @@
       }
       if (drawn) {
         surfaces.push(askSurface(row.id, drawn, askFoldedOf(drawn)));
+        for (const behind of drawn.after ?? []) {
+          surfaces.push({ ...askSurface(row.id, behind, false), behind: true });
+        }
       }
       if (row.awayNote) {
         surfaces.push(noteSurface(row.id, row.awayNote));

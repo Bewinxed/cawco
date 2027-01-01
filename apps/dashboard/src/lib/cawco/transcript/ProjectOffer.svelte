@@ -27,7 +27,7 @@
   } from "../stores/offers.svelte";
   import { keepFloor, stackHold } from "./composer-stack.svelte";
   import { FLOORS } from "./stack-floors";
-  import { straySecondTap } from "./stray-tap.svelte";
+  import { pressesAsDrawn } from "./stray-tap";
 
   const primary = claimPrimary();
 
@@ -45,11 +45,8 @@
     /** It is up in front, its controls taking presses (StackCard `up`). */
     shown?: boolean;
   } = $props();
-
-  const stray = straySecondTap(
-    () => shown,
-    () => !offer
-  );
+  /** What it shows while it is up, taking presses; none while it is not (stray-tap.ts). */
+  const pressedAs = $derived(shown ? `offer:${!!offer}` : null);
 
   /** The card's row: its words on the pill's text edge, its answers a step in from its end; its lines at its top, clear of the card's handle, where the person sized it taller. */
   const CARD =
@@ -121,7 +118,7 @@
     data-sheet-grip
     aria-label={offerWords.joinedLabel}
     data-offer={instanceId}
-    onclickcapture={stray}
+    {@attach pressesAsDrawn(pressedAs)}
     role="status"
   >
     <p
@@ -160,7 +157,7 @@
     data-sheet-grip
     aria-label={offerWords.offerLabel}
     data-offer={instanceId}
-    onclickcapture={stray}
+    {@attach pressesAsDrawn(pressedAs)}
   >
     <p
       class="mark-line flex items-center mark-inside min-w-0 grow shrink basis-ch-24 type-body text-tx"

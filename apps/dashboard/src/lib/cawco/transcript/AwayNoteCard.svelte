@@ -21,7 +21,7 @@
   import Markdown from "../Markdown.svelte";
   import RowFault from "../RowFault.svelte";
   import { keepScroller, stackHold } from "./composer-stack.svelte";
-  import { straySecondTap } from "./stray-tap.svelte";
+  import { pressesAsDrawn } from "./stray-tap";
 
   let {
     note,
@@ -34,11 +34,8 @@
     /** It is up in front, its controls taking presses (StackCard `up`). */
     shown?: boolean;
   } = $props();
-
-  const stray = straySecondTap(
-    () => shown,
-    () => note.note
-  );
+  /** What it shows while it is up, taking presses; none while it is not (stray-tap.ts). */
+  const pressedAs = $derived(shown ? note.note : null);
 
   const titleId = $props.id();
 
@@ -74,7 +71,7 @@
   bind:this={card}
   aria-labelledby={titleId}
   data-away-note={note.instanceId}
-  onclickcapture={stray}
+  {@attach pressesAsDrawn(pressedAs)}
 >
   <!-- As tall as its room, which its fold is read against (stack-floors.ts `foldOf`). -->
   <div

@@ -79,7 +79,7 @@
   import { parkedReads, rowDrawnOf } from "./grown-ask.svelte";
   import OwnAnswer from "./OwnAnswer.svelte";
   import { askPartsOf } from "./stack-floors";
-  import { straySecondTap } from "./stray-tap.svelte";
+  import { pressesAsDrawn } from "./stray-tap";
   import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
@@ -312,6 +312,8 @@
   });
   /** Its card on the composer's stack: the height the person gave it, its least and whether it reads, told back. */
   const hold = stackHold();
+  /** What it shows while it is up, taking presses; none while it is not (stray-tap.ts). */
+  const pressedAs = $derived(shown && (hold?.seen ?? true) ? itemId : null);
   const needs = askNeeds(
     // Its parts by their marks (`data-needs`), as the first paint finds them.
     () => (card && body && through ? askPartsOf(card) : null),
@@ -337,11 +339,6 @@
       hold.draws = row;
     }
   });
-
-  const stray = straySecondTap(
-    () => shown && (hold?.seen ?? true),
-    () => itemId
-  );
 
   /** What the card is and who asks, as a screen reader names it. */
   const cardLabel = $derived(
@@ -404,7 +401,7 @@
   data-floor-of="ask"
   data-keeps-draft
   data-needs-through
-  onclickcapture={stray}
+  {@attach pressesAsDrawn(pressedAs)}
   bind:this={card}
 >
   <h2

@@ -461,6 +461,10 @@
   });
 </script>
 
+<!-- The ask taking the front's place stands by the layout, hung from the
+     pill's top at its body's height, until it is measured and placed
+     (StackPile `taking`); the one it covers is not drawn meanwhile, nor
+     once covered, as it goes down into the pill. -->
 <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the card's slot in the pile cannot -->
 <div
   data-slot="stack-card"
@@ -468,14 +472,20 @@
   data-kind={entry.kind}
   data-key={entry.key}
   data-resting={resting || undefined}
+  data-taking={entry === pile.taking || undefined}
   data-offscreen={resting || undefined}
   aria-hidden={cut || undefined}
   aria-label={entry.surface.says}
   role="group"
   tabindex="-1"
-  class="group/stack-card pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
+  class="group/stack-card pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden data-taking:absolute data-taking:inset-x-0 data-taking:bottom-0 data-covered:opacity-0"
   style:--stack-z={at.z}
-  style:--flow-slot={pile.flows ? SLOTS[at.form] : undefined}
+  style:--flow-slot={pile.flows || entry === pile.taking
+    ? SLOTS[at.form]
+    : undefined}
+  data-covered={entry.covered ||
+    (pile.taking && entry === pile.holding) ||
+    undefined}
   style:--flow-slot-folds={pile.flows ? SLOTS[folds.form] : undefined}
   style:--flow-order={pile.flows ? flowOrder(at) : undefined}
   style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}

@@ -97,6 +97,8 @@ interface SurfaceCommon {
 /** An ask parked on the conversation: a permission, a question, a pick. */
 export interface AskSurface extends SurfaceCommon {
   ask: ComposerAsk;
+  /** One of its run after the ask in front (grown-ask `ComposerAsk.after`): kept built and measured in the pill, out of the order, until the press that answers the one before it stands it in front. */
+  behind?: boolean;
   /** Its row of drawings as it first stands (grown-ask `askDrawsOf`), told the same way. */
   draws: RowDrawn | null;
   kind: "ask";
@@ -184,6 +186,10 @@ function sameSurface(held: StackSurface, next: StackSurface): boolean {
 type BarredSurface = AskSurface | NoteSurface;
 const bars = (surface: StackSurface): surface is BarredSurface =>
   surface.kind === "ask" || surface.kind === "note";
+
+/** It waits in the pill, kept built and out of the order: folded to its bar, or one of its run behind the ask in front. */
+const aside = (surface: StackSurface): boolean =>
+  !!surface.folded || (surface.kind === "ask" && !!surface.behind);
 
 /** A kind the person opens from the tray row: it takes the pile's front, the rest waiting in the pill. */
 const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
@@ -700,13 +706,15 @@ export class StackEntry {
    */
   readonly stood: boolean;
   /**
-   * It was built to take the place of an ask that stood in front and goes
-   * (answered, or walked on from): it stands there from its first frame,
-   * only its outline travelling between the two heights
-   * (`StackPile.arrive`), and its controls take the next press at once,
-   * where a card that rises out of the pill is cued (`shown`).
+   * It takes the place of an ask that stood in front and goes (answered, or
+   * walked on from), built behind it or built then: it stands whole from the
+   * frame it takes that place in, where the layout stands it until it is
+   * measured and placed (`StackPile.taking`), its controls taking the next
+   * press at once, where a card that rises out of the pill is cued
+   * (`shown`); placed, only its outline travels between the two heights
+   * (`StackPile.arrive`, `#outline`). Until that outline has landed.
    */
-  readonly follows: boolean;
+  follows: boolean;
   /**
    * What it draws. This, `height`, `floor`, `fold`, `reads` and `draws` are made in
    * the constructor with their first values, never declared empty and written
@@ -736,6 +744,8 @@ export class StackEntry {
   draws: RowDrawn | null;
   /** It is no longer queued: it goes down into the pill, and is gone once there. */
   leaving = $state(false);
+  /** The card that took its place stands over it: it is not drawn while it goes down into the pill, and is taken off the page once there, after the frame that stood the other. */
+  covered = $state(false);
   /** Its controls take a press: from its rise's cue until it folds or steps back. Its words are on it all the way (StackCard). */
   shown = $state(false);
   /** A hand is sizing it now. */
@@ -814,6 +824,13 @@ export class StackEntry {
 
   /** The key held down since the focus was in it; none until one is. */
   #held: string | null = null;
+
+  /** Built behind the ask in front, it takes that one's place as it goes: placed again from that one's outline (`StackPile.arrive`). */
+  follow(): void {
+    this.follows = true;
+    this.shown = true;
+    this.placed = false;
+  }
 
   /** A press in it, `keys` a key's: what it answers, if it does, comes after. */
   press(keys: boolean): void {
@@ -926,14 +943,14 @@ export class StackEntry {
     return this.restsWhole || this.moving;
   }
 
-  /** It waits folded in the pill, kept built. */
+  /** It waits in the pill, kept built: folded to its bar, or behind the ask in front (`aside`). */
   get folded(): boolean {
-    return !!this.surface.folded;
+    return aside(this.surface);
   }
 
   /** It stands as its bar in the pill's own row. */
   get barred(): boolean {
-    return bars(this.surface) && this.folded && !this.leaving;
+    return bars(this.surface) && !!this.surface.folded && !this.leaving;
   }
 
   /**
@@ -981,6 +998,9 @@ export class StackEntry {
     this.#whole = whole;
     const drawn = this.placed ? this.at() : this.start;
     this.turned = 0;
+    if (this.follows && whole && to > 0 && !dip) {
+      return this.#outline(drawn, to, { clock, easing, ms });
+    }
     // On a clock already running (a keyboard's fall, or the pile's own move
     // begun a frame or more before this card was asked), from where it is
     // drawn, in step with the clock: started on its start, from the place
@@ -1026,6 +1046,59 @@ export class StackEntry {
           if (rises) {
             this.shown = true;
           }
+        }
+        run.cancel();
+      },
+      () => undefined
+    );
+    return run;
+  }
+
+  /**
+   * It stands at `to` px over the pill's top at once, its controls where they
+   * rest, taking a press from this frame. Where it is shorter than what
+   * stood there (`drawn`), its outline comes down to its top on its pile's
+   * clock, its ground moving alone; where it is taller it stands whole at
+   * once, as its ground cannot go up ahead of its words by a move of
+   * `translate` alone.
+   */
+  #outline(
+    drawn: number,
+    to: number,
+    { clock, easing, ms }: Pick<StackMove, "clock" | "easing" | "ms">
+  ): Animation | null {
+    const { el, ground } = this;
+    this.placed = true;
+    this.stop();
+    this.#standUp();
+    this.#from = drawn;
+    this.#to = to;
+    if (el) {
+      el.style.translate = `0 ${-to}px`;
+    }
+    // It stands whole from this frame: answered within its outline's move,
+    // the one after it takes its place as it took this one's.
+    this.#landing += 1;
+    this.restsWhole = true;
+    const lower = to - drawn;
+    if (!ground || ms <= 0 || lower > -0.5) {
+      this.follows = false;
+      return null;
+    }
+    // CSS can't: it starts on its pile's clock, from a height read off the card it replaces.
+    const run = ground.animate(
+      [{ translate: `0 ${lower}px` }, { translate: "0 0" }],
+      { duration: ms, easing }
+    );
+    goesWith(run, clock);
+    this.#run = run;
+    this.moving = true;
+    run.finished.then(
+      () => {
+        if (this.#run === run) {
+          this.#run = null;
+          this.moving = false;
+          this.follows = false;
         }
         run.cancel();
       },
@@ -1109,10 +1182,10 @@ export class StackEntry {
   }
 }
 
-/** What of `surfaces` queues on its pile, folded to no bar: one string, so a change of it is told by it. */
+/** What of `surfaces` queues on its pile, none of it waiting aside in the pill (`aside`): one string, so a change of it is told by it. */
 const queuedIn = (surfaces: readonly StackSurface[]): string =>
   surfaces
-    .filter((surface) => !surface.folded)
+    .filter((surface) => !aside(surface))
     .map((surface) => surface.id)
     .join("\n");
 
@@ -1400,15 +1473,32 @@ export class StackPile {
   /**
    * A card that stood whole in front and is leaving while the card taking
    * its place is still being built: it holds where it stands until that one
-   * is placed (`arrive`), so the outline never dips between the two.
+   * is placed (`arrive`), so the outline never dips between the two; not
+   * drawn while that one stands over it (`taking`), its height still the
+   * pile's top.
    */
+  /**
+   * The ask taking the place of the one in front as that one goes, until it
+   * is placed (`arrive`): it stands whole where the layout stands it from
+   * the frame it is built in, hung from the pill's top at its own height
+   * (StackCard's `data-taking`), its controls taking a press then, before
+   * anything of it is measured.
+   */
+  readonly taking = $derived(
+    [...this.cards.values()].find(
+      (card) => card.follows && !(card.placed || card.leaving || card.folded)
+    )
+  );
+
   readonly holding = $derived.by(() => {
     const cards = [...this.cards.values()];
     const building = cards.some(
       (card) => !(card.leaving || card.folded || card.placed)
     );
     return building
-      ? cards.find((card) => card.leaving && card.placed && card.to > 0)
+      ? cards.find(
+          (card) => card.leaving && !card.covered && card.placed && card.to > 0
+        )
       : undefined;
   });
 
@@ -1546,6 +1636,9 @@ export class StackPile {
     const placed = this.places[card.key];
     if (placed && !card.leaving) {
       return placed;
+    }
+    if (card === this.taking) {
+      return { depth: 0, form: "whole", top: 0, z: this.cards.size + 2 };
     }
     if (card === this.holding) {
       return {
@@ -1719,7 +1812,12 @@ export class StackPile {
     this.chosen = key;
   }
 
-  /** Each card queued is handed its surface (kept where it is the same), and one new is built, in the place of the card in front where that one goes. */
+  /**
+   * Each card queued is handed its surface (kept where it is the same), and
+   * one new is built; an ask queued in the place of the ask in front where
+   * that one goes takes its place (`StackEntry.follow`), built behind it
+   * already or built now.
+   */
   #hand(surfaces: readonly StackSurface[]): void {
     const front = this.holding ?? this.cards.get(this.order[0] ?? "");
     const goes =
@@ -1728,19 +1826,17 @@ export class StackPile {
       !surfaces.some((surface) => surface.id === front.key);
     for (const surface of surfaces) {
       const card = this.cards.get(surface.id);
+      const follows = goes && surface.kind === "ask" && !aside(surface);
       if (!card) {
-        this.cards.set(
-          surface.id,
-          new StackEntry(
-            surface,
-            false,
-            goes && surface.kind === "ask" && !surface.folded
-          )
-        );
+        this.cards.set(surface.id, new StackEntry(surface, false, follows));
         continue;
       }
+      const behind = card.surface.kind === "ask" && !!card.surface.behind;
       if (!sameSurface(card.surface, surface)) {
         card.surface = surface;
+      }
+      if (follows && behind) {
+        card.follow();
       }
       if (card.leaving) {
         card.leaving = false;
@@ -1752,12 +1848,19 @@ export class StackPile {
   /** Each card's surface as now queued: new ones built hidden, those gone leaving. */
   take(surfaces: readonly StackSurface[]): void {
     const keys = new Set(surfaces.map((surface) => surface.id));
-    const arrives = surfaces.some(
-      (surface) => surface.kind === "ask" && !this.cards.has(surface.id)
-    );
+    // An ask comes up: one new, or one of its run brought out from behind.
+    const arrives = surfaces.some((surface) => {
+      if (surface.kind !== "ask" || surface.behind) {
+        return false;
+      }
+      const card = this.cards.get(surface.id);
+      return !card || (card.surface.kind === "ask" && !!card.surface.behind);
+    });
     const raised = surfaces.some(
       (surface) =>
-        bars(surface) && !surface.folded && this.cards.get(surface.id)?.folded
+        bars(surface) &&
+        !surface.folded &&
+        this.cards.get(surface.id)?.surface.folded
     );
     this.#hand(surfaces);
     const queued = queuedIn(surfaces);
@@ -1780,7 +1883,7 @@ export class StackPile {
     }
     // Gone, or folded to its bar: the next to come up is not the one brought forward.
     if (
-      !surfaces.some((surface) => surface.id === this.chosen && !surface.folded)
+      !surfaces.some((surface) => surface.id === this.chosen && !aside(surface))
     ) {
       this.chosen = null;
     }
@@ -1799,10 +1902,12 @@ export class StackPile {
 
   /**
    * A card measured for the first time takes its place: where a card that
-   * stood whole in front is leaving, the newcomer sets out from that card's
-   * top and the leaving one goes, so the outline goes straight from one
-   * height to the other and never folds between (plan 4.4); else it comes up
-   * out of the pill, or out from behind the card in front of it.
+   * stood whole in front is leaving, the newcomer's outline sets out from
+   * that card's top and the leaving one is covered, so the outline goes
+   * straight from one height to the other and never folds between (plan
+   * 4.4), and the leaving one is taken off the page once it has gone down
+   * into the pill, in a frame after this one; else it comes up out of the
+   * pill, or out from behind the card in front of it.
    */
   arrive(card: StackEntry): void {
     // It stood from the build: it is where the flow drew it.
@@ -1813,12 +1918,12 @@ export class StackPile {
     const front = this.order[0] === card.key;
     const gone = front
       ? [...this.cards.values()].find(
-          (one) => one.leaving && one.placed && one.to > 0
+          (one) => one.leaving && !one.covered && one.placed && one.to > 0
         )
       : undefined;
     if (gone) {
       card.start = gone.at();
-      this.#stack.leave(this, gone);
+      gone.covered = true;
       return;
     }
     const at = this.order.indexOf(card.key);

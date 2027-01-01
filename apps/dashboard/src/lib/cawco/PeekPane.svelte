@@ -101,6 +101,7 @@
   import { openSession, setPeeked } from "./stores/subscriptions.svelte";
   import { readTranscript } from "./stores/transcript-reads.svelte";
   import MessageRow from "./transcript/MessageRow.svelte";
+  import { pressesAsDrawn } from "./transcript/stray-tap";
   import type { Message } from "./types";
   import { waitingAsk } from "./waiting/rows";
   import { SessionQuestions } from "./waiting/session-waiting.svelte";
@@ -516,13 +517,18 @@
     {const spoken = $derived(
       request.presentation.command ? codedSpoken(summary) : summary
     )}
+    <!-- Where it stands in the list, said anew as one above it goes (stray-tap.ts). -->
+    {const pressedAs = $derived(`${request.requestId}:${index}`)}
     <!-- The house alert (DESIGN.md, Alert: "a compact tinted row, never a
-         slab"), in the needs-you pair, inset on the peek's own margins. -->
+         slab"), in the needs-you pair, inset on the peek's own margins. A
+         press on it counts where the finger went down on it where it
+         stands: one answered above it moves it up. -->
     <div
       class={wellVariants({
         class:
           "mx-inset mb-items flex flex-col gap-items rounded-sm px-inset py-items text-needs",
       })}
+      {@attach pressesAsDrawn(pressedAs)}
     >
       <p class="type-body">
         {#if question}{summary}{:else}<PermissionSummary

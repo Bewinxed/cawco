@@ -130,7 +130,7 @@
   import SetChangeTable from "./SetChangeTable.svelte";
   import SignInShare from "./SignInShare.svelte";
   import { askPartsOf } from "./stack-floors";
-  import { straySecondTap } from "./stray-tap.svelte";
+  import { pressesAsDrawn } from "./stray-tap";
   import WorkedOn from "./WorkedOn.svelte";
 
   const primary = claimPrimary();
@@ -443,11 +443,6 @@
     }, dur("--duration-slow"));
   });
 
-  const stray = straySecondTap(
-    () => shown && seen,
-    () => current
-  );
-
   /**
    * The card turns to question `index`, the keys with it when they are in
    * the card. Own words already written for it stand open in their field.
@@ -712,6 +707,10 @@
   const hold = stackHold();
   /** Its conversation is in front: one built for another tab takes no keys. */
   const seen = $derived(hold?.seen ?? true);
+  /** What it shows while it is up, taking presses; none while it is not (stray-tap.ts). */
+  const pressedAs = $derived(
+    shown && seen ? `${request.requestId}:${current}` : null
+  );
   const needs = askNeeds(
     // Its parts by their marks (`data-needs`), as the first paint finds them.
     () => (card && body && !seated ? askPartsOf(card) : null),
@@ -931,7 +930,7 @@
   data-state={shown ? "open" : "closed"}
   data-floor-of="ask"
   data-keeps-draft
-  onclickcapture={stray}
+  {@attach pressesAsDrawn(pressedAs)}
   bind:this={card}
 >
   {#if browserAsk}

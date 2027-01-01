@@ -200,7 +200,11 @@
   import FootFade from "./transcript/FootFade.svelte";
   import { takeFirstFoot } from "./transcript/first-measured";
   import { followSends } from "./transcript/follow-sends.svelte";
-  import type { ComposerAsk, ParkedAsk } from "./transcript/grown-ask.svelte";
+  import {
+    askIdOf,
+    type ComposerAsk,
+    type ParkedAsk,
+  } from "./transcript/grown-ask.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import { parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
@@ -1909,14 +1913,14 @@
       });
     }
   });
-  /** That ask, as the composer grows into it. */
-  const firstAsk = $derived.by((): ComposerAsk | null => {
-    const next = composerAsks.find((one) => one.id === run.front);
-    const workedOn = next && changingStore.of(next.id);
-    if (next?.item) {
-      return { ...parkedPick(next.item, next.from), workedOn };
+  /** Ask `id` of the run, as the composer grows into it; none where it parks none of that id. */
+  function drawnAsk(id: string | null): ComposerAsk | null {
+    const entry = composerAsks.find((one) => one.id === id);
+    const workedOn = entry && changingStore.of(entry.id);
+    if (entry?.item) {
+      return { ...parkedPick(entry.item, entry.from), workedOn };
     }
-    const first = next?.row;
+    const first = entry?.row;
     const askedIn = first?.under?.instanceId ?? "";
     return first
       ? {
@@ -1934,7 +1938,9 @@
           onanswer: (result) => onanswer(first.request, first.machine, result),
         }
       : null;
-  });
+  }
+  /** The ask the composer stands at, as it grows into it. */
+  const firstAsk = $derived(drawnAsk(run.front));
 
   /**
    * On a phone the conversation opens on itself: what already waited on the
@@ -2024,6 +2030,46 @@
       settled = true;
     });
   });
+  /** The asks that come up after the one in front as each is answered (AskRun `after`): none that would come up folded to its bar. */
+  const afterAsks = $derived(
+    run.after.flatMap((id) => {
+      const entry = composerAsks.find((one) => one.id === id);
+      const drawn =
+        entry && !(folds(entry) && (!asksKnown || waitsFolded(entry)))
+          ? drawnAsk(id)
+          : null;
+      return drawn ? [drawn] : [];
+    })
+  );
+  /**
+   * Those of them whose cards are built behind the front, by id: those
+   * there as the page last painted, so no build holds up the frame that
+   * stands a card in front, and the whole run stands built as the person
+   * answers it, each press drawing the next in its own frame.
+   */
+  let builtAfter = $state.raw<ReadonlySet<string>>(new Set());
+  $effect(() => {
+    const ids = afterAsks.map(askIdOf);
+    const built = untrack(() => builtAfter);
+    if (ids.every((id) => built.has(id))) {
+      return;
+    }
+    let build: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      build = setTimeout(() => {
+        builtAfter = new Set(ids);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(build);
+    };
+  });
+  /** Ask `ask` standing in front, those built of its run's after it behind it. */
+  const withAfter = (ask: ComposerAsk): ComposerAsk => {
+    const behind = afterAsks.filter((one) => builtAfter.has(askIdOf(one)));
+    return behind.length > 0 ? { ...ask, after: behind } : ask;
+  };
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
   const composerAsk = $derived.by((): ComposerAsk | null => {
     const entry = composerAsks.find((one) => one.id === run.front);
@@ -2031,7 +2077,7 @@
       return null;
     }
     if (!folds(entry)) {
-      return firstAsk;
+      return withAfter(firstAsk);
     }
     if (!(asksKnown || opening)) {
       return null;
@@ -2044,7 +2090,7 @@
       };
     }
     return asksKnown || broughtNow
-      ? firstAsk
+      ? withAfter(firstAsk)
       : { ...firstAsk, arriving: "stands" };
   });
 
