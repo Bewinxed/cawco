@@ -300,12 +300,13 @@ export function createDeck(
     },
 
     /**
-     * Attaches the listeners. Both `touchstart` and `touchmove` are
-     * non-passive: the move so the deck can claim the pair once it owns it,
-     * and the start so the second finger's landing is refused to Safari
-     * before its own two-finger recognisers — pinch, and the page scroll —
-     * get a look at it. A single finger is never prevented; it belongs to
-     * the transcript's scroll and the tab swipe.
+     * Attaches the listeners. `touchmove` alone is not passive: the pair's
+     * moves are the deck's from its first (the one WebKit waits on before
+     * any scroller under the fingers may start), and a scroller a first
+     * finger set going is held still by `data-pair` (design.css). The
+     * landing is passive, so a tap on the grid waits on nothing; the grid's
+     * `touch-action` already leaves a pinch nowhere to go. A single finger
+     * is never prevented; it belongs to the transcripts and the strip.
      */
     action(node: HTMLElement) {
       root = node;
@@ -323,7 +324,6 @@ export function createDeck(
           phase = "idle";
           return;
         }
-        event.preventDefault();
         // Every scroller under the pair stands still while the deck reads
         // it (design.css `data-pair`): one a first finger set going before
         // the second landed (the strip, a transcript) goes on under a
@@ -397,7 +397,7 @@ export function createDeck(
         phase = "idle";
       };
 
-      node.addEventListener("touchstart", onStart, { passive: false });
+      node.addEventListener("touchstart", onStart, { passive: true });
       node.addEventListener("touchmove", onMove, { passive: false });
       // At the window: a lift whose element left the page still ends the pair.
       const heard = { capture: true, passive: true };

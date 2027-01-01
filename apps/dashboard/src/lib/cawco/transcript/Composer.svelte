@@ -2036,8 +2036,9 @@
            surface steps aside. The wheel's shape stays the composer until it has folded back
            into the pill's outline, so the pill's edge never comes back
            across the rows folding with it. Keyboard down, a touch screen's
-           pill is a control to hold, so the page does not pan from it; typed
-           in, its touches are the field's. -->
+           pill is a control to hold and to swipe up from, so only a sideways
+           drag pans from it, which moves the strip of conversations as a
+           drag anywhere on it does; typed in, its touches are the field's. -->
       <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
       <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a press on the pill's padding only hands the field the focus; keys reach the field itself -->
       <form
@@ -2070,7 +2071,7 @@
               })
             : // Its corner, which its controls' are counted from.
               "rounded-xs",
-          "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-none not-focus-within:touch-callout-none",
+          "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-pan-x not-focus-within:touch-callout-none",
         ]}
         onclick={(event) => {
           if (field && besideField(event) && document.activeElement !== field) {
