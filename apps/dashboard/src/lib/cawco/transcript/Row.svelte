@@ -4,6 +4,7 @@
     type FrameObserver,
     frameObserver,
   } from "#lib/platform/frame-observer.js";
+  import { runApart } from "#lib/platform/run-apart.js";
 
   /**
    * What rows ask of the next frame's callbacks (whether virtua has drawn
@@ -21,7 +22,7 @@
         const now = [...due];
         due.clear();
         for (const each of now) {
-          each();
+          runApart(each);
         }
       });
     }
@@ -83,7 +84,7 @@
         return writes.length > 0
           ? () => {
               for (const write of writes) {
-                write();
+                runApart(write);
               }
             }
           : undefined;

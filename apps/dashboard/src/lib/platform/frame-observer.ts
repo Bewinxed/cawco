@@ -1,4 +1,5 @@
 import type { Attachment } from "svelte/attachments";
+import { runApart } from "./run-apart";
 
 /**
  * A ResizeObserver whose answer comes in the next frame's callbacks
@@ -447,25 +448,25 @@ const deliver = (entries: ResizeObserverEntry[]) => {
   }
   const own = sites.filter((site) => !site.foreign);
   for (const site of own) {
-    site.options.read?.(site.delivered);
+    runApart(() => site.options.read?.(site.delivered));
   }
   for (const site of asked) {
-    site.ask?.();
+    runApart(() => site.ask?.());
   }
   const writes: (() => void)[] = [];
   for (const site of own) {
-    readInside(site, writes);
+    runApart(() => readInside(site, writes));
     site.delivered = [];
   }
   for (const site of sites) {
     if (site.foreign) {
       const mine = site.delivered;
       site.delivered = [];
-      site.foreign(mine);
+      runApart(() => site.foreign?.(mine));
     }
   }
   for (const write of writes) {
-    write();
+    runApart(write);
   }
 };
 
@@ -795,11 +796,7 @@ const answerDue = () => {
   // One site's failure is reported as its own and answers the rest, as
   // when each answer was a frame callback of its own.
   for (const answer of now) {
-    try {
-      answer();
-    } catch (error) {
-      reportError(error);
-    }
+    runApart(answer);
   }
 };
 
