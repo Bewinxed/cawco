@@ -383,7 +383,42 @@ export function createSwipe(
     ]);
   }
 
-  /** The finger's listeners, all passive: the browser moves the strip, and never waits on the page to start. */
+  /**
+   * A second finger landed: the pair is the deck's (deck.svelte.ts), which
+   * holds every scroller under it still while it reads it. The strip lets
+   * go of the touch it held and stands at the tab in front, so no scroll is
+   * left part-way and no neighbour stays drawn.
+   */
+  const yieldToPair = () => {
+    const held = finger;
+    finger = null;
+    holdingBy(owner, false);
+    if (!(held?.sideways || handed)) {
+      return;
+    }
+    // Once the deck has heard the landing, as it bubbles up to it: with no
+    // deck (one group), two fingers are the strip's like one.
+    queueMicrotask(() => {
+      if (!root?.closest("[data-pair]")) {
+        return;
+      }
+      clearTimeout(idle);
+      handed = false;
+      standAt(frontIndex());
+      toward = null;
+      fraction = 0;
+      drawn = [];
+      move(false);
+      placePiles(frontIndex());
+    });
+  };
+
+  /**
+   * The finger's listeners, all passive: the browser moves the strip, and
+   * never waits on the page to start. Heard at the window, as they set out
+   * toward what the finger is on: a touch whose element left the page still
+   * lets go of the strip, and a second finger landing anywhere yields it.
+   */
   function listen(node: HTMLElement): () => void {
     const onStart = (event: TouchEvent) => {
       if (!live) {
@@ -391,6 +426,10 @@ export function createSwipe(
       }
       const [touch] = event.touches;
       if (event.touches.length !== 1 || !touch) {
+        yieldToPair();
+        return;
+      }
+      if (!(event.target instanceof Node && node.contains(event.target))) {
         finger = null;
         return;
       }
@@ -431,17 +470,18 @@ export function createSwipe(
         }
       }
     };
-    node.addEventListener("touchstart", onStart, { passive: true });
-    node.addEventListener("touchmove", onMove, { passive: true });
-    node.addEventListener("touchend", onEnd, { passive: true });
-    node.addEventListener("touchcancel", onEnd, { passive: true });
+    const heard = { capture: true, passive: true };
+    window.addEventListener("touchstart", onStart, heard);
+    window.addEventListener("touchmove", onMove, heard);
+    window.addEventListener("touchend", onEnd, heard);
+    window.addEventListener("touchcancel", onEnd, heard);
     node.addEventListener("scroll", onScroll, { passive: true });
     node.addEventListener("scrollend", onScrollEnd, { passive: true });
     return () => {
-      node.removeEventListener("touchstart", onStart);
-      node.removeEventListener("touchmove", onMove);
-      node.removeEventListener("touchend", onEnd);
-      node.removeEventListener("touchcancel", onEnd);
+      window.removeEventListener("touchstart", onStart, heard);
+      window.removeEventListener("touchmove", onMove, heard);
+      window.removeEventListener("touchend", onEnd, heard);
+      window.removeEventListener("touchcancel", onEnd, heard);
       node.removeEventListener("scroll", onScroll);
       node.removeEventListener("scrollend", onScrollEnd);
     };

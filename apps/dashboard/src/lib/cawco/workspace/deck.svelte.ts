@@ -324,6 +324,11 @@ export function createDeck(
           return;
         }
         event.preventDefault();
+        // Every scroller under the pair stands still while the deck reads
+        // it (design.css `data-pair`): one a first finger set going before
+        // the second landed (the strip, a transcript) goes on under a
+        // prevented touch, and took the pair's move from the deck.
+        node.toggleAttribute("data-pair", true);
         if (phase === "claimed" || swipeHeld()) {
           return;
         }
@@ -339,12 +344,9 @@ export function createDeck(
 
       // biome-ignore lint/complexity/noExcessiveCognitiveComplexity: the two-finger swipe/settle touchmove handler — one state machine, not split in this pass
       const onMove = (event: TouchEvent) => {
+        // One finger is never the deck's: it moves the strip and the
+        // transcripts, natively, and its moves are left alone.
         if (phase === "idle") {
-          if (swipeHeld()) {
-            // The finger beside the one swiping starts no scroll or pinch,
-            // which would take the swipe's touch with it.
-            event.preventDefault();
-          }
           return;
         }
         if (event.touches.length !== 2) {
@@ -359,6 +361,9 @@ export function createDeck(
         const dy = mid.y - startY;
 
         if (phase === "armed") {
+          // The pair's first moves are the deck's too, until it claims or
+          // lets go of them: no scroller starts on them.
+          event.preventDefault();
           if (Math.abs(dy) <= SLOP || Math.abs(dy) <= Math.abs(dx) * SLOPE) {
             return;
           }
@@ -381,6 +386,9 @@ export function createDeck(
       };
 
       const onEnd = (event: TouchEvent) => {
+        if (event.touches.length < 2) {
+          node.removeAttribute("data-pair");
+        }
         if (phase === "claimed") {
           release(event.timeStamp);
         } else if (phase === "armed") {
@@ -391,8 +399,10 @@ export function createDeck(
 
       node.addEventListener("touchstart", onStart, { passive: false });
       node.addEventListener("touchmove", onMove, { passive: false });
-      node.addEventListener("touchend", onEnd, { passive: true });
-      node.addEventListener("touchcancel", onEnd, { passive: true });
+      // At the window: a lift whose element left the page still ends the pair.
+      const heard = { capture: true, passive: true };
+      window.addEventListener("touchend", onEnd, heard);
+      window.addEventListener("touchcancel", onEnd, heard);
 
       return {
         destroy() {
@@ -401,8 +411,9 @@ export function createDeck(
           root = null;
           node.removeEventListener("touchstart", onStart);
           node.removeEventListener("touchmove", onMove);
-          node.removeEventListener("touchend", onEnd);
-          node.removeEventListener("touchcancel", onEnd);
+          window.removeEventListener("touchend", onEnd, heard);
+          window.removeEventListener("touchcancel", onEnd, heard);
+          node.removeAttribute("data-pair");
         },
       };
     },

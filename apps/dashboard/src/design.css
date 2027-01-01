@@ -876,6 +876,14 @@
   [data-keyboard-lifted] {
     transition: none;
   }
+  /* A pair of fingers on the phone's deck of groups (deck.svelte.ts
+     `data-pair`): no scroller under it moves while the deck reads it. A
+     scroller a first finger set going before the second landed (the strip
+     of conversations, a transcript) went on under the pair's prevented
+     touches, and its move was the pair's. */
+  [data-pair] :is([data-pager], [role="log"]) {
+    overflow: hidden !important;
+  }
 
   /* A float mounted and not yet shown (ui/top-layer `data-to-show`), for
      the rest of the task that mounts it: no style of its subtree is worked
