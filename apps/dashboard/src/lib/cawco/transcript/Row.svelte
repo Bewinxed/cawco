@@ -343,17 +343,19 @@
       return null;
     }
     growing?.animation.cancel();
-    row.style.overflow = clip ? "hidden" : "";
+    const cut = clip ? { overflow: "hidden" } : {};
     // CSS can't: it opens to its content's height from wherever it stands, on a list that reads its clock.
     const tween = row.animate(
-      [{ blockSize: `${from}px` }, { blockSize: `${own}px` }],
+      [
+        { blockSize: `${from}px`, ...cut },
+        { blockSize: `${own}px`, ...cut },
+      ],
       timing
     );
     growing = { animation: tween, from, to: own };
     const done = () => {
       if (growing?.animation === tween) {
         growing = null;
-        row.style.overflow = "";
       }
     };
     tween.finished.then(() => {
@@ -461,14 +463,7 @@
     if (given.ghost && motionOk.current) {
       fadeGhost(row, given.ghost);
     }
-    const played = draw(row, {
-      from: given.from,
-      own,
-      delay: 0,
-      content: arrives,
-      clip: true,
-      over: "--duration-base",
-    });
+    const played = draw(row, { ...placeOf(given), own, content: arrives });
     if (!arrives) {
       return;
     }
@@ -479,17 +474,25 @@
     }
   }
 
+  /**
+   * How the place opens: from the height of the place it was handed, at
+   * once; or from nothing, at its place in the burst.
+   */
+  function placeOf(given: Handoff | null): Omit<Draw, "content" | "own"> {
+    return given
+      ? { from: given.from, delay: 0, clip: true, over: "--duration-base" }
+      : {
+          from: 0,
+          delay: lead,
+          clip: !emerges,
+          over: emerges ? "--duration-fast" : "--duration-base",
+        };
+  }
+
   /** Its own entrance, from nothing. */
   function arrive(row: HTMLElement, own: number): void {
     toDraw = false;
-    const played = draw(row, {
-      from: 0,
-      own,
-      delay: lead,
-      content: !emerges,
-      clip: !emerges,
-      over: emerges ? "--duration-fast" : "--duration-base",
-    });
+    const played = draw(row, { ...placeOf(null), own, content: !emerges });
     if (played) {
       played.then((whole) => {
         // Taken down before it had run, a remount plays on from its ticket.
@@ -515,7 +518,10 @@
   // its whole height in virtua's sizes and gave it back as each row's
   // opening started from nothing: the view pinned there went up by the
   // burst and came down again (485px up, 352px down, at six turns), every
-  // row on screen with it.
+  // row on screen with it. The hold is an animation that ends by itself by
+  // the time the opening would have, so a delivery that never comes (a
+  // callback that threw before it in the shared one, a pane never shown)
+  // leaves the row standing at its own height.
   $effect(() => {
     const row = node;
     const given = handoff;
@@ -523,7 +529,10 @@
     if (!(row && (handing || toDraw))) {
       return;
     }
-    const letGo = holdPlace(row, handing ? handing.from : 0);
+    const letGo = holdPlace(
+      row,
+      untrack(() => placeOf(handing))
+    );
     const unask = onFirstLayout(row, (own) =>
       untrack(() => {
         letGo();
@@ -542,20 +551,22 @@
   });
 
   /**
-   * The row held at `from`, its content cut there, until its entrance
-   * takes it over. Returns what lets it go, once.
+   * The row held at the height its place opens from, its content cut there,
+   * until its entrance takes it over, and no longer than that entrance
+   * would have run. Returns what lets it go.
    */
-  function holdPlace(row: HTMLElement, from: number): () => void {
-    row.style.blockSize = `${from}px`;
-    row.style.overflow = "hidden";
-    let held = true;
-    return () => {
-      if (held) {
-        held = false;
-        row.style.blockSize = "";
-        row.style.overflow = "";
-      }
-    };
+  function holdPlace(
+    row: HTMLElement,
+    { from, delay, over }: Omit<Draw, "content" | "own">
+  ): () => void {
+    const lasts = motionOk.current ? delay + dur(over) : 0;
+    if (lasts <= 0) {
+      return () => undefined;
+    }
+    const held = { blockSize: `${from}px`, overflow: "hidden" };
+    // CSS can't: the height it is held at is the one the row it took over was measured at.
+    const hold = row.animate([held, held], { duration: lasts });
+    return () => hold.cancel();
   }
 
   $effect(() => {
@@ -625,6 +636,7 @@
       cancelAnimationFrame(frame);
       if (fold) {
         fold.cancel();
+        row.style.overflow = "";
         row.style.blockSize = "";
         row.style.opacity = "";
       }
