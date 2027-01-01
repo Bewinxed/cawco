@@ -2000,37 +2000,13 @@
    painted in the tiles the rows are painted in, so where iOS has no tile yet
    there is no ground either and the bones behind show. A box of its own,
    one flat colour, got a layer of its own, there before the rows were.
-   Its four lengths are the listing's own, inherited by nothing under it but
-   its pseudo-elements, which ask for them: inherited, each change of them
-   (every frame a row grows or the rows ride the composer's stack) restyled
-   every row under the listing, 160-200 elements a frame, 12-20ms at 4x
-   CPU (390, a run of asks answered). */
-@property --ground-from {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --ground-to {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --ground-tail {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
-@property --ground-end {
-  syntax: "<length>";
-  inherits: false;
-  initial-value: 0px;
-}
+   Its four lengths are inherited: registered not to be, with the
+   pseudo-elements asking for them by `inherit`, WebKit (27.2) never gave
+   them a later change, so the ground stood at its first size and the bones
+   showed through every message after. */
 @utility rows-ground {
   @variant before {
     content: "";
-    --ground-from: inherit;
-    --ground-to: inherit;
-    --ground-end: inherit;
     position: absolute;
     inset-inline: calc(var(--inset) * -1);
     /* As far up as the rows are drawn, and never moving but with them: a
@@ -2046,8 +2022,6 @@
   }
   @variant after {
     content: "";
-    --ground-tail: inherit;
-    --ground-end: inherit;
     position: absolute;
     inset-inline: calc(var(--inset) * -1);
     top: var(--ground-tail);
