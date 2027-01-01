@@ -250,7 +250,10 @@
           </p>
         {/if}
         {#if ask.parked && !signsIn}
-          {const { machineId, request } = $derived(ask.parked)}
+          <!-- Taken once, for the ask this block is keyed by: derived, it was
+               read again as the card went, the ask gone by then, and threw the
+               page away with it. -->
+          {const { machineId, request } = ask.parked}
           <Prompt
             asker={ask.from ?? sessionTitle(id) ?? undefined}
             onanswer={(result) =>
