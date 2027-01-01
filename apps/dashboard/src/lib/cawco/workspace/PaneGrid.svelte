@@ -392,7 +392,10 @@
   {@render tree()}
 {:else}
   <!-- The deck's ground, the lifted cards floating over it, its two
-       fingers' own (deck.svelte.ts); a box of no layout of its own on the
+       fingers' own (deck.svelte.ts), heard while there is another group
+       for them to reach: its listeners are not passive, and where they
+       stand every touch waits on the page before the browser scrolls it,
+       the strip of conversations too. A box of no layout of its own on the
        grid. Parked by delta: 12px is `GAP` in deck.svelte.ts;
        keep them equal. -->
   <div
@@ -404,7 +407,7 @@
     style:--park-up="translate3d(0, calc(-100% - var(--spacing-items)), 0)"
     style:--park-here="translate3d(0, 0, 0)"
     style:--park-down="translate3d(0, calc(100% + var(--spacing-items)), 0)"
-    {@attach deck === true && stackAction}
+    {@attach deck === true && grid.leaves.length > 1 && stackAction}
   >
     {@render tree()}
 

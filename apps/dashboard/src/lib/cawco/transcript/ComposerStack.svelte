@@ -8,8 +8,8 @@
    * the pill's own ground is
    * drawn here, open at its top, so the pill and the card on it read as one
    * shape (the Deck, tsk-721); whole while a swipe carries the conversations
-   * past it, each pile travelling with its own pane (gesture.svelte.ts
-   * `stack`), the pill staying. One set of these for the composer's life: a
+   * past it, each pile travelling with its own pane on the strip's scroll
+   * (design.css `pile-pager`, gesture.svelte.ts `stack`), the pill staying. One set of these for the composer's life: a
    * card coming or going adds or takes only itself.
    */
   import type { Snippet } from "svelte";
@@ -101,7 +101,7 @@
       data-composer-away={pile !== stack.showing || undefined}
       data-offscreen={pile !== stack.showing || undefined}
       data-down={!pile.raised || undefined}
-      class="absolute stack-pill bottom-0 flex flex-col justify-end stack-pile pile-room data-composer-away:invisible"
+      class="absolute stack-pill bottom-0 flex flex-col justify-end stack-pile pile-room pile-pager data-composer-away:invisible"
       style:--pile-room-desk={pile.roomLength(false, trayRides)}
       style:--pile-room-folds={pile.arrives
         ? pile.roomLength(true, trayRides)

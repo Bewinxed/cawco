@@ -1334,6 +1334,86 @@
   );
 }
 
+/* The phone's strip of conversations (PaneLeaf, gesture.svelte.ts): a
+   scroller of a screen per tab, in the strip's order, snapped to one at a
+   time, which the browser moves under the finger whatever the page's main
+   thread is doing. Moved by a finger only where a touch screen is among the
+   pointers: a mouse's wheel or a trackpad leaves it, and a switch stands it
+   at its tab. In the server's paint (`data-unscrolled`) the tab in front
+   stands at its start, where the page then scrolls it. Elsewhere, the
+   group's panes stacked in one place. */
+@utility pager {
+  overflow: hidden;
+  &[data-pager] {
+    --origin: 0;
+    scroll-snap-type: x mandatory;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    @media (any-pointer: coarse) {
+      overflow-x: auto;
+    }
+    &[data-unscrolled] {
+      --origin: var(--front);
+    }
+    /* What keeps a touch sideways: a field moves its caret, what the person
+       opened over the pill is the field's, and neither goes with the
+       conversation. */
+    &
+      :is(
+        input,
+        textarea,
+        select,
+        [contenteditable="true"],
+        [data-slot="stack-opened"]
+      ) {
+      touch-action: pan-y;
+    }
+  }
+}
+/* What the strip holds, as wide as its tabs side by side. */
+@utility pager-track {
+  position: relative;
+  flex: none;
+  inline-size: calc(var(--tabs) * 100%);
+}
+/* Where the strip stops: tab `--at`'s screen. */
+@utility pager-stop {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * 100% / var(--tabs));
+  inline-size: calc(100% / var(--tabs));
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  pointer-events: none;
+}
+/* A tab's slot on the strip: tab `--at`'s screen. */
+@utility pager-slot {
+  right: auto;
+  left: calc((var(--at) - var(--origin)) * 100% / var(--tabs));
+  inline-size: calc(100% / var(--tabs));
+}
+/* The group's composer on the strip: a screen wide and still as it moves
+   (`sticky`, which the browser places as it scrolls), over the slots; a drag
+   that starts on it moves the strip. */
+@utility pager-composer {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  inline-size: calc(100% / var(--tabs));
+  block-size: 100%;
+  pointer-events: none;
+}
+/* A conversation's pile on the composer's stack (ComposerStack.svelte), on
+   the strip: the piles of the tabs either side of the one in front stand
+   drawn (`data-near`, gesture.svelte.ts `placePiles`), each beside the pill
+   by its tab's place less the strip's scroll, so one the strip brings into
+   view is there with its pane. */
+@utility pile-pager {
+  &[data-near] {
+    visibility: visible;
+  }
+}
+
 /* The composer's stack's window (ComposerStack.svelte): from the shell's
    top, where the cards hang from, up to the dock's top, the column the
    stack stands in: the dock's height (a size container, Composer's dock)

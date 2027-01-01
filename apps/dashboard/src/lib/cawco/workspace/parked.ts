@@ -31,7 +31,7 @@ export function gatherParked(
 }
 
 /** Where a settle is right now, read off the clock of the one in front's animation. */
-export function settleAt(
+function settleAt(
   items: Parked[],
   animations: Animation[],
   path: Sample[]
