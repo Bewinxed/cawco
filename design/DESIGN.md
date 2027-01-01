@@ -82,7 +82,7 @@
 - Facts about one thing are each their own element, set apart by the rhythm (`Facts`), a line of their own, or a sentence; never by a dot, bullet, dash, slash or pipe between them (`house/no-separator-glyph`).
 
 ## Skills
-- Any motion: `animate`.
+- Any motion: `emil-design-eng`; motion that already exists: `improve-animations`.
 - Any string the product shows: `motivated-ui`.
 - How text renders: `interfaces:better-typography`.
 - Focus, hit areas, reduced motion, or a state shown by colour: `interfaces:better-accessibility`. On a text field the caret replaces its ring.

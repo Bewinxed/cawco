@@ -133,7 +133,7 @@ export const measureWords = {
   /* --- Faults ---------------------------------------------------------- */
 
   nonComposited: (one: NonComposited) =>
-    `${one.animation} on ${one.element}${one.source ? ` (${one.source})` : ""} runs on the main thread (${one.reasons.join(", ")}): ${one.properties.length > 0 ? `Chrome can't composite ${one.properties.join(", ")}. Animate transform, opacity or a clip instead (the animation-performance skill).` : "Chrome kept it off the compositor. Animate transform or opacity on an element of its own (the animation-performance skill)."}`,
+    `${one.animation} on ${one.element}${one.source ? ` (${one.source})` : ""} runs on the main thread (${one.reasons.join(", ")}): ${one.properties.length > 0 ? `Chrome can't composite ${one.properties.join(", ")}. Animate transform, opacity or a clip instead.` : "Chrome kept it off the compositor. Animate transform or opacity on an element of its own."}`,
   droppedFrames: (plays: number, of: number, dropped: number) =>
     `Frames were dropped in ${plays} of ${of} traced plays (${plural(dropped, "frame")} in the median play): the main thread could not keep up with the motion. frames.work names what ran in each dropped frame: its tasks, the functions that took its script time, each restyle's elements.`,
   longFrame: (ms: number, work: MeasureRead["frames"]["longestWork"]) =>
