@@ -55,10 +55,8 @@ export const speakFor = (landing: TouchEvent): void => {
 export const spokenFor = (landing: TouchEvent): boolean => spoken.has(landing);
 
 /** The touch `finger` names in `list`, if it is there. */
-export const touchOf = (
-  list: TouchList,
-  finger: number | null
-): Touch | undefined => [...list].find((touch) => touch.identifier === finger);
+const touchOf = (list: TouchList, finger: number | null): Touch | undefined =>
+  [...list].find((touch) => touch.identifier === finger);
 
 /**
  * Reads `drag` on `node`; returns what stops it. `first`: heard on the way
