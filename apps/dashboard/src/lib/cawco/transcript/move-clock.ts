@@ -59,6 +59,22 @@ export const hasSetOut = (clock: Animation): boolean =>
   !(held.has(clock) || clock.pending) && clock.playState === "running";
 
 /** `run` goes on `clock`, started when it is, so the two stand at one point of one curve. */
+/**
+ * The clock of a move the layout itself makes (a CSS transition the same
+ * change starts: the composer's stack rising, folding, or its outline going
+ * from one height to the next), for what rides it by script: set going as the
+ * frame that draws the change is, with no hold, so each rider sets out in the
+ * frame the transition does.
+ */
+export function layoutClock(ms: number, easing: string): Animation {
+  const clock = new Animation(
+    new KeyframeEffect(null, null, { duration: ms, easing }),
+    document.timeline
+  );
+  clock.play();
+  return clock;
+}
+
 export function goesWith(run: Animation, clock: Animation): void {
   const waiting = held.get(clock);
   if (waiting) {

@@ -45,12 +45,15 @@
   import type { StackPlace } from "./stack-geometry";
 
   let {
+    anchor,
     entry,
     pile,
     stack,
     mark,
     children,
   }: {
+    /** The anchor its pile's outline hangs from, which it is named as while it stands whole. */
+    anchor: string;
     entry: StackEntry;
     pile: StackPile;
     stack: ComposerStack;
@@ -357,9 +360,9 @@
   style:--flow-slot-folds={pile.arrives ? SLOTS[folds.form] : undefined}
   style:--flow-order={flowOrder(at)}
   style:--flow-order-folds={pile.arrives ? flowOrder(folds) : undefined}
-  style:--stack-anchor={at.form === "whole" ? pile.anchor : undefined}
+  style:--stack-anchor={at.form === "whole" ? anchor : undefined}
   style:--stack-anchor-folds={pile.arrives && folds.form === "whole"
-    ? pile.anchor
+    ? anchor
     : undefined}
   onpointerdowncapture={() => entry.press(false)}
   onclickcapture={(event) => {

@@ -1402,17 +1402,41 @@
   }
 }
 
-/* A pile of the composer's stack (ComposerStack.svelte), hung from the
-   pill's top as tall as its cards: down in the pill while nothing stands
-   on it or what the person opened has the composer (`data-down`), by its
-   own height, and out of it again, on the drawer's curve. What rides on
-   its top outside the composer's box takes the same move (StackPile `move`). */
+/* A pile of the composer's stack (ComposerStack.svelte), or its straight
+   card (`stack-straight`), hung from the pill's top as tall as what it
+   holds: down in the pill while nothing stands on it, or, a pile, while
+   what the person opened has the composer (`data-down`), by its own height,
+   and out of it again, on the drawer's curve. What rides on its top outside
+   the composer's box takes the same move (StackPile `move`). */
 @utility stack-pile {
   &[data-down] {
     translate: 0 100%;
   }
   @media (prefers-reduced-motion: no-preference) {
     transition: translate var(--duration-slow) var(--ease-drawer);
+  }
+}
+
+/* The stack's straight card (ComposerStack.svelte: a `/` or `@` menu,
+   find's places) goes down into the pill and out of it as a pile does
+   (`stack-pile`); what stands in it (`straight-host`) goes the other way by
+   its own height on the same curve, so its words stand still while the
+   card's top uncovers and covers them (plan 4.5). */
+@utility stack-straight {
+  &[data-down] [data-slot="straight-host"] {
+    translate: 0 -100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    & [data-slot="straight-host"] {
+      transition: translate var(--duration-slow) var(--ease-drawer);
+    }
+  }
+}
+/* The straight card's host: the anchor its outline hangs from
+   (`--stack-anchor`, `stack-outline`). */
+@utility straight-host {
+  @supports (anchor-name: --stack) {
+    anchor-name: var(--stack-anchor, none);
   }
 }
 

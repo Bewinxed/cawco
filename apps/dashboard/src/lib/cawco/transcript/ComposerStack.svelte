@@ -46,6 +46,13 @@
     swipe?: Attachment<HTMLElement>;
   } = $props();
 
+  /** This composer's own, in the anchors its outlines hang from: another composer on the page may write to the same conversation. */
+  const uid = $props.id();
+  /** The anchor the straight card's host is named as, its outline's. */
+  const straightAnchor = `--stack-straight-${uid}`;
+  /** The anchor pile `id`'s card standing whole is named as, its outline's. */
+  const anchorOf = (pile: { anchor: string }) => `${pile.anchor}-${uid}`;
+
   /** What stands is a question that waited, which a phone's screen folds to its bar (ComposerStack `arrivingAlone`): there, the pill draws its own ground. */
   const arriving = $derived(stack.arrivingAlone ? "arriving" : "");
 </script>
@@ -109,15 +116,7 @@
           pile.landed();
         }
       }}
-      {@attach frameSize(
-        (node: HTMLElement) => node.offsetHeight,
-        (height) => {
-          pile.height = height;
-          if (pile.raised && height > 0) {
-            pile.glides = true;
-          }
-        }
-      )}
+      {@attach stack.pileSize(pile)}
       {@attach () => {
         // With no motion there is no transition to end: it lands at once.
         if (!(pile.raised || motionOk.current)) {
@@ -135,7 +134,7 @@
         aria-hidden="true"
         data-glides={(pile.glides && !stack.still) || undefined}
         class="stack-outline"
-        style:--outline-anchor={pile.anchor}
+        style:--outline-anchor={anchorOf(pile)}
         style:--outline-z={pile.outlineZ}
         {@attach (node: HTMLElement) => {
           pile.outline = node;
@@ -154,7 +153,7 @@
         </div>
       </div>
       {#each [...pile.cards.values()] as entry (entry.key)}
-        <StackCard {entry} {pile} {stack}>
+        <StackCard anchor={anchorOf(pile)} {entry} {pile} {stack}>
           {#snippet mark()}
             {@render markOf(entry.surface)}
           {/snippet}
@@ -170,26 +169,32 @@
        composer's life and in front of every pile, which wait in the pill
        while it stands. The box of what stands in it is stood in its host
        (ComposerStack `straight`); it is the same raised card as a pile's,
-       its lift a layer of its own, unseen while it moves. Down, it is
+       rising and folding by its own `translate` (design.css
+       `stack-straight`), its outline hung from its host. Down, it is
        clipped away, which hit-testing honours, so nothing under it is
        restyled as it comes up (`visibility` and `pointer-events` inherit:
        flipped here, they restyled every row of the menu it held). -->
   <div
     data-slot="stack-opened"
     data-up={stack.card.up || undefined}
-    class="absolute inset-x-0 top-full z-9 h-full not-data-up:clipped-away"
-    {@attach (node: HTMLElement) => {
-      stack.card.el = node;
-      return () => {
-        if (stack.card.el === node) {
-          stack.card.el = null;
-        }
-      };
+    data-down={!stack.card.raised || undefined}
+    class="absolute stack-pill bottom-0 z-9 stack-pile stack-straight not-data-up:clipped-away"
+    ontransitionend={(event) => {
+      if (event.target === event.currentTarget) {
+        stack.card.landed();
+      }
+    }}
+    ontransitioncancel={(event) => {
+      if (event.target === event.currentTarget) {
+        stack.card.landed();
+      }
     }}
   >
     <div
       aria-hidden="true"
-      class="pointer-events-auto absolute stack-pill inset-y-0"
+      data-glides={stack.card.glides || undefined}
+      class="pointer-events-auto stack-outline"
+      style:--outline-anchor={straightAnchor}
       {@attach (node: HTMLElement) => {
         stack.card.ground = node;
         return () => {
@@ -202,21 +207,22 @@
       <div class="absolute inset-0 rounded-lg surface-flow-ring">
         <div
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 -z-1 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-          data-moving={stack.card.moving || undefined}
+          class="pointer-events-none absolute inset-0 -z-1 lift-layer"
         ></div>
       </div>
     </div>
     <!-- What stands in it, cut at the card's top while the card comes up over
-         it: a clip of its own, so the ground's ring, drawn round the card,
+         it: a clip of its own, so the outline's ring, drawn round the card,
          is whole. -->
-    <div class="absolute inset-0 overflow-clip fold-flat">
+    <div class="relative overflow-clip fold-flat">
       <div
+        data-slot="straight-host"
         class={stepVariants({
           step: "up",
-          class: "pointer-events-auto absolute stack-pill top-0 flex flex-col",
+          class: "pointer-events-auto relative flex flex-col straight-host",
         })}
         data-coming-in={stack.card.coming || undefined}
+        style:--stack-anchor={straightAnchor}
         {@attach (node: HTMLElement) => {
           stack.card.host = node;
           return () => {
@@ -225,7 +231,12 @@
             }
           };
         }}
-        {@attach stack.card.sized}
+        {@attach frameSize(
+          (node: HTMLElement) => node.offsetHeight,
+          (height) => {
+            stack.card.height = height;
+          }
+        )}
       ></div>
     </div>
   </div>

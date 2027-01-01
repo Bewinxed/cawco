@@ -35,7 +35,7 @@ import {
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 import { type Standing, swipeAway } from "./grown-swipe";
-import { goesWith, hasSetOut, moveClock, underWay } from "./move-clock";
+import { goesWith, hasSetOut, layoutClock, underWay } from "./move-clock";
 import {
   type AskNeeds,
   FLOORS,
@@ -213,6 +213,8 @@ const RIVALS: Record<OpenedKind, ReadonlySet<OpenedKind>> = {
 export interface OpenedSurface {
   /** Esc puts it away (the canvas folds to its chip); one with none hears its keys itself. */
   readonly escape?: () => void;
+  /** Standing straight in the stack's card, its rows travel on the card's clock as they change (`OpenedCard.clock`): the card's outline goes from one height to the next with them. Else a change of its height lands at once. */
+  readonly glides?: boolean;
   /** A touch that began on the composer pans no page under it while it stands (the wheel rolls it). */
   readonly holdsTouch?: boolean;
   readonly kind: OpenedKind;
@@ -642,22 +644,12 @@ function alongFrom(now: number, to: number, clock: Animation): number {
   return k >= 0.99 ? to : (now - to * k) / (1 - k);
 }
 
-/** A run of the stack's straight card from `from` to `to` px over the pill's top, `ms` long on `easing`. */
-const travel = (
-  from: number,
-  to: number,
-  ms: number,
-  easing: string
-): [Keyframe[], KeyframeAnimationOptions] => [
-  [{ translate: `0 ${-from}px` }, { translate: `0 ${-to}px` }],
-  { duration: ms, easing },
-];
-
 /** How soon after an answer the next key is still part of giving it: an Enter out of habit follows within a few hundred ms. Our call. */
 const SAME_ACT_MS = 1000;
 
-/** The clock of a move `ms` long on the drawer's curve. */
-const clockOf = (ms: number): Animation => moveClock(ms, ease("--ease-drawer"));
+/** The clock of a move `ms` long on the drawer's curve, set going with the transitions the same change starts (move-clock `layoutClock`). */
+const clockOf = (ms: number): Animation =>
+  layoutClock(ms, ease("--ease-drawer"));
 
 /**
  * One card: the surface it draws (kept as it was while it leaves), and what
@@ -1343,21 +1335,15 @@ function opensFirst(
  * the pill (a `/` or `@` menu, find's places), kept for the composer's life
  * (ComposerStack.svelte), the box of what stands in it stood in its `host`.
  * It hangs from the pill's top as a card of the piles does, the same raised
- * card, and moves by `translate` alone on a clock of its own: up out of the
- * pill to its box's height, and back down into the pill; its lift is
- * hidden while it moves and faded in as it lands. What stands in it stands
- * still while it moves (plan 4.5), its words uncovered as it rises and
- * covered as it folds: its host goes the other way on the same clock, cut
- * at the card's top.
- *
- * It is the one mover of its box's height, which has no motion of its own.
- * Standing, the card and its box move as one piece, the box hung from the
- * card's top edge, so the two edges are one in every frame and what isn't up
- * yet stands behind the pill. A list whose rows travel asks for the clock of
- * its change (`clock`) in the frame that lays it out, and the card takes the
- * same one: rows and edge set out together from where each is drawn, on a
- * curve that has gone most of its way before the next key of a fast hand.
- * Any other box is stood at its new height in the frame that lays it out.
+ * card, as tall as its box lays out, and rises out of the pill and folds
+ * back into it by its own `translate` (design.css `stack-straight`). What
+ * stands in it stands still while it moves (plan 4.5), its words uncovered
+ * as it rises and covered as it folds: its host goes the other way by its
+ * own height on the same transition, cut at the card's top. Standing, a
+ * change of its box's height is the layout's at once, and its outline goes
+ * from the one height to the other as the piles' does (`stack-outline`); a
+ * list whose rows travel asks for the clock of its change (`clock`), the
+ * outline's curve from that frame, so rows and outline set out together.
  */
 export class OpenedCard {
   /** The surface whose box stands in it, while one does. */
@@ -1366,222 +1352,94 @@ export class OpenedCard {
   box: HTMLElement | null = null;
   /** Puts the box it holds away, as another takes the card. */
   release: (() => void) | null = null;
-  /** Its host's height as laid out, px, for what is laid out by it: told in the frame after the card stands at it (`sized`). */
+  /**
+   * Its box's laid-out height, px, as the layout reports it
+   * (ComposerStack.svelte): for what stands outside the composer's box over
+   * the transcript's foot (the room under find's places, DockFoot), and the
+   * height a preview sheet stands over (`openedRise`). Nothing places the
+   * card by it.
+   */
   height = $state(0);
   /** Its surface's box is on its way out: it folds into the pill. */
   folding = $state(false);
-  /** A move of it is under way. */
-  moving = $state(false);
   /** The box shown in it was away and has not stood yet: from the update that shows it until the card lands with it. */
   coming = $state(false);
-  /** It stands over the pill, or is on its way up or down: from the update its surface stands in it until it is down and let go. */
-  get up(): boolean {
-    return this.surface !== null || this.moving || this.#to > 0;
-  }
-  /** The element that moves. */
-  el: HTMLElement | null = null;
-  /** Its ground, which a hand pulls down without its box. */
+  /** It stands over the pill, or is on its way down: from the update its surface stands in it until its fold has landed (`landed`). */
+  up = $state(false);
+  /** It stands raised over the pill: its surface stands, and does not fold. */
+  readonly raised = $derived(this.surface !== null && !this.folding);
+  /** It has risen and landed: its outline may go from one height of its box to the next (design.css `stack-outline`), where its box's rows travel (`OpenedSurface.glides`); as it rises the outline rises with it. */
+  landedUp = $state(false);
+  /** Its outline goes from one height of its box to the next, with its box's rows. */
+  readonly glides = $derived(this.landedUp && !!this.surface?.glides);
+  /** Its outline, which a hand pulls down without its box. */
   ground: HTMLElement | null = null;
   /** Where each straight surface's box is kept (`straight`): a box mounting before it is drawn is placed as it comes. */
   host = $state.raw<HTMLElement | null>(null);
-  /** How far down a hand holds its ground, px. */
+  /** How far down a hand holds its outline, px. */
   held = 0;
   /** A finger put it down on the pill: its box goes away at once as its surface stops standing. */
   down: boolean;
-  #from = 0;
-  #to = $state(0);
-  #run: Animation | null = null;
-  /** Its host's run in it, while its words stand still under the card's move: how far its top is from the card's, px. */
-  #hostRun: Animation | null = null;
-  #hostFrom = 0;
-  #hostTo = 0;
-  /** The box it last went up for: another is one it is handed to. */
-  #stoodFor: HTMLElement | null = null;
-  /** The clock its box's rows asked for (`clock`), for the frame it starts in. */
-  #clock: ReflowClock | null = null;
+  /** What waits for the fold to land, as the surface that asked for it. */
+  #landing: (() => void) | null = null;
 
   constructor() {
     this.down = false;
   }
 
   /**
-   * Its host's height, on the layout of the frame that changed it: the card
-   * stands at it in that frame's paint, a `translate` that resizes nothing,
-   * and `height` is written in the next frame's callbacks, as what reads it
-   * lays the page out (the transcript's foot under find's places).
+   * The clock a change of its box's rows runs on (motion/rows `reflow`):
+   * its outline's curve, from the frame the change is laid out in. None
+   * where the change lands at once: the card is down or folding, in a hand,
+   * a key's action (motion/keyed), or less motion.
    */
-  readonly sized: Attachment<HTMLElement> = (node) => {
-    let tall = 0;
-    const sizes = frameObserver(
-      () => {
-        this.height = tall;
-      },
-      {
-        read: () => {
-          tall = node.offsetHeight;
-        },
-        inside: () => () => this.stand(tall),
-      }
-    );
-    sizes.observe(node);
-    return () => sizes.disconnect();
-  };
-
-  /**
-   * At `height` while its surface stands. A box with nothing in it yet has
-   * none (the `@` menu before the hub's first answer): the card stays as it
-   * is, in the pill or as tall as the menu it was handed from, until there is
-   * something to stand at.
-   */
-  stand(height: number): void {
-    if (this.surface && !this.folding && height > 0) {
-      this.go(height);
-    }
-  }
-
-  /**
-   * The clock a change of its box's rows runs on (motion/rows `reflow`),
-   * asked as the change's places are read, before the card is told its height
-   * in the same delivery (`sized`): both then move on it. None where the
-   * change lands: the card is in the pill, going down into it, in a hand or
-   * handed to another box, a key's action (motion/keyed), or less motion.
-   */
-  readonly clock = (): ReflowClock | null => {
-    const moves =
-      motionOk.current &&
-      !keyed.current &&
-      this.surface !== null &&
-      !this.folding &&
-      this.held === 0 &&
-      this.box === this.#stoodFor &&
-      this.at() > 0.5;
-    this.#clock = moves
+  readonly clock = (): ReflowClock | null =>
+    motionOk.current && !keyed.current && this.raised && this.held === 0
       ? {
           duration: dur("--duration-base"),
           easing: ease("--ease-drawer"),
           start: Number(document.timeline.currentTime),
         }
       : null;
-    return this.#clock;
-  };
 
-  /** How high its top is drawn now, px over the pill's top. */
-  at(): number {
-    return along(this.#from, this.#to, this.#run) - this.held;
+  /** It rises: its surface stands. */
+  rise(): void {
+    this.up = true;
   }
 
-  /**
-   * To `to` px over the pill's top: out of the pill or down into it on
-   * `--duration-slow`; on its rows' clock where they asked for one (`clock`);
-   * on its way up still and bound higher, on from where it is drawn on
-   * `--duration-base` (plan 4.4); at once from any other height, and with
-   * less motion. Resolves to whether it landed there, no move after it begun
-   * meanwhile.
-   */
-  go(to: number): Promise<boolean> {
-    // In a hand, its new height is taken as the hand lets it go.
-    if (this.held > 0 && to > 0) {
-      return Promise.resolve(false);
+  /** It folds into the pill with its box; `then` once it has landed there, unless it rose again meanwhile. */
+  fold(then: () => void): void {
+    this.folding = true;
+    this.landedUp = false;
+    this.#landing = then;
+    if (!motionOk.current) {
+      this.landed();
     }
-    const { el } = this;
-    if (!el) {
-      // No card is drawn (a composer with no stack to show): nothing moves.
-      this.#to = to;
-      return Promise.resolve(true);
-    }
-    if (this.held === 0 && Math.abs(to - this.#to) < 0.5) {
-      this.coming &&= this.#run !== null;
-      return this.#run
-        ? this.#run.finished.then(
-            () => this.#to === to,
-            () => false
-          )
-        : Promise.resolve(true);
-    }
-    const drawn = this.at();
-    const inPill = drawn < 0.5 || to < 0.5;
-    const now = Number(document.timeline.currentTime);
-    const clock = !inPill && this.#clock?.start === now ? this.#clock : null;
-    const glides =
-      inPill || clock !== null || (this.#run !== null && to > drawn);
-    this.#standAt(drawn, to, clock !== null);
-    if (!(glides && motionOk.current) || Math.abs(to - drawn) < 0.5) {
-      this.#hostFrom = this.#hostTo;
-      this.coming = false;
-      return Promise.resolve(true);
-    }
-    return this.#setOut(
-      el,
-      inPill ? dur("--duration-slow") : dur("--duration-base"),
-      clock
-    );
   }
 
-  /**
-   * Laid at `to`, coming from `drawn`, and where its words stand in it at
-   * either end: going up, where the card lands; folding, where they are
-   * drawn; on its rows' clock (`asOne`) they come with the card, what is left
-   * of a rise's way closing with it.
-   */
-  #standAt(drawn: number, to: number, asOne: boolean): void {
-    const folds = to < 0.5;
-    const hung = along(this.#hostFrom, this.#hostTo, this.#hostRun);
-    this.stop();
+  /** Its `translate` has landed (its transition ended), or it had none to make. */
+  landed(): void {
+    this.coming = false;
+    if (this.raised) {
+      this.landedUp = true;
+      return;
+    }
+    this.up = false;
+    const then = this.#landing;
+    this.#landing = null;
+    then?.();
+  }
+
+  /** Down on the pill at once: a finger put it there. */
+  settle(): void {
     this.#standUp();
-    this.#hostFrom = asOne || folds ? hung : drawn - to;
-    this.#hostTo = folds ? hung - drawn : 0;
-    this.#stoodFor = folds ? null : this.box;
-    this.#from = drawn;
-    this.#to = to;
-    if (this.el) {
-      this.el.style.translate = to > 0 ? `0 ${-to}px` : "";
-    }
-    if (this.host) {
-      this.host.style.translate = folds ? `0 ${this.#hostTo}px` : "";
-    }
+    this.coming = false;
+    this.landedUp = false;
+    this.up = false;
+    this.#landing = null;
   }
 
-  /** Runs to where it was laid (`#standAt`), its words with it. */
-  #setOut(
-    el: HTMLElement,
-    ms: number,
-    clock: ReflowClock | null
-  ): Promise<boolean> {
-    const easing = ease("--ease-drawer");
-    // CSS can't: it goes on from where it is drawn over its own full time, and what rides it reads the run's clock.
-    const run = el.animate(...travel(this.#from, this.#to, ms, easing));
-    if (this.host && Math.abs(this.#hostFrom - this.#hostTo) >= 0.5) {
-      // CSS can't: its words run the other way under it, on the same start.
-      this.#hostRun = this.host.animate(
-        [
-          { translate: `0 ${this.#hostFrom}px` },
-          { translate: `0 ${this.#hostTo}px` },
-        ],
-        { duration: ms, easing }
-      );
-    }
-    if (clock) {
-      run.startTime = clock.start;
-      if (this.#hostRun) {
-        this.#hostRun.startTime = clock.start;
-      }
-    }
-    this.#run = run;
-    this.moving = true;
-    return run.finished.then(
-      () => {
-        if (this.#run !== run) {
-          return false;
-        }
-        this.stop();
-        this.coming = false;
-        return true;
-      },
-      () => false
-    );
-  }
-
-  /** A hand held its ground down: it stands back up with the card. */
+  /** A hand held its outline down: it stands back up with the card. */
   #standUp(): void {
     if (this.held === 0) {
       return;
@@ -1589,33 +1447,6 @@ export class OpenedCard {
     this.held = 0;
     if (this.ground) {
       this.ground.style.translate = "";
-    }
-  }
-
-  /** It moves no more: let go as it is taken off the page. */
-  stop(): void {
-    this.#run?.cancel();
-    this.#run = null;
-    this.#hostRun?.cancel();
-    this.#hostRun = null;
-    this.moving = false;
-  }
-
-  /** Down on the pill at once: a finger put it there. */
-  settle(): void {
-    this.stop();
-    this.#standUp();
-    this.coming = false;
-    this.#from = 0;
-    this.#to = 0;
-    this.#hostFrom = 0;
-    this.#hostTo = 0;
-    this.#stoodFor = null;
-    if (this.el) {
-      this.el.style.translate = "";
-    }
-    if (this.host) {
-      this.host.style.translate = "";
     }
   }
 }
@@ -1764,16 +1595,6 @@ export class ComposerStack implements MenuStands {
     // drawn in its first render, the server's: before anything here reads
     // a pile (the server keeps the first reading of each derived).
     untrack(() => this.#takePiles(parts.conversations()));
-
-    // The straight card stands at its box's height while its surface does,
-    // and goes down into the pill as it stops standing (`straight`).
-    $effect(() => {
-      const { card } = this;
-      const { height } = card;
-      const stands = card.surface !== null && !card.folding;
-      untrack(() => (stands ? card.stand(height) : card.go(0)));
-    });
-    $effect(() => () => this.card.stop());
 
     // An ask arriving on the conversation written to takes the front: what
     // the person opened over the pill puts itself away (plan 4.3).
@@ -2180,8 +2001,9 @@ export class ComposerStack implements MenuStands {
         card.release?.();
       }
       // Out of the skip its loops are off (`data-offscreen`), and stay so
-      // until the card lands with it: one still folding runs on.
-      card.coming ||= skip !== undefined;
+      // until the card lands with it: one still folding runs on, and one
+      // handed a card that stands already shows at once.
+      card.coming = skip !== undefined && !(card.up && card.raised);
       skip?.();
       skip = undefined;
       box.removeAttribute("data-away");
@@ -2192,6 +2014,7 @@ export class ComposerStack implements MenuStands {
       card.surface = surface;
       card.folding = false;
       card.down = false;
+      card.rise();
       if (was && was !== surface) {
         this.close(was);
       }
@@ -2218,17 +2041,17 @@ export class ComposerStack implements MenuStands {
       if (card.folding) {
         return;
       }
-      card.folding = true;
       // It gives the composer up as its fold starts (`front`).
       this.#folding.add(surface);
       if (card.down) {
         // A finger put it down on the pill already: it goes at once.
+        card.folding = true;
         card.settle();
         letGo(box);
         return;
       }
-      card.go(0).then((landed) => {
-        if (landed && card.folding && card.box === box) {
+      card.fold(() => {
+        if (card.box === box) {
           letGo(box);
         }
       });
@@ -2277,7 +2100,8 @@ export class ComposerStack implements MenuStands {
           standing: () =>
             card.surface === surface && !card.folding && card.ground
               ? {
-                  height: () => card.height,
+                  // Read as the hand takes hold: where the drag's arithmetic starts.
+                  height: () => card.host?.offsetHeight ?? 0,
                   leaves: 0,
                   sink: (at: number) => {
                     card.held = at;
@@ -2290,7 +2114,6 @@ export class ComposerStack implements MenuStands {
                     if (card.ground) {
                       card.ground.style.translate = "";
                     }
-                    card.go(card.height);
                   },
                   stands: () => card.surface === surface && !card.folding,
                 }
@@ -2300,18 +2123,16 @@ export class ComposerStack implements MenuStands {
     };
   }
 
-  /** How high the straight card of `kind` stands over the pill, where its move lands; 0 where none does. */
+  /** How high the straight card of `kind` stands over the pill, px, as its box lays out; 0 where none stands. */
   cardRise(kind: OpenedKind): number {
     const { card } = this;
-    return card.surface?.kind === kind && !card.folding ? card.height : 0;
+    return card.surface?.kind === kind && card.raised ? card.height : 0;
   }
 
-  /** How high the straight card (a menu, find's places) stands over the composer's foot, where its move lands; 0 with none up. */
+  /** How high the straight card (a menu, find's places) stands over the composer's foot, px; 0 with none up. */
   get openedRise(): number {
     const { card } = this;
-    return card.surface && !card.folding && card.height > 0
-      ? this.base + card.height
-      : 0;
+    return card.raised && card.height > 0 ? this.base + card.height : 0;
   }
 
   /**
@@ -2716,6 +2537,53 @@ export class ComposerStack implements MenuStands {
 
   /** Moves the tray row with the front card under a hand, px down from where it rides (`rideTray`); none where no row rides. */
   carryTray: ((at: number) => void) | null = null;
+  /** Sets the tray row going to the pile shown's top as the layout reports it, in the frame that laid it out, on the transition that change started (`rideTray`); none where no row rides. */
+  rideTray: ((top: number, moving: Animation | undefined) => void) | null =
+    null;
+
+  /**
+   * Pile `pile`'s laid-out height, read on the layout each frame reports
+   * (ComposerStack.svelte): told to what rides on its top inside that frame
+   * (`rideTray`), which moves no box, and to its state in the next frame's
+   * callbacks (`StackPile.height`), which the transcript's room is read from.
+   */
+  pileSize(pile: StackPile): Attachment<HTMLElement> {
+    return (node) => {
+      let laid: number | null = null;
+      const sizes = frameObserver(
+        () => {
+          if (laid !== null) {
+            pile.height = laid;
+            if (pile.raised && laid > 0) {
+              pile.glides = true;
+            }
+          }
+        },
+        {
+          inside: () => {
+            const height = node.offsetHeight;
+            laid = height;
+            // Its style is the frame's own here: read for nothing. Its top
+            // is its outline's while the front stands alone; a card behind
+            // stands over it at its own place at once.
+            const moving = [node, pile.order.length > 1 ? null : pile.outline]
+              .flatMap((one) => one?.getAnimations() ?? [])
+              .find(
+                (run) =>
+                  run instanceof CSSTransition && run.playState === "running"
+              );
+            return () => {
+              if (pile === this.showing) {
+                this.rideTray?.(pile.raised ? height : 0, moving);
+              }
+            };
+          },
+        }
+      );
+      sizes.observe(node);
+      return () => sizes.disconnect();
+    };
+  }
 
   /**
    * The one gesture that sizes card `card` of pile `pile` and puts it away,
@@ -2881,8 +2749,8 @@ export function rideTray(parts: TrayRideParts): void {
   };
 
   /** To where the pile's move lands, on its clock while it runs, from where the row is drawn; at once with no move running. */
-  const go = (move: StackMove | null, lead: number | null): void => {
-    const next = move && lead !== null ? trayLift(move.to, lead) : 0;
+  const go = (move: StackMove | null, rest: number | null): void => {
+    const next = move && rest !== null ? trayLift(move.to, rest) : 0;
     if (Math.abs(next - to) < 0.5) {
       return;
     }
@@ -2921,10 +2789,40 @@ export function rideTray(parts: TrayRideParts): void {
     });
   };
 
+  /** The lead as the row last rode with; none where it rides nothing. */
+  let lead: number | null = null;
+  /**
+   * The pile's top as the layout reports it, inside the frame that laid it
+   * out (ComposerStack `pileSize`), on `moving`, the transition the same
+   * change started (the pile's `translate` out of the pill or into it, its
+   * outline's height): the row sets out with it, on its start and its curve.
+   * Told only in the next frame's state, it set out two or three frames
+   * after the outline. With none running, it stands there at once.
+   */
+  const rideTo = (top: number, moving: Animation | undefined): void => {
+    const next = lead === null ? 0 : trayLift(top, lead);
+    if (Math.abs(next - to) < 0.5) {
+      return;
+    }
+    const timing = moving?.effect?.getComputedTiming();
+    go(
+      {
+        clock: moving ?? clockOf(0),
+        easing: String(timing?.easing ?? "linear"),
+        from: along(from, to, runs[0] ?? null),
+        ms: moving ? Number(timing?.duration ?? 0) : 0,
+        own: false,
+        pill: 0,
+        to: top,
+      },
+      lead
+    );
+  };
+
   $effect(() => {
     const nodes = parts.nodes();
     const { move } = parts.stack;
-    const lead = parts.rides() ? parts.lead() : null;
+    lead = parts.rides() ? parts.lead() : null;
     untrack(() => {
       const came = nodes.filter((node) => !riders.includes(node));
       riders = nodes;
@@ -2937,8 +2835,10 @@ export function rideTray(parts: TrayRideParts): void {
   $effect(() => {
     const { stack } = parts;
     stack.carryTray = carry;
+    stack.rideTray = rideTo;
     return () => {
       stack.carryTray = null;
+      stack.rideTray = null;
       land();
     };
   });

@@ -87,38 +87,6 @@ export interface ComposerBinding {
 export const composerBindings = new SvelteMap<string, ComposerBinding>();
 
 /**
- * What a group's composer takes from the binding it is lent, as Composer's
- * props, for a story that spreads them: every one but the group's own (where
- * it stands, its tray, what it is showing). The group's own composer
- * (DockComposer) passes each by itself: spread, every prop it reads depended
- * on every one of them, and an ask answered drew the `/` menu's kept rows
- * again (slash-menu.svelte.ts).
- */
-export const composerOf = (binding: ComposerBinding) => ({
-  agentName: binding.agentName,
-  ask: binding.ask,
-  busy: binding.busy,
-  commands: binding.commands,
-  draft: binding.draft,
-  faultAgain: binding.faultAgain,
-  find: binding.find,
-  mentionsFrom: binding.mentionsFrom,
-  onfoot: binding.onfoot,
-  onmenu: binding.onmenu,
-  onstop: binding.onstop,
-  onsubmit: binding.onsubmit,
-  paneVisible: binding.paneVisible,
-  note: binding.note,
-  placeholder: binding.placeholder,
-  planRing: binding.planRing,
-  recallOf: binding.recallOf,
-  sendAgain: binding.sendAgain,
-  sendError: binding.sendError,
-  sending: binding.sending,
-  suggest: binding.suggest,
-});
-
-/**
  * The bindings a request's panes lend on the server, for the group's
  * composer the server draws over its active tab (PaneLeaf). Held per
  * request in context, never in a module: the server draws many readers'

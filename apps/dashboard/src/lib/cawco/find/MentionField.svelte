@@ -983,6 +983,7 @@
   /** The menu as it stands on the composer's stack: an ask arriving leaves it, the person typing. */
   const menuStand = untrack(() =>
     menuStack.straight({
+      glides: true,
       kind: "menu",
       putAway: dismissMenu,
       stands: () => mention.open,
