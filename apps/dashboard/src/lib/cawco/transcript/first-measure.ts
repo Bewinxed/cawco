@@ -160,7 +160,12 @@ function writeNeeds(root: HTMLElement): boolean {
   }
   const needs = needsOf(parts);
   const answer = write(root, "--ask-answer", px(needs.answer));
-  const read = write(root, "--ask-read", px(needs.read));
+  // Said on the card and on what is read, each of which reads it alone
+  // (design.css `--ask-read`).
+  const onCard = write(root, "--ask-read", px(needs.read));
+  const read =
+    (parts.read ? write(parts.read, "--ask-read", px(needs.read)) : false) ||
+    onCard;
   const floor = write(
     root,
     "--stack-floor",

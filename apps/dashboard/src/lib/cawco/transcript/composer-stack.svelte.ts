@@ -644,6 +644,15 @@ function alongFrom(now: number, to: number, clock: Animation): number {
   return k >= 0.99 ? to : (now - to * k) / (1 - k);
 }
 
+/**
+ * How long after an answer the person is still tapping through a run of asks
+ * (`StackPile.tapping`). The owner answered ten in 5.2s, one each 520ms;
+ * twice that is still the same run, and reading a card's reason before the
+ * next answer (several lines) takes longer: that pause ends it, and the
+ * transcript shows what the answers brought. Our call.
+ */
+const TAPPING_MS = 1000;
+
 /** How soon after an answer the next key is still part of giving it: an Enter out of habit follows within a few hundred ms. Our call. */
 const SAME_ACT_MS = 1000;
 
@@ -1050,6 +1059,46 @@ export class StackPile {
   #parked = 0;
 
   /**
+   * What waited as the person answered an ask and the next of its run took
+   * its place, while they tap on through it (`tapping`): the room the
+   * transcript keeps holds at it ({@link waits}), so no row moves with each
+   * card's height, and settles once as they stop.
+   */
+  #runRoom = $state<number | null>(null);
+  #stopped: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * The person is tapping through a run of asks: from an answer that stands
+   * the next ask of the run in its place until no ask stands in front, they
+   * go to another conversation, or {@link TAPPING_MS} pass with no answer.
+   * The transcript holds still under the cards meanwhile (Transcript
+   * `footHolds`), and settles once as it ends. It times nothing the person
+   * does: no press waits on it.
+   */
+  readonly tapping = $derived(this.#runRoom !== null);
+
+  /**
+   * Tapping through a run of asks goes on from an answer (`answered`) that
+   * stands the next ask in the answered one's place, the room held at what
+   * waited before it (`waited`), and stops once no ask stands in front.
+   */
+  #tapped(answered: boolean, waited: number): void {
+    if (this.front?.kind !== "ask") {
+      this.stopTapping();
+    } else if (answered) {
+      this.#runRoom ??= waited;
+      clearTimeout(this.#stopped);
+      this.#stopped = setTimeout(() => this.stopTapping(), TAPPING_MS);
+    }
+  }
+
+  /** The person stopped tapping through the run: the room and the transcript settle, once. */
+  stopTapping(): void {
+    clearTimeout(this.#stopped);
+    this.#runRoom = null;
+  }
+
+  /**
    * How high what waits stands over the pill's top, px: the pile's {@link top},
    * and as much while something the person opened stands in front of it (the
    * plan, the list of what waits, a menu, the wheel), so nothing the
@@ -1061,6 +1110,9 @@ export class StackPile {
   readonly waits = $derived.by((): number => {
     if (this.#stack.holds("find")) {
       return 0;
+    }
+    if (this.#runRoom !== null) {
+      return this.#runRoom;
     }
     if (!(this.layer || this.#stack.ducked)) {
       this.#parked = this.order.length > 0 ? this.height : 0;
@@ -1264,6 +1316,7 @@ export class StackPile {
         this.cards.get(surface.id)?.surface.folded
     );
     const { front } = this;
+    const waited = untrack(() => this.waits);
     this.#hand(surfaces);
     const queued = queuedIn(surfaces);
     if (queued !== this.#queued) {
@@ -1292,20 +1345,24 @@ export class StackPile {
         this.#stack.leaveSoon(this, card);
       }
     }
+    this.#tapped(front?.kind === "ask" && gone.includes(front), waited);
     if (queued !== "") {
       this.up = true;
     }
+    if (arrives || raised) {
+      putLayersAway(surfaces);
+    }
+    this.#keepChosen(surfaces, arrives);
+  }
+
+  /** The card brought forward keeps the front while it is queued, unless an ask arriving takes it while the person is not in it: no half-typed answer is pushed away. */
+  #keepChosen(surfaces: readonly StackSurface[], arrives: boolean): void {
     // Gone, or folded to its bar: the next to come up is not the one brought forward.
     if (
       !surfaces.some((surface) => surface.id === this.chosen && !aside(surface))
     ) {
       this.chosen = null;
     }
-    if (arrives || raised) {
-      putLayersAway(surfaces);
-    }
-    // An ask arriving takes the front, unless the person is in the one
-    // brought forward: no half-typed answer is pushed away.
     if (arrives && this.chosen) {
       const brought = this.cards.get(this.chosen);
       if (!brought?.el?.contains(document.activeElement)) {
@@ -1747,12 +1804,17 @@ export class ComposerStack implements MenuStands {
     });
 
     // Another conversation in front, after its pile has taken what queues.
+    // One taps through a run no more once another is in front.
     let shown = untrack(() => this.showing);
     $effect.pre(() => {
       const pile = this.showing;
       if (pile !== shown) {
+        const left = shown;
         shown = pile;
-        untrack(() => pile?.stand());
+        untrack(() => {
+          left?.stopTapping();
+          pile?.stand();
+        });
       }
     });
 
@@ -2300,6 +2362,9 @@ export class ComposerStack implements MenuStands {
 
   /** The pile of the conversation written to. */
   readonly showing = $derived.by(() => this.piles.get(this.#parts.showing()));
+
+  /** The person is tapping through a run of asks on the pile shown (`StackPile.tapping`). */
+  readonly tapping = $derived(this.showing?.tapping ?? false);
 
   /** What the card whole in front of the pile shown asks the composer to stand wider for on a desk (theme.css `dock-widened`); null for none. */
   readonly widened = $derived(this.showing?.widened ?? null);

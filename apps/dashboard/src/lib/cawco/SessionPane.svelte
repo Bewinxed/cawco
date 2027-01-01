@@ -384,6 +384,8 @@
   let parkedRoom = $state(firstFoot?.rises ?? 0);
   /** The composer's stack's move now, whose clock the rows ride coming down into the room a card leaves (Transcript `footMove`). */
   let footMove = $state.raw<ComposerFoot["move"]>();
+  /** The person taps through a run of asks on the composer (ComposerFoot `holds`): the transcript holds still under the cards (Transcript `footHolds`). */
+  let footHolds = $state(false);
   /** What of `parkedRoom` the tray row's riders are not carried over (ComposerFoot `over`). */
   let latestOver = $state(firstFoot?.over ?? 0);
   /** The transcript's foot fade (FootFade) and what stands over it (Transcript `latest`), which the composer's stack carries with the tray row. */
@@ -2544,6 +2546,7 @@
       latestOver = next.over;
       composerRows = next.rows;
       footMove = next.move;
+      footHolds = next.holds;
     },
     get planRing() {
       return planProgressNow || waitList.rows.length > 0 ? planRing : undefined;
@@ -2782,6 +2785,7 @@
       latestOver = foot.over;
       composerRows = foot.rows;
       footMove = foot.move;
+      footHolds = foot.holds;
     }}
     onmenu={refreshMenu}
     {onstop}
@@ -2919,6 +2923,7 @@
                   {footMove}
                   latestOver={writable ? latestOver : 0}
                   parkedHeight={writable ? parkedRoom : 0}
+                  footHolds={writable && footHolds}
                   session={held}
                   afterRows={afterRows || connectsUnder.length > 0
                     ? rowsAfter

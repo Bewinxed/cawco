@@ -420,6 +420,7 @@
       aside: () => (askFolded && askTold && !noteFolded ? stack.bar : 0),
       findHeight: () => stack.cardRise("find"),
       flowing: () => stack.flowing,
+      holds: () => stack.tapping,
       onfoot: () => onfoot,
       move: () => stack.move,
       trayRides: () => trayRides,

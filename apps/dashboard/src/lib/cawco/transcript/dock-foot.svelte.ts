@@ -33,6 +33,8 @@ import { footOf, panelOf } from "./stack-geometry";
  * as it stood (ComposerStack `rise`).
  */
 export interface ComposerFoot {
+  /** The person is tapping through a run of asks: the room holds as it stood (`StackPile.waits`) and the transcript holds still under the cards, until they stop (Transcript `footHolds`). */
+  holds: boolean;
   move: () => StackMove | null;
   over: number;
   rises: number;
@@ -49,6 +51,8 @@ export interface DockFootParts {
   findHeight: () => number;
   /** The composer's stack stands where the page's HTML drew it, unmeasured (ComposerStack `flowing`): what it stands over the foot is the page's own until it is measured, and nothing is told. */
   flowing: () => boolean;
+  /** The person is tapping through a run of asks on the composer's stack (ComposerStack `holds`). */
+  holds: () => boolean;
   /** The composer's stack's move now (ComposerStack `move`). */
   move: () => StackMove | null;
   /** What it stands over the transcript's foot, told to the pane it is lent to. */
@@ -128,7 +132,13 @@ export class DockFoot {
     }
 
     // What stands over the transcript's foot, told to the pane it is lent to
-    // (its fade and its "Jump to latest" rest on it).
+    // (its fade and its "Jump to latest" rest on it). A pane the composer is
+    // no longer lent to is told last that no run of asks holds it: it is
+    // told nothing after, and held, it would never follow its end again.
+    let told: {
+      foot: ComposerFoot;
+      to: (foot: ComposerFoot) => void;
+    } | null = null;
     $effect(() => {
       // Told once measured: the transcript keeps the clearance the page's
       // HTML drew it with until then.
@@ -138,7 +148,9 @@ export class DockFoot {
       // Find's places stand over the foot too, so the transcript's end
       // reads above them (`footOf`).
       const foot = this.#foot;
-      parts.onfoot()?.({
+      const to = parts.onfoot();
+      const next: ComposerFoot = {
+        holds: parts.holds(),
         move: () => {
           // The transcript's rows ride the stack's rise out of the pill and
           // its fold into it. A change of its height while it stands (the
@@ -153,7 +165,12 @@ export class DockFoot {
         rows: foot.rows,
         rises: foot.rises,
         over: foot.over,
-      });
+      };
+      if (told && told.to !== to && told.foot.holds) {
+        told.to({ ...told.foot, holds: false });
+      }
+      to?.(next);
+      told = to ? { foot: next, to } : null;
     });
   }
 }

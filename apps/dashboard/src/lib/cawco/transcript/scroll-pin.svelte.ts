@@ -76,6 +76,8 @@ export interface ScrollPinHost {
     readonly keepInView: () => void;
     readonly movedOn: () => void;
   };
+  /** The person is tapping through a run of asks over the foot (Transcript `footHolds`): the view holds still, at the tail or not, until it ends. */
+  readonly footHolds: boolean;
   readonly jumper: {
     readonly jumping: boolean;
     readonly jumpScrolled: (node: HTMLElement) => void;
@@ -1208,6 +1210,8 @@ export class ScrollPin {
    * being watched. One whose reader is anywhere else stays where they are.
    * The reader alone says which (`atBottom`): their own scroll coming to rest,
    * a landing, a jump; a view the browser puts at its end is not theirs.
+   * While the person taps through a run of asks over the foot
+   * (`footHolds`) it holds still, and goes to its end once that ends.
    * It costs a pane beside no more than its rows do, which come in on the
    * scheduler's turns (scheduler.svelte.ts). One put away waits until it is
    * shown (`landAway`), but for its first drawing: its list is measured and
@@ -1216,6 +1220,7 @@ export class ScrollPin {
   readonly pinned = (): boolean =>
     this.#host.landed &&
     this.atBottom &&
+    !this.#host.footHolds &&
     !this.#host.jumper.jumping &&
     (this.#host.visible || !this.#host.shown);
 
@@ -1491,6 +1496,23 @@ export class ScrollPin {
         const into = this.scroller.scrollTop - this.#listEnd(this.scroller);
         this.heldRoom = into > next && into < was - TAIL_SLACK ? into : 0;
       });
+    });
+
+    // A run of asks tapped through over the foot holds the view still, the
+    // rows the answers add arriving under the cards (`footHolds`); as it
+    // ends, a reader still at the end goes to it once, with those rows.
+    let holds = untrack(() => this.#host.footHolds);
+    $effect(() => {
+      const now = this.#host.footHolds;
+      const ended = holds && !now;
+      holds = now;
+      if (ended) {
+        untrack(() => {
+          if (this.pinned()) {
+            this.pinNext();
+          }
+        });
+      }
     });
 
     $effect(() => {

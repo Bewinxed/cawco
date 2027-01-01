@@ -107,6 +107,7 @@
     onshown,
     firstScreen = false,
     parkedHeight = 0,
+    footHolds = false,
     latestOver = 0,
     latest = $bindable(),
     cardLeaves = false,
@@ -167,6 +168,8 @@
      * the list each time.
      */
     parkedHeight?: number;
+    /** The person is tapping through a run of asks on the composer lent to this conversation (ComposerFoot `holds`): the view at the tail holds still under the cards, the rows their answers add with it, and goes to the tail once, as the hold ends. */
+    footHolds?: boolean;
     /** What stands over the foot past the composer's clearance that `latest` is not carried over with the tray row (ComposerFoot `over`), in px. */
     latestOver?: number;
     /** What stands over the foot (the way back to the tail, the catch-up): the composer's stack carries it with the tray row (composer-stack.svelte.ts `rideTray`). */
@@ -276,6 +279,9 @@
     },
     get parkedHeight() {
       return parkedHeight;
+    },
+    get footHolds() {
+      return footHolds;
     },
     get cardLeaves() {
       return cardLeaves;

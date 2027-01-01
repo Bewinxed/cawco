@@ -956,6 +956,7 @@
         data-needs="read"
         data-slot="read"
         class={["min-w-0", readScroll]}
+        style:--ask-read={needs.read}
       >
         <p
           data-slot="lede"
@@ -1382,6 +1383,7 @@
           data-needs="read"
           data-slot="read"
           class={["flex min-w-0 flex-col gap-items *:flex-none", readScroll]}
+          style:--ask-read={needs.read}
         >
           <!-- The command under the reason, in the kit's code well, sunk a step
            into the card as every command and code block is: one line, cut
