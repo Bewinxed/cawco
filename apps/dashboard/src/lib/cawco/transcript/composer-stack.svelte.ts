@@ -1820,10 +1820,11 @@ export class StackPile {
    */
   #hand(surfaces: readonly StackSurface[]): void {
     const front = this.holding ?? this.cards.get(this.order[0] ?? "");
+    // It goes from the front: answered, or stepped back behind the one whose
+    // refused answer brings it in front again.
+    const stays = surfaces.find((surface) => surface.id === front?.key);
     const goes =
-      front?.kind === "ask" &&
-      front.stands &&
-      !surfaces.some((surface) => surface.id === front.key);
+      front?.kind === "ask" && front.stands && (!stays || aside(stays));
     for (const surface of surfaces) {
       const card = this.cards.get(surface.id);
       const follows = goes && surface.kind === "ask" && !aside(surface);
@@ -1835,11 +1836,12 @@ export class StackPile {
       if (!sameSurface(card.surface, surface)) {
         card.surface = surface;
       }
-      if (follows && behind) {
+      if (follows && (behind || card.leaving)) {
         card.follow();
       }
       if (card.leaving) {
         card.leaving = false;
+        card.covered = false;
         card.done = false;
       }
     }
