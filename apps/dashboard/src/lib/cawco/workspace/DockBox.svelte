@@ -11,6 +11,11 @@
    * the composer through to the transcript, above the panes and under a
    * drop preview.
    *
+   * It stands on a keyboard whole (`data-keyboard-lifts`,
+   * platform/keyboard.svelte.ts): the keys' motion is drawn on what it holds
+   * by a `translate` on their clock, and the composer's foot takes its new
+   * room in one step where that leaves no gap.
+   *
    * It clips both axes for WebKit bug 330142 (webkit.org/b/330142): one left
    * open is a clip 2^25px long, and what is composited in it stands 2^24px
    * down it, where a float steps by 2px, so every card of the composer's
@@ -33,6 +38,7 @@
 >
   <div
     class="absolute inset-y-0 start-0 w-page-held"
+    data-keyboard-lifts
     style:--page-hold={lent.pageHold > 0 ? `${lent.pageHold}px` : undefined}
   >
     {@render children()}

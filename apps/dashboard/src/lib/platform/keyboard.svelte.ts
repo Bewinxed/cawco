@@ -37,25 +37,44 @@
  * with `data-on-keyboard` on the boxes that hold the field: design.css pads
  * such a box by that figure (its `--safe-bottom`).
  *
- * How it gets there. Up at once, down on the keyboard's own curve
- * (`--ease-keyboard`). The keyboard is drawn in another process, on its own
- * clock, and the page learns of it only as it handles the visual viewport's
- * resize: in the keyboard's first frame on a bare page, a few frames into
- * the rise on a page whose main thread is busy, and a keyboard drawn late is
- * not drawn slower but further on. Eased on the keyboard's curve from that
- * event, the composer trailed the keys it was to stand on and was hidden
- * behind their accessory bar for about 120ms (27.2 Simulator, Home Screen
- * app, a 119-turn conversation: the event handled 217ms after the focus, the
- * box at rest 320ms after it, the keys mostly up within 40ms of their first
- * frame). Taken in one step, a box stands over the keys from the frame that
- * hears of them, and a bare page showed no frame with the field behind the
- * bar. So while the figure last grew (`rising`) the boxes carry
- * `data-keyboard-rise` and take it whole. A figure that shrinks eases, and
- * the box rides the falling keys down from the frame the field is left in.
- * Until a keyboard is read the figure is the screen's own inset, so a box
- * keeps its place in the frames between the focus and the keyboard's first (it
- * fell by the home indicator's room there, then rose); where the platform made
- * the room it is 0, the keyboard standing over the home indicator.
+ * When it sets out. The keyboard is drawn in another process, on its own
+ * clock, and the page hears of it only as it handles the visual viewport's
+ * resize: in the keyboard's first frame on a bare page, frames into the rise
+ * on a busy one (27.2 Simulator, a 119-turn conversation: the event handled
+ * 217ms after the focus; the owner's iPhone, a reply streaming, 2027-01-01:
+ * the composer behind the keys for 11 of the rise's frames, 190ms). The keys
+ * set out from the focus, which WebKit sends to its keyboard in the frame
+ * after the page hears it (WebPage `updateRendering`), so the motion's clock
+ * starts there: a figure read later is drawn where the keys stand by then,
+ * and what rides them catches up in that frame. Before a keyboard is read the
+ * figure is the last one this window's size showed (`lastKept`), where a
+ * person's press took the focus and motion is drawn: what stands on the keys
+ * sets out with them. A height this size never showed is read as today.
+ * The real figure takes over as it is read: another keyboard (a language with
+ * a row of suggestions), or the bar alone where a hardware keyboard is joined.
+ * A keyboard that never comes (no soft keys, a focus with no press behind it)
+ * leaves the figure expected at the end of the keys' motion, and what rose
+ * for it goes back down (`expectedGone`); the window forgets the figure, as
+ * it does for keys typed with no soft keyboard up (`typed`: a hardware
+ * keyboard), and a keyboard read again keeps it again. Their fall sets out
+ * as the field is left (above). Until a keyboard is read or expected the
+ * figure is the screen's own inset, where the platform makes the room itself
+ * 0, the keyboard standing over the home indicator.
+ *
+ * How it gets there. On the keyboard's own curve (`--ease-keyboard`, a
+ * `cubic-bezier()`: WebKit 27.3 runs `linear()` on the main thread alone,
+ * "Threaded Animations in Safari 27.3"). A box that stands on the keys whole
+ * (`data-keyboard-lifts`: the group's composer), and a box that stands clear
+ * of them whose log is read at its end (the transcript following its tail),
+ * is drawn there by a `translate` the compositor plays on the keys' clock
+ * (`ride`), and its layout moves once, where that leaves no gap over what it
+ * shows: held as the keys rise, taken at once as they fall. Its foot eased by
+ * its padding, each frame of the fall laid out the composer and the
+ * transcript again on the main thread, and a reply streaming into it left
+ * three of the fall's frames drawn (the owner's iPhone, 2027-01-01). Any
+ * other box eases its padding (design.css), in one step as the figure grows
+ * (`data-keyboard-rise`): eased from a figure heard late, it trailed the keys
+ * and stood behind their accessory bar.
  *
  * Safari's pan. On an iPhone Safari scrolls the page to the field taking the
  * focus, even one in full view (WKWebViewIOS `_zoomToFocusRect`, forced
@@ -122,23 +141,47 @@ import { bringIntoView } from "@cawco/core/bring-into-view";
 import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { MediaQuery } from "svelte/reactivity";
+import { z } from "zod";
 import { caretAt } from "./caret-at";
 import { frameObserver } from "./frame-observer";
 import { frameIn } from "./lone-frame.svelte";
+import { dur, ease, motionOk } from "./motion/curves.svelte";
 import { raisesKeyboard } from "./raises-keyboard";
+import { readJson, writeJson } from "./storage";
 
 const VAR = "--keyboard-overlap";
 const ON = "data-on-keyboard";
-/** On the boxes that carry the figure while it last grew: they take it at once (design.css). */
+/** On the boxes that carry the figure while it last grew and ease their padding: they take it at once (design.css). */
 const RISE = "data-keyboard-rise";
-/** Until a keyboard is read: the screen's inset, where the box stood. */
+/** A box that stands on the keys whole: the keys' motion is drawn on it by a `translate` (`ride`). */
+const LIFTS = "data-keyboard-lifts";
+/** On a box whose foot a ride draws: its padding moves in one step (design.css). */
+const LIFTED = "data-keyboard-lifted";
+/** What a box that stands clear of the keys shows, its newest at its foot: read at its end, the box rides the keys with it. */
+const LOG = '[role="log"]';
+/** The screen's inset, the figure with no keyboard: read in px off the shell (`--keyboard-rest`, design.css). */
 const UNREAD = "env(safe-area-inset-bottom)";
 
-/** A soft keyboard can rise: a touch screen is among the pointers. */
+/** A soft keyboard can rise: a touch screen among the pointers. */
 export const softKeysRise = new MediaQuery("(any-pointer: coarse)");
 
 /** The events a person's press ends in, any of which can bring a field the focus. */
 const ENDS = ["click", "pointerup", "touchend"] as const;
+
+/**
+ * The last keyboard read for each size of window it was read in (`wide×tall`,
+ * the shell's before the keys were taken): what the next one at that size is
+ * expected to cover, px. A phone turned, Safari's toolbar shown or put away,
+ * and a Home Screen app each stand the shell at a size of its own.
+ */
+const KEPT = "cawco-keyboard";
+const Kept = z.record(z.string(), z.number());
+/** The sizes kept, the latest last: a phone's two ways up, each with the toolbar shown and put away. */
+const KEPT_SIZES = 4;
+/** A frame drawn at most this long after the one before: the page is free to hear what came meanwhile, ms. */
+const CALM = 50;
+/** Frames drawn calm, after the keys' motion, before a keyboard expected and not heard is taken as none. */
+const CALM_FRAMES = 3;
 
 /** The boxes on the screen's foot that hold `field`, innermost first. */
 function footBoxes(field: Element | null): HTMLElement[] {
@@ -177,6 +220,35 @@ const keysTaken = (): boolean => keysHeld() || softKeyboard.holder !== null;
 const focusedNow = (): Element | null =>
   document.activeElement === document.body ? null : document.activeElement;
 
+/** A log whose newest line stands in view: its view at its end, to a pixel's rounding. */
+const atEnd = (log: Element | null): boolean =>
+  log !== null && log.scrollHeight - log.scrollTop - log.clientHeight <= 1;
+
+/**
+ * The keys' motion: the figure they set out from and the one they go to, and
+ * the clock they go on, started as they set out. A figure here is where a box
+ * on the keys stands over where it stands with none, px: 0 at rest, whatever
+ * the screen's inset.
+ */
+interface Motion {
+  clock: Animation | null;
+  from: number;
+  to: number;
+}
+
+/**
+ * A box the keys' motion is drawn on, the boxes whose padding it stands for,
+ * and the `translate` playing it: drawn where what it shows goes with the
+ * keys (`draws`), held where it stays (a transcript read away from its tail,
+ * whose rows stand still while its foot waits under the keys).
+ */
+interface Ride {
+  draws: boolean;
+  feet: HTMLElement[];
+  played: string;
+  run: Animation | null;
+}
+
 class SoftKeyboard {
   /** The keyboard's height over the shell, px, wherever the page stands under it; 0 with none. */
   height = $state(0);
@@ -190,25 +262,66 @@ class SoftKeyboard {
   holder = $state.raw<Element | null>(null);
   /** The visual viewport's foot, in the coordinates `getBoundingClientRect` answers in, px: where a keyboard's top stands. */
   foot = $state(0);
-  /** The figure last given to the boxes grew: what stands on the keyboard takes it at once, where a fall eases. */
+  /** The figure last given to the boxes that ease their padding grew: they take it at once, where a fall eases. */
   rising = $state(false);
+
+  /** The keys' motion, one for the one keyboard whichever shell hears it. */
+  motion: Motion = { clock: null, from: 0, to: 0 };
+  /** The boxes the motion is drawn on, each with what it stands for. */
+  rides = new Map<HTMLElement, Ride>();
 
   /** A keyboard stands over the window's foot, or took its room. */
   get up(): boolean {
     return this.height > 0 || this.roomed;
   }
 
-  /**
-   * `--keyboard-overlap` as written: the figure read while a keyboard is up,
-   * the screen's inset until one is.
-   */
-  get overlap(): string {
-    return this.up ? `${this.inset}px` : UNREAD;
+  /** The keys are moving: their clock runs, and motion is drawn. */
+  get moving(): boolean {
+    const { clock } = this.motion;
+    return (
+      clock !== null &&
+      clock.playState !== "finished" &&
+      clock.playState !== "idle" &&
+      motionOk.current
+    );
   }
 
-  /** {@link overlap} in px, over the screen's inset as `rest` read it: where a box on the keyboard comes to stand. */
-  overlapOver(rest: number): number {
-    return this.up ? this.inset : rest;
+  /** The figure the keys stand at now, px: on their way, where their clock has them. */
+  get drawn(): number {
+    const { clock, from, to } = this.motion;
+    if (!(clock && this.moving)) {
+      return to;
+    }
+    return (
+      from + (to - from) * (clock.effect?.getComputedTiming().progress ?? 1)
+    );
+  }
+
+  /** The ride `el` is drawn by, while the keys move it. */
+  #rideOf(el: Element): Ride | undefined {
+    if (!this.moving) {
+      return;
+    }
+    for (const [box, ride] of this.rides) {
+      if (ride.run && box.contains(el)) {
+        return ride;
+      }
+    }
+  }
+
+  /** The keys' clock, while they move what holds `el`: what rides with it goes on it. */
+  clockOf(el: Element): Animation | undefined {
+    return this.#rideOf(el) ? (this.motion.clock ?? undefined) : undefined;
+  }
+
+  /** How high `el` is drawn over where it stands with no keyboard, px: the keys' figure where it stands on them. */
+  overRest(el: Element): number {
+    return el.closest(`[${LIFTED}]`) ? this.drawn : 0;
+  }
+
+  /** How far `el` has still to go down where the keys take it, px (less than 0: up); 0 with no keys moving it. */
+  leftOf(el: Element): number {
+    return this.#rideOf(el) ? this.drawn - this.motion.to : 0;
   }
 }
 
@@ -229,54 +342,295 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   if (!(viewport && softKeysRise.current)) {
     return;
   }
+  const { motion, rides } = softKeyboard;
+  shell.style.setProperty("--keyboard-rest", UNREAD);
   /** The boxes that hold the field the keys were last taken for. */
   let on: HTMLElement[] = [];
-  /** Those and the boxes that stand clear of them: each carries the figure. */
+  /** Every box carrying the figure: those, the boxes that stand clear of them, and the ones a ride still draws. */
   let holding: HTMLElement[] = [];
   /** The shell's height as the keys were taken, a keyboard not yet up: read with the first figures. */
+  let tall = 0;
+  /** The screen's inset, px: the figure with no keyboard. */
   let rest = 0;
-  /** The figure the boxes were last given, px: 0 with no keyboard up. */
+  /** The figure the boxes that ease their padding were last given, px: 0 with none. */
   let given = 0;
+  /** The figure a keyboard on its way is expected to cover, px (`lastKept`), until one is read. */
+  let expected: number | null = null;
+  /** When a person's focus set the keys out, in the page's clock, until the figures are next written. */
+  let setOut: number | null = null;
+  /** When a focus that expected no figure set the keys out, until a figure is read or they are let go. */
+  let waiting: number | null = null;
+  /** The frame the check that an expected keyboard came looks in next. */
+  let expecting = 0;
 
-  const write = () => {
+  /** The size the keys' figure is kept by: the shell's, before they were taken; a phone turned since keeps nothing. */
+  let sized = "";
+  const size = () => sized;
+
+  /** The figure a keyboard of this window's size last covered, where a person's press took the focus and motion is drawn. */
+  const lastKept = (): number | null => {
+    const pressed = navigator.userActivation?.isActive ?? false;
+    return pressed && motionOk.current
+      ? (readJson(KEPT, Kept, {})[size()] ?? null)
+      : null;
+  };
+
+  /** Keeps a keyboard read as the next one's at this size; none where the platform makes the room. */
+  const keep = (inset: number) => {
+    const kept = readJson(KEPT, Kept, {});
+    const at = size();
+    if (kept[at] === inset || !at.startsWith(`${shell.offsetWidth}×`)) {
+      return;
+    }
+    delete kept[at];
+    const sizes = Object.entries(kept).slice(1 - KEPT_SIZES);
+    writeJson(KEPT, Object.fromEntries([...sizes, [at, inset]]));
+  };
+
+  /** Forgets the figure kept for this size: it stood for no keyboard that came. */
+  const forget = () => {
+    const kept = readJson(KEPT, Kept, {});
+    if (size() in kept) {
+      delete kept[size()];
+      writeJson(KEPT, kept);
+    }
+  };
+
+  /** The keys set out at `at` toward `to`: from wherever they stand now, on a clock of their own. */
+  const begin = (at: number, to: number) => {
+    const from = softKeyboard.drawn;
+    motion.clock?.cancel();
+    const clock = new Animation(
+      new KeyframeEffect(null, null, {
+        duration: dur("--duration-keyboard"),
+        easing: ease("--ease-keyboard"),
+      }),
+      document.timeline
+    );
+    clock.play();
+    clock.startTime = at;
+    clock.finished.then(
+      () => {
+        if (motion.clock === clock) {
+          settle();
+        }
+      },
+      () => {
+        // Cancelled: the keys set out anew.
+      }
+    );
+    motion.clock = clock;
+    motion.from = from;
+    motion.to = to;
+    // Who rides it is read as it sets out, while the keys still stand where
+    // they were: a transcript at its tail goes with them.
+    const next = new Map<HTMLElement, Ride>();
+    for (const box of new Set([...holding, ...boxesNow()])) {
+      const clear = box.hasAttribute("data-keyboard-clear");
+      const lift = clear ? box : box.closest<HTMLElement>(`[${LIFTS}]`);
+      if (lift) {
+        const ride = next.get(lift) ??
+          rides.get(lift) ?? {
+            draws: false,
+            feet: [],
+            played: "",
+            run: null,
+          };
+        ride.draws = !clear || atEnd(box.querySelector(LOG));
+        ride.feet = [...(next.get(lift)?.feet ?? []), box];
+        next.set(lift, ride);
+      }
+    }
+    for (const [lift, ride] of rides) {
+      if (!next.has(lift)) {
+        ride.run?.cancel();
+        lift.style.removeProperty("translate");
+      }
+    }
+    rides.clear();
+    for (const [lift, ride] of next) {
+      rides.set(lift, ride);
+    }
+  };
+
+  /** The boxes that carry the figure with the keys taken: those that hold the field, and those that stand clear of them. */
+  const boxesNow = (): HTMLElement[] =>
+    on.length > 0
+      ? [
+          ...on,
+          ...document.querySelectorAll<HTMLElement>("[data-keyboard-clear]"),
+        ]
+      : [];
+
+  /**
+   * A box the figure leaves: as it stood with no keyboard. One a ride held
+   * through the keys' fall stood there already; one let go of with the keys
+   * still up (another field took them) eases down behind them, as a box
+   * with no ride does.
+   */
+  const release = (box: HTMLElement) => {
+    box.style.removeProperty(VAR);
+    box.removeAttribute(ON);
+    box.removeAttribute(RISE);
+    box.removeAttribute(LIFTED);
+  };
+
+  /**
+   * The keys' motion drawn on `lift`: its padding held where it leaves no
+   * gap (`laid`), the rest of the way a `translate` on the keys' clock, which
+   * the padding takes over as their clock ends (`settle`), in that frame.
+   */
+  const ride = (lift: HTMLElement, state: Ride, laid: number) => {
+    const moving =
+      state.draws && softKeyboard.moving && motion.from !== motion.to;
+    const played = moving
+      ? `${motion.from} ${motion.to} ${laid} ${motion.clock?.startTime}`
+      : "";
+    if (played === state.played) {
+      return;
+    }
+    state.played = played;
+    state.run?.cancel();
+    state.run = null;
+    if (!(moving && motion.clock)) {
+      lift.style.removeProperty("translate");
+      return;
+    }
+    // Where the run ends, written on the box: it stands there from the run's
+    // end until the padding takes it over, however late the page hears.
+    lift.style.translate = `0 ${laid - motion.to}px`;
+    // A transition starts in the frame that writes it; the keys' clock
+    // started at the focus, before the page heard of them.
+    // CSS can't: it goes on the keys' clock, started before this frame.
+    const run = lift.animate(
+      { translate: [`0 ${laid - motion.from}px`, `0 ${laid - motion.to}px`] },
+      { duration: dur("--duration-keyboard"), easing: ease("--ease-keyboard") }
+    );
+    run.startTime = motion.clock.startTime;
+    state.run = run;
+  };
+
+  /** The keys came to rest: the padding takes the figure, and the rides are put away in the same frame. */
+  const settle = () => {
+    motion.clock?.cancel();
+    motion.clock = null;
+    write();
+  };
+
+  /**
+   * The keys go to `to`: set out from a focus, on from where they are going,
+   * or anew. A figure read after a focus that expected none goes on the
+   * clock the focus started: drawn where the keys stand by then, and at once
+   * where they stopped before the page heard of them.
+   */
+  const steer = (to: number) => {
+    if (setOut !== null) {
+      begin(setOut, to);
+      waiting = to === motion.from ? setOut : null;
+      setOut = null;
+      return;
+    }
+    if (to === motion.to) {
+      return;
+    }
+    if (waiting !== null) {
+      begin(waiting, to);
+      waiting = null;
+      return;
+    }
+    // Where the keys, still on their way, turn out to stop elsewhere (a
+    // figure read after one expected), they go on, on the clock they set out
+    // on. Turned back, they set out anew, from the frame being drawn: a clock
+    // set later than its time stands before its start in that frame, and the
+    // padding it holds went unanswered by any `translate` for a frame.
+    const going = Math.sign(motion.to - motion.from);
+    if (softKeyboard.moving && going === Math.sign(to - motion.from)) {
+      motion.to = to;
+    } else {
+      begin(Number(document.timeline.currentTime ?? performance.now()), to);
+    }
+  };
+
+  /**
+   * The rides' boxes, their padding held at the lower of the two figures
+   * while the keys move, so what the rides draw leaves no gap over them (a
+   * transcript's rows come down from over the screen's top as the keys fall,
+   * never from under its head), and where the keys go once they stop: those
+   * still carrying the figure.
+   */
+  const writeRides = (boxes: HTMLElement[]) => {
+    const laid = softKeyboard.moving
+      ? Math.min(motion.from, motion.to)
+      : motion.to;
+    const lifted = new Set<HTMLElement>();
+    for (const [lift, state] of rides) {
+      // A box let go of while the keys still draw it down stays theirs until
+      // they stop.
+      const feet = state.feet.filter(
+        (box) => boxes.includes(box) || softKeyboard.moving
+      );
+      for (const box of feet) {
+        box.style.setProperty(VAR, `${rest + laid}px`);
+        box.toggleAttribute(ON, on.includes(box) || box.hasAttribute(ON));
+        box.removeAttribute(RISE);
+        box.setAttribute(LIFTED, "");
+        lifted.add(box);
+      }
+      ride(lift, state, laid);
+    }
+    return lifted;
+  };
+
+  /** The field the keys are taken for, and the boxes on the foot that hold it. */
+  const holdField = () => {
     const field = document.activeElement;
-    const typing = raisesKeyboard(field);
     // Let go in the frame the field is, as the keyboard sets out, so the
     // boxes fall with it. Where the platform made the room, once it has
     // taken it back, or the keys went elsewhere (a page's frame).
-    if (typing) {
+    if (raisesKeyboard(field)) {
       on = footBoxes(field);
       softKeyboard.holder = field;
     } else if (!softKeyboard.up || focusedNow() !== null) {
       on = [];
       softKeyboard.holder = null;
+      expected = null;
+      waiting = null;
     }
-    const boxes =
-      on.length > 0
-        ? [
-            ...on,
-            ...document.querySelectorAll<HTMLElement>("[data-keyboard-clear]"),
-          ]
-        : [];
-    for (const box of holding) {
-      if (!boxes.includes(box)) {
-        box.style.removeProperty(VAR);
-        box.removeAttribute(ON);
-        box.removeAttribute(RISE);
-      }
-    }
-    const figure = softKeyboard.up ? softKeyboard.inset : 0;
-    if (figure !== given) {
-      softKeyboard.rising = figure > given;
-      given = figure;
-    }
-    const value = softKeyboard.overlap;
+  };
+
+  /** The boxes no ride holds, which ease their padding: `figure` px, or the screen's inset with none. */
+  const writePadded = (boxes: HTMLElement[], figure: number | null) => {
+    const value = figure === null ? UNREAD : `${figure}px`;
     for (const box of boxes) {
       box.style.setProperty(VAR, value);
       box.toggleAttribute(ON, on.includes(box));
       box.toggleAttribute(RISE, softKeyboard.rising);
+      box.removeAttribute(LIFTED);
     }
-    holding = boxes;
+  };
+
+  const write = () => {
+    holdField();
+    const boxes = boxesNow();
+    const figure = softKeyboard.up ? softKeyboard.inset : expected;
+    const grown = figure ?? 0;
+    steer(figure === null ? 0 : figure - rest);
+    if (grown !== given) {
+      softKeyboard.rising = grown > given;
+      given = grown;
+    }
+    const lifted = writeRides(boxes);
+    writePadded(
+      boxes.filter((box) => !lifted.has(box)),
+      figure
+    );
+    const now = [...new Set([...boxes, ...lifted])];
+    for (const box of holding) {
+      if (!now.includes(box)) {
+        release(box);
+      }
+    }
+    holding = now;
   };
 
   /** The keyboard's figures, read off the visual viewport and the shell. */
@@ -284,14 +638,17 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     // A pinch zoom shrinks the visual viewport with no keyboard, and so does
     // a keyboard that is on its way off.
     const none = Math.abs(viewport.scale - 1) > 0.01 || !keysHeld();
-    const { height: tall, top } = shell.getBoundingClientRect();
+    const { height: shown, top } = shell.getBoundingClientRect();
     // From the shell's top, which is the layout viewport's.
     const foot = viewport.offsetTop + viewport.height;
     return {
       foot: Math.round(top + foot),
-      height: none ? 0 : Math.max(0, Math.round(tall - viewport.height)),
-      inset: none ? 0 : Math.max(0, Math.round(tall - foot)),
-      roomed: keysTaken() && Math.round(tall) < rest,
+      height: none ? 0 : Math.max(0, Math.round(shown - viewport.height)),
+      inset: none ? 0 : Math.max(0, Math.round(shown - foot)),
+      rest: Number.parseFloat(
+        getComputedStyle(shell).getPropertyValue("--keyboard-rest")
+      ),
+      roomed: keysTaken() && Math.round(shown) < tall,
     };
   };
 
@@ -300,9 +657,11 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     foot,
     height,
     inset,
+    rest: inseted,
     roomed,
   }: ReturnType<typeof figures>): boolean => {
     softKeyboard.foot = foot;
+    rest = Number.isFinite(inseted) ? inseted : 0;
     if (
       inset === softKeyboard.inset &&
       roomed === softKeyboard.roomed &&
@@ -313,6 +672,14 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     softKeyboard.height = height;
     softKeyboard.inset = inset;
     softKeyboard.roomed = roomed;
+    if (softKeyboard.up) {
+      expected = null;
+      if (roomed || inset <= 0) {
+        forget();
+      } else {
+        keep(inset);
+      }
+    }
     return true;
   };
 
@@ -331,15 +698,56 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   const reading = frameObserver(null, {
     inside: () => {
       if (!softKeyboard.up) {
-        rest = shell.offsetHeight;
+        tall = shell.offsetHeight;
+        sized = `${shell.offsetWidth}×${tall}`;
       }
       const now = figures();
+      const expects = setOut !== null && !softKeyboard.up ? lastKept() : null;
       return () => {
         take(now);
+        if (expects !== null) {
+          expected = expects;
+          expectedGone();
+        }
         write();
       };
     },
   });
+
+  /**
+   * The end of a rise the keys were expected for: with no keyboard read by
+   * then, none came, what rose for it goes back, and the window forgets the
+   * figure. Counted in frames drawn calm, never by the clock alone: a page
+   * held busy (a reply streaming) hears of a keyboard that came long after
+   * its motion ended, and taken as none there, the box fell under the rising
+   * keys and jumped back up. Once the frames come calm the keyboard's news,
+   * queued since its first frame, has been heard in them.
+   */
+  const expectedGone = () => {
+    cancelAnimationFrame(expecting);
+    let last = performance.now();
+    let calm = 0;
+    const look = (at: number) => {
+      if (expected === null || softKeyboard.up) {
+        return;
+      }
+      calm = at - last <= CALM ? calm + 1 : 0;
+      last = at;
+      const ended =
+        motion.clock === null || motion.clock.playState === "finished";
+      if (!(ended && calm >= CALM_FRAMES)) {
+        expecting = requestAnimationFrame(look);
+        return;
+      }
+      measure();
+      if (!softKeyboard.up) {
+        expected = null;
+        forget();
+        write();
+      }
+    };
+    expecting = requestAnimationFrame(look);
+  };
 
   /** The riding field whose boxes are watched, while it has the keys. */
   let kept: HTMLElement | null = null;
@@ -359,10 +767,10 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     }
     inView.disconnect();
     kept = field;
-    const rides = field?.closest("[data-keyboard-rides]");
+    const rider = field?.closest("[data-keyboard-rides]");
     for (
       let box = field?.parentElement;
-      box && rides?.contains(box);
+      box && rider?.contains(box);
       box = box.parentElement
     ) {
       inView.observe(box);
@@ -402,6 +810,10 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
 
   const moved = (event: FocusEvent) => {
     if (event.type === "focusin") {
+      // The keys set out from here, a frame before they are drawn.
+      if (raisesKeyboard(event.target as Element) && !softKeyboard.up) {
+        setOut = performance.now();
+      }
       const field = riding(event.target);
       fresh = field;
       cancelAnimationFrame(freshFrame);
@@ -464,8 +876,20 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
     }
   };
 
+  /** Keys typed with no soft keyboard up: a hardware keyboard, which the kept figure does not stand for. */
+  const typed = () => {
+    if (
+      !softKeyboard.up &&
+      expected === null &&
+      raisesKeyboard(document.activeElement)
+    ) {
+      forget();
+    }
+  };
+
   viewport.addEventListener("resize", measure);
   viewport.addEventListener("scroll", measure);
+  window.addEventListener("keydown", typed, { passive: true });
   window.addEventListener("resize", measure);
   window.addEventListener("blur", taken);
   window.addEventListener("focus", taken);
@@ -482,6 +906,7 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
   return () => {
     viewport.removeEventListener("resize", measure);
     viewport.removeEventListener("scroll", measure);
+    window.removeEventListener("keydown", typed);
     window.removeEventListener("resize", measure);
     window.removeEventListener("blur", taken);
     window.removeEventListener("focus", taken);
@@ -493,13 +918,20 @@ export const keyboardRoom: Attachment<HTMLElement> = (shell) => {
       window.removeEventListener(type, ended, { capture: true });
     }
     cancelAnimationFrame(freshFrame);
+    cancelAnimationFrame(expecting);
     reading.disconnect();
     inView.disconnect();
     for (const box of holding) {
-      box.style.removeProperty(VAR);
-      box.removeAttribute(ON);
-      box.removeAttribute(RISE);
+      release(box);
     }
+    for (const [lift, { run }] of rides) {
+      run?.cancel();
+      lift.style.removeProperty("translate");
+    }
+    rides.clear();
+    motion.clock?.cancel();
+    motion.clock = null;
+    shell.style.removeProperty("--keyboard-rest");
     untrack(() => {
       softKeyboard.rising = false;
       softKeyboard.holder = null;

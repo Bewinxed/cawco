@@ -101,6 +101,15 @@
   initial-value: 0px;
 }
 
+/* The screen's bottom inset on the shell, as a length, so the keyboard reads
+   it in px (platform/keyboard.svelte.ts `figures`): the figure with no
+   keyboard, where what rides the keys comes back down to. */
+@property --keyboard-rest {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
 /* A card's height on the composer's stack as the person sized its kind
    (StackCard's handle, theme.css `stack-held-*`), a question card's columns'
    split (transcript/AskDivider), the least each card stands at
@@ -829,11 +838,13 @@
      not by env() (@property --safe-bottom, above). A box holding the field
      being typed in stands on the keyboard (`data-on-keyboard`), so it pads
      by what the keyboard covers of the screen's foot (--keyboard-overlap,
-     @property above), the screen's inset until a keyboard is read: both
-     written by platform/keyboard.svelte.ts as the page hears of the
-     keyboard: taken at once as it rises (`data-keyboard-rise`), so the box
-     stands over the keys from that frame, and eased on the keyboard's own
-     curve (`--ease-keyboard`) as it falls, so the box rides them down. */
+     @property above), the screen's inset until a keyboard is read or
+     expected: both written by platform/keyboard.svelte.ts. A box the keys'
+     motion is drawn on by a `translate` (`data-keyboard-lifted`: the
+     composer, a transcript at its tail) takes its padding in one step where
+     that leaves no gap; any other eases it on the keyboard's own curve
+     (`--ease-keyboard`) as it falls, and takes it at once as it rises
+     (`data-keyboard-rise`), so it stands over the keys from that frame. */
   [data-safe-bottom] {
     --safe-bottom: env(safe-area-inset-bottom);
   }
@@ -856,10 +867,12 @@
       transition: --safe-bottom var(--duration-keyboard) var(--ease-keyboard);
     }
   }
-  /* Whatever stands on a keyboard takes its rise in one step: the page
-     hears of the keys frames into their rise, and eased from there it stood
-     behind them (platform/keyboard.svelte.ts, "How it gets there"). */
-  [data-keyboard-rise] {
+  /* A box that eases its padding takes the keyboard's rise in one step: the
+     page hears of the keys frames into their rise, and eased from there it
+     stood behind them. One whose motion a ride draws takes its padding in one
+     step always (platform/keyboard.svelte.ts, "How it gets there"). */
+  [data-keyboard-rise],
+  [data-keyboard-lifted] {
     transition: none;
   }
 
@@ -5207,7 +5220,9 @@
    `data-tray-folds` it opens and shuts on the fold's own clock, as the chip
    in the row does (Composer, `Unfold`). The body stands clear of the keyboard
    too (`data-safe-bottom`, above), whose fall it goes on easing and whose
-   rise it takes at once. */
+   rise it takes at once; where a ride draws the keys' motion on it
+   (`data-keyboard-lifted`), its padding moves in one step and the tray's
+   room folds alone. */
 @utility folds-tray-room {
   --tray-room: 0px;
   &[data-tray-stands] {
@@ -5221,6 +5236,12 @@
     }
     &[data-tray-folds][data-tray-stands]:not([data-keyboard-rise]) {
       transition-duration: var(--duration-slow), var(--duration-keyboard);
+    }
+    &[data-tray-folds][data-keyboard-lifted] {
+      transition: --tray-room var(--duration-base) var(--ease-out);
+    }
+    &[data-tray-folds][data-tray-stands][data-keyboard-lifted] {
+      transition-duration: var(--duration-slow);
     }
   }
 }

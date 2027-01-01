@@ -502,9 +502,8 @@
    * there on --ease-drawer (grown.ts), and the sheet standing on it goes with
    * it, on the outline's own clock: its length and its start, read from it,
    * since the sheet hears of it a frame or two in. A keyboard the ask's field
-   * is typed in on moves the card the same way as it falls, on the
-   * keyboard's clock: the composer's `--safe-bottom` transition (design.css);
-   * its rise is taken at once, and so is the sheet's. Any other new
+   * is typed in on moves the card the same way as it rises and falls, on the
+   * keys' clock (platform/keyboard.svelte.ts `clockOf`). Any other new
    * geometry (the window) is taken at once:
    * taken so for the card too, the sheet jumped by all the card gained or
    * gave up, and stood off its top while the outline eased. The sheet stands
@@ -513,23 +512,11 @@
   function placeOnAsk(sheet: HTMLElement): void {
     const from = getComputedStyle(sheet).transform;
     const clipFrom = host ? getComputedStyle(host).clipPath : "none";
-    const keys = composerNode
-      ?.getAnimations()
-      .find(
-        (each) =>
-          each instanceof CSSTransition &&
-          each.transitionProperty === "--safe-bottom"
-      );
+    const keys = composerNode ? softKeyboard.clockOf(composerNode) : undefined;
     const clock = keys ?? stackClock();
     endRide();
     restand(sheet, { cut: true });
     clipTo(clipped);
-    // A keyboard's rise is taken in one step (platform/keyboard.svelte.ts
-    // "How it gets there"): with no outline easing either, there is no
-    // clock to ride, and the sheet stands where the composer already is.
-    if (!clock && composerNode?.hasAttribute("data-keyboard-rise")) {
-      return;
-    }
     const length =
       clock?.effect?.getComputedTiming().duration ?? dur("--duration-base");
     // Another height while it rides that clock: it goes on from where it
@@ -802,23 +789,14 @@
       viewportHeight = windowHeight;
       // What the sheet holds ends at the screen's foot less the home
       // indicator's room, its ground at the foot itself, and neither at a
-      // keyboard's top. The composer's `--safe-bottom` is
-      // what a keyboard covers while its field is typed in, eased as the
-      // keyboard moves (design.css, platform/keyboard.svelte.ts): read for
-      // the floor, it left the sheet as short as the keyboard made it.
+      // keyboard's top: the composer's place on the keys is not the floor.
       const foot = composer?.offsetParent?.getBoundingClientRect().bottom;
-      const stands = composer
-        ? Number.parseFloat(
-            getComputedStyle(composer).getPropertyValue("--safe-bottom")
-          ) || 0
-        : safeFoot;
-      // Where the composer comes to rest, not where its ride has it: what is
-      // left of the ride is the inset it goes to less the one it has.
-      const goes = composer?.hasAttribute("data-on-keyboard")
-        ? softKeyboard.overlapOver(safeFoot)
-        : safeFoot;
-      // To the whole px: the two reads differ by a hair on each frame of it.
-      const composerTop = Math.round(drawn + stands - goes);
+      // Where the composer comes to rest, not where the keys' ride has it
+      // drawn (platform/keyboard.svelte.ts): to the whole px, the reads
+      // differ by a hair on each frame of it.
+      const composerTop = Math.round(
+        drawn + (composer ? softKeyboard.leftOf(composer) : 0)
+      );
       const floor = Math.max(
         foot === undefined ? composerTop : foot - safeFoot,
         composerTop
@@ -828,7 +806,13 @@
       aboveComposer = composerTop - safeTop;
       composerRoom = floor + safeFoot - composerTop;
       // The pill's place with no keyboard: a phone's sheet stands over it.
-      placePill(composer, composerTop, stands - safeFoot, floor, safeTop);
+      placePill(
+        composer,
+        composerTop,
+        composer ? softKeyboard.overRest(composer) : 0,
+        floor,
+        safeTop
+      );
     };
     // What a measure reads (an ask, the phone's line, the open prop, the
     // kept pill) is read, not watched: this effect stands for the composer
