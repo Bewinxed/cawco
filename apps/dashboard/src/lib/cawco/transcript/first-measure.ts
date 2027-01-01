@@ -40,11 +40,10 @@ import {
   needsOf,
 } from "./stack-floors";
 import {
+  barOf,
   footOf,
-  gapOf,
   heightOf,
   panelOf,
-  readRoom,
   trayLead,
   trayLift,
 } from "./stack-geometry";
@@ -117,7 +116,6 @@ interface Composer {
   pile: HTMLElement;
   pill: HTMLElement;
   shell: HTMLElement;
-  strip: HTMLElement | null;
 }
 
 /** The composer whose dock is `dock`, with cards on the pile it shows; none otherwise. */
@@ -147,7 +145,6 @@ function composerOf(dock: HTMLElement): Composer | null {
     pile,
     pill,
     shell,
-    strip: shell.querySelector<HTMLElement>('[data-slot="stack-strip"]'),
   };
 }
 
@@ -208,16 +205,9 @@ function readCards(composer: Composer): Record<string, FirstCard> {
   const cards: Record<string, FirstCard> = {};
   for (const card of composer.cards) {
     const { key } = card.dataset;
-    const [, body] = card.children;
     const root = rootOf(card);
     const kind = root?.dataset.floorOf as FloorKind | undefined;
-    if (!(
-      key &&
-      body instanceof HTMLElement &&
-      root &&
-      kind &&
-      kind in FLOORS
-    )) {
+    if (!(key && root && kind && kind in FLOORS)) {
       continue;
     }
     const parts = kind === "ask" ? askPartsOf(root) : null;
@@ -225,7 +215,6 @@ function readCards(composer: Composer): Record<string, FirstCard> {
     cards[key] = {
       floor: needs ? needs.floor : (FLOORS[kind](root) ?? 0),
       fold: kind === "ask" ? null : foldOf(root, kind),
-      height: heightOf(body),
       needs,
     };
   }
@@ -251,13 +240,8 @@ function measure(composer: Composer): FirstStack {
       break;
     }
   }
-  const { dock, lift, panel, pill, shell } = composer;
-  const room = readRoom({
-    dock,
-    left: 0,
-    pill,
-    shell,
-  });
+  const { lift, panel, pill, shell } = composer;
+  const base = pill.offsetHeight;
   // How high the pile stands over the pill: its slots, as the flow stands them.
   let top = 0;
   for (const card of composer.cards) {
@@ -269,7 +253,7 @@ function measure(composer: Composer): FirstStack {
   // something stands in it.
   const trayStands = lift?.dataset.trayStands !== undefined;
   // Nothing is open over the pill before the page: what waits is what is drawn.
-  const rise = top > 0 ? room.base + top : 0;
+  const rise = top > 0 ? base + top : 0;
   const foot = footOf({
     aside: 0,
     drawnRise: rise,
@@ -281,7 +265,7 @@ function measure(composer: Composer): FirstStack {
     trayRides: trayStands,
     trayStands,
   });
-  const lifted = trayStands ? trayLift(top, trayLead(track, room.base)) : 0;
+  const lifted = trayStands ? trayLift(top, trayLead(track, base)) : 0;
   const rides = lifted > 0 ? `0 ${-lifted}px` : null;
   for (const node of [lift, ...fadesOf(composer.conversation)]) {
     if (node) {
@@ -298,11 +282,10 @@ function measure(composer: Composer): FirstStack {
   };
   writeFoot(composer.conversation, first);
   return {
-    ...room,
+    bar: barOf(shell),
+    base,
     cards: readCards(composer),
     foot: first,
-    gap: gapOf(shell),
-    strip: composer.strip ? heightOf(composer.strip) : 0,
   };
 }
 

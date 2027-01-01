@@ -1,19 +1,22 @@
 <script lang="ts">
   /**
    * One card of the composer's stack (composer-stack.svelte.ts): its whole
-   * form and its small one, on one ground. It hangs from the stack window's
-   * foot, as tall as the window, so its ground runs on under the cards in
-   * front of it whatever its height, and only its `translate` moves, on the
-   * stack's clock (`StackEntry.moveTo`): it rises out of the pill and sinks
-   * back into it behind what stands in front of it. Every card, in front or
-   * behind, is the same raised card (the panel's look: a step up, its ring
-   * and its lift), level with the composer it grows from; the deck reads by
-   * overlap, a card behind narrowed a side step for each card in front of it.
-   * The card in front is a drawer, on a phone as on a desk: by its handle or
-   * its title row a hand sizes it, from the least it stands whole at to the
-   * room it has, and past its least puts it away (ComposerStack `drawer`).
-   * Its height is held for a question alone, else kept on this device for
-   * its kind (`stackSizes`), and handed to what it draws (`holdStackCard`), which lays itself out in it.
+   * form and its small one, on one ground. It is a slot in its pile's
+   * column (ComposerStack.svelte), laid out by the page: the front as tall
+   * as its body, within the room the stack has (`--stack-room`, container
+   * units of the stack's window); the one behind its small form's row over
+   * it; one more an edge over that; the rest nothing, in the pill. Script
+   * says only its place in the order (`StackPile.placeOf`). A card behind
+   * draws its own ground, from its top down past the pill's, narrowed a
+   * side step for each card in front of it; the front's ground is its
+   * pile's outline (`stack-outline`). Every card is the same raised card
+   * (the panel's look: a step up, its ring and its lift), level with the
+   * composer it grows from. The card in front is a drawer, on a phone as on
+   * a desk: by its handle or its title row a hand sizes it, from the least
+   * it stands whole at to the room it has, and past its least puts it away
+   * (ComposerStack `drawer`). Its height is held for a question alone, else
+   * kept on this device for its kind (`stackSizes`), and handed to what it
+   * draws (`holdStackCard`), which lays itself out in it.
    */
   import { askWords } from "@cawco/core/words/asks";
   import { awayNoteWords } from "@cawco/core/words/away-note";
@@ -24,131 +27,72 @@
   import { stepVariants } from "#lib/components/ui/elevated/index.js";
   import { CardHandle } from "#lib/components/ui/resizable/index.js";
   import { IconChevronUp } from "#lib/icons.js";
-  import { frameObserver, frameSize } from "#lib/platform/frame-observer.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
-  import { track } from "#lib/platform/track.js";
   import { written } from "#lib/platform/written.js";
   import type { RowDrawn } from "../decisions/host/row-drawn";
   import {
     type ComposerStack,
     focusIsLoose,
     holdStackCard,
-    leastOf,
     type PutAway,
+    rangeOf,
     type StackEntry,
     type StackPile,
     type StackSizeKind,
     stackSizes,
   } from "./composer-stack.svelte";
   import { askParksOf } from "./grown-ask.svelte";
-  import { heightOf, type StackPlace } from "./stack-geometry";
+  import type { StackPlace } from "./stack-geometry";
 
   let {
     entry,
     pile,
     stack,
-    width,
-    room,
-    column,
     mark,
     children,
   }: {
     entry: StackEntry;
     pile: StackPile;
     stack: ComposerStack;
-    /** The pill's width, px: what a card behind is narrowed from. */
-    width: number;
-    /** The room the front card has, px. */
-    room: number;
-    /** The pane's column over the pill, px (ComposerStack `column`). */
-    column: number;
     mark: Snippet;
     /** Its whole form's body, told whether its controls are the person's and the room and column it is laid out in, each a length. */
     children: Snippet<[shown: boolean, room: string, column: string]>;
   } = $props();
 
   const at = $derived(pile.placeOf(entry));
-  /** Where it stands on a phone's screen while its pile flows: without the question that waited, which a phone folds to its bar (StackPile `foldsPlaces`). */
-  const folds = $derived(pile.flows ? pile.foldsPlaceOf(entry) : at);
+  /** Where it stands on a phone's screen while a question that waited stands: without it, which a phone folds to its bar (StackPile `foldsPlaces`). */
+  const folds = $derived(pile.arrives ? pile.foldsPlaceOf(entry) : at);
+  /** It folds into the pill with its pile, as it stood, out of reach (StackPile `folding`). */
+  const sinking = $derived(pile.folding === entry);
+  /** It stands whole in front and stays. */
+  const gripped = $derived(at.form === "whole" && !entry.leaving && !sinking);
   /**
-   * Its controls are the person's: from its rise's cue while it stands
-   * whole; and, built with its pile, from its first frame where it stands in
-   * front. Its words stand on it whatever this says, one piece with it,
-   * covered and uncovered by the pill's edge as it moves.
+   * Its controls are the person's: it stands whole in front from the frame
+   * it is drawn there, nothing the person opened over the pill in front of
+   * it. A press on it counts only once the finger went down after that
+   * frame (stray-tap.ts).
    */
-  const up = $derived(
-    at.form === "whole" && (entry.shown || (entry.stood && !entry.placed))
-  );
+  const up = $derived(gripped && !stack.ducked);
 
-  /** How tall its slot in the pile's flow is in `form`: its body's height whole, the small form's row, the edge, or none. */
+  /** How tall its slot in the pile's column is in `form`: its body's height whole, the small form's row, the edge, or none. */
   const SLOTS: Record<StackPlace["form"], string> = {
     whole: "auto",
     small: "var(--spacing-row)",
     edge: "calc(var(--spacing) * 2)",
     hidden: "0px",
   };
-  /** Its place in the pile's flow, front last: one waiting in the pill stands at the pile's foot, under the front. */
+  /** Its place in the pile's column, front last: one waiting in the pill stands at the pile's foot, under the front. */
   const flowOrder = (place: StackPlace) =>
-    place.form === "hidden" && place.top === 0 ? 999 : place.z;
-  /**
-   * The room and the column it is laid out in: the front's while it stands
-   * whole over the pill or waits under the plan or the list of what waits,
-   * the transcript keeping its room (StackPile `keeps`), and the last of
-   * those while it folds, leaves, waits folded or waits in the pill under a
-   * menu or find's places, so nothing over the pill changing then (a
-   * minimized question's bar growing the pill, find's line unfolding in it)
-   * lays a card out again that no one sees. A question's columns are
-   * container queries over its whole card: its column taken on every frame
-   * of find's line unfolding restyled all 282 of its elements each frame,
-   * 80-120 ms at 4x (Chromium, 390).
-   * One built folded is laid out in the room it will stand in, which its bar
-   * on the pill gives back as it comes up: in the room the bar leaves, it
-   * stood 36px short on its first rise and was measured again on its way.
-   *
-   * With them, the width it last stood whole at: one the composer stood
-   * wider for keeps it under the plan or the list, the composer back at its
-   * own width, so its height there is the one it stands at once that shuts.
-   */
-  let laidIn: { column: number; room: number; width: number } | null = null;
-  const underLayer = $derived(pile.keeps(entry));
-  const kept = $derived.by(() => {
-    // Until the stack has read its room, the room and the column are the
-    // layout's own (ComposerStack.svelte's pile, `--pile-room`).
-    if (!stack.laid) {
-      return null;
-    }
-    if (
-      laidIn === null ||
-      laidIn.room === 0 ||
-      underLayer ||
-      (at.form === "whole" && !entry.leaving && at.top > 0)
-    ) {
-      const bar = entry.barred ? pile.rowOf(entry) : 0;
-      laidIn = {
-        column: column + bar,
-        room: room + bar,
-        width: underLayer && laidIn ? laidIn.width : width,
-      };
-    }
-    return laidIn;
-  });
-  /** The room it is laid out in, as a length: the stack's, or, unread, the pile's own (`--pile-room`). */
-  const roomLength = $derived(kept ? `${kept.room}px` : "var(--pile-room)");
-  /** The width it is held at under the plan or the list, where the composer stood wider for it, as a length (design.css `stack-stood`). */
-  const widthLength = $derived(
-    kept && underLayer && (entry.reads || entry.draws)
-      ? `${kept.width}px`
-      : undefined
-  );
-  /** The column it is laid out in, as a length: the stack's, or, unread, the stack's window's height. */
-  const columnLength = $derived(kept ? `${kept.column}px` : "100cqb");
+    place.form === "hidden" ? 999 : place.z;
+  /** The room it is laid out in, as a length: the front's (`StackPile.roomLength`), on a phone's screen by its own while a question that waited stands. */
+  const roomLength = "var(--pile-room)";
   /** Those with no form of their own in `places`, counted on the small form. */
   const hiddenIn = (places: Record<string, StackPlace>) =>
     Object.values(places).filter((one) => one.form === "hidden").length;
   const more = $derived(at.form === "small" ? hiddenIn(pile.places) : 0);
-  /** Those counted on its small form on a phone's screen while its pile flows. */
+  /** Those counted on its small form on a phone's screen while a question that waited stands. */
   const moreFolds = $derived(
-    pile.flows && folds.form === "small" ? hiddenIn(pile.foldsPlaces) : more
+    pile.arrives && folds.form === "small" ? hiddenIn(pile.foldsPlaces) : more
   );
   /** What its handle is read out as, by its kind. */
   const RESIZE: Record<StackSizeKind, string> = {
@@ -159,8 +103,6 @@
     waiting: waitingWords.resizeCard,
   };
 
-  /** The most it is sized to: the room it is laid out in, never under its least. */
-  const most = $derived(Math.max(entry.least, kept?.room ?? 0));
   /** The card's own Close, where it knows how it goes (`StackHold`). */
   let ownClose = $state.raw<PutAway>();
   holdStackCard({
@@ -250,55 +192,25 @@
     stack.drawer({
       by: SIZED_BY,
       card: entry,
-      most: () => most,
       pile,
       putAway: close,
     })
   );
 
-  /** It stands whole and stays: a hand sizes it. */
-  const gripped = $derived(at.form === "whole" && !entry.leaving);
-  // The least a hand makes it, on the layout that has what it is worked out
-  // from: its floor and its fold resize no box as the card says them.
-  $effect(() => {
-    const { body, floor, fold } = entry;
-    track(floor, fold, kept);
-    if (!(gripped && body)) {
-      return;
+  /**
+   * What its handle tells a reader and the keys step from: its height, its
+   * least and its most, px, read as the handle takes the focus and after
+   * each step the keys make, never before.
+   */
+  let sizes = $state({ max: 0, min: 0, value: 0 });
+  const readSizes = (): void => {
+    const { body } = entry;
+    if (body) {
+      const [min, max] = rangeOf(body);
+      sizes = { max, min, value: body.offsetHeight };
     }
-    let least = 0;
-    const reading = frameObserver(
-      () => {
-        entry.least = least;
-      },
-      {
-        read: () => {
-          least = leastOf(body);
-        },
-      }
-    );
-    reading.readNext();
-    return () => reading.disconnect();
-  });
-  /** It stands whole with its parts up: its controls are the person's. */
-  const standing = $derived(gripped && entry.shown);
-  /**
-   * It goes down out of whole and has not landed (`restsWhole`): out of
-   * reach, by its shield and `aria-hidden`, which style nothing, and inert
-   * once it has landed.
-   */
-  const sinking = $derived(!standing && entry.restsWhole);
-  /**
-   * Out of reach: not whole with its parts up, and landed so (`restsWhole`);
-   * while it goes down it is out of reach by its shield and `aria-hidden`,
-   * which style nothing. Its body's `inert` is written only when this
-   * changes: as an attribute of the template it was written again with every
-   * new place (each frame the room changed, find's line unfolding in the
-   * pill), and each write restyled the card's whole subtree, 282 elements of
-   * a question, 80-120 ms a frame at 4x (Chromium, 390); written at the
-   * press, a closing card's whole subtree was styled again in the press's
-   * frame.
-   */
+  };
+
   /**
    * It went down into the pill under what the person opened (`ducked`: a
    * `/` or `@` menu, find's places) while it stood whole and reachable,
@@ -307,41 +219,49 @@
    * changed `inert` restyles the body's whole subtree: 183 elements of a
    * question with context and four answers, 14-30 ms at 4x in Chromium, at
    * the landing and again as its parts came back up). It is out of reach
-   * by its shield and `aria-hidden` on its way down and back up (`cut`),
-   * and skipped while it rests in the pill (`resting`).
+   * by its shield and `aria-hidden` while the pile is down (`cut`), and
+   * skipped while it rests in the pill (`resting`).
    */
   let ducking = $state(false);
   $effect.pre(() => {
     const { ducked } = stack;
     const whole = gripped;
-    const reached = standing;
     untrack(() => {
       if (!whole) {
         ducking = false;
       } else if (ducked && !ducking && entry.body?.inert === false) {
         ducking = true;
-      } else if (!ducked && reached) {
+      } else if (!ducked) {
         ducking = false;
       }
     });
   });
-  const unreached = $derived(!(ducking || standing || entry.restsWhole));
   /**
-   * Out of reach with nothing restyled, on the card: going down out of
-   * whole (`sinking`), ducked or back up from a duck before its parts are
-   * up, or under what the person opened at all, its small form
-   * with it (it stands beside the body). Its shield takes the pointer,
-   * `aria-hidden` takes it from what is read out, and a focus coming in is
-   * handed back (ComposerStack `handBack`).
+   * Out of reach, its body `inert`: not whole in front, nor ducked from
+   * there. One leaving or folding with its pile keeps its body as it was: it
+   * is out of reach by its shield and `aria-hidden`, which style nothing,
+   * and is taken off the page, or made inert, once it is down. Its body's `inert` is written only when
+   * this changes: as an attribute of the template it was written again with
+   * every new place, and each write restyled the card's whole subtree, 282
+   * elements of a question, 80-120 ms a frame at 4x (Chromium, 390);
+   * written at the press, a closing card's whole subtree was styled again
+   * in the press's frame.
    */
-  const cut = $derived(sinking || (ducking && !standing) || stack.ducked);
+  const unreached = $derived(!(gripped || ducking || entry.leaving || sinking));
+  /**
+   * Out of reach with nothing restyled, on the card: leaving, folding into
+   * the pill with its pile, or under what the person opened, its small form with it (it stands beside the
+   * body). Its shield takes the pointer, `aria-hidden` takes it from what is
+   * read out, and a focus coming in is handed back (ComposerStack
+   * `handBack`).
+   */
+  const cut = $derived(entry.leaving || sinking || stack.ducked);
   /**
    * Down in the pill under what the person opened, its pile's fold landed:
    * skipped (motion/rest `holdSkipped`), which no focus, find or reader
-   * reaches, until the pile rises again. A card built while it waits there
-   * is measured first.
+   * reaches, until the pile rises again.
    */
-  const resting = $derived(stack.ducked && !pile.up && entry.height !== null);
+  const resting = $derived(stack.ducked && !pile.up);
 
   // What held the focus as it came up (its chip, the question's bar), which
   // it goes back to as the card goes down (ComposerStack `handBack`). Read
@@ -386,69 +306,27 @@
     });
   });
 
-  /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
-  const STEP = 12;
-  /** Narrowed by its scale once its pile is placed; while it flows, by its insets (`--flow-inset`), which the server can draw. */
-  const narrowed = $derived(
-    width > 0 && !pile.flows ? (width - 2 * STEP * at.depth) / width : 1
-  );
   const INSETS = ["inset-x-0", "inset-x-3", "inset-x-6"] as const;
-  /** The same, on a phone's screen while its pile flows. */
+  /** The same, on a phone's screen while a question that waited stands. */
   const FOLDS_INSETS = [
     "folds-arrival:inset-x-0",
     "folds-arrival:inset-x-3",
     "folds-arrival:inset-x-6",
   ] as const;
-
+  /** A card behind stands a side step (`space-3`) in from the one in front, each side. */
+  const STEP = 12;
   /** Its body cut to that narrower ground where it stands behind another: laid out as wide as the card in front, its head's controls stood past its small form. */
   const sides = (depth: number) =>
     depth > 0 ? `inset(-100vh ${STEP * depth}px)` : "none";
 
-  // Where it stands, on the pile's clock: placed once it is measured (in
-  // the room the stack has read), from where it is drawn each time after;
-  // leaving, down into the pill and off the page once there.
-  $effect(() => {
-    const now = at;
-    // Standing where the page's HTML drew it, it is the flow's to place.
-    if (pile.flows) {
-      return;
-    }
-    const move = pile.move();
-    untrack(() => {
-      if (entry.height === null) {
-        return;
-      }
-      if (!(entry.placed || entry.leaving)) {
-        pile.arrive(entry);
-      }
-      const dip = pile.dips === entry.key;
-      if (dip) {
-        pile.dips = null;
-      }
-      entry.moveTo(now.top, move, now.form === "whole", dip);
-      if (entry.leaving && now.top === 0) {
-        const gone = entry;
-        gone.landed().then(
-          () => {
-            if (gone.leaving && pile.cards.get(gone.key) === gone) {
-              stack.leave(pile, gone);
-            }
-          },
-          () => undefined
-        );
-      }
-    });
-  });
-  $effect(() => () => entry.stop());
-
   /**
    * The focus is on its way to it: from the card before it (ComposerStack
    * `handBack`), or from what the person opened it with, gone with the press.
-   * Once it stands whole and its controls take a press it takes it
-   * (`StackEntry.enter`), unless the person has put it somewhere since.
+   * Once it stands whole in front it takes it (`StackEntry.enter`), unless
+   * the person has put it somewhere since.
    */
   $effect(() => {
-    if (!(entry.takes && entry.shown && at.form === "whole" && entry.el)) {
+    if (!(entry.takes && up && entry.el)) {
       return;
     }
     entry.takes = false;
@@ -461,10 +339,6 @@
   });
 </script>
 
-<!-- The ask taking the front's place stands by the layout, hung from the
-     pill's top at its body's height, until it is measured and placed
-     (StackPile `taking`); the one it covers is not drawn meanwhile, nor
-     once covered, as it goes down into the pill. -->
 <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the card's slot in the pile cannot -->
 <div
   data-slot="stack-card"
@@ -472,23 +346,21 @@
   data-kind={entry.kind}
   data-key={entry.key}
   data-resting={resting || undefined}
-  data-taking={entry === pile.taking || undefined}
   data-offscreen={resting || undefined}
   aria-hidden={cut || undefined}
   aria-label={entry.surface.says}
   role="group"
   tabindex="-1"
-  class="group/stack-card pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden data-taking:absolute data-taking:inset-x-0 data-taking:bottom-0 data-covered:opacity-0"
-  style:--stack-z={at.z}
-  style:--flow-slot={pile.flows || entry === pile.taking
-    ? SLOTS[at.form]
+  class="group/stack-card pointer-events-auto outline-none relative z-(--stack-z) stack-slot data-resting:content-visibility-hidden"
+  style:--stack-z={at.z * 2}
+  style:--flow-slot={SLOTS[at.form]}
+  style:--flow-slot-folds={pile.arrives ? SLOTS[folds.form] : undefined}
+  style:--flow-order={flowOrder(at)}
+  style:--flow-order-folds={pile.arrives ? flowOrder(folds) : undefined}
+  style:--stack-anchor={at.form === "whole" ? pile.anchor : undefined}
+  style:--stack-anchor-folds={pile.arrives && folds.form === "whole"
+    ? pile.anchor
     : undefined}
-  data-covered={entry.covered ||
-    (pile.taking && entry === pile.holding) ||
-    undefined}
-  style:--flow-slot-folds={pile.flows ? SLOTS[folds.form] : undefined}
-  style:--flow-order={pile.flows ? flowOrder(at) : undefined}
-  style:--flow-order-folds={pile.flows ? flowOrder(folds) : undefined}
   onpointerdowncapture={() => entry.press(false)}
   onclickcapture={(event) => {
     if (entry.done) {
@@ -531,40 +403,29 @@
     };
   }}
 >
-  <!-- Its ground, from its top down past the pill's, where the window
-       cuts it: as tall as the window (`100cqb`), whatever its slot, and by
-       the room over the stack a hand may pull it up into past its most
-       (`sections`, ComposerStack `drawer`). -->
+  <!-- Its ground while it stands behind another, from its top down past
+       the pill's, where the window cuts it: as tall as the window
+       (`100cqb`), whatever its slot. In front, its pile's outline is its
+       ground (ComposerStack.svelte). -->
   <div
     aria-hidden="true"
+    data-front={at.form === "whole" || undefined}
+    data-front-folds={folds.form === "whole" || undefined}
     class={[
-      "absolute top-0 box-content h-stack-column origin-top pb-sections scale-x-(--stack-narrowed) motion-safe:transition-[scale] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer data-still:transition-none",
-      pile.flows ? [INSETS[at.depth], FOLDS_INSETS[folds.depth]] : "inset-x-0",
+      "absolute top-0 box-content h-stack-column pb-sections stack-ground motion-safe:transition-[inset] motion-safe:duration-(--duration-slow) motion-safe:ease-drawer",
+      INSETS[at.depth],
+      FOLDS_INSETS[folds.depth],
     ]}
-    style:--stack-narrowed={narrowed}
-    data-still={pile.still || !entry.placed || undefined}
-    {@attach (node: HTMLElement) => {
-      entry.ground = node;
-      return () => {
-        if (entry.ground === node) {
-          entry.ground = null;
-        }
-      };
-    }}
   >
-    <!-- Its lift is a layer of its own, unseen while the card moves and
-         faded in as it lands (the plan's 4.5); its ring stays on the
-         ground, moving with it (theme.css `surface-flow-ring`). -->
     <div class="absolute inset-0 rounded-lg surface-flow-ring">
       <div
         aria-hidden="true"
-        class="pointer-events-none absolute inset-0 -z-1 lift-layer opacity-100 data-moving:opacity-0 data-moving:transition-none motion-safe:transition-opacity motion-safe:duration-(--duration-fast) motion-safe:ease-out"
-        data-moving={entry.moving || undefined}
+        class="pointer-events-none absolute inset-0 -z-1 lift-layer"
       ></div>
     </div>
   </div>
   <!-- Its body, as tall as it lays out: the height the card stands, and
-       its slot in the pile's flow while it stands whole there. It is what
+       its slot in the pile's column while it stands whole there. It is what
        the drawer gesture holds, open while the card stands whole
        (`data-state`), its handle in it, so they go with the hand as one. Its
        own layers stay inside it (`isolate`), under the handle: the plan's
@@ -575,7 +436,7 @@
       step: "up",
       class: [
         // The card holding the focus itself wears its ring, on no control.
-        "relative isolate rounded-t-lg stack-stood group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
+        "relative isolate rounded-t-lg group-focus-visible/stack-card:outline-2 group-focus-visible/stack-card:-outline-offset-2 group-focus-visible/stack-card:outline-accent group-focus-visible/stack-card:outline-solid",
         at.depth + folds.depth > 0 &&
           "clip-path-(--sides) folds-arrival:clip-path-(--sides-folds)",
       ],
@@ -583,7 +444,7 @@
     style:--sides={sides(at.depth)}
     style:--sides-folds={sides(folds.depth)}
     style:--stack-room={roomLength}
-    style:--stack-stood={widthLength}
+    style:--stack-most={roomLength}
     {@attach written("inert", () => unreached)}
     {@attach (node: HTMLElement) => {
       entry.body = node;
@@ -593,50 +454,44 @@
         }
       };
     }}
-    {@attach stack.laid &&
-      frameSize(
-        (node: HTMLElement) => ({
-          height: heightOf(node),
-          on: entry.readings,
-        }),
-        ({ height, on }) => {
-          if (on === entry.readings) {
-            entry.height = height;
-          }
-        }
-      )}
     {@attach drawer}
   >
-    {@render children(up, roomLength, columnLength)}
+    {@render children(up, roomLength, "100cqb")}
     <!-- None on the edge a third card shows, which is as deep as the handle. -->
     <div
       class="absolute inset-x-0 top-0 z-3 mx-auto w-fit"
       hidden={at.form === "edge"}
+      onfocusin={readSizes}
     >
       <CardHandle
         held={entry.sized}
         label={RESIZE[entry.kind]}
-        max={most}
-        min={entry.least}
-        onreset={() => stack.size(entry, null)}
-        onresize={(px) => stack.size(entry, px)}
-        value={entry.height ?? 0}
+        max={sizes.max}
+        min={sizes.min}
+        onreset={() => {
+          stack.size(entry, null);
+          tick().then(readSizes);
+        }}
+        onresize={(px) => {
+          stack.size(entry, px);
+          tick().then(readSizes);
+        }}
+        value={sizes.value}
       />
     </div>
   </div>
   <!-- What takes the pointer while it is out of reach that way (`cut`):
-       one box over it and its small form, so nothing in it is
-       pressed on its way into the pill or back up and nothing in it is
-       styled again for it: from its top down past the pill's, as its
-       ground. -->
+       one box over it and its small form, so nothing in it is pressed on
+       its way out and nothing in it is styled again for it: from its top
+       down past the pill's, as its ground. -->
   <div class="absolute inset-x-0 top-0 z-2 h-stack-column" hidden={!cut}></div>
   {#if at.form === "small" || folds.form === "small"}
     <!-- Its small form: as wide as the card it names, in by the step its
-         depth takes, one kit row tall; while its pile flows, on the screen
-         it is small on alone. It covers the head of the card it names, which
-         stands whole under it, in the card's own ground (`ground-above`), and a head's controls that
-         stand lower than its row: its ground runs on under that row, behind
-         the card in front, seen only while the two move apart. -->
+         depth takes, one kit row tall; while a question that waited stands,
+         on the screen it is small on alone. It covers the head of the card
+         it names, which stands whole under it, in the card's own ground
+         (`ground-above`), and a head's controls that stand lower than its
+         row: its ground runs on under that row, behind the card in front. -->
     <div
       class={stepVariants({
         step: "up",

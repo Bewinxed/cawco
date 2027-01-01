@@ -1262,10 +1262,6 @@
    room over the pill changes (find's line unfolding in the pill changes it
    each frame): inherited, each change restyled everything under the box,
    find's places or a question's 282 elements a frame (Chromium, 390, 4x). */
-@property --stack-column {
-  syntax: "*";
-  inherits: false;
-}
 @property --find-room {
   syntax: "*";
   inherits: false;

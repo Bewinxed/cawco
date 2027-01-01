@@ -16,9 +16,9 @@
   import type { Attachment } from "svelte/attachments";
   import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
+  import { motionOk } from "#lib/platform/motion/curves.svelte.js";
   import type { ComposerStack, StackSurface } from "./composer-stack.svelte";
   import StackCard from "./StackCard.svelte";
-  import { heightOf } from "./stack-geometry";
 
   let {
     stack,
@@ -50,16 +50,6 @@
   const arriving = $derived(stack.arrivingAlone ? "arriving" : "");
 </script>
 
-<!-- The small form's row, as laid out (`--spacing-row`, which a coarse
-     pointer or a phone's width makes taller). -->
-<div
-  data-slot="stack-strip"
-  aria-hidden="true"
-  class="pointer-events-none invisible absolute top-0 h-row"
-  {@attach frameSize(heightOf, (value) => {
-    stack.strip = value;
-  })}
-></div>
 <!-- Kept for the composer's life, shown while a pile stands: a card coming
      or going adds and takes no node over the pill. -->
 <div
@@ -83,15 +73,10 @@
      and until when): open at its sides, every card stood a point aside of it.
      Its listeners are on from the composer's mount, never added as a card
      comes. -->
-<!-- Its height is the column, the dock's height less the shell's
-     (`stack-window`), until the stack has read it: so the page's HTML draws
-     it, and each card's room and column in it (`100cqb`), as they will
-     stand. -->
 <div
   data-slot="stack-window"
   data-carries={swipe ? "" : undefined}
   class="pointer-events-none absolute bottom-full z-3 stack-window overflow-clip fold-flat"
-  style:--stack-column={stack.laid ? `${stack.column}px` : undefined}
   {@attach swipe}
 >
   {#each [...stack.piles.values()] as pile (pile.id)}
@@ -99,33 +84,77 @@
          stand, unseen and out of reach (`visibility` takes it out of the
          tab order and the accessibility tree). -->
     <!-- Its cards in a column from the window's foot up, front last: each
-         a slot of the page's flow, as tall as it stands while the pile
-         stands where the page's HTML drew it (`flows`, StackCard's slot), 0
-         once placed, when each hangs from the foot and its `translate`
-         stands it. Its room (`--pile-room`) is the layout's until the stack
-         has read it. -->
+         a slot of the page's flow, as tall as its form (StackCard's slot),
+         in the room the layout works out (`--pile-room`). It rises out of
+         the pill and folds into it by its own `translate` (`stack-pile`),
+         and it tells its height as the layout reports it (`StackPile.height`)
+         for what rides on its top outside the composer's box. -->
     <div
       data-stack-of={pile.id}
       data-composer-away={pile !== stack.showing || undefined}
       data-offscreen={pile !== stack.showing || undefined}
-      data-flow={pile.flows || undefined}
-      class="absolute stack-pill inset-y-0 flex flex-col justify-end pile-room data-composer-away:invisible"
-      style:--pile-room-desk={pile.flows
-        ? pile.flowRoom(false, trayRides)
+      data-down={!pile.raised || undefined}
+      class="absolute stack-pill bottom-0 flex flex-col justify-end stack-pile pile-room data-composer-away:invisible"
+      style:--pile-room-desk={pile.roomLength(false, trayRides)}
+      style:--pile-room-folds={pile.arrives
+        ? pile.roomLength(true, trayRides)
         : undefined}
-      style:--pile-room-folds={pile.flows
-        ? pile.flowRoom(true, trayRides)
-        : undefined}
+      ontransitionend={(event) => {
+        if (event.target === event.currentTarget) {
+          pile.landed();
+        }
+      }}
+      ontransitioncancel={(event) => {
+        if (event.target === event.currentTarget) {
+          pile.landed();
+        }
+      }}
+      {@attach frameSize(
+        (node: HTMLElement) => node.offsetHeight,
+        (height) => {
+          pile.height = height;
+          if (pile.raised && height > 0) {
+            pile.glides = true;
+          }
+        }
+      )}
+      {@attach () => {
+        // With no motion there is no transition to end: it lands at once.
+        if (!(pile.raised || motionOk.current)) {
+          pile.landed();
+        }
+      }}
     >
+      <!-- The outline round the card in front, its ground: from that
+           card's top (its anchor, `pile.anchor`) down past the pill's,
+           where the window cuts it. As the front changes it goes from one
+           card's top to the next one's (`stack-outline`), once the pile has
+           stood drawn (`glides`); a hand pulls it down without the card's
+           body (ComposerStack `drawer`). -->
+      <div
+        aria-hidden="true"
+        data-glides={(pile.glides && !stack.still) || undefined}
+        class="stack-outline"
+        style:--outline-anchor={pile.anchor}
+        style:--outline-z={pile.outlineZ}
+        {@attach (node: HTMLElement) => {
+          pile.outline = node;
+          return () => {
+            if (pile.outline === node) {
+              pile.outline = null;
+            }
+          };
+        }}
+      >
+        <div class="absolute inset-0 rounded-lg surface-flow-ring">
+          <div
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 -z-1 lift-layer"
+          ></div>
+        </div>
+      </div>
       {#each [...pile.cards.values()] as entry (entry.key)}
-        <StackCard
-          {entry}
-          {pile}
-          column={stack.column}
-          room={pile.roomOf(entry)}
-          {stack}
-          width={stack.width}
-        >
+        <StackCard {entry} {pile} {stack}>
           {#snippet mark()}
             {@render markOf(entry.surface)}
           {/snippet}

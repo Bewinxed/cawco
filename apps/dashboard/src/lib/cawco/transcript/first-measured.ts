@@ -28,29 +28,23 @@ interface FirstNeeds {
   read: number;
 }
 
-/** A card as the first paint stood it: its body's height, its least, where it folds (stack-floors.ts `foldOf`), and an ask's needs. */
+/** A card as the first paint stood it: its least, where it folds (stack-floors.ts `foldOf`), and an ask's needs. */
 export interface FirstCard {
   floor: number;
   fold: number | null;
-  height: number;
   needs?: FirstNeeds;
 }
 
-/** A composer's stack as the first paint measured it (stack-geometry.ts `readRoom`). */
+/** A composer's stack as the first paint measured it. */
 export interface FirstStack {
-  /** How tall a minimized question's bar stands on the pill, px. */
+  /** How tall a minimized question's bar stands on the pill, px (stack-geometry.ts `barOf`). */
   bar: number;
+  /** The pill's height, px. */
   base: number;
   /** Its cards, by key (`StackEntry.key`). */
   cards: Record<string, FirstCard>;
-  column: number;
   /** Its composer's foot (DockFoot). */
   foot: FirstFoot;
-  /** The step kept clear under the column's top, px. */
-  gap: number;
-  /** The small form's row, px. */
-  strip: number;
-  width: number;
 }
 
 /** What the first paint hands the page, on `window`. */

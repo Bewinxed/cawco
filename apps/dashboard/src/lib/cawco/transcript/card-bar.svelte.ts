@@ -10,10 +10,8 @@ import type { Attachment } from "svelte/attachments";
 import { dur } from "#lib/platform/motion/curves.svelte.js";
 
 /** What of its card on the stack a bar reads. */
-export interface BarredCard {
-  /** Its height read now, on the layout of what has just set it. */
-  readHeight: () => void;
-  /** It stands whole over the pill, or is on its way: a fold asked now has it to bring down. */
+interface BarredCard {
+  /** It folds into the pill with its pile, as it stood (StackPile `folding`): the bar waits for it. */
   readonly stands: boolean;
 }
 
@@ -84,7 +82,7 @@ export class CardBar {
     this.#parts.raise();
   }
 
-  /** How long the card folding now still covers the bar's place, ms: its whole fold; none once a hand has folded it there, or where it never stood. */
+  /** How long the card folding now still covers the bar's place, ms: its pile's whole fold; none once a hand has folded it there, or where another card stands in its place at once. */
   get foldLeft(): number {
     return this.#parts.card()?.stands && !this.#byHand
       ? dur("--duration-slow")

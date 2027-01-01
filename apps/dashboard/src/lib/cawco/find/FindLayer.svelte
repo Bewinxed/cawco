@@ -33,16 +33,14 @@
    * no more than a little over half the column, so the place stepped to
    * stays readable above it. Our own call, from the shaping frames.
    */
-  const room = $derived(
-    Math.min(stack.room, Math.max(200, stack.column * 0.55))
-  );
+  const room = $derived(`min(${stack.roomLength}, max(200px, 55cqb))`);
 </script>
 
 <section
   data-slot="find-layer"
   aria-label={findInWords.places}
   class="flex max-h-find-room flex-col overflow-clip fold-flat"
-  style:--find-room="{room}px"
+  style:--find-room={room}
 >
   <FindPlaces {find} />
 </section>

@@ -179,9 +179,9 @@
    press that reordered the pile restyled every element every card holds
    (104-144 at 390 wide, 15-28ms at 4x CPU in Chromium), not the boxes that
    moved. */
-/* A card's slot in its pile's flow while the pile stands where the page's
-   HTML drew it, and its place in that flow, on a desk's screen and on a
-   phone's (StackCard, design.css `stack-slot`): for that card alone. */
+/* A card's slot in its pile's column and its place there, on a desk's
+   screen and on a phone's, and the anchor its pile's outline hangs from
+   (StackCard, design.css `stack-slot`): for that card alone. */
 @property --flow-slot {
   syntax: "*";
   inherits: false;
@@ -197,6 +197,30 @@
 @property --flow-order-folds {
   syntax: "*";
   inherits: false;
+}
+@property --stack-anchor {
+  syntax: "*";
+  inherits: false;
+}
+@property --stack-anchor-folds {
+  syntax: "*";
+  inherits: false;
+}
+@property --outline-anchor {
+  syntax: "*";
+  inherits: false;
+}
+@property --outline-z {
+  syntax: "*";
+  inherits: false;
+}
+/* The most a hand makes a card on the stack, its room (StackCard's body):
+   a length, so a hand's gesture reads it in px as it takes hold
+   (composer-stack.svelte.ts `rangeOf`). */
+@property --stack-most {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
 }
 @property --stack-z {
   syntax: "*";
@@ -1277,9 +1301,9 @@
 
 /* The composer's stack's window (ComposerStack.svelte): from the shell's
    top, where the cards hang from, up to the dock's top, the column the
-   stack stands in. Until the stack has read it (`--stack-column`), the
-   dock's height (a size container, Composer's dock) less the shell's, the
-   window's containing block: so the page's HTML draws it as it will stand.
+   stack stands in: the dock's height (a size container, Composer's dock)
+   less the shell's, the window's containing block, so the page's HTML
+   draws it as it stands.
    A size container itself, so what a card lays out by the column (an ask's
    share, the away note's) reads it as `100cqb` from the first paint.
    Wider than the pill each side (`--stack-reach`) by the room a card's ring
@@ -1292,7 +1316,7 @@
      leaves that one out, and a card's foot stood over the field (iOS 27.3).
      The overflow stays, since this alone lets what it cuts be scrolled to. */
   clip-path: inset(0);
-  block-size: var(--stack-column, calc(100cqb - 100%));
+  block-size: calc(100cqb - 100%);
   --stack-reach: --spacing(6);
   inset-inline: calc(var(--stack-reach) * -1);
   &[data-carries] {
@@ -1304,40 +1328,94 @@
   inset-inline: var(--stack-reach);
 }
 
-/* A card's body on the stack (StackCard) while it waits under the plan or
-   the list of what waits: on a desk, where the composer stands wider for a
-   card, as wide as it stood (`--stack-stood`), so it is as tall there as it
-   comes back; else its slot's width. */
-@utility stack-stood {
-  @variant desk {
-    inline-size: var(--stack-stood, auto);
-  }
-}
-
 /* A card on the composer's stack in its pile (StackCard), a column from
-   the window's foot up, front last: while the pile stands where the page's
-   HTML drew it (StackPile `flows`), its slot is as tall as it stands
+   the window's foot up, front last: its slot is as tall as its form
    (`--flow-slot`: its body whole, the small form's row, the edge, none),
-   so the page's own layout stands each card at its resting place, on a
-   phone's screen by its own (`--flow-slot-folds`, `folds-arrival`); once
-   placed, none, and its `translate` stands it. */
+   so the page's own layout stands each card at its place, on a phone's
+   screen by its own while a question that waited stands (`--flow-slot-folds`,
+   `folds-arrival`). The card standing whole is its pile's anchor
+   (`--stack-anchor`), which the pile's outline hangs from (`stack-outline`). */
 @utility stack-slot {
   flex: none;
   block-size: var(--flow-slot, 0px);
   order: var(--flow-order, 0);
   @variant folds-arrival {
-    block-size: var(--flow-slot-folds, 0px);
-    order: var(--flow-order-folds, 0);
+    block-size: var(--flow-slot-folds, var(--flow-slot, 0px));
+    order: var(--flow-order-folds, var(--flow-order, 0));
+  }
+  @supports (anchor-name: --stack) {
+    anchor-name: var(--stack-anchor, none);
+    @variant folds-arrival {
+      anchor-name: var(--stack-anchor-folds, var(--stack-anchor, none));
+    }
   }
 }
 
-/* The room the front card of a pile has while the pile stands where the
-   page's HTML drew it (StackPile `flowRoom`): on a desk's screen, and on a
-   phone's, which folds the question that waited (`folds-arrival`). */
+/* A card's own ground on the stack (StackCard): drawn while it stands
+   behind another; standing whole (`data-front`) its pile's outline is its
+   ground, and its own is drawn only where the browser has no anchors to
+   hang that outline from. */
+@utility stack-ground {
+  @supports (anchor-name: --stack) {
+    &[data-front] {
+      visibility: hidden;
+    }
+    @variant folds-arrival {
+      &[data-front-folds] {
+        visibility: hidden;
+      }
+      &:not([data-front-folds]) {
+        visibility: visible;
+      }
+    }
+  }
+}
+
+/* The room the front card of a pile has (StackPile `roomLength`): on a
+   desk's screen, and on a phone's while a question that waited stands,
+   which it folds (`folds-arrival`). */
 @utility pile-room {
   --pile-room: var(--pile-room-desk);
   @variant folds-arrival {
-    --pile-room: var(--pile-room-folds);
+    --pile-room: var(--pile-room-folds, var(--pile-room-desk));
+  }
+}
+
+/* A pile of the composer's stack (ComposerStack.svelte), hung from the
+   pill's top as tall as its cards: down in the pill while nothing stands
+   on it or what the person opened has the composer (`data-down`), by its
+   own height, and out of it again, on the drawer's curve. What rides on
+   its top outside the composer's box takes the same move (StackPile `move`). */
+@utility stack-pile {
+  &[data-down] {
+    translate: 0 100%;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    transition: translate var(--duration-slow) var(--ease-drawer);
+  }
+}
+
+/* The outline round a pile's front card, its ground (ComposerStack.svelte):
+   from the pile's foot, past the pill's where the window cuts it, up as
+   tall as the card standing whole (its pile's anchor, the column's last);
+   none with none. As the front changes it goes from one card's height to
+   the next one's on the drawer's curve once the pile has stood drawn
+   (`data-glides`); with no such transition the browser stands it at once. */
+@utility stack-outline {
+  display: none;
+  @supports (anchor-name: --stack) {
+    display: block;
+    position: absolute;
+    z-index: var(--outline-z, 0);
+    position-anchor: var(--outline-anchor);
+    inset-inline: 0;
+    inset-block-end: calc(var(--spacing-sections) * -1);
+    block-size: calc(anchor-size(block, 0px) + var(--spacing-sections));
+    &[data-glides] {
+      @media (prefers-reduced-motion: no-preference) {
+        transition: block-size var(--duration-base) var(--ease-drawer);
+      }
+    }
   }
 }
 

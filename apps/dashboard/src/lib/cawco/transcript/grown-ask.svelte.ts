@@ -30,8 +30,7 @@ import { plainReferences } from "@cawco/core/reference-faces";
 import type { PermissionResult } from "@cawco/core/session-messages";
 import { askWords } from "@cawco/core/words/asks";
 import { parkedWords } from "@cawco/core/words/parked";
-import { type Snippet, untrack } from "svelte";
-import { track } from "#lib/platform/track.js";
+import type { Snippet } from "svelte";
 import { parkedCardReads } from "../decisions/host/card-props";
 import type { AnswerHeard, HeardWidths } from "../decisions/host/page.svelte";
 import type { RowDrawn } from "../decisions/host/row-drawn";
@@ -44,8 +43,6 @@ import { minimizedCards } from "../minimized-cards.svelte";
 import { cardDraws, cardRow, sharedRow, widerRow } from "../parked/card-row";
 import type { PendingPermission } from "../stores/sessions.svelte";
 import type { AskRun } from "./ask-run.svelte";
-import { askSize } from "./ask-size.svelte";
-import type { BarredCard } from "./card-bar.svelte";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
@@ -237,8 +234,6 @@ export const askKeyOf = (ask: ComposerAsk): string => `ask:${askIdOf(ask)}`;
 export interface GrownAskParts {
   /** The ask parked on this conversation; none with none. */
   ask: () => ComposerAsk | null;
-  /** The ask's card on the composer's stack in the conversation written to, by its key (`askKeyOf`); none while it stands on none. */
-  card: (key: string) => BarredCard | undefined;
 }
 
 export class GrownAsk {
@@ -260,21 +255,5 @@ export class GrownAsk {
 
   constructor(parts: GrownAskParts) {
     this.#parts = parts;
-
-    // The divider the person holds (AskDivider) sets what is read's width,
-    // and so the height a card at its own takes: the card takes it in the
-    // same frame, as the event's effects flush. Heard from the card's
-    // resize, it stood a frame behind. The stack lands every move at once
-    // meanwhile (`still`).
-    $effect(() => {
-      track(askSize.read);
-      untrack(() => {
-        const ask = this.grownAsk;
-        if (!(ask && askSize.dragging)) {
-          return;
-        }
-        parts.card(askKeyOf(ask))?.readHeight();
-      });
-    });
   }
 }

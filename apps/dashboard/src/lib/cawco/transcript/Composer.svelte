@@ -891,17 +891,17 @@
   });
 
   /** A parked ask is the composer itself while it waits: it stands on the composer's stack, grown out of its pill. */
-  const grown = new GrownAsk({
-    ask: () => ask,
-    card: (key) => stack.showing?.cards.get(key),
-  });
+  const grown = new GrownAsk({ ask: () => ask });
   /** Card `key` of the pile shown, as its bar reads it and hands its keys on. */
   const barred = (key: () => string | null) => {
-    const card = () => stack.showing?.cards.get(key() ?? "");
+    const entry = () => stack.showing?.cards.get(key() ?? "");
     return {
-      card,
+      card: () => {
+        const one = entry();
+        return one && { stands: stack.showing?.folding === one };
+      },
       handBack: (to: HTMLElement | null) => {
-        const gone = card();
+        const gone = entry();
         if (gone) {
           stack.handBack(gone, to);
         }
@@ -1080,7 +1080,7 @@
       shortcut: (event) => canvas.key(event),
       showing: () => showing,
       still: () => askSize.dragging,
-      tray: () => (trayRides ? dockFoot.lift : 0),
+      trayRides: () => trayRides,
     },
     firstMeasured
   );
@@ -1294,11 +1294,6 @@
     narrowing = false;
     if (dockEl && !sameWidened(to, widened)) {
       standAt(dockEl, to);
-      for (const card of stack.showing?.cards.values() ?? []) {
-        if (card.height !== null) {
-          card.readHeight();
-        }
-      }
     }
     widened = to;
   }
@@ -2125,7 +2120,7 @@
           data-side="top"
           data-state="open"
           id={menuId}
-          style:--stack-room={menuFloat ? undefined : `${stack.room}px`}
+          style:--stack-room={menuFloat ? undefined : stack.roomLength}
           onmousedown={(event) => event.preventDefault()}
           role="presentation"
           data-away
