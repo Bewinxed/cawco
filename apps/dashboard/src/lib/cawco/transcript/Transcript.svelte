@@ -845,8 +845,8 @@
      what the scroller has painted, thirteen turns of it bare surface for
      350ms. Nothing in the scroller can stand there in time, its sticky boxes
      and a layer of their own included, so these stand behind it, still and
-     painted already, and the rows' own ground covers them (`rows-ground`,
-     MountedRows `ground`): where no row is drawn yet, the reader sees turns
+     painted already, and each row drawn covers them by its own ground
+     (`rows-ground`): where no row is drawn yet, the reader sees turns
      coming. They run no loop (`data-offscreen`): rows cover them but for a
      moment. -->
 {#if shown || (servedFirst && older.strip === "room")}
@@ -1095,10 +1095,6 @@
           "isolate not-data-shown:invisible rows-ground [&>div]:pointer-events-auto!",
           servedFirst ? "absolute inset-x-0 top-0" : "relative",
         ]}
-        style:--ground-from="{whole.spare + (mounted.ground?.from ?? 0)}px"
-        style:--ground-to="{whole.spare + (mounted.ground?.to ?? 0)}px"
-        style:--ground-tail="{whole.spare + (mounted.ground?.tail ?? 0)}px"
-        style:--ground-end="{whole.spare + (mounted.ground?.end ?? 0)}px"
         bind:this={pin.listing}
         style:padding-top={whole.spare ? `${whole.spare}px` : undefined}
         style:padding-bottom={older.past ? `${older.past}px` : undefined}

@@ -14,8 +14,15 @@ import { drawnAt } from "./list-whole.svelte";
 import type { Row } from "./rows";
 import { rowsBox } from "./rows-box";
 
-/** What every list item carries: the name its drawn rule finds it by (the style's `[data-item]`). */
-const ITEM_ATTRS = { "data-item": "" };
+/**
+ * What every list item carries: the name its drawn rule and its ground find
+ * it by (the style's `[data-item]`), and style containment alone. virtua
+ * contains an item's layout too, which makes it a stacking context, and a
+ * row's ground (`rows-ground`, design.css) is under every row only outside
+ * one: its row takes the layout containment instead.
+ */
+const ITEM_STYLE = { contain: "style" };
+const ITEM_ATTRS = { "data-item": "", style: ITEM_STYLE };
 
 /**
  * THE TAIL STAYS MOUNTED.
@@ -139,6 +146,7 @@ export class MountedRows {
       : {
           "data-item": "",
           style: {
+            ...ITEM_STYLE,
             "content-visibility": "hidden",
             "contain-intrinsic-block-size": `${px}px`,
           },
@@ -211,46 +219,6 @@ export class MountedRows {
       ? drawnAt(list, top - listStart, this.#host.rowDraw.renderedRows.length)
       : 0;
   }
-
-  /**
-   * THE GROUND UNDER THE ROWS VIRTUA HAS MOUNTED, over the bones the
-   * transcript lies on (Transcript, `bones-under`): where it is not, the
-   * reader sees bones. From the first row of virtua's range to its last
-   * (`from`, `to`), and from the first of the rows kept mounted at the tail
-   * (`tail`) to the list's end (`end`) and down past it; px from the list's
-   * own top, where the rows are drawn. Under all of them in one piece: a ground of each row's
-   * own covered the edge of the card in the row before it, virtua's items
-   * each being a stacking context (`rows-ground`, design.css).
-   *
-   * Read off the range virtua draws its rows from (`getRange`, our patch),
-   * and again whenever they are drawn again, so no frame has the one without
-   * the other. `getScrollOffset` can't stand in for the range: it is the last
-   * scroll event's, which on iOS comes frames after virtua's write at a
-   * rest, while the rows' offsets are the written ones at once.
-   */
-  readonly ground = $derived.by(() => {
-    const { list } = this.#host.pin;
-    const count = this.#host.rowDraw.renderedRows.length;
-    if (!list || count === 0) {
-      return null;
-    }
-    const foot = (index: number): number =>
-      list.getItemOffset(index) + list.getItemSize(index);
-    const [start, last] = list.getRange();
-    const from = list.getItemOffset(start);
-    const kept = new Set(this.keepMounted);
-    let first = count;
-    while (kept.has(first - 1)) {
-      first -= 1;
-    }
-    const end = foot(count - 1);
-    return {
-      end,
-      from,
-      tail: first < count ? list.getItemOffset(first) : end,
-      to: last < start ? from : foot(last),
-    };
-  });
 
   /**
    * The mounted rows the view does not show, each at virtua's size for it,

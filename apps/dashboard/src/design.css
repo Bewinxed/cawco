@@ -2002,54 +2002,67 @@
   background-origin: content-box;
   background-repeat: repeat-y;
 }
-/* The transcript's listing (Transcript.svelte): the ground under the rows
-   virtua has mounted, from `--ground-from` to `--ground-to` and from
-   `--ground-tail` to the list's end and down over all that follows it,
-   which is a shadow, so it adds nothing to what the scroller scrolls
-   (MountedRows `ground`). It runs to the scroller's edges, past its padding
-   (`--inset`): the bones lie behind the scroller, not in it, so a scrollbar
-   that takes room (a Mac's with a mouse, Linux's, Windows') ends the rows
-   short of the bones' end by its width, and a strip of them stood beside
-   every message. The listing's own pseudo-elements, under its rows:
-   painted in the tiles the rows are painted in, so where iOS has no tile yet
-   there is no ground either and the bones behind show. A box of its own,
-   one flat colour, got a layer of its own, there before the rows were.
-   Its four lengths are inherited: registered not to be, with the
-   pseudo-elements asking for them by `inherit`, WebKit (27.2) never gave
-   them a later change, so the ground stood at its first size and the bones
-   showed through every message after. */
+/* The transcript's listing (Transcript.svelte): the ground the bones behind
+   the scroller (`bones-under`) are covered by. Each item virtua has mounted
+   grounds its own place, and the listing grounds all that follows its end,
+   so a row is covered because it stands there, and where no row is drawn
+   the bones show: nothing reckons where the rows are.
+   - An item's ground is its own pseudo-element, under its row: painted in
+     the row's tiles, so where iOS has no tile yet there is no ground either
+     and the bones behind show. It runs to the scroller's edges, past its
+     padding (`--inset`): the bones lie behind the scroller, not in it, so
+     a scrollbar that takes room (a Mac's with a mouse, Linux's, Windows')
+     left a strip of them beside every message. A pixel past the item's
+     foot, under the row after it: no seam between two rows at a part of a
+     pixel.
+   - Every item's ground is under every row, in the listing's own stacking
+     context: an item is no stacking context of its own (virtua's `contain:
+     layout` is its row's instead, MountedRows `ITEM_ATTRS`), so a ring or a
+     shadow a row draws past its foot is never under the next row's ground.
+   - An item virtua hides as it measures it, or skips while the pane is
+     away (`content-visibility: hidden`), draws no ground: its row is not
+     drawn either.
+   - Past the rows' foot, down over all that follows the list and a bounce
+     beyond: the last item's ground goes on down as a shadow, which adds
+     nothing to what the scroller scrolls. virtua can draw the rows above
+     their place while iOS scrolls (OlderPages `held`), their foot short of
+     the list's end. The listing's end grounds what follows it too, for a
+     list with no row drawn at its end, or none at all. */
 @utility rows-ground {
-  @variant before {
-    content: "";
-    position: absolute;
-    inset-inline: calc(var(--inset) * -1);
-    /* As far up as the rows are drawn, and never moving but with them: a
-       browser counts a box whose edge moves as everything in it shifting. */
-    --ground-top: min(0px, var(--ground-from));
-    top: var(--ground-top);
-    height: calc(var(--ground-end) - var(--ground-top));
-    z-index: -1;
-    background: linear-gradient(var(--ground) 0 0) 0
-      calc(var(--ground-from) - var(--ground-top)) / 100%
-      calc(var(--ground-to) - var(--ground-from)) no-repeat;
-    pointer-events: none;
+  & > div > [data-item] {
+    &::before {
+      content: "";
+      position: absolute;
+      inset-inline: calc(var(--inset) * -1);
+      top: 0;
+      bottom: -1px;
+      z-index: -1;
+      background-color: var(--ground);
+      pointer-events: none;
+    }
+    &:last-child::before {
+      box-shadow: 0 0 0 100vmax var(--ground);
+      clip-path: inset(0 0 -100vmax);
+    }
+    & > :is([data-row], [data-unbuilt]) {
+      contain: layout;
+    }
   }
   @variant after {
     content: "";
     position: absolute;
     inset-inline: calc(var(--inset) * -1);
-    top: var(--ground-tail);
-    height: calc(var(--ground-end) - var(--ground-tail));
+    top: 100%;
+    height: 0;
     z-index: -1;
-    background-color: var(--ground);
     box-shadow: 0 0 0 100vmax var(--ground);
     clip-path: inset(0 0 -100vmax);
     pointer-events: none;
   }
 }
 /* A piece of the transcript that covers the bones by its own ground: that
-   ground on to the scroller's edges, as `rows-ground` runs, under what it
-   holds. */
+   ground on to the scroller's edges, as a row's runs (`rows-ground`), under
+   what it holds. */
 @utility ground-to-edges {
   isolation: isolate;
   @variant before {
