@@ -88,8 +88,11 @@ export const composerBindings = new SvelteMap<string, ComposerBinding>();
 
 /**
  * What a group's composer takes from the binding it is lent, as Composer's
- * props: every one but the group's own (where it stands, its tray, what it
- * is showing).
+ * props, for a story that spreads them: every one but the group's own (where
+ * it stands, its tray, what it is showing). The group's own composer
+ * (DockComposer) passes each by itself: spread, every prop it reads depended
+ * on every one of them, and an ask answered drew the `/` menu's kept rows
+ * again (slash-menu.svelte.ts).
  */
 export const composerOf = (binding: ComposerBinding) => ({
   agentName: binding.agentName,

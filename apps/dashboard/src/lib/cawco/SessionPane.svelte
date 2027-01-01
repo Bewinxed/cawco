@@ -200,11 +200,7 @@
   import FootFade from "./transcript/FootFade.svelte";
   import { takeFirstFoot } from "./transcript/first-measured";
   import { followSends } from "./transcript/follow-sends.svelte";
-  import {
-    askIdOf,
-    type ComposerAsk,
-    type ParkedAsk,
-  } from "./transcript/grown-ask.svelte";
+  import type { ComposerAsk, ParkedAsk } from "./transcript/grown-ask.svelte";
   import { keepDraft } from "./transcript/keep-draft.svelte";
   import { parkedAsks } from "./transcript/present";
   import { speakerName } from "./transcript/speaker";
@@ -1418,9 +1414,15 @@
   );
   // A harness that loads CawCo's plugins lists every one it has; any other
   // takes the rest by name, and before an answer the hub's list stands.
+  const loadsPlugins = $derived(
+    !!session && traitsOf(session.harness).loadsPlugins
+  );
+  // Read of the harness's trait alone: made again on every change of the
+  // session (an ask answered), the list was a new one each time, and the
+  // composer's kept `/` menu wrote every row of it again (slash-menu.svelte.ts).
   const commands = $derived.by(() => {
     const own = sessionsStore.commandsOf(viewId);
-    return session && traitsOf(session.harness).loadsPlugins && own.length > 0
+    return loadsPlugins && own.length > 0
       ? own
       : withFleetCommands(own, fleetCommands(menuProject));
   });
@@ -1913,14 +1915,55 @@
       });
     }
   });
+  /**
+   * Each ask of the run as it was last drawn, by id, with what it was drawn
+   * from: drawn again from the same, it is the same surface, so a press on
+   * one card hands every other card what it holds already (composer-stack
+   * `sameSurface`), and none of them is drawn again.
+   */
+  const drawnAsks = new Map<
+    string,
+    { from: readonly unknown[]; drawn: ComposerAsk | null }
+  >();
   /** Ask `id` of the run, as the composer grows into it; none where it parks none of that id. */
+  // @kept the same inputs give back the same ask, kept with what it was made from
   function drawnAsk(id: string | null): ComposerAsk | null {
     const entry = composerAsks.find((one) => one.id === id);
-    const workedOn = entry && changingStore.of(entry.id);
-    if (entry?.item) {
+    if (!(id && entry)) {
+      return null;
+    }
+    const from = [
+      entry.row,
+      entry.item,
+      entry.from,
+      changingStore.of(entry.id),
+      agentName,
+    ] as const;
+    const kept = drawnAsks.get(id);
+    if (kept?.from.every((one, at) => Object.is(one, from[at]))) {
+      return kept.drawn;
+    }
+    const drawn = drawAsk(entry, from[3]);
+    drawnAsks.set(id, { from, drawn });
+    // Those no longer asked are let go of.
+    if (drawnAsks.size > composerAsks.length + 8) {
+      for (const asked of drawnAsks.keys()) {
+        if (!composerAsks.some((one) => one.id === asked)) {
+          drawnAsks.delete(asked);
+        }
+      }
+    }
+    return drawn;
+  }
+  /** Ask `entry` of the run drawn for the composer. */
+  function drawAsk(
+    entry: ComposerEntry,
+    workedOn: ReturnType<typeof changingStore.of>
+  ): ComposerAsk | null {
+    if (entry.item) {
       return { ...parkedPick(entry.item, entry.from), workedOn };
     }
-    const first = entry?.row;
+    const first = entry.row;
     const askedIn = first?.under?.instanceId ?? "";
     return first
       ? {
@@ -2030,46 +2073,6 @@
       settled = true;
     });
   });
-  /** The asks that come up after the one in front as each is answered (AskRun `after`): none that would come up folded to its bar. */
-  const afterAsks = $derived(
-    run.after.flatMap((id) => {
-      const entry = composerAsks.find((one) => one.id === id);
-      const drawn =
-        entry && !(folds(entry) && (!asksKnown || waitsFolded(entry)))
-          ? drawnAsk(id)
-          : null;
-      return drawn ? [drawn] : [];
-    })
-  );
-  /**
-   * Those of them whose cards are built behind the front, by id: those
-   * there as the page last painted, so no build holds up the frame that
-   * stands a card in front, and the whole run stands built as the person
-   * answers it, each press drawing the next in its own frame.
-   */
-  let builtAfter = $state.raw<ReadonlySet<string>>(new Set());
-  $effect(() => {
-    const ids = afterAsks.map(askIdOf);
-    const built = untrack(() => builtAfter);
-    if (ids.every((id) => built.has(id))) {
-      return;
-    }
-    let build: ReturnType<typeof setTimeout> | undefined;
-    const frame = requestAnimationFrame(() => {
-      build = setTimeout(() => {
-        builtAfter = new Set(ids);
-      });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      clearTimeout(build);
-    };
-  });
-  /** Ask `ask` standing in front, those built of its run's after it behind it. */
-  const withAfter = (ask: ComposerAsk): ComposerAsk => {
-    const behind = afterAsks.filter((one) => builtAfter.has(askIdOf(one)));
-    return behind.length > 0 ? { ...ask, after: behind } : ask;
-  };
   /** The ask the composer grows into: a permission at once, a question or a pick once the page knows what waited on arrival. */
   const composerAsk = $derived.by((): ComposerAsk | null => {
     const entry = composerAsks.find((one) => one.id === run.front);
@@ -2077,7 +2080,7 @@
       return null;
     }
     if (!folds(entry)) {
-      return withAfter(firstAsk);
+      return firstAsk;
     }
     if (!(asksKnown || opening)) {
       return null;
@@ -2090,7 +2093,7 @@
       };
     }
     return asksKnown || broughtNow
-      ? withAfter(firstAsk)
+      ? firstAsk
       : { ...firstAsk, arriving: "stands" };
   });
 

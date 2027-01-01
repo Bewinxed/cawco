@@ -139,7 +139,16 @@ export class DockFoot {
       // reads above them (`footOf`).
       const foot = this.#foot;
       parts.onfoot()?.({
-        move: parts.move,
+        move: () => {
+          // The transcript's rows ride the stack's rise out of the pill and
+          // its fold into it. A change of its height while it stands (the
+          // next ask of a run taking the answered one's place) they take at
+          // once, under the card's outline as it goes: ridden, the list was
+          // scrolled and laid out on every frame of it, 25-30ms a frame at
+          // 4x CPU (Chromium, 1440), under the person's next tap.
+          const move = parts.move();
+          return move && (move.from < 0.5 || move.to < 0.5) ? move : null;
+        },
         stack: foot.standing,
         rows: foot.rows,
         rises: foot.rises,

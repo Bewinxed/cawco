@@ -46,8 +46,6 @@ import type { AskRun } from "./ask-run.svelte";
 
 /** What every ask parked on a composer carries. */
 interface AskCommon {
-  /** The asks of its run that come up after it as each is answered (AskRun `after`), in that order, their cards built behind this one's so each stands in the press's own frame. */
-  after?: readonly ComposerAsk[];
   /**
    * It waited before the person came to its conversation. `folds` on a
    * screen that folds what waited (a phone's): it stands as its bar, folded

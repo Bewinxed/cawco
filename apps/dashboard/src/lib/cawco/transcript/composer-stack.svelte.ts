@@ -86,8 +86,6 @@ interface SurfaceCommon {
 /** An ask parked on the conversation: a permission, a question, a pick. */
 export interface AskSurface extends SurfaceCommon {
   ask: ComposerAsk;
-  /** One of its run after the ask in front (grown-ask `ComposerAsk.after`): kept built and measured in the pill, out of the order, until the press that answers the one before it stands it in front. */
-  behind?: boolean;
   /** Its row of drawings as it first stands (grown-ask `askDrawsOf`), told the same way. */
   draws: RowDrawn | null;
   kind: "ask";
@@ -176,9 +174,8 @@ type BarredSurface = AskSurface | NoteSurface;
 const bars = (surface: StackSurface): surface is BarredSurface =>
   surface.kind === "ask" || surface.kind === "note";
 
-/** It waits in the pill, kept built and out of the order: folded to its bar, or one of its run behind the ask in front. */
-const aside = (surface: StackSurface): boolean =>
-  !!surface.folded || (surface.kind === "ask" && !!surface.behind);
+/** It waits in the pill, kept built and out of the order: folded to its bar. */
+const aside = (surface: StackSurface): boolean => !!surface.folded;
 
 /** A kind the person opens from the tray row: it takes the pile's front, the rest waiting in the pill. */
 const opens = (kind: StackSurface["kind"]): kind is StackLayer["kind"] =>
@@ -814,7 +811,7 @@ export class StackEntry {
     }
   }
 
-  /** It waits in the pill, kept built: folded to its bar, or behind the ask in front (`aside`). */
+  /** It waits in the pill, kept built: folded to its bar (`aside`). */
   get folded(): boolean {
     return aside(this.surface);
   }
@@ -1264,14 +1261,10 @@ export class StackPile {
    */
   take(surfaces: readonly StackSurface[]): void {
     const keys = new Set(surfaces.map((surface) => surface.id));
-    // An ask comes up: one new, or one of its run brought out from behind.
-    const arrives = surfaces.some((surface) => {
-      if (surface.kind !== "ask" || surface.behind) {
-        return false;
-      }
-      const card = this.cards.get(surface.id);
-      return !card || (card.surface.kind === "ask" && !!card.surface.behind);
-    });
+    // An ask comes up.
+    const arrives = surfaces.some(
+      (surface) => surface.kind === "ask" && !this.cards.has(surface.id)
+    );
     const raised = surfaces.some(
       (surface) =>
         bars(surface) &&

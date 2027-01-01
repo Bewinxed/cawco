@@ -22,7 +22,7 @@
   import Composer from "../transcript/Composer.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
   import type { StackRow } from "../transcript/composer-stack.svelte";
-  import { type ComposerBinding, composerOf } from "./composer-dock.svelte";
+  import type { ComposerBinding } from "./composer-dock.svelte";
   import DockBox from "./DockBox.svelte";
 
   const {
@@ -58,7 +58,27 @@
   <RegionBoundary face="composer" part="composer">
     <Composer
       fleet={composerFleet}
-      {...composerOf(lent)}
+      agentName={lent.agentName}
+      ask={lent.ask}
+      busy={lent.busy}
+      commands={lent.commands}
+      draft={lent.draft}
+      faultAgain={lent.faultAgain}
+      find={lent.find}
+      mentionsFrom={lent.mentionsFrom}
+      onfoot={lent.onfoot}
+      onmenu={lent.onmenu}
+      onstop={lent.onstop}
+      onsubmit={lent.onsubmit}
+      paneVisible={lent.paneVisible}
+      note={lent.note}
+      placeholder={lent.placeholder}
+      planRing={lent.planRing}
+      recallOf={lent.recallOf}
+      sendAgain={lent.sendAgain}
+      sendError={lent.sendError}
+      sending={lent.sending}
+      suggest={lent.suggest}
       {held}
       {landing}
       {stackSwipe}

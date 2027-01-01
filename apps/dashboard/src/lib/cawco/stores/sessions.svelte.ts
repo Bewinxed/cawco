@@ -84,6 +84,10 @@ export interface PendingPermission {
   toolUseId?: string;
 }
 
+/** Each session's `/` commands as a list, by the state the hub sent them in (`commandsOf`). */
+const commandLists = new WeakMap<CommandState, AvailableCommand[]>();
+const NO_COMMANDS: AvailableCommand[] = [];
+
 /** Whether an ask is its parent agent's to answer rather than the person's. */
 export const routedOf = (
   frame: FrameOf<"permission_request">
@@ -664,7 +668,19 @@ export const sessionsStore = {
   /** What a session offers behind `/`, grouped the way the palette lists it. */
   commandsOf: (instanceId: string): AvailableCommand[] => {
     const target = sessionsState.sessions[instanceId];
-    return target ? availableCommands(target.commands) : [];
+    if (!target) {
+      return NO_COMMANDS;
+    }
+    // One list per state the hub sent: a session changed in anything else
+    // (an ask answered) hands the same list, so nothing built from it (the
+    // composer's kept `/` menu) is written again.
+    const { commands } = target;
+    let listed = commandLists.get(commands);
+    if (!listed) {
+      listed = availableCommands(commands);
+      commandLists.set(commands, listed);
+    }
+    return listed;
   },
 };
 

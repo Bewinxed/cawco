@@ -172,6 +172,27 @@
   syntax: "*";
   inherits: false;
 }
+/* What an ask's answer needs and what of what is read always shows
+   (ask-needs.svelte.ts), said on its card and read there alone (theme.css
+   `--spacing-ask-room*`): inherited, each new card's measure restyled every
+   element it holds, 450 of a permission at 390 wide, 34-51ms at 4x CPU, in
+   the frame after the press that stood it in front. */
+/* What covers a conversation's scroller's foot (`scroll-foot-cover`), said
+   on the scroller and read there alone: inherited, each change of the room
+   the transcript keeps for the composer's stack restyled every row it holds
+   (458 elements at 390 wide, 34ms at 4x CPU, after each answer of a run). */
+@property --foot-cover {
+  syntax: "*";
+  inherits: false;
+}
+@property --ask-answer {
+  syntax: "*";
+  inherits: false;
+}
+@property --ask-read {
+  syntax: "*";
+  inherits: false;
+}
 
 /* A card's place in its pile's order (`--stack-z`) and how far a card
    behind is narrowed (`--stack-narrowed`), said on the card's own box and
