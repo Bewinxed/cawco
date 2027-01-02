@@ -510,7 +510,7 @@
    * at its new stop from the start, and the ride is drawn over that.
    */
   function placeOnAsk(sheet: HTMLElement): void {
-    const from = getComputedStyle(sheet).transform;
+    const from = getComputedStyle(sheet).translate;
     const clipFrom = host ? getComputedStyle(host).clipPath : "none";
     const keys = composerNode ? softKeyboard.clockOf(composerNode) : undefined;
     const clock = keys ?? stackClock();
@@ -530,7 +530,7 @@
     };
     // CSS can't: it goes on from where it is drawn, on the start and the length of the card's own move.
     const run = sheet.animate(
-      { transform: [from, sheet.style.transform] },
+      { translate: [from, sheet.style.translate] },
       timing
     );
     // CSS can't: it cuts the page where the sheet stands, on the sheet's own clock.

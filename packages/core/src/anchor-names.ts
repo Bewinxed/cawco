@@ -121,6 +121,21 @@ function ownNamesOf(el: Anchorable): string[] {
   return own === "" || own === "none" ? [] : own.split(NAME_LIST);
 }
 
+/**
+ * Whether a box stands on an element inside `root` now. WebKit plays no
+ * transform of an element that holds an anchor on the compositor
+ * (KeyframeEffect `computeAnimationIsAcceleratedAndAffectsAnchorGeometry`),
+ * so what moves `root` moves it by script meanwhile.
+ */
+export function anchorsIn(root: Element): boolean {
+  for (const el of held.keys()) {
+    if (root.contains(el)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** The box named `name` stands on `el`. */
 export function nameOn(el: Anchorable, name: string): void {
   let hold = held.get(el);

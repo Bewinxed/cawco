@@ -135,6 +135,7 @@
     const edge = side;
     const grabbed = handle;
     const heights = stops;
+    const follows = ondrawn;
     return untrack(() =>
       dragToDismiss({
         dismiss,
@@ -143,7 +144,7 @@
         handle: grabbed,
         scrolls: edge === "top" || edge === "bottom",
         slides: {
-          drawn: (at) => ondrawn?.(at),
+          drawn: follows,
           stood: () => {
             if (open) {
               stood = true;

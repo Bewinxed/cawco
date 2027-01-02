@@ -31,13 +31,33 @@
  * drawer's curve, and out over --duration-base on CSS's accelerating curve,
  * which gathers speed to the edge, so the whole of its time is seen (curves
  * `easeIn`); or on the spring at the speed it had when it is turned round on
- * its way. It is stood off its edge in the change that opens it, before it
- * is painted, and its first frame, the one that styles, lays out and paints
- * all it holds, draws it there. The next reads its size and takes its first
- * step. Read before that first frame, its size was short of what only a
- * layout tells (a dialog's header, 30px), and so much of it stood on the
- * screen before it moved. It moves on the frames it is drawn in
- * (motion/settle), so a slow first frame spends none of its way.
+ * its way.
+ *
+ * Every way it goes once no finger holds it (after a finger, opened, closed,
+ * turned round) is one run on the compositor: its `translate` and its scrim's
+ * `opacity` as keyframes of the spring's or the curve's path, `linear`
+ * between them (WebKit 27.3 runs `linear()` easing on the main thread alone),
+ * on one clock. So a page that stalls on its way stalls none of it. A run a
+ * finger lets go of sets out in the frame on screen, at the finger's speed. A
+ * run a press starts is held at its start through the frame that lays it out
+ * and set going once that frame is sent: that first frame styles, lays out
+ * and paints what it opened, and Safari on an iPhone starts a clock set
+ * before it some 60ms ahead of the first frame it shows, a sheet's 200ms exit
+ * first seen six sevenths of the way out (27.2 Simulator, 2026-12-17). Its
+ * way off the screen and on from it is a share of its own size (`100%`), so
+ * nothing is read off the page to set it going: read before that first
+ * layout, a dialog's size was short of its header (30px), and read in the
+ * press, a close styled what the same press had put in the page (ui/top-layer
+ * `data-to-show`) before its own show styled it again, 771 elements where 461
+ * do (New Session opened from the phone's sidebar, Chromium). What follows
+ * the surface by script (`drawn`) reads the run's clock each frame. Two
+ * surfaces are drawn by script each frame, from where they stand, as far in
+ * a step as two 60Hz frames take, so a long task holds them and they go on
+ * after it: one with a rider, so the shape it is cut to never parts from it,
+ * and one a kit layer stands on something inside as the run sets out
+ * (core `anchorsIn`), since WebKit plays that one on its main thread, where
+ * a stall skipped it to its end. A finger that lands on a run stops it where
+ * the next frame has it.
  *
  * Leaving, it and its scrim hold an animation that draws nothing, since
  * bits-ui takes them off the page when they have none. Off the screen, it is
@@ -76,6 +96,7 @@
  * a scroller inside that stands at its end gives the surface the pull it has
  * no room for, and keeps every other: its own `touch-action` stays the
  * browser's, and the pull is held from the browser as the finger makes it.
+ * A surface with a handle holds none: no scroller lies under the handle.
  *
  * A mouse is left alone: it has the close button and Escape, and dragging a
  * link is the browser's. A sheet with stops moves by its handle under a
@@ -93,15 +114,24 @@
  * `data-in-hand`: a layer anchored in it stands unseen meanwhile, since
  * Safari stands it where its anchor is laid out (design.css).
  */
+
+import { anchorsIn } from "@cawco/core/anchor-names";
 import { flushSync } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { banded, unbanded } from "./carried";
 import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
 import { roomToward, scrollersUnder } from "./scrollers";
-import { Settle } from "./settle";
 import { speakFor } from "./side-drag";
-import { eased, goesOn, integrate, Release, type Sample } from "./spring";
+import {
+  eased,
+  goesOn,
+  integrate,
+  Release,
+  type Sample,
+  sampleAt,
+  spring,
+} from "./spring";
 
 /** The edge a surface came in from, and leaves through. */
 export type Edge = "left" | "right" | "top" | "bottom";
@@ -171,6 +201,10 @@ export interface DragToDismiss {
   slides?: Slides;
 }
 
+/** A 60Hz frame, ms: how often the page makes one. */
+const FRAME = 1000 / 60;
+/** How many of a run's first steps drawn by script go as far as one frame at most. */
+const SETS_OUT = 2;
 /** Travel before a touch is anything at all. */
 const SLOP = 10;
 /** The same for a mouse on a part that sizes the surface, whose button says it holds it. */
@@ -263,21 +297,64 @@ const cameIn = (node: HTMLElement): void => {
 };
 
 /**
- * The surfaces on their way out: closed by their owner and moving off the
- * screen, until they land there, are turned back or leave the page. Each of
- * their steps is drawn by a frame of the page's own (motion/settle), so a
- * long task meanwhile holds them where they stand.
+ * The surfaces closed by their owner whose way off the screen is still to
+ * reach the compositor: from the close until the task after the frame that
+ * starts their run, or, drawn by script (`stepped`), until they land; or
+ * until they are turned back or leave the page.
  */
 const goingOut = new SvelteSet<HTMLElement>();
 
 /**
- * Whether a surface is on its way out now. Read in an effect, it is heard
- * as the last one lands: the work a press sets going behind a sheet it
- * closes (a conversation's pane built, PaneHost) waits for it, so the
- * sheet slides off over what the press drew instead of standing over it
- * for as long as that work runs.
+ * Whether a surface's way out is still to reach the compositor. Read in an
+ * effect, it is heard as the last one gets there: the work a press sets
+ * going behind a sheet it closes (a conversation's pane built, PaneHost)
+ * waits for it, so the sheet slides off over what the press drew instead of
+ * standing over it for as long as that work runs. Begun in the frame that
+ * starts the run, that work held the run at its start.
  */
 export const surfaceLeaving = (): boolean => goingOut.size > 0;
+
+/**
+ * A place along a surface's axis toward its edge: `px`, and `share` of its
+ * own size, which the compositor reads off its box as it plays a run, so a
+ * way to or from off the screen is set going with nothing read off the page.
+ */
+interface Along {
+  px: number;
+  share: number;
+}
+/** Off its edge, whatever its size. */
+const OFF: Along = { px: 0, share: 1 };
+const inPx = (px: number): Along => ({ px, share: 0 });
+/** `to` as a CSS length, `sign` the way toward its edge. */
+const lengthOf = ({ px, share }: Along, sign: number): string => {
+  if (share === 0) {
+    return `${sign * px}px`;
+  }
+  if (px === 0) {
+    return `${sign * share * 100}%`;
+  }
+  return `calc(${sign * share * 100}% + ${sign * px}px)`;
+};
+
+/**
+ * A surface's way anywhere no finger holds it: at `x` along `path` it stands
+ * at `to` and `x` times `span`, on `clock`; `runs` draw it and its scrim on
+ * the compositor. `follow` is the frame that draws it, or what follows it,
+ * by script.
+ */
+interface Run {
+  /** Stops what is still to come of it: its setting out, or its landing told. */
+  cancel: () => void;
+  clock: Animation;
+  follow: number;
+  path: Sample[];
+  runs: Animation[];
+  span: Along;
+  /** Drawn by script each frame, as far along as it has played: where its surface holds an anchor, or a rider is drawn with it. */
+  stepped: { last: number; played: number; steps: number } | null;
+  to: Along;
+}
 
 /** Runs `then` once no surface is on its way in: now, where none is. */
 const onceStill = (then: () => void): void => {
@@ -359,14 +436,13 @@ export function dragToDismiss({
 }: DragToDismiss) {
   const { horizontal, sign } = axisOf(edge);
   const stops = slides?.stops;
-  /** Off its edge, whatever its size. */
-  const away = horizontal
-    ? `translate3d(${sign * 100}%, 0, 0)`
-    : `translate3d(0, ${sign * 100}%, 0)`;
-  const place = (at: number) =>
-    horizontal
-      ? `translate3d(${sign * at}px, 0, 0)`
-      : `translate3d(0, ${sign * at}px, 0)`;
+  /** Its `translate` at `to`. */
+  const shift = (to: Along): string => {
+    const length = lengthOf(to, sign);
+    return horizontal ? `${length} 0px` : `0px ${length}`;
+  };
+  /** A drag may start on a scroller inside it: it has one, and no handle, which never lies over one. */
+  const onLists = scrolls && handle === undefined;
 
   return (node: HTMLElement) => {
     if (handle === undefined) {
@@ -382,7 +458,7 @@ export function dragToDismiss({
     let at = 0;
     /** It stands off its edge, unmeasured: `at` says nothing yet. */
     let off = false;
-    /** Its transform, and its scrim's opacity, are written inline. */
+    /** Its translate, and its scrim's opacity, are written inline. */
     let written = slides !== undefined;
     /** Where it rests, or is going. */
     let heading: Place = "home";
@@ -391,6 +467,8 @@ export function dragToDismiss({
     /** The hand's place, before the rubber band. */
     let pulled = 0;
     let size = 0;
+    /** `size` was read since it last came on the screen. */
+    let measured = false;
     /** The whole way out, which the thresholds and the fade read: the surface's size, or its rider's reach. */
     let way = 0;
     let rider: Rider | null = null;
@@ -401,9 +479,10 @@ export function dragToDismiss({
     /** The height the hand has given it since, px; none until it gives one. */
     let given: number | null = null;
     const hand = new Release();
-    /** Where the run ends. */
-    let target = 0;
-    const run = new Settle((x) => stand(target + x));
+    /** Its way anywhere no finger holds it. */
+    let motion: Run | null = null;
+    /** Where a finger stopped its run: the speed it had, px/ms, and where it was going, for when that finger lets it go on. */
+    let stopped: { to: Along; v: number } | null = null;
     /** Its stylesheet's own motion a finger stopped as it landed, until it lifts or takes the surface. */
     let paused: Animation[] = [];
     /** The landing stopped it on its way. */
@@ -416,8 +495,6 @@ export function dragToDismiss({
     let moved = false;
     /** A drag just ended: the click it would end in is not a tap. */
     let dragged = false;
-    /** The frame its way in or out starts in. */
-    let setsOut = 0;
     /** What is kept on the page while it leaves: it and its scrim (`OUTGOING`). */
     let outgoing: HTMLElement[] = [];
 
@@ -433,11 +510,29 @@ export function dragToDismiss({
     const measure = () => {
       size =
         stops?.room() ?? (horizontal ? node.offsetWidth : node.offsetHeight);
+      measured = true;
       way = rider?.reach ?? size;
       if (off) {
         off = false;
         at = size;
       }
+    };
+    /** `to` in px, its size read if it must be. */
+    const pxOf = ({ px, share }: Along): number => {
+      if (share !== 0 && !measured) {
+        measure();
+      }
+      return px + share * size;
+    };
+    /** How much of its whole way out `to` is. */
+    const goneAt = (to: Along): number => {
+      if (to.px === 0) {
+        return to.share;
+      }
+      if (!measured) {
+        measure();
+      }
+      return to.share + to.px / way;
     };
     /** The places it may rest, nearest its highest first. */
     const rests = (): number[] =>
@@ -467,7 +562,7 @@ export function dragToDismiss({
       // it is never drawn there.
       at = horizontal ? Math.max(0, to) : to;
       written = true;
-      node.style.transform = place(at);
+      node.style.translate = shift(inPx(at));
       cover(1 - at / way);
       rider?.stand(at);
       slides?.drawn?.(at);
@@ -480,7 +575,7 @@ export function dragToDismiss({
       at = 0;
       written = slides !== undefined;
       inHandIs(false);
-      node.style.transform = "";
+      node.style.translate = "";
       node.style.visibility = "";
       rider?.rest();
       const scrim = fade?.();
@@ -518,7 +613,7 @@ export function dragToDismiss({
     /** How far it goes to be off the screen, px, from its rest. */
     const edgeward = () => {
       if (slides) {
-        return size;
+        return pxOf(OFF);
       }
       const box = node.getBoundingClientRect();
       const left = {
@@ -530,19 +625,240 @@ export function dragToDismiss({
       return left[edge] + at;
     };
 
-    /** `since`: when its start was drawn, where it has been (motion/settle `play`). */
-    const go = (to: Place, end: number, path: Sample[], since?: number) => {
-      heading = to;
-      target = end;
-      run.play(path, { landed, since });
+    const alongAt = (run: Run, x: number): Along => ({
+      px: run.to.px + x * run.span.px,
+      share: run.to.share + x * run.span.share,
+    });
+    /** Where `run` is `ms` after it set out, and its speed there, px/ms. */
+    const runAt = (run: Run, ms: number) => {
+      const { x, v } = sampleAt(run.path, Math.max(0, ms) / 1000);
+      return { to: alongAt(run, x), v: (v * pxOf(run.span)) / 1000 };
     };
-    /** To its rest, at `v` px/ms. */
-    const goHome = (v: number) => {
+    /**
+     * Where `run` is in the page's next frame. What is written now reaches
+     * the screen in that frame, and the compositor draws the run on until
+     * then: stopped at its clock's time, the last frame the page made, a
+     * sheet a finger caught stepped back under it by as far as it had gone
+     * since, 17 to 75px on its way in (Chromium at 390).
+     */
+    const runNext = (run: Run) => {
+      if (run.stepped) {
+        return runAt(run, run.stepped.played);
+      }
+      const { startTime } = run.clock;
+      if (startTime === null) {
+        return runAt(run, Number(run.clock.currentTime ?? 0));
+      }
+      const next = Math.max(
+        performance.now(),
+        Number(document.timeline.currentTime ?? 0) + FRAME
+      );
+      return runAt(run, next - Number(startTime));
+    };
+    /** `run` is over: nothing of it runs on. */
+    const end = (run: Run) => {
+      run.cancel();
+      cancelAnimationFrame(run.follow);
+      run.clock.cancel();
+      for (const one of run.runs) {
+        one.cancel();
+      }
+      if (motion === run) {
+        motion = null;
+      }
+    };
+    /** Stops its run where the next frame has it, drawn there; answers the speed it had, px/ms. */
+    const halt = (): number => {
+      const run = motion;
+      if (!run) {
+        return 0;
+      }
+      const { to, v } = runNext(run);
+      const px = pxOf(to);
+      end(run);
+      off = false;
+      stand(px);
+      return v;
+    };
+    /** A finger stopped it: it stands where it is drawn, and may go on. */
+    const hold = () => {
+      const run = motion;
+      if (run) {
+        stopped = { v: halt(), to: run.to };
+      }
+    };
+    /** Something else moves it from where it is drawn; answers the speed it had there, px/ms. */
+    const drop = (): number => {
+      const v = motion ? halt() : (stopped?.v ?? 0);
+      stopped = null;
+      return v;
+    };
+    /** The speed it has now, px/ms, or had where a finger stopped it. */
+    const speed = (): number =>
+      motion ? runNext(motion).v : (stopped?.v ?? 0);
+
+    /**
+     * `run` drawn here, each frame: where a long task holds it, it goes on
+     * from there, as far in a step as two 60Hz frames take, the first as far
+     * as one, so a slow first frame spends none of its way. Then `land`.
+     */
+    const stepOn = (
+      run: Run,
+      stepped: NonNullable<Run["stepped"]>,
+      land: () => void
+    ) => {
+      const ms = Number(run.clock.effect?.getTiming().duration ?? 0);
+      const step = (time: number) => {
+        const most = stepped.steps < SETS_OUT ? FRAME : 2 * FRAME;
+        stepped.played = Math.min(
+          ms,
+          stepped.played + Math.min(most, Math.max(0, time - stepped.last))
+        );
+        stepped.steps += 1;
+        stepped.last = time;
+        stand(pxOf(runAt(run, stepped.played).to));
+        if (stepped.played < ms) {
+          run.follow = requestAnimationFrame(step);
+          return;
+        }
+        // A task queued in a frame's callbacks runs once that frame has
+        // been drawn and sent: what a landing sets going (a sheet taken off
+        // the page, the page restyled) is in the frames after it.
+        const told = setTimeout(land, 0);
+        run.cancel = () => clearTimeout(told);
+      };
+      stand(pxOf(runAt(run, 0).to));
+      run.follow = requestAnimationFrame(step);
+    };
+
+    /**
+     * `run` handed to the compositor: it and its scrim, from the frame on
+     * screen, or `held` at its start through the frame that lays it out.
+     * That frame draws its start; a task queued in its callbacks runs once
+     * it has been drawn and sent, and sets the run going there, for the next
+     * frame to hand to the compositor. Set going in the next frame's own
+     * callbacks, WebKit handed it over an update later still, and a long
+     * task in that time played none of it: the sheet stood, then stood at
+     * its end (Linux WebKit, a 400ms task 50ms in).
+     */
+    const composite = (run: Run, held: boolean) => {
+      const { clock } = run;
+      const scrim = fade?.();
+      const shows = (x: number) => ({
+        opacity: String(Math.min(1, Math.max(0, 1 - goneAt(alongAt(run, x))))),
+      });
+      run.runs = spring(run.path, [
+        { el: node, frame: (x) => ({ translate: shift(alongAt(run, x)) }) },
+        ...(scrim ? [{ el: scrim, frame: shows }] : []),
+      ]);
+      written = true;
+      clock.play();
+      if (!held) {
+        clock.startTime = document.timeline.currentTime;
+        return;
+      }
+      for (const one of [clock, ...run.runs]) {
+        pause(one, 0);
+      }
+      const laid = requestAnimationFrame(() => {
+        const going = setTimeout(() => {
+          const now = performance.now();
+          for (const one of [clock, ...run.runs]) {
+            one.startTime = now;
+          }
+          // Its way out is the compositor's once the frame that starts it
+          // is sent: the work behind it may run from then.
+          const starts = requestAnimationFrame(() => {
+            const sent = setTimeout(() => goingOut.delete(node), 0);
+            run.cancel = () => clearTimeout(sent);
+          });
+          run.cancel = () => cancelAnimationFrame(starts);
+        }, 0);
+        run.cancel = () => clearTimeout(going);
+      });
+      run.cancel = () => cancelAnimationFrame(laid);
+    };
+
+    /**
+     * Along `path` to `to`, `x` times `span` from it at each point: from the
+     * frame on screen (a finger let it go), or `held` at its start through
+     * the frame that lays it out and set going once that frame is sent (a
+     * press moved it). Then `landed`.
+     */
+    const play = (path: Sample[], to: Along, span: Along, held: boolean) => {
+      if (motion) {
+        end(motion);
+      }
+      stopped = null;
+      // biome-ignore lint/style/useAtIndex: a path is never empty; .at(-1) would widen it to undefined
+      const last = path[path.length - 1];
+      const run: Run = {
+        cancel: () => undefined,
+        clock: new Animation(
+          new KeyframeEffect(null, null, { duration: last.t * 1000 }),
+          document.timeline
+        ),
+        follow: 0,
+        path,
+        runs: [],
+        span,
+        stepped:
+          rider !== null || anchorsIn(node)
+            ? {
+                last: Number(document.timeline.currentTime ?? 0),
+                played: 0,
+                steps: 0,
+              }
+            : null,
+        to,
+      };
+      motion = run;
+      const there = alongAt(run, last.x);
+      const land = () => {
+        end(run);
+        if (there.share === 0) {
+          stand(there.px);
+        }
+        landed();
+      };
+      if (run.stepped) {
+        stepOn(run, run.stepped, land);
+        return;
+      }
+      composite(run, held);
+      const drawn = slides?.drawn;
+      if (drawn) {
+        const draws = () => {
+          if (motion === run) {
+            drawn(pxOf(runAt(run, Number(run.clock.currentTime ?? 0)).to));
+            run.follow = requestAnimationFrame(draws);
+          }
+        };
+        draws();
+      }
+      run.clock.finished.then(
+        () => {
+          if (motion === run) {
+            land();
+          }
+        },
+        () => {
+          // Cancelled: something else moves it from where it is drawn.
+        }
+      );
+    };
+    /** Along `path` to `place` px, which is where it `goes`; `held` as {@link play}'s. */
+    const go = (goes: Place, place: number, path: Sample[], held = false) => {
+      heading = goes;
+      play(path, inPx(place), inPx(1), held);
+    };
+    /** To its rest, at `v` px/ms; `held` as {@link play}'s. */
+    const goHome = (v: number, held = false) => {
       const to = home();
-      go("home", to, integrate(at - to, v * 1000));
+      go("home", to, integrate(at - to, v * 1000), held);
     };
-    /** Off the screen, or folded to its rider's rest, at `v` px/ms: cut where it is there. `since` as {@link go}'s. */
-    const goOut = (v: number, since?: number) => {
+    /** Off the screen, or folded to its rider's rest, at `v` px/ms: cut where it is there. `held` as {@link play}'s. */
+    const goOut = (v: number, held = false) => {
       const gone = rider ? way - LANDED : edgeward();
       const aim = rider ? way : gone * AIM;
       const whole = integrate(at - aim, Math.max(v, 0) * 1000);
@@ -551,8 +867,17 @@ export function dragToDismiss({
         "away",
         aim,
         cut < 0 ? whole : whole.slice(0, Math.max(cut, 1) + 1),
-        since
+        held
       );
+    };
+    /** Lets it go on from where a finger stopped it, at the speed it had. */
+    const resume = () => {
+      if (stopped === null) {
+        return;
+      }
+      const { v, to } = stopped;
+      const there = pxOf(to);
+      play(integrate(at - there, v * 1000), inPx(there), inPx(1), false);
     };
 
     /** The run is over. */
@@ -594,8 +919,10 @@ export function dragToDismiss({
     const offScreen = () => {
       phase = "gone";
       off = true;
+      // Its size is read anew as it next comes in.
+      measured = false;
       inHandIs(false);
-      node.style.transform = away;
+      node.style.translate = shift(OFF);
       cover(0);
     };
     /** Closed and off the screen: nothing keeps it on the page. */
@@ -603,20 +930,11 @@ export function dragToDismiss({
       offScreen();
       letGo();
     };
-    /**
-     * Closed by its owner: it goes from where it is drawn, its size read in
-     * the frame that draws its first step. Read as it closed, it styled what
-     * the same press had just put in the page and not yet shown (ui/top-layer
-     * `data-to-show`), which its own show styled again: New Session opened
-     * from the phone's sidebar restyled 771 elements in the press, not 461
-     * (Chromium).
-     */
+    /** Closed by its owner: it goes from where it is drawn. */
     const leave = () => {
-      cancelAnimationFrame(setsOut);
       cameIn(node);
       paused = [];
-      const v = run.speed();
-      run.drop();
+      const v = drop();
       if (!(motionOk.current || off)) {
         // It fades where it stands, by its stylesheet.
         phase = "gone";
@@ -639,48 +957,50 @@ export function dragToDismiss({
         el.setAttribute(OUTGOING, "");
       }
       goingOut.add(node);
-      // The frame on screen is its start.
-      const since = Number(document.timeline.currentTime ?? performance.now());
-      setsOut = requestAnimationFrame(() => {
-        measure();
-        if (v === 0) {
-          const to = edgeward();
-          go("away", to, eased(at - to, dur("--duration-base"), easeIn), since);
-        } else {
-          goOut(v, since);
-        }
-      });
+      if (v === 0) {
+        heading = "away";
+        play(
+          eased(1, dur("--duration-base"), easeIn),
+          OFF,
+          { px: at, share: -1 },
+          true
+        );
+      } else {
+        goOut(v, true);
+      }
     };
     /** Opened by its owner: it comes in from where it is drawn. */
     const come = () => {
-      cancelAnimationFrame(setsOut);
       letGo();
       phase = "idle";
       heading = "home";
       if (still() || slides?.stands?.()) {
         off = false;
+        drop();
         measure();
-        run.drop();
         stand(home());
         rest();
         return;
       }
       comingIn.add(node);
       if (!off) {
+        const v = drop();
         measure();
-        goHome(run.speed());
+        goHome(v, true);
         return;
       }
-      node.style.transform = away;
-      cover(0);
-      // The frame that lays it out and paints it, off its edge.
-      setsOut = requestAnimationFrame((drawn) => {
-        setsOut = requestAnimationFrame(() => {
-          measure();
-          const to = home();
-          go("home", to, eased(at - to, dur("--duration-slow")), drawn);
-        });
-      });
+      if (stops) {
+        // Its size is its owner's to say: nothing is read off the page.
+        measure();
+      }
+      off = false;
+      const to = home();
+      play(
+        eased(1, dur("--duration-slow")),
+        inPx(to),
+        { px: -to, share: 1 },
+        true
+      );
     };
 
     /**
@@ -794,7 +1114,7 @@ export function dragToDismiss({
         animation.play();
       }
       paused = [];
-      run.resume();
+      resume();
     };
 
     /** A finger on a list inside: only a pull the list has no room for is the surface's. */
@@ -840,10 +1160,10 @@ export function dragToDismiss({
       // What was moving stands still under the finger, as it does under one
       // that lands on a scroll.
       paused = entrance().filter(({ playState }) => playState === "running");
-      caught = run.running || paused.length > 0;
+      caught = motion !== null || paused.length > 0;
       takes = startsOn(event.target);
       pullOnly = false;
-      if (takes && scrolls && !caught) {
+      if (takes && onLists && !caught) {
         scrollsUnder(event.target);
       }
       if (!(takes || caught)) {
@@ -852,7 +1172,7 @@ export function dragToDismiss({
       phase = "armed";
       follow();
       cameIn(node);
-      run.hold();
+      hold();
       for (const animation of paused) {
         pause(animation, animation.currentTime);
       }
@@ -905,7 +1225,6 @@ export function dragToDismiss({
 
     /** The surface is the finger's, from where it is drawn. */
     const take = () => {
-      cancelAnimationFrame(setsOut);
       phase = "dragging";
       holds?.(true);
       if (paused.length > 0) {
@@ -916,7 +1235,7 @@ export function dragToDismiss({
         }
         paused = [];
       }
-      run.drop();
+      drop();
       rider = rides?.() ?? null;
       given = null;
       tall = sizing ? (sizes?.height() ?? 0) : 0;
@@ -1065,10 +1384,10 @@ export function dragToDismiss({
         closed() &&
         phase !== "gone" &&
         heading === "home" &&
-        run.speed() !== 0
+        speed() !== 0
       ) {
         phase = "gone";
-        run.drop();
+        drop();
         inHandIs(false);
       }
     };
@@ -1088,25 +1407,24 @@ export function dragToDismiss({
       if (phase !== "idle" || off || closed()) {
         return;
       }
+      const v = drop();
       measure();
       if (cut || still()) {
-        run.drop();
         heading = "home";
         stand(home());
         rest();
         return;
       }
-      const v = run.speed();
       const to = home();
       if (v === 0) {
-        go("home", to, eased(at - to, dur("--duration-slow")));
+        go("home", to, eased(at - to, dur("--duration-slow")), true);
       } else {
-        goHome(v);
+        goHome(v, true);
       }
     }
 
     const grip: Grip = {
-      away: () => closed() || at > home(),
+      away: () => closed() || motion !== null || at > home(),
       draw(to) {
         // Taken off the page under the finger, it is nobody's.
         if (phase === "dragging") {
@@ -1152,7 +1470,7 @@ export function dragToDismiss({
       capture: true,
       passive: true,
     });
-    if (scrolls) {
+    if (onLists) {
       // WebKit honours a listener that holds a scroll only where it stood before the finger landed.
       node.addEventListener("touchmove", onTouch, { passive: false });
     }
@@ -1163,9 +1481,10 @@ export function dragToDismiss({
       }
       phase = "gone";
       grips.delete(node);
-      cancelAnimationFrame(setsOut);
       cameIn(node);
-      run.drop();
+      if (motion) {
+        end(motion);
+      }
       letGo();
       node.removeEventListener("pointerdown", onDown);
       unfollow();
