@@ -613,7 +613,9 @@
               : undefined}
             style:--pager-width={pager ? stripAt(1) : undefined}
             inert={shown && !isActive && paneId !== outgoing}
-            style:--from={gliding?.id === paneId ? gliding.from : undefined}
+            style:--arrive-side={gliding?.id === paneId
+              ? gliding.from
+              : undefined}
             {@attach slot(() => ({
               id: paneId,
               front: {

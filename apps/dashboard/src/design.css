@@ -113,6 +113,14 @@
   syntax: "*";
   inherits: false;
 }
+/* The side a view glides in from (`travels-from-side`), 1 or -1, said on
+   the view itself: never inherited, so gliding restyles the view's own box
+   and nothing it holds. */
+@property --arrive-side {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
 @property --arrive-fade {
   syntax: "<number>";
   inherits: false;
@@ -2245,10 +2253,10 @@
   }
 }
 /* A view gliding in from the side of what was picked (a conversation from
-   its tab's, a setup from its tile's), by `--from`, 1 or -1: ten steps,
-   from 0.4. */
+   its tab's, a setup from its tile's), by `--arrive-side`, 1 or -1: ten
+   steps, from 0.4. */
 @utility travels-from-side {
-  --arrive-at: calc(var(--spacing) * 10 * var(--from)) 0;
+  --arrive-at: calc(var(--spacing) * 10 * var(--arrive-side)) 0;
   --arrive-fade: 0.4;
 }
 /* A part of the hover card nudged in from the side the card moved toward

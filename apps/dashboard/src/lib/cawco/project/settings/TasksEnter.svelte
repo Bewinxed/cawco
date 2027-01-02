@@ -534,7 +534,7 @@
               <div
                 class="motion-safe:travels travels-from-side flex min-w-0 flex-col gap-groups"
                 data-arriving={setupDir !== 0 || undefined}
-                style:--from={setupDir}
+                style:--arrive-side={setupDir}
               >
                 <div class="flex min-w-0 flex-col gap-inside">
                   <p
