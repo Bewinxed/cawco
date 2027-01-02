@@ -126,31 +126,36 @@
            pill's, where the window cuts it. As the front changes it goes
            from one card's top to the next one's (`stack-outline`), once the
            pile has stood drawn (`glides`); a hand pulls it down without the
-           card's body (ComposerStack `drawer`). -->
-      <div
-        aria-hidden="true"
-        data-glides={(pile.glides && !stack.still) || undefined}
-        class="stack-outline"
-        style:--outline-z={pile.outlineZ}
-        {@attach (node: HTMLElement) => {
-          pile.outline = node;
-          return () => {
-            if (pile.outline === node) {
-              pile.outline = null;
-            }
-          };
-        }}
-      >
+           card's body (ComposerStack `drawer`). It stands only while a
+           card does, queued or folding: kept, it held the height its last
+           card told it, and with that card gone and the pile laid out at
+           nothing it stood round an empty room over the transcript. -->
+      {#if pile.queued}
         <div
-          data-slot="outline-ring"
-          class="absolute inset-0 rounded-lg surface-flow-ring"
+          aria-hidden="true"
+          data-glides={(pile.glides && !stack.still) || undefined}
+          class="stack-outline"
+          style:--outline-z={pile.outlineZ}
+          {@attach (node: HTMLElement) => {
+            pile.outline = node;
+            return () => {
+              if (pile.outline === node) {
+                pile.outline = null;
+              }
+            };
+          }}
         >
           <div
-            aria-hidden="true"
-            class="pointer-events-none absolute inset-0 -z-1 lift-layer"
-          ></div>
+            data-slot="outline-ring"
+            class="absolute inset-0 rounded-lg surface-flow-ring"
+          >
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 -z-1 lift-layer"
+            ></div>
+          </div>
         </div>
-      </div>
+      {/if}
       {#each [...pile.cards.values()] as entry (entry.key)}
         <StackCard {entry} {pile} {stack}>
           {#snippet mark()}
