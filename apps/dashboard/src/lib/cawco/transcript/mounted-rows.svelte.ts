@@ -115,8 +115,6 @@ export interface MountedRowsHost {
     readonly pinBottom: () => void;
     readonly viewHeight: number;
   };
-  /** A press is reaching for the pane, out of sight: it builds as a shown one does (Transcript `reached`). */
-  readonly reached: boolean;
   readonly rowDraw: {
     readonly presentation: {
       readonly leaving: ReadonlySet<string>;
@@ -710,8 +708,7 @@ export class MountedRows {
    * pushes the boxes above it out of the view, and virtua lets them go. Once
    * the view holds built rows alone, every row is built as it comes
    * (`admitAll`), and the list is drawn (ListLanding's reveal waits for it).
-   * Shown before then, or reached for by a press (`reached`), the pane
-   * builds what its view holds at once: its click shows it next.
+   * Shown before then, the pane builds what its view holds at once.
    *
    * A pane hydrated on the server's markup builds its list so too, under the
    * server's first screen, which it keeps static until the list stands
@@ -777,10 +774,7 @@ export class MountedRows {
     // Made on the server's markup, whether its first screen stands over the
     // list is known once the transcript is made: the effect below answers.
     this.admitAll = $state(
-      untrack(
-        () =>
-          (this.#host.visible || this.#host.reached) && !this.#host.fromServer
-      )
+      untrack(() => this.#host.visible && !this.#host.fromServer)
     );
 
     // A pane built hidden, or under the server's first screen, once it has
@@ -789,7 +783,7 @@ export class MountedRows {
       if (this.admitAll) {
         return;
       }
-      if ((this.#host.visible || this.#host.reached) && !this.#host.standsIn) {
+      if (this.#host.visible && !this.#host.standsIn) {
         this.admitAll = true;
         return;
       }

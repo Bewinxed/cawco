@@ -37,33 +37,22 @@ function sessionOf(target: EventTarget | null): string | null {
 }
 
 /**
- * How long a finger stays put on a link before its press is taken for a tap
- * and the conversation's pane is built ahead, ms. Our call: a finger setting
- * out to scroll has moved past the browser's slop by then, its press called
- * off (`pointercancel`), and a tap's finger is still down for 40-110ms more.
- */
-const STILL_MS = 40;
-
-/**
  * Each landing on a link to a conversation in `doc` reads it ahead, once
  * the frame the landing drew (its press tint) has painted. One whose tab is
  * open behind another is reached for as its tab's own press reaches for it
  * (warm.svelte.ts): its pane, built, is laid out in the tap, so the switch
- * the click makes only paints it. On a deck, one no group holds a tab of has
- * its pane built ahead (`warm.ahead`) once the finger has stayed put
- * `STILL_MS`, or lifts sooner, so the click that opens it docks a built pane
- * and its frame draws the messages. A deck's group in front fills the
- * surface, as the pen a pane is built in does (PaneHost), so the pane docks
- * at the size it was laid out at. A grid's group is some part of it: a pane
- * built there was laid out again as it docked, and the click it held back
- * drew it no sooner (1440 at 4x CPU, a first press: 1.3s against 1s). A finger that sets out to scroll instead is called
- * off before then and builds nothing; the sidebar's list scrolls by the
- * browser's own hand, so a build already under way holds no scroll still.
- * Answers what stops it.
+ * the click makes only paints it. One no group holds a tab of is built once
+ * its click has opened its tab, and, pressed in the phone's sidebar, once
+ * the sheet's slide is the compositor's (PaneHost, drag `surfaceLeaving`):
+ * built under the finger, its build held the lift, and the click and the
+ * sheet's slide with it, 150-500ms on a phone, for messages drawn no sooner
+ * (Chromium at 4x CPU: the sheet set out 1.0-1.1s after the finger landed,
+ * and now 0.2s, the messages on screen at 0.76-0.85s, now 0.88-0.96s;
+ * Linux WebKit: 0.44-0.48s, now 0.08-0.10s, the messages at 0.68-0.95s,
+ * now 0.80-0.84s). Answers what stops it.
  */
 export function readAtLanding(doc: Document): () => void {
   let reached: { leafId: string; id: string } | null = null;
-  let still: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
   /** The conversation whose press is timed (press-timing.ts), until the finger lifts or scrolls. */
   let timed: string | null = null;
   const landed = (event: PointerEvent) => {
@@ -80,8 +69,6 @@ export function readAtLanding(doc: Document): () => void {
     if (leaf && leaf.active !== id) {
       reached = { leafId: leaf.id, id };
       warm.reach(leaf.id, id);
-    } else if (!leaf && layoutPolicy.deck) {
-      still = { id, timer: setTimeout(() => warm.ahead(id), STILL_MS) };
     }
   };
   const ended = (tapped: boolean) => {
@@ -93,14 +80,6 @@ export function readAtLanding(doc: Document): () => void {
       pressTiming.cancelled(timed);
     }
     timed = null;
-    if (still) {
-      clearTimeout(still.timer);
-      if (tapped) {
-        warm.ahead(still.id);
-      }
-      still = null;
-      warm.ahead(null);
-    }
   };
   const lifted = () => ended(true);
   const cancelled = () => ended(false);

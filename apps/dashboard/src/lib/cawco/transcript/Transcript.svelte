@@ -102,7 +102,6 @@
   let {
     session,
     visible,
-    reached = false,
     focused,
     agentName,
     onlanded,
@@ -142,8 +141,6 @@
   }: {
     session: SessionState;
     visible: boolean;
-    /** A press is reaching for its pane, out of sight: the rows its view holds build at once, as shown (SessionPane `reached`). */
-    reached?: boolean;
     focused?: boolean;
     agentName: string;
     onlanded?: () => void;
@@ -307,9 +304,6 @@
     },
     get visible() {
       return visible;
-    },
-    get reached() {
-      return reached;
     },
     get slides(): SendSlides {
       return slides;

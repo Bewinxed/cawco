@@ -45,7 +45,7 @@
   import { IdleBuild, whenIdle } from "#lib/platform/idle-build.svelte.js";
   import { navSheet } from "#lib/platform/motion/clock.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import { inHand } from "#lib/platform/motion/drag.svelte.js";
+  import { inHand, surfacesSent } from "#lib/platform/motion/drag.svelte.js";
   import { pageIn, pageOut, route } from "#lib/platform/motion/route.svelte.js";
   import { reflow, reflowOn } from "#lib/platform/motion/rows.svelte.js";
   import { sideDrag } from "#lib/platform/motion/side-drag.js";
@@ -62,7 +62,7 @@
   import { claimServed } from "#lib/platform/served-root/served-root.js";
   import { fieldKeeps } from "#lib/utils/typing.js";
   import { browser } from "$app/env";
-  import { goto, onNavigate } from "$app/navigation";
+  import { beforeNavigate, goto, onNavigate } from "$app/navigation";
   import { page } from "$app/state";
   import type { RouteId } from "$app/types";
   import { firstRender } from "../platform/first-render.svelte";
@@ -656,15 +656,22 @@
   /** The sheet is leaving for a navigation, which puts the focus where the page it arrives at wants it. */
   let railLeftByNavigation = false;
   // The sheet is a place you go through, not one you stay in. It leaves as
-  // the navigation it started swaps the page, in the same frame, rather than
-  // after the new page has arrived.
-  onNavigate(({ shallow }) => {
-    if (shallow) {
+  // the navigation it started sets out, in the press's own task, so its
+  // slide is under way before the page the navigation brings is built:
+  // left as the navigation swapped the page (`onNavigate`), it waited on
+  // all the navigation did first, the conversation's tab opened and laid
+  // out, and set out 800ms after the click (a phone's sidebar press,
+  // Chromium at 4x CPU).
+  beforeNavigate(({ shallow, type, willUnload }) => {
+    if (shallow || type === "leave" || willUnload) {
       return;
     }
     railLeftByNavigation = phoneRail.open;
     phoneRail.open = false;
   });
+  // What the navigation brings is put in once the sheet's slide is the
+  // compositor's: put in first, its work held the slide at its start.
+  onNavigate(({ shallow }) => (shallow ? undefined : surfacesSent()));
 
   /**
    * The shell's shortcuts (core `SHELL_SHORTCUTS`), from the dashboard's own
