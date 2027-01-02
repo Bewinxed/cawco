@@ -1157,8 +1157,7 @@
       sheet.focus({ preventScroll: true });
     });
   }
-  /** A finger on the screen's edge may be about to draw the sheet out. */
-  let railWarm = $state(false);
+
   /** A finger from the screen's left edge draws the sheet out (edge-pull). */
   $effect(() => {
     if (railed !== false) {
@@ -1170,14 +1169,14 @@
       },
       sheet: () => railSheet,
       warm: (on) => {
-        railWarm = on;
+        phoneRail.warm = on;
       },
     });
   });
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
-    } else if (phoneRail.open || railWarm) {
+    } else if (phoneRail.open || phoneRail.warm) {
       railBuild.finish();
     } else {
       railBuild.start();
@@ -2138,7 +2137,7 @@
             class="w-rail-sheet"
             keep
             narrow
-            warm={railWarm}
+            warm={phoneRail.warm}
             bind:ref={
               () => railSheet,
               (node) => {
@@ -2175,7 +2174,7 @@
               <RegionBoundary face="line" part="sidebar">
                 <Sidebar
                   build={railBuild}
-                  held={!(phoneRail.open || railWarm)}
+                  held={!(phoneRail.open || phoneRail.warm)}
                   bind:machinesAsked={railMachines}
                   {narrow}
                   onsearch={() => fromSheet("jump")}
