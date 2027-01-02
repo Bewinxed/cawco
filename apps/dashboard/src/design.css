@@ -1276,22 +1276,23 @@
 }
 
 /* A row held under a finger toward its context menu (the kit's trigger marks
-   itself `data-holding`, context-menu-trigger.svelte) takes the press tint
-   (`press-tint`, the behaviours, below) until its menu opens or the finger
-   goes, over the row's own fill. A trigger that draws no box of its own
-   (`box: "none"`, `contents`) tints the row it wraps. `#\#` is an id no
-   element has, so `:not(#\#)` matches every element and weighs an id
-   (Selectors 4), and `:where()` weighs nothing: the row is asked for by its
-   attribute, which Blink files the rule under. Its inks go strong by day, as
-   a pressed control's do. */
+   itself `data-holding` until the menu opens, context-menu-trigger.svelte)
+   takes the press tint (`press-tint`, the behaviours, below) until its menu
+   opens or the finger goes, over the row's own fill. A trigger that draws no
+   box of its own (`box: "none"`, `data-holding="through"`) tints the row it
+   wraps. The rule asks for that one attribute alone: Blink files a rule
+   under each attribute and class of the compound before a `> *`, and every
+   element whose named attribute changed restyled its whole subtree (with
+   `data-state` among them, each sheet, dialog and menu, the phone's sidebar
+   closing over the press: 900 elements). `#\#` is an id no element has, so
+   `:not(#\#)` matches every element and weighs an id (Selectors 4), and
+   `:where()` weighs nothing. Its inks go strong by day, as a pressed
+   control's do. */
 @layer utilities {
-  :where(
-    [data-holding][data-state="closed"]:not(.contents),
-    .contents[data-holding][data-state="closed"] > *
-  ):not(#\#) {
+  :where([data-holding=""], [data-holding="through"] > *):not(#\#) {
     background-color: var(--color-ui-2);
   }
-  :root:not(.dark) [data-holding][data-state="closed"] {
+  :root:not(.dark) [data-holding] {
     --color-tx-2: var(--color-tx);
     --color-accent: var(--color-tx);
   }

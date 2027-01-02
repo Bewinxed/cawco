@@ -128,7 +128,7 @@
 {@render trigger(live ? stops(live()) : rest)}
 {#if asked}
   <ContextMenu>
-    <ContextMenuTrigger class={own}>
+    <ContextMenuTrigger {box} class={own}>
       {#snippet child({ props })}
         <LazyProps
           {props}
