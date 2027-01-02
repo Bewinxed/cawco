@@ -185,6 +185,22 @@
    * `surface`): said once, as the group is first drawn, and never again.
    */
   const unscrolled = untrack(() => pager);
+  /**
+   * Each tab's share of the strip, in percent of its track, and where the
+   * strip's slots and stops stand: written on each box as its own
+   * `--pager-left` and `--pager-width`, which are not inherited (design.css
+   * `pager`). Read off custom properties on the strip (`--tabs`, `--front`),
+   * each change (the tab in front moving on every switch, a tab opening)
+   * restyled every element of the pane in front and the composer under the
+   * strip, 1,803 elements in the press that shows a conversation (36ms at 1x
+   * CPU). The server's paint stands the tab
+   * in front at the start: each slot moved back by the screens before the
+   * tab in front as the group is first drawn (`--pager-from`, design.css
+   * `pager`), a value that never changes.
+   */
+  const share = $derived(pager ? 100 / Math.max(1, leaf.tabs.length) : 0);
+  const firstFront = untrack(() => Math.max(0, leaf.tabs.indexOf(viewId)));
+  const stripAt = (index: number): string => `${index * share}%`;
   /** The group has its own strip, which the phone's bar floats over, its toggle under the strip. */
   const railFloats = $derived(!(hosted === true || bare));
   /** Whether the reader's keyboard belongs to this group. */
@@ -524,18 +540,26 @@
       data-pager={pager || undefined}
       data-unscrolled={unscrolled || undefined}
       class="group/stack relative flex min-h-0 min-w-0 flex-auto fold-flat pager"
-      style:--tabs={pager ? leaf.tabs.length : undefined}
-      style:--front={pager ? Math.max(0, leaf.tabs.indexOf(viewId)) : undefined}
+      style:--pager-from={unscrolled ? `${-firstFront * 100}%` : undefined}
       data-drop-leaf={leaf.id}
       bind:this={stack}
       {@attach swipe.surface(() => swipeable)}
       {@attach paneDropTarget(() => leaf.id)}
     >
-      <div data-slot="pager-track" class={pager ? "pager-track" : "contents"}>
+      <div
+        data-slot="pager-track"
+        class={pager ? "pager-track" : "contents"}
+        style:--pager-width={pager ? `${leaf.tabs.length * 100}%` : undefined}
+      >
         {#if pager}
           <!-- Where the strip stops: one screen each, in the tabs' order. -->
           {#each leaf.tabs as stop, at (stop)}
-            <div aria-hidden="true" class="pager-stop" style:--at={at}></div>
+            <div
+              aria-hidden="true"
+              class="pager-stop"
+              style:--pager-left={stripAt(at)}
+              style:--pager-width={stripAt(1)}
+            ></div>
           {/each}
         {/if}
         {#each slotted as paneId (paneId)}
@@ -584,7 +608,10 @@
               pager && "pager-slot",
             ]}
             data-pane={paneId}
-            style:--at={pager ? leaf.tabs.indexOf(paneId) : undefined}
+            style:--pager-left={pager
+              ? stripAt(leaf.tabs.indexOf(paneId))
+              : undefined}
+            style:--pager-width={pager ? stripAt(1) : undefined}
             inert={shown && !isActive && paneId !== outgoing}
             style:--from={gliding?.id === paneId ? gliding.from : undefined}
             {@attach slot(() => ({
@@ -672,7 +699,10 @@
            the strip as any other does. The composer's root (DockComposer),
            drawn here by the server and hydrated in its pane's task
            (PaneHost), as the pane lends it its binding. -->
-        <div class={pager ? "pager-composer" : "contents"}>
+        <div
+          class={pager ? "pager-composer" : "contents"}
+          style:--pager-width={pager ? stripAt(1) : undefined}
+        >
           <OwnRoot
             about="Group composer"
             boxClass="contents"

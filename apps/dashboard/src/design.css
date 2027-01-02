@@ -1340,21 +1340,34 @@
    time, which the browser moves under the finger whatever the page's main
    thread is doing. Moved by a finger only where a touch screen is among the
    pointers: a mouse's wheel or a trackpad leaves it, and a switch stands it
-   at its tab. In the server's paint (`data-unscrolled`) the tab in front
-   stands at its start, where the page then scrolls it. Elsewhere, the
-   group's panes stacked in one place. */
+   at its tab. In the server's paint (`data-unscrolled`) each slot is moved
+   back by `--pager-from`, the screens before the tab in front, so that tab
+   stands at the strip's start, where the page then scrolls it. Elsewhere, the group's panes stacked in
+   one place. Where each slot and stop stands, and the track's width, are
+   each box's own `--pager-left` and `--pager-width` (PaneLeaf `share`),
+   which are not inherited: a change restyles the box alone, never the pane
+   under it. */
+@property --pager-left {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --pager-width {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
 @utility pager {
   overflow: hidden;
   &[data-pager] {
-    --origin: 0;
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
     @media (any-pointer: coarse) {
       overflow-x: auto;
     }
-    &[data-unscrolled] {
-      --origin: var(--front);
+    &[data-unscrolled] .pager-slot {
+      translate: var(--pager-from);
     }
     /* What keeps a touch sideways: a field moves its caret, what the person
        opened over the pill is the field's, and neither goes with the
@@ -1375,23 +1388,23 @@
 @utility pager-track {
   position: relative;
   flex: none;
-  inline-size: calc(var(--tabs) * 100%);
+  inline-size: var(--pager-width);
 }
-/* Where the strip stops: tab `--at`'s screen. */
+/* Where the strip stops: a tab's screen. */
 @utility pager-stop {
   position: absolute;
   inset-block: 0;
-  left: calc(var(--at) * 100% / var(--tabs));
-  inline-size: calc(100% / var(--tabs));
+  left: var(--pager-left);
+  inline-size: var(--pager-width);
   scroll-snap-align: start;
   scroll-snap-stop: always;
   pointer-events: none;
 }
-/* A tab's slot on the strip: tab `--at`'s screen. */
+/* A tab's slot on the strip: its tab's screen. */
 @utility pager-slot {
   right: auto;
-  left: calc((var(--at) - var(--origin)) * 100% / var(--tabs));
-  inline-size: calc(100% / var(--tabs));
+  left: var(--pager-left);
+  inline-size: var(--pager-width);
 }
 /* The group's composer on the strip: a screen wide and still as it moves
    (`sticky`, which the browser places as it scrolls), over the slots; a drag
@@ -1400,7 +1413,7 @@
   position: sticky;
   left: 0;
   z-index: 3;
-  inline-size: calc(100% / var(--tabs));
+  inline-size: var(--pager-width);
   block-size: 100%;
   pointer-events: none;
 }
