@@ -9,7 +9,8 @@
    * says only its place in the order (`StackPile.placeOf`). A card behind
    * draws its own ground, from its top down past the pill's, narrowed a
    * side step for each card in front of it; the front's ground is its
-   * pile's outline (`stack-outline`). Every card is the same raised card
+   * pile's outline (`stack-outline`), which its slot tells where it stands
+   * (`StackPile.frontSize`). Every card is the same raised card
    * (the panel's look: a step up, its ring and its lift), level with the
    * composer it grows from. The card in front is a drawer, on a phone as on
    * a desk: by its handle or its title row a hand sizes it, from the least
@@ -45,15 +46,12 @@
   import type { StackPlace } from "./stack-geometry";
 
   let {
-    anchor,
     entry,
     pile,
     stack,
     mark,
     children,
   }: {
-    /** The anchor its pile's outline hangs from, which it is named as while it stands whole. */
-    anchor: string;
     entry: StackEntry;
     pile: StackPile;
     stack: ComposerStack;
@@ -360,10 +358,6 @@
   style:--flow-slot-folds={pile.arrives ? SLOTS[folds.form] : undefined}
   style:--flow-order={flowOrder(at)}
   style:--flow-order-folds={pile.arrives ? flowOrder(folds) : undefined}
-  style:--stack-anchor={at.form === "whole" ? anchor : undefined}
-  style:--stack-anchor-folds={pile.arrives && folds.form === "whole"
-    ? anchor
-    : undefined}
   onpointerdowncapture={() => entry.press(false)}
   onclickcapture={(event) => {
     if (entry.done) {
@@ -397,6 +391,10 @@
     }
   }}
   {@attach holdSkipped(resting, { kept: true })}
+  {@attach at.form === "whole" ? pile.frontSize(false) : undefined}
+  {@attach pile.arrives && folds.form === "whole"
+    ? pile.frontSize(true)
+    : undefined}
   {@attach (node: HTMLElement) => {
     entry.el = node;
     return () => {
@@ -409,7 +407,8 @@
   <!-- Its ground while it stands behind another, from its top down past
        the pill's, where the window cuts it: as tall as the window
        (`100cqb`), whatever its slot. In front, its pile's outline is its
-       ground (ComposerStack.svelte). -->
+       ground once its slot has told it where it stands (ComposerStack.svelte);
+       until then, as the server draws it, its own. -->
   <div
     aria-hidden="true"
     data-front={at.form === "whole" || undefined}

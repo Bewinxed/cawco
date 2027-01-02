@@ -17,7 +17,11 @@
   import { Elevated, stepVariants } from "#lib/components/ui/elevated/index.js";
   import { frameSize } from "#lib/platform/frame-observer.js";
   import { motionOk } from "#lib/platform/motion/curves.svelte.js";
-  import type { ComposerStack, StackSurface } from "./composer-stack.svelte";
+  import {
+    type ComposerStack,
+    outlineFrom,
+    type StackSurface,
+  } from "./composer-stack.svelte";
   import StackCard from "./StackCard.svelte";
 
   let {
@@ -45,13 +49,6 @@
     /** The swipe between conversations, which carries each pile with its pane; none where the composer is handed no group's panes. */
     swipe?: Attachment<HTMLElement>;
   } = $props();
-
-  /** This composer's own, in the anchors its outlines hang from: another composer on the page may write to the same conversation. */
-  const uid = $props.id();
-  /** The anchor the straight card's host is named as, its outline's. */
-  const straightAnchor = `--stack-straight-${uid}`;
-  /** The anchor pile `id`'s card standing whole is named as, its outline's. */
-  const anchorOf = (pile: { anchor: string }) => `${pile.anchor}-${uid}`;
 
   /** What stands is a question that waited, which a phone's screen folds to its bar (ComposerStack `arrivingAlone`): there, the pill draws its own ground. */
   const arriving = $derived(stack.arrivingAlone ? "arriving" : "");
@@ -125,16 +122,15 @@
       }}
     >
       <!-- The outline round the card in front, its ground: from that
-           card's top (its anchor, `pile.anchor`) down past the pill's,
-           where the window cuts it. As the front changes it goes from one
-           card's top to the next one's (`stack-outline`), once the pile has
-           stood drawn (`glides`); a hand pulls it down without the card's
-           body (ComposerStack `drawer`). -->
+           card's top (where its slot tells it, `frontSize`) down past the
+           pill's, where the window cuts it. As the front changes it goes
+           from one card's top to the next one's (`stack-outline`), once the
+           pile has stood drawn (`glides`); a hand pulls it down without the
+           card's body (ComposerStack `drawer`). -->
       <div
         aria-hidden="true"
         data-glides={(pile.glides && !stack.still) || undefined}
         class="stack-outline"
-        style:--outline-anchor={anchorOf(pile)}
         style:--outline-z={pile.outlineZ}
         {@attach (node: HTMLElement) => {
           pile.outline = node;
@@ -145,7 +141,10 @@
           };
         }}
       >
-        <div class="absolute inset-0 rounded-lg surface-flow-ring">
+        <div
+          data-slot="outline-ring"
+          class="absolute inset-0 rounded-lg surface-flow-ring"
+        >
           <div
             aria-hidden="true"
             class="pointer-events-none absolute inset-0 -z-1 lift-layer"
@@ -153,7 +152,7 @@
         </div>
       </div>
       {#each [...pile.cards.values()] as entry (entry.key)}
-        <StackCard anchor={anchorOf(pile)} {entry} {pile} {stack}>
+        <StackCard {entry} {pile} {stack}>
           {#snippet mark()}
             {@render markOf(entry.surface)}
           {/snippet}
@@ -170,7 +169,7 @@
        while it stands. The box of what stands in it is stood in its host
        (ComposerStack `straight`); it is the same raised card as a pile's,
        rising and folding by its own `translate` (design.css
-       `stack-straight`), its outline hung from its host. Down, it is
+       `stack-straight`), its outline told its height by its host. Down, it is
        clipped away, which hit-testing honours, so nothing under it is
        restyled as it comes up (`visibility` and `pointer-events` inherit:
        flipped here, they restyled every row of the menu it held). -->
@@ -193,8 +192,7 @@
     <div
       aria-hidden="true"
       data-glides={stack.card.glides || undefined}
-      class="pointer-events-auto stack-outline"
-      style:--outline-anchor={straightAnchor}
+      class="stack-outline"
       {@attach (node: HTMLElement) => {
         stack.card.ground = node;
         return () => {
@@ -204,7 +202,10 @@
         };
       }}
     >
-      <div class="absolute inset-0 rounded-lg surface-flow-ring">
+      <div
+        data-slot="outline-ring"
+        class="pointer-events-auto absolute inset-0 rounded-lg surface-flow-ring"
+      >
         <div
           aria-hidden="true"
           class="pointer-events-none absolute inset-0 -z-1 lift-layer"
@@ -219,10 +220,10 @@
         data-slot="straight-host"
         class={stepVariants({
           step: "up",
-          class: "pointer-events-auto relative flex flex-col straight-host",
+          class: "pointer-events-auto relative flex flex-col",
         })}
         data-coming-in={stack.card.coming || undefined}
-        style:--stack-anchor={straightAnchor}
+        {@attach outlineFrom(() => stack.card.ground)}
         {@attach (node: HTMLElement) => {
           stack.card.host = node;
           return () => {

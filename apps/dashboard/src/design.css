@@ -1462,8 +1462,8 @@
    (`--flow-slot`: its body whole, the small form's row, the edge, none),
    so the page's own layout stands each card at its place, on a phone's
    screen by its own while a question that waited stands (`--flow-slot-folds`,
-   `folds-arrival`). The card standing whole is its pile's anchor
-   (`--stack-anchor`), which the pile's outline hangs from (`stack-outline`). */
+   `folds-arrival`). The card standing whole tells its pile's outline
+   where it stands (`stack-outline`). */
 @utility stack-slot {
   flex: none;
   block-size: var(--flow-slot, 0px);
@@ -1472,30 +1472,22 @@
     block-size: var(--flow-slot-folds, var(--flow-slot, 0px));
     order: var(--flow-order-folds, var(--flow-order, 0));
   }
-  @supports (anchor-name: --stack) {
-    anchor-name: var(--stack-anchor, none);
-    @variant folds-arrival {
-      anchor-name: var(--stack-anchor-folds, var(--stack-anchor, none));
-    }
-  }
 }
 
 /* A card's own ground on the stack (StackCard): drawn while it stands
    behind another; standing whole (`data-front`) its pile's outline is its
-   ground, and its own is drawn only where the browser has no anchors to
-   hang that outline from. */
+   ground once that has been told where it stands (`data-outlined`), its own
+   until then, as the server draws it. */
 @utility stack-ground {
-  @supports (anchor-name: --stack) {
-    &[data-front] {
+  :where([data-outlined] ~ *) &[data-front] {
+    visibility: hidden;
+  }
+  @variant folds-arrival {
+    :where([data-outlined] ~ *) &[data-front-folds] {
       visibility: hidden;
     }
-    @variant folds-arrival {
-      &[data-front-folds] {
-        visibility: hidden;
-      }
-      &:not([data-front-folds]) {
-        visibility: visible;
-      }
+    :where([data-outlined] ~ *) &:not([data-front-folds]) {
+      visibility: visible;
     }
   }
 }
@@ -1540,34 +1532,35 @@
     }
   }
 }
-/* The straight card's host: the anchor its outline hangs from
-   (`--stack-anchor`, `stack-outline`). */
-@utility straight-host {
-  @supports (anchor-name: --stack) {
-    anchor-name: var(--stack-anchor, none);
-  }
-}
 
 /* The outline round a pile's front card, its ground (ComposerStack.svelte):
-   from the pile's foot, past the pill's where the window cuts it, up as
-   tall as the card standing whole (its pile's anchor, the column's last);
-   none with none. As the front changes it goes from one card's height to
+   from the card standing whole's top, past the pill's where the window cuts
+   it. A box as tall as the window from the pile's foot up, its ring stood
+   down by its own `translate` to the height the front's slot tells it
+   (`--front-h`, composer-stack `outlineFrom`), so no anchor stands in what
+   moves the composer. As the front changes it goes from one card's top to
    the next one's on the drawer's curve once the pile has stood drawn
-   (`data-glides`); with no such transition the browser stands it at once. */
+   (`data-glides`), on the compositor; with no such transition it stands
+   there at once. Hidden until it is first told (`data-outlined`). */
 @utility stack-outline {
-  display: none;
-  @supports (anchor-name: --stack) {
-    display: block;
-    position: absolute;
-    z-index: var(--outline-z, 0);
-    position-anchor: var(--outline-anchor);
-    inset-inline: 0;
-    inset-block-end: calc(var(--spacing-sections) * -1);
-    block-size: calc(anchor-size(block, 0px) + var(--spacing-sections));
-    &[data-glides] {
-      @media (prefers-reduced-motion: no-preference) {
-        transition: block-size var(--duration-base) var(--ease-drawer);
-      }
+  position: absolute;
+  z-index: var(--outline-z, 0);
+  inset-inline: 0;
+  inset-block-end: calc(var(--spacing-sections) * -1);
+  block-size: calc(100cqb + var(--spacing-sections));
+  pointer-events: none;
+  &:not([data-outlined]) {
+    visibility: hidden;
+  }
+  & > [data-slot="outline-ring"] {
+    translate: 0 calc(100cqb - var(--front-h, 0px));
+    @variant folds-arrival {
+      translate: 0 calc(100cqb - var(--front-h-folds, var(--front-h, 0px)));
+    }
+  }
+  &[data-glides] > [data-slot="outline-ring"] {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: translate var(--duration-base) var(--ease-drawer);
     }
   }
 }

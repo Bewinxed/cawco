@@ -843,13 +843,51 @@ const queuedIn = (surfaces: readonly StackSurface[]): string =>
     .join("\n");
 
 /**
+ * A front card's box (a pile's whole card, the straight card's host)
+ * telling its outline where it stands: the height the layout reports it at,
+ * written on the outline inside the frame that laid it out (design.css
+ * `stack-outline`, `--front-h`, or `--front-h-folds` for the front on a
+ * screen that folds a question that waited, `folds-arrival`). It places no
+ * card, which the layout does: the outline, a layer drawn under the front,
+ * goes to that card's top by its own `translate`, on the compositor. Named
+ * as a CSS anchor and sized by it, the outline held everything that moves
+ * the composer (the keyboard's ride, a pile's rise, a tab's settle, the
+ * deck) on WebKit's main thread (KeyframeEffect
+ * `computeAnimationIsAcceleratedAndAffectsAnchorGeometry`). Until its first
+ * report the outline stands hidden and the front draws its own ground.
+ */
+export const outlineFrom =
+  (outline: () => HTMLElement | null, folds = false): Attachment<HTMLElement> =>
+  (node) => {
+    const sizes = frameObserver(null, {
+      inside: (entries) => {
+        const height = entries.findLast((entry) => entry.target === node)
+          ?.borderBoxSize[0]?.blockSize;
+        if (height === undefined) {
+          return;
+        }
+        return () => {
+          const drawn = outline();
+          drawn?.style.setProperty(
+            folds ? "--front-h-folds" : "--front-h",
+            `${height}px`
+          );
+          drawn?.setAttribute("data-outlined", "");
+        };
+      },
+    });
+    sizes.observe(node);
+    return () => sizes.disconnect();
+  };
+
+/**
  * One conversation's pile: a column of cards from the pill's top up, laid
  * out by the page (ComposerStack.svelte, StackCard's slot). The script says
  * only which card is where in the order: the front whole, the one behind as
  * its small form a row over it, one more as an edge over that. The pile
  * rises out of the pill and folds into it by its own `translate` (design.css
  * `stack-pile`), and the outline round the front goes from one card's top to
- * the next one's by the layout's own transition (`stack-outline`).
+ * the next one's by its own translate (`stack-outline`, `outlineFrom`).
  */
 export class StackPile {
   readonly id: string;
@@ -877,8 +915,11 @@ export class StackPile {
   glides = $state(false);
   /** The outline round the front card (ComposerStack.svelte): its ground, which a hand pulls down without its body. */
   outline: HTMLElement | null = null;
-  /** The anchor the card standing whole in it is named as, its outline's (design.css `stack-outline`): the page's own among every pile's. */
-  readonly anchor: string;
+
+  /** The front card's slot (StackCard), telling its outline where it stands; `folds`: the front on a screen that folds a question that waited. */
+  frontSize(folds: boolean): Attachment<HTMLElement> {
+    return outlineFrom(() => this.outline, folds);
+  }
   /** The card the person went to, by its bar or its small form, until it goes: it may take the keys, where one that came up by itself may not. */
   #went: string | null = null;
 
@@ -940,7 +981,6 @@ export class StackPile {
     surfaces: readonly StackSurface[]
   ) {
     this.id = id;
-    this.anchor = `--stack-front-${id.replaceAll(/[^\w-]/gu, "_")}`;
     this.#stack = stack;
     for (const surface of surfaces) {
       this.cards.set(
@@ -2638,7 +2678,7 @@ export class ComposerStack implements MenuStands {
             // is its outline's while the front stands alone; a card behind
             // stands over it at its own place at once.
             const moving = [node, pile.order.length > 1 ? null : pile.outline]
-              .flatMap((one) => one?.getAnimations() ?? [])
+              .flatMap((one) => one?.getAnimations({ subtree: true }) ?? [])
               .find(
                 (run) =>
                   run instanceof CSSTransition && run.playState === "running"
