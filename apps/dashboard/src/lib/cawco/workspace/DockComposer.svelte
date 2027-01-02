@@ -15,13 +15,15 @@
    * opened its artifact in the panel of the session that made it, which no
    * screen showed, and a tap on it on a phone opened nothing.
    */
-  import type { Attachment } from "svelte/attachments";
   import RegionBoundary from "../RegionBoundary.svelte";
   import { provideSessionHere } from "../session-here";
   import { provideBeside } from "../tasks/beside-here";
   import Composer from "../transcript/Composer.svelte";
   import { composerFleet } from "../transcript/composer-fleet";
-  import type { StackRow } from "../transcript/composer-stack.svelte";
+  import type {
+    StackRow,
+    StackStrip,
+  } from "../transcript/composer-stack.svelte";
   import type { ComposerBinding } from "./composer-dock.svelte";
   import DockBox from "./DockBox.svelte";
 
@@ -32,7 +34,7 @@
     stacks,
     showing,
     switchDir,
-    stackSwipe,
+    strip,
   }: {
     /** The binding of the conversation it writes to, kept as last lent while it goes. */
     lent: ComposerBinding;
@@ -46,8 +48,8 @@
     showing: string;
     /** Which way the last switch went along the strip. */
     switchDir: number;
-    /** The group's swipe, on the composer's stack, whose piles travel with their panes (gesture.svelte.ts `stack`). */
-    stackSwipe: Attachment<HTMLElement>;
+    /** The phone's strip its piles lie on, each with its pane; none off it. */
+    strip: StackStrip | undefined;
   } = $props();
 
   provideSessionHere(() => lent.session);
@@ -81,7 +83,7 @@
       suggest={lent.suggest}
       {held}
       {landing}
-      {stackSwipe}
+      {strip}
       {showing}
       {switchDir}
       {stacks}

@@ -1317,11 +1317,15 @@
   }
 }
 
-/* The composer dock's tracks: what stands above it, the tray row, and the
-   composer, at least its panel at rest (`--composer-panel`), so the tray
-   row stands where it will before the field has come (Composer's dock). */
+/* The composer dock's tracks: what stands above it, the tray row, what
+   stands over the pill in its column, and the pill, at least its panel at
+   rest (`--composer-panel`), so the tray row stands where it will before
+   the field has come (Composer's dock). The last line is the pill's top,
+   which the stack's cards hang from (ComposerStack). */
 @utility dock-tracks {
-  grid-template-rows: minmax(0, 1fr) auto minmax(var(--composer-panel), auto);
+  grid-template-rows:
+    minmax(0, 1fr) auto auto
+    minmax(var(--composer-panel), auto);
 }
 
 /* A deck card's corner while it is lifted (PaneGrid's lift box): the
@@ -1350,8 +1354,9 @@
    time, which the browser moves under the finger whatever the page's main
    thread is doing. Moved by a finger only where a touch screen is among the
    pointers: a mouse's wheel or a trackpad leaves it, and a switch stands it
-   at its tab. In the server's paint (`data-unscrolled`) each slot is moved
-   back by `--pager-from`, the screens before the tab in front, so that tab
+   at its tab. In the server's paint (`data-unscrolled`) each slot, and each
+   pile's screen on the composer (`pile-slot`), is moved back by
+   `--pager-from`, the screens before the tab in front, so that tab
    stands at the strip's start, where the page then scrolls it. Elsewhere, the group's panes stacked in
    one place. Where each slot and stop stands, and the track's width, are
    each box's own `--pager-left` and `--pager-width` (PaneLeaf `share`),
@@ -1376,7 +1381,7 @@
     @media (any-pointer: coarse) {
       overflow-x: auto;
     }
-    &[data-unscrolled] .pager-slot {
+    &[data-unscrolled] :is(.pager-slot, .pile-slot) {
       translate: var(--pager-from);
     }
     /* What keeps a touch sideways: a field moves its caret, what the person
@@ -1416,25 +1421,50 @@
   left: var(--pager-left);
   inline-size: var(--pager-width);
 }
-/* The group's composer on the strip: a screen wide and still as it moves
-   (`sticky`, which the browser places as it scrolls), over the slots; a drag
-   that starts on it moves the strip. */
+/* The group's composer on the strip: over the slots, the track's whole
+   width, so each of its piles lies at its own tab's screen (`pile-slot`)
+   while what stands still with the pill stays a screen wide (`strip-still`);
+   a drag that starts on it moves the strip. */
 @utility pager-composer {
-  position: sticky;
-  left: 0;
+  position: absolute;
+  inset: 0;
   z-index: 3;
-  inline-size: var(--pager-width);
-  block-size: 100%;
   pointer-events: none;
 }
-/* A conversation's pile on the composer's stack (ComposerStack.svelte), on
-   the strip: the piles of the tabs either side of the one in front stand
-   drawn (`data-near`, gesture.svelte.ts `placePiles`), each beside the pill
-   by its tab's place less the strip's scroll, so one the strip brings into
-   view is there with its pane. */
-@utility pile-pager {
-  &[data-near] {
-    visibility: visible;
+/* What of the composer stands still as the strip moves (Composer's dock,
+   ComposerStack): a screen wide (`--pager-width`), which the browser places
+   at the strip's view as it scrolls (`sticky`). Off the strip, the dock's
+   width. */
+@utility strip-still {
+  :where([data-carries]) > & {
+    position: sticky;
+    left: 0;
+    justify-self: start;
+    inline-size: var(--pager-width);
+  }
+}
+/* A conversation's pile's screen on the composer's stack (ComposerStack):
+   on the strip, its tab's (`--pager-left`, `--pager-width`), so the browser
+   carries the pile with its pane in every frame, whatever the page is
+   doing; off it, the dock's width, where every pile stands in one place. */
+@utility pile-slot {
+  position: absolute;
+  inset: 0;
+  :where([data-carries]) & {
+    right: auto;
+    left: var(--pager-left);
+    inline-size: var(--pager-width);
+  }
+}
+/* A conversation's pile on the composer's stack (ComposerStack): one not
+   written to (`data-composer-away`) is built and laid out where it would
+   stand, unseen and out of reach (`visibility` takes it out of the tab
+   order and the accessibility tree), but for the piles of the tabs either
+   side of the one in front on the strip (`data-near`), drawn, so one the
+   strip brings into view is there with its pane. */
+@utility pile-drawn {
+  &[data-composer-away]:not([data-near]) {
+    visibility: hidden;
   }
 }
 
@@ -1474,29 +1504,22 @@
   pointer-events: none;
 }
 
-/* The composer's stack's window (ComposerStack.svelte): from the shell's
+/* A window of the composer's stack (ComposerStack.svelte): from the pill's
    top, where the cards hang from, up to the dock's top, the column the
-   stack stands in: the dock's height (a size container, Composer's dock)
-   less the shell's, the window's containing block, so the page's HTML
+   stack stands in (the dock's rows, `dock-tracks`), so the page's HTML
    draws it as it stands.
-   A size container itself, so what a card lays out by the column (an ask's
-   share, the away note's) reads it as `100cqb` from the first paint.
+   A size container, so what a card lays out by the column (an ask's share,
+   the away note's) reads it as `100cqb` from the first paint.
    Wider than the pill each side (`--stack-reach`) by the room a card's ring
-   and lift need, and, where a swipe carries the piles with their panes
-   (`data-carries`), by the screen, so none is cut before the page's edge
-   (DockBox). */
+   and lift need. */
 @utility stack-window {
   container-type: size;
   /* The cut its `overflow: clip` makes, made again: Safari now and then
      leaves that one out, and a card's foot stood over the field (iOS 27.3).
      The overflow stays, since this alone lets what it cuts be scrolled to. */
   clip-path: inset(0);
-  block-size: calc(100cqb - 100%);
   --stack-reach: --spacing(6);
   inset-inline: calc(var(--stack-reach) * -1);
-  &[data-carries] {
-    --stack-reach: 100vw;
-  }
 }
 /* The pill's own width in that window. */
 @utility stack-pill {

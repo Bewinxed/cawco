@@ -26,14 +26,12 @@
  * What keeps a touch sideways (a field, a slider, a grip, what the person
  * opened over the pill) says so with its `touch-action` (design.css
  * `pager`); a wide code block keeps its own travel until its edge, where the
- * browser hands the pan to the strip. The composer stands over the strip,
- * inside it, still (`position: sticky`), so a drag that starts on it or on a
- * card on its stack moves the strip as any other does. Each conversation's
- * pile of cards goes with its pane, written from where the strip stands as
- * the page hears its scroll (`placePiles`): on a page too busy to hear it, a
- * pile stands until the page answers. Followed by a scroll timeline, it
- * would go with the scroll itself, but in WebKit any scroll-driven animation
- * re-lays the page out every frame, at rest too (lint no-scroll-driven).
+ * browser hands the pan to the strip. The composer lies over the strip,
+ * inside it, so a drag that starts on it or on a card on its stack moves the
+ * strip as any other does: its pill stands still (`position: sticky`), and
+ * each conversation's pile of cards lies at its own tab's screen, as its
+ * pane does, so the browser carries the pile with the pane too
+ * (ComposerStack).
  *
  * A tab chosen any other way (a tap on the strip, a key, a jump) lands as a
  * settle: the strip stands at the tab at once, and the pane it leaves and
@@ -57,7 +55,7 @@ import { workspace } from "./workspace.svelte";
 /** Travel before a finger's way is read, px: short of the 10px iOS pans at. */
 const SLOP = 6;
 
-/** A pane or a pile a settle moves, and where it is drawn with the settle `x` from its end. */
+/** What a settle moves (a pane, or its pile's screen), and where it is drawn with the settle `x` from its end. */
 interface Mover {
   /** Its `translate3d` at the settle's `x`, px. */
   at: (x: number) => number;
@@ -146,8 +144,6 @@ export function createSwipe(
   let fraction = $state(0);
 
   let root: HTMLElement | null = null;
-  /** The composer's stack window over the strip, a pile for each conversation (`stack`). */
-  let piles: HTMLElement | null = null;
   /** The strip's width, px, kept by an observer so nothing lays the page out to learn it. */
   let width = 0;
   /** The group takes the swipe now. */
@@ -203,28 +199,6 @@ export function createSwipe(
     settleEnds = 0;
   };
 
-  /**
-   * Each pile beside the pill where its pane stands with the strip at `x`
-   * tabs along: its tab's place less `x` screens. The piles of the tabs
-   * either side of the one in front stand drawn (`data-near`, design.css
-   * `pile-pager`), so one coming into view is there with its pane.
-   */
-  const placePiles = (x: number) => {
-    if (!piles) {
-      return;
-    }
-    const tabs = tabsOf();
-    const front = frontIndex();
-    for (const pile of piles.querySelectorAll<HTMLElement>(
-      ":scope > [data-stack-of]"
-    )) {
-      const at = tabs.indexOf(pile.dataset.stackOf ?? "");
-      const off = at < 0 ? 0 : (at - x) * width;
-      pile.style.transform = off === 0 ? "" : `translate3d(${off}px, 0, 0)`;
-      pile.toggleAttribute("data-near", at >= 0 && Math.abs(at - front) === 1);
-    }
-  };
-
   /** The conversations are at rest: the strip's place says which is in front. */
   const land = () => {
     stopSettle();
@@ -246,7 +220,6 @@ export function createSwipe(
     fraction = 0;
     drawn = [];
     move(false);
-    placePiles(frontIndex());
   };
 
   /** What the scroll has in view: the tabs either side of where it stands, drawn, and the indicator between them. */
@@ -256,7 +229,6 @@ export function createSwipe(
     }
     const tabs = tabsOf();
     const x = Math.max(0, Math.min(tabs.length - 1, root.scrollLeft / width));
-    placePiles(root.scrollLeft / width);
     draw(tabs[Math.floor(x)]);
     draw(tabs[Math.ceil(x)]);
     const front = frontIndex();
@@ -345,26 +317,16 @@ export function createSwipe(
     );
   };
 
-  /** Tab `id`'s pane and its pile on the composer's stack, each drawn where `at` the settle's `x` puts it; none not drawn. */
-  const partsOf = (
-    id: string,
-    pane: (x: number) => number,
-    pile: (x: number) => number
-  ): Mover[] =>
-    [
-      {
-        el: root?.querySelector<HTMLElement>(
-          `[data-slot="pane"][data-pane="${CSS.escape(id)}"]`
-        ),
-        at: pane,
-      },
-      {
-        el: root?.querySelector<HTMLElement>(
-          `[data-stack-of="${CSS.escape(id)}"]`
-        ),
-        at: pile,
-      },
-    ].flatMap(({ el, at }) => (el ? [{ el, at }] : []));
+  /** Tab `id`'s pane and its pile's screen on the composer's stack (ComposerStack), drawn where `at` the settle's `x` puts them; none not drawn. */
+  const partsOf = (id: string, at: (x: number) => number): Mover[] => {
+    const key = CSS.escape(id);
+    return [
+      root?.querySelector<HTMLElement>(
+        `[data-slot="pane"][data-pane="${key}"]`
+      ),
+      root?.querySelector<HTMLElement>(`[data-pile-slot="${key}"]`),
+    ].flatMap((el) => (el ? [{ el, at }] : []));
+  };
 
   /**
    * A tab chosen without the finger: called before the switch renders, to
@@ -381,8 +343,7 @@ export function createSwipe(
   /**
    * After the switch rendered: the strip stands at the tab it lands on, and
    * the pane it leaves and the one it lands on settle side by side, a width
-   * apart, whatever lies between them. Each pile rides its pane's settle
-   * over the place the strip's scroll gives it.
+   * apart, whatever lies between them, each with its pile.
    */
   function arrive(from: string, to: string) {
     if (flip === to) {
@@ -399,23 +360,14 @@ export function createSwipe(
     }
     const dir = Math.sign(at - was);
     // Each is drawn where the settle has it on the screen, less where it
-    // stands with the strip at `to`: the pane left, `was - at` widths off;
-    // a pile, over the pill, none.
+    // stands with the strip at `to`: the tab left, `was - at` widths off.
     const gap = (was - at) * width;
     move(true);
     toward = from;
     fraction = 1;
     settle(dir, [
-      ...partsOf(
-        to,
-        (x) => x,
-        (x) => x
-      ),
-      ...partsOf(
-        from,
-        (x) => x - dir * width - gap,
-        (x) => x - dir * width
-      ),
+      ...partsOf(to, (x) => x),
+      ...partsOf(from, (x) => x - dir * width - gap),
     ]);
   }
 
@@ -454,7 +406,6 @@ export function createSwipe(
     fraction = 0;
     drawn = [];
     move(false);
-    placePiles(frontIndex());
   };
 
   /**
@@ -604,14 +555,13 @@ export function createSwipe(
         root = node;
         // Taken from each report's own size inside the delivery (frameObserver
         // `read`): the strip has no padding, border or scrollbar, so its
-        // content box is its client width. In the next frame the strip and
-        // the piles stand at the tab in front at that width.
+        // content box is its client width. In the next frame the strip
+        // stands at the tab in front at that width.
         const sizes = frameObserver(
           () => {
             node.removeAttribute("data-unscrolled");
             if (!moving) {
               standAt(frontIndex());
-              placePiles(frontIndex());
             }
           },
           {
@@ -651,7 +601,6 @@ export function createSwipe(
             } else if (live && !was && !moving) {
               node.removeAttribute("data-unscrolled");
               standAt(frontIndex());
-              placePiles(frontIndex());
             }
           });
         });
@@ -666,32 +615,5 @@ export function createSwipe(
           live = false;
         };
       },
-
-    /**
-     * The composer's stack window over the strip, a pile for each
-     * conversation (`data-stack-of`, ComposerStack): each stands where its
-     * pane does (`placePiles`), placed again as piles come and go and as
-     * the strip's tabs or the one in front change.
-     */
-    stack(node: HTMLElement) {
-      piles = node;
-      const place = () => {
-        if (!(moving || animations.length > 0)) {
-          placePiles(frontIndex());
-        }
-      };
-      const kids = new MutationObserver(place);
-      kids.observe(node, { childList: true });
-      $effect(() => {
-        track(frontIndex(), tabsOf().join(" "));
-        untrack(place);
-      });
-      return () => {
-        kids.disconnect();
-        if (piles === node) {
-          piles = null;
-        }
-      };
-    },
   };
 }
