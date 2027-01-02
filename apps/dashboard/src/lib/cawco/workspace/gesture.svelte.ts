@@ -48,6 +48,7 @@ import { frameObserver } from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
 import { spokenFor } from "#lib/platform/motion/side-drag.js";
 import { integrate, sampleAt, spring } from "#lib/platform/motion/spring.js";
+import { onScrollRest } from "#lib/platform/scroll-rest.js";
 import { track } from "#lib/platform/track.js";
 import { holdingBy, swipingBy } from "./swiping.svelte";
 import { isSessionTab } from "./tabs";
@@ -55,8 +56,6 @@ import { workspace } from "./workspace.svelte";
 
 /** Travel before a finger's way is read, px: short of the 10px iOS pans at. */
 const SLOP = 6;
-/** With no `scrollend` (Safari before 26.2): the scroll has ended once none has come for this long, ms. */
-const IDLE_MS = 120;
 
 /** A pane or a pile a settle moves, and where it is drawn with the settle `x` from its end. */
 interface Mover {
@@ -126,8 +125,6 @@ export function createSwipe(
   let animations: Animation[] = [];
   let movers: Mover[] = [];
   let settleEnds = 0;
-  /** The scroll-idle wait, where the browser has no `scrollend`. */
-  let idle: ReturnType<typeof setTimeout> | undefined;
 
   const reduced = () => !motionOk.current;
 
@@ -188,7 +185,6 @@ export function createSwipe(
 
   /** The conversations are at rest: the strip's place says which is in front. */
   const land = () => {
-    clearTimeout(idle);
     stopSettle();
     handed = false;
     const tabs = tabsOf();
@@ -253,14 +249,6 @@ export function createSwipe(
     }
     move(true);
     follow();
-    if (!("onscrollend" in window)) {
-      clearTimeout(idle);
-      idle = setTimeout(() => {
-        if (!finger) {
-          land();
-        }
-      }, IDLE_MS);
-    }
   };
 
   const onScrollEnd = () => {
@@ -408,7 +396,6 @@ export function createSwipe(
       if (!root?.closest("[data-pair]")) {
         return;
       }
-      clearTimeout(idle);
       handed = false;
       standAt(frontIndex());
       toward = null;
@@ -511,14 +498,14 @@ export function createSwipe(
     window.addEventListener("touchend", onEnd, heard);
     window.addEventListener("touchcancel", onEnd, heard);
     node.addEventListener("scroll", onScroll, { passive: true });
-    node.addEventListener("scrollend", onScrollEnd, { passive: true });
+    const unrest = onScrollRest(node, onScrollEnd);
     return () => {
       window.removeEventListener("touchstart", onStart, heard);
       window.removeEventListener("touchmove", onMove, heard);
       window.removeEventListener("touchend", onEnd, heard);
       window.removeEventListener("touchcancel", onEnd, heard);
       node.removeEventListener("scroll", onScroll);
-      node.removeEventListener("scrollend", onScrollEnd);
+      unrest();
     };
   }
 
@@ -611,7 +598,6 @@ export function createSwipe(
         });
 
         return () => {
-          clearTimeout(idle);
           stopSettle();
           swipingBy(owner, false);
           holdingBy(owner, false);
