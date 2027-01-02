@@ -1,10 +1,11 @@
 <!--
   A block's slideshow (tsk-330): its children one at a time on the kit's
-  carousel (components/ui/carousel, Embla), the reply's measure wide, each
-  child a slide the slideshow's whole width. Under it its arrows, its count
-  ("2 of 4") and its caption; a finger swipes it, and the arrow keys step
-  it while focus is in it. Its slides stand in the kit's well, every one
-  as tall as the tallest, so nothing under it moves as it steps.
+  carousel (components/ui/carousel), the reply's measure wide, each child a
+  slide the slideshow's whole width. Under it its arrows, its count ("2 of
+  4") and its caption; a finger or a trackpad swipes it, a mouse drags it,
+  and the arrow keys step it while focus is in it. Its slides stand in the
+  kit's well, every one as tall as the tallest, so nothing under it moves
+  as it steps.
 
   Replaced, it stands at its first slide with its count, no carousel
   running: its block is frozen to plain markup.
@@ -28,34 +29,15 @@
   const slides = $derived(Array.isArray(props.children) ? props.children : []);
   const caption = $derived(props.caption ? String(props.caption) : "");
 
-  let api = $state<Carousel.CarouselAPI>();
-  let at = $state(0);
-  let canBack = $state(false);
-  let canOn = $state(false);
-  $effect(() => {
-    const carousel = api;
-    if (!carousel) {
-      return;
-    }
-    const read = () => {
-      at = carousel.selectedScrollSnap();
-      canBack = carousel.canScrollPrev();
-      canOn = carousel.canScrollNext();
-    };
-    read();
-    carousel.on("select", read).on("reInit", read);
-    return () => {
-      carousel.off("select", read).off("reInit", read);
-    };
-  });
+  const place = new Carousel.Place();
 
   function stepped(event: KeyboardEvent) {
     if (event.key === "ArrowLeft") {
       event.preventDefault();
-      api?.scrollPrev();
+      place.step(-1);
     } else if (event.key === "ArrowRight") {
       event.preventDefault();
-      api?.scrollNext();
+      place.step(1);
     }
   }
 </script>
@@ -67,20 +49,20 @@
     <span class="flex flex-none items-center gap-items">
       <Button
         aria-label={transcriptWords.blockSlidePrevious}
-        disabled={media.still || !canBack}
+        disabled={media.still || !place.canBack}
         icon={IconChevronLeft}
-        onclick={() => api?.scrollPrev()}
+        onclick={() => place.step(-1)}
         size="sm"
         variant="ghost"
       />
       <span aria-live="polite" class="type-label text-tx-2 num">
-        {transcriptWords.blockSlideCount(at + 1, count)}
+        {transcriptWords.blockSlideCount(place.at + 1, count)}
       </span>
       <Button
         aria-label={transcriptWords.blockSlideNext}
-        disabled={media.still || !canOn}
+        disabled={media.still || !place.canOn}
         icon={IconChevronRight}
-        onclick={() => api?.scrollNext()}
+        onclick={() => place.step(1)}
         size="sm"
         variant="ghost"
       />
@@ -105,24 +87,20 @@
     {:else}
       <Carousel.Root
         aria-label={transcriptWords.blockSlides(slides.length)}
-        setApi={(set) => {
-          api = set;
-        }}
+        {place}
       >
-        <Carousel.Content>
-          {#each slides as slide, index (index)}
-            <Carousel.Item
-              aria-label={transcriptWords.blockSlideCount(
-                index + 1,
-                slides.length
-              )}
-            >
-              <div class="min-w-0 p-inset">
-                {@render renderNode(slide)}
-              </div>
-            </Carousel.Item>
-          {/each}
-        </Carousel.Content>
+        {#each slides as slide, index (index)}
+          <Carousel.Item
+            aria-label={transcriptWords.blockSlideCount(
+              index + 1,
+              slides.length
+            )}
+          >
+            <div class="min-w-0 p-inset">
+              {@render renderNode(slide)}
+            </div>
+          </Carousel.Item>
+        {/each}
       </Carousel.Root>
     {/if}
   </Well>

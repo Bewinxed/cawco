@@ -871,9 +871,9 @@
   /* A pair of fingers on the phone's deck of groups (deck.svelte.ts
      `data-pair`): no scroller under it moves while the deck reads it. A
      scroller a first finger set going before the second landed (the strip
-     of conversations, a transcript) went on under the pair's prevented
-     touches, and its move was the pair's. */
-  [data-pair] :is([data-pager], [role="log"]) {
+     of conversations, a transcript, a carousel) went on under the pair's
+     prevented touches, and its move was the pair's. */
+  [data-pair] :is([data-pager], [role="log"], [data-slot="carousel"]) {
     overflow: hidden !important;
   }
 
@@ -1031,14 +1031,16 @@
     scroll-margin: calc(var(--focus-ring-w) + var(--focus-ring-offset));
   }
 
-  /* A select and the rows: the ring sits on the element's own border box. */
+  /* A select, the rows and a carousel (a scroller whose box its holder
+     clips): the ring sits on the element's own border box. */
   :is(
     select,
     [role="option"],
     [role="tab"],
     [role="treeitem"],
     [role="row"],
-    [role="gridcell"]
+    [role="gridcell"],
+    [data-slot="carousel"]
   ):focus-visible {
     outline-offset: -2px;
   }
@@ -1426,6 +1428,42 @@
   &[data-near] {
     visibility: visible;
   }
+}
+
+/* A carousel (ui/carousel, place.svelte.ts): a scroller of its slides side
+   by side, a stop each, which the browser moves under a finger or a
+   trackpad whatever the page's main thread is doing. A sideways drag on it
+   is its own to its ends, where it stays: on the phone's strip it swipes
+   the slides and never the conversation (iOS could not hand it on anyway,
+   the transcript standing between the two: WebKit bug 333117). What scrolls
+   sideways in a slide (a wide table) hands its drag on to it at its own
+   edge (`overflow-x-auto`). It never scrolls down the page: a box that
+   could, by a pixel, would take every vertical drag that starts on it. */
+@utility carousel {
+  position: relative;
+  border-radius: inherit;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  --scroll-round-inline: scrolls;
+  &[data-dragging] {
+    user-select: none;
+  }
+}
+/* Where a carousel stops: slide `--at`'s place, a slide and the gap
+   between two apart. A stop of its own, never the slide: a settle or a
+   mouse's drag moves the slides' track, and a snap scroller follows a stop
+   that moves. */
+@utility carousel-stop {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(var(--at) * (100% + var(--spacing-items)));
+  inline-size: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  pointer-events: none;
 }
 
 /* The composer's stack's window (ComposerStack.svelte): from the shell's

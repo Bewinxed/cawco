@@ -1,128 +1,35 @@
 <script lang="ts">
-  import { cn, type WithElementRef } from "#lib/utils.js";
-  import {
-    type CarouselAPI,
-    type CarouselProps,
-    type EmblaContext,
-    setEmblaContext,
-  } from "./context.js";
+  import type { HTMLAttributes } from "svelte/elements";
+  import { cn } from "#lib/utils.js";
+  import type { Place } from "./place.svelte.js";
 
+  /**
+   * A carousel: its slides side by side in a scroller, a stop each
+   * (design.css `carousel`, `carousel-stop`), where `place` says which is
+   * in view and moves it (place.svelte.ts). Its controls are the caller's,
+   * read from `place`.
+   */
   let {
-    ref = $bindable(null),
-    opts = {},
-    plugins = [],
-    setApi = () => {
-      // no-op default: caller didn't provide a setApi callback
-    },
-    orientation = "horizontal",
+    place,
     class: className,
     children,
     ...restProps
-  }: WithElementRef<CarouselProps> = $props();
-
-  /** What Embla reports; the props are read through the context's getters, so a prop set on the live carousel reaches its content. */
-  const embla = $state<
-    Pick<
-      EmblaContext,
-      | "api"
-      | "canScrollNext"
-      | "canScrollPrev"
-      | "scrollSnaps"
-      | "selectedIndex"
-    >
-  >({
-    api: undefined,
-    canScrollNext: false,
-    canScrollPrev: false,
-    scrollSnaps: [],
-    selectedIndex: 0,
-  });
-
-  const carouselState: EmblaContext = setEmblaContext({
-    get api() {
-      return embla.api;
-    },
-    get canScrollNext() {
-      return embla.canScrollNext;
-    },
-    get canScrollPrev() {
-      return embla.canScrollPrev;
-    },
-    get scrollSnaps() {
-      return embla.scrollSnaps;
-    },
-    get selectedIndex() {
-      return embla.selectedIndex;
-    },
-    get orientation() {
-      return orientation;
-    },
-    get options() {
-      return opts;
-    },
-    get plugins() {
-      return plugins;
-    },
-    scrollPrev,
-    scrollNext,
-    scrollTo,
-    handleKeyDown,
-    onInit,
-  });
-
-  function scrollPrev() {
-    carouselState.api?.scrollPrev();
-  }
-
-  function scrollNext() {
-    carouselState.api?.scrollNext();
-  }
-
-  function scrollTo(index: number, jump?: boolean) {
-    carouselState.api?.scrollTo(index, jump);
-  }
-
-  function onSelect() {
-    if (!carouselState.api) {
-      return;
-    }
-    embla.selectedIndex = carouselState.api.selectedScrollSnap();
-    embla.canScrollNext = carouselState.api.canScrollNext();
-    embla.canScrollPrev = carouselState.api.canScrollPrev();
-  }
-
-  function handleKeyDown(e: KeyboardEvent) {
-    if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      scrollPrev();
-    } else if (e.key === "ArrowRight") {
-      e.preventDefault();
-      scrollNext();
-    }
-  }
-
-  function onInit(event: CustomEvent<CarouselAPI>) {
-    embla.api = event.detail;
-    setApi(event.detail);
-
-    embla.scrollSnaps = event.detail.scrollSnapList();
-    event.detail.on("select", onSelect);
-    onSelect();
-  }
-
-  $effect(() => () => {
-    carouselState.api?.off("select", onSelect);
-  });
+  }: HTMLAttributes<HTMLDivElement> & { place: Place } = $props();
 </script>
 
-<!-- biome-ignore lint/a11y/useSemanticElements: ref and restProps are typed against HTMLDivElement across this component's public API; swapping to <section> would be a type-breaking change -->
+<!-- biome-ignore lint/a11y/useSemanticElements: a <section> would be a landmark of the page for every slideshow in a reply; the region is the APG carousel's own, named by its caller. -->
 <div
   aria-roledescription="carousel"
-  class={cn("relative", className)}
+  class={cn("carousel fold-flat", className)}
   data-slot="carousel"
   role="region"
-  bind:this={ref}
+  {@attach place.scroller}
   {...restProps}
 >
-  {@render children?.()}
+  <div class="flex gap-items" data-slot="carousel-track">
+    {@render children?.()}
+  </div>
+  {#each { length: place.count } as _, at (at)}
+    <div aria-hidden="true" class="carousel-stop" style:--at={at}></div>
+  {/each}
 </div>
