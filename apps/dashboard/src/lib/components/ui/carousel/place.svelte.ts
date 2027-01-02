@@ -6,7 +6,7 @@
  * browser, in every frame, whatever the page's main thread is doing, with
  * the platform's own glide, snap and bounce. The page hears of a scroll
  * only once it has come to rest (`scrollend`; where a browser has none,
- * once none has come for `IDLE_MS`), to say which slide is in view.
+ * once none has come for a while, platform/scroll-rest.ts), to say which slide is in view.
  *
  * A slide chosen any other way (a button, a key) lands as a settle: the
  * scroller stands at it at once, and its track is drawn where it stood and
@@ -34,9 +34,8 @@ import {
   sampleAt,
   spring,
 } from "#lib/platform/motion/spring.js";
+import { onScrollRest } from "#lib/platform/scroll-rest.js";
 
-/** With no `scrollend` (Safari before 26.2): the scroll has ended once none has come for this long, ms. */
-const IDLE_MS = 120;
 /** A mouse's travel before it drags, px; a drag past it is no click. */
 const DRAG_SLOP = 10;
 /** How much of a drag past either end the track follows. */
@@ -104,17 +103,9 @@ export class Place {
     const slides = new MutationObserver(counted);
     slides.observe(track, { childList: true });
 
-    let idle: ReturnType<typeof setTimeout> | undefined;
-    const rested = () => {
-      clearTimeout(idle);
+    const unrest = onScrollRest(node, () => {
       this.at = this.#nearest();
-    };
-    const scrolled = () => {
-      if (!("onscrollend" in window)) {
-        clearTimeout(idle);
-        idle = setTimeout(rested, IDLE_MS);
-      }
-    };
+    });
     // The fingers on it, followed until the last lifts: a second one the
     // phone's deck reads holds the carousel still (design.css `data-pair`),
     // maybe part-way between two slides, and once the pair has lifted it
@@ -152,8 +143,6 @@ export class Place {
         window.addEventListener("touchcancel", lifted, heard);
       }
     };
-    node.addEventListener("scroll", scrolled, { passive: true });
-    node.addEventListener("scrollend", rested, { passive: true });
     node.addEventListener("touchstart", touched, { passive: true });
 
     // A new width can leave a snap scroller anywhere (Safari stands it at
@@ -188,13 +177,11 @@ export class Place {
     });
 
     return () => {
-      clearTimeout(idle);
+      unrest();
       unfollow();
       this.#stopSettle();
       slides.disconnect();
       sizes.disconnect();
-      node.removeEventListener("scroll", scrolled);
-      node.removeEventListener("scrollend", rested);
       node.removeEventListener("touchstart", touched);
       this.#scroller = null;
       this.#track = null;
