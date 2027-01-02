@@ -463,26 +463,20 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
   };
 
   /**
-   * What `work` folds into `entry`, as events. A law broken in it (laws.ts)
-   * leaves what is built half folded, and an update its followers never
-   * hear of: what is built is dropped, and each follower is told its stream
-   * cannot go on (`stream.reset`), as when the ring cannot replay a gap. It
-   * reads the newest page again, which builds the transcript afresh from
-   * its machine; a build that breaks the law again fails that read, which
-   * the pane says as it says any read that failed, and reads again later.
+   * What `work` folds into `entry`, as events; undefined when a law broken
+   * in it (laws.ts) left what is built half folded: what is built is dropped
+   * then ({@link drop}), and the next read builds it afresh from its machine.
    */
   const folded = (
     instanceId: string,
     entry: Entry,
     work: () => TranscriptEvent[]
-  ): TranscriptEvent[] => {
+  ): TranscriptEvent[] | undefined => {
     const events = ports.laws.hold(work);
-    if (events !== undefined) {
-      return events;
+    if (events === undefined) {
+      drop(instanceId, entry);
     }
-    drop(instanceId, entry);
-    ports.reset(instanceId);
-    return [];
+    return events;
   };
 
   /** One held or live payload into a built transcript; a line's anchor kept where it lands. */
@@ -617,6 +611,8 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
           // What the hub keeps for it stands in what is built, as a send
           // made while it read does: the page of an away machine draws it
           // ({@link TranscriptsShape.keptPage}).
+          // A law broken folding them fails no one's read more than the read
+          // did: its followers are not told, as a read that throws tells none.
           emit(
             instanceId,
             folded(instanceId, entry, () => [
@@ -624,7 +620,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
                 (record) => entry.builder.applyRecord(record)
               ),
               ...replayHeld(instanceId, entry),
-            ])
+            ]) ?? []
           );
           readNext(instanceId, entry);
           return read;
@@ -749,10 +745,19 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       entry.held.push(payload);
       return;
     }
-    emit(
-      instanceId,
-      folded(instanceId, entry, () => fold(instanceId, entry, payload))
+    const events = folded(instanceId, entry, () =>
+      fold(instanceId, entry, payload)
     );
+    if (events === undefined) {
+      // Its followers drew what came before this frame and will hear nothing
+      // of what it half did: each reads the newest page again, which builds
+      // the transcript afresh from its machine; a build that breaks the law
+      // again fails that read, which the pane says as it says any read that
+      // failed, and reads again later.
+      ports.reset(instanceId);
+      return;
+    }
+    emit(instanceId, events);
   };
 
   /**
