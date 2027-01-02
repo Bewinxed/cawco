@@ -1147,9 +1147,9 @@
       sheet.focus({ preventScroll: true });
     });
   }
-  /** A finger from the screen's left edge draws the sheet out. */
   /** A finger on the screen's edge may be about to draw the sheet out. */
   let railWarm = $state(false);
+  /** A finger from the screen's left edge draws the sheet out. */
   const railPull = edgePull({
     open: () => {
       phoneRail.open = true;
@@ -1159,6 +1159,15 @@
       railWarm = on;
     },
   });
+  /**
+   * The pull is heard wherever one may start: not while the sheet stands
+   * open with no finger drawing it. Every touch over the row waits on the
+   * page while the pull's listener stands there (motion/side-drag), the
+   * sheet's list and its scrim included.
+   */
+  const pullsFromEdge = $derived(
+    railed === false && !(phoneRail.open && !railWarm)
+  );
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
@@ -2024,7 +2033,7 @@
       data-slot="shell-row"
       class="relative flex flex-auto min-h-0"
       {@attach railed ? railReach : undefined}
-      {@attach railed === false ? railPull : undefined}
+      {@attach pullsFromEdge ? railPull : undefined}
     >
       <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:

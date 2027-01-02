@@ -22,6 +22,17 @@
       from its first style, and a later listener of it, on the window, the
       document or any element, changes no style.
 
+      Only WebKit off a phone holds them: its Linux ports, and Safari on a
+      Mac, where no finger lands. A shipping iPhone builds no touch event
+      regions (site isolation is off: UnifiedWebPreferences.yaml), nor do
+      Chromium and Firefox, so there a listener held here buys nothing and
+      costs every touch: a `touchmove` not passive on the document makes the
+      whole page a region the browser asks before any pan under the finger
+      begins. Told apart by the engine's own marks: WebKit's user agent names
+      AppleWebKit without Chrome, which Blink's names too; Blink has
+      `navigator.userAgentData` under any user agent it is given (an
+      emulated iPhone's), and only iOS's WebKit has `navigator.standalone`.
+
       A kind held not passive covers its listeners of either sort; a passive
       one covers only passive listeners. Each kind is held as the strongest
       listener of it the page holds on the whole document:
@@ -42,26 +53,33 @@
     -->
     <script>
       "use strict";
-      for (const [kind, passive] of [
-        ["pointerdown", false],
-        ["pointermove", false],
-        ["pointerup", false],
-        ["pointerover", false],
-        ["pointerout", false],
-        ["pointerleave", false],
-        ["touchstart", true],
-        ["touchmove", false],
-        ["touchend", false],
-        ["touchcancel", true],
-        ["wheel", true],
-      ]) {
-        document.addEventListener(
-          kind,
-          () => {
-            /* Heard for WebKit's styles alone; the event is its elements'. */
-          },
-          { passive }
-        );
+      if (
+        /AppleWebKit\//u.test(navigator.userAgent) &&
+        !/Chrome\//u.test(navigator.userAgent) &&
+        !("userAgentData" in navigator) &&
+        !("standalone" in navigator)
+      ) {
+        for (const [kind, passive] of [
+          ["pointerdown", false],
+          ["pointermove", false],
+          ["pointerup", false],
+          ["pointerover", false],
+          ["pointerout", false],
+          ["pointerleave", false],
+          ["touchstart", true],
+          ["touchmove", false],
+          ["touchend", false],
+          ["touchcancel", true],
+          ["wheel", true],
+        ]) {
+          document.addEventListener(
+            kind,
+            () => {
+              /* Heard for WebKit's styles alone; the event is its elements'. */
+            },
+            { passive }
+          );
+        }
       }
     </script>
     <!--

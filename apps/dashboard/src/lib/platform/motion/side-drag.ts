@@ -163,9 +163,13 @@ export function sideDrag(
     drop(lifted, hand.velocity(event.timeStamp));
   };
 
-  // The document hears these four kinds, passive or not as here, from
-  // before the page is styled (app.html), so adding them to `node` adds no
-  // kind WebKit's styles carry and restyles nothing under it.
+  // Where WebKit's styles carry listener kinds, the document hears these
+  // four, passive or not as here, from before the page is styled
+  // (app.html), so adding them to `node` restyles nothing under it; no
+  // other engine styles them. The `touchmove` not passive makes `node`'s
+  // whole box one the browser asks before a pan may start there: a finger
+  // is heard only by what it lands on and that thing's ancestors, so the
+  // listener stands on an ancestor of all the page a drag may start on.
   const heard = { capture: first };
   node.addEventListener("touchstart", start, { ...heard, passive: true });
   node.addEventListener("touchmove", move, { ...heard, passive: false });
