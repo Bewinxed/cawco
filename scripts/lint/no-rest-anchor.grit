@@ -1,0 +1,18 @@
+language css
+
+// No `anchor-name` standing in a stylesheet of the dashboard: WebKit plays
+// no transform of an element that holds an anchor on the compositor
+// (KeyframeEffect `computeAnimationIsAcceleratedAndAffectsAnchorGeometry`,
+// Safari 27.3), so an anchor at rest inside what moves (the composer on the
+// keyboard, a pile rising, a tab's settle, a sheet) held that move on the
+// main thread, and a busy page stopped it. An element is an anchor only
+// while a box stands on it, named through core anchor-names `nameOn` (the
+// kit's layers, the asked ring). What follows a box's size is told it
+// (composer-stack `outlineFrom`). One that must stand at rest says why in a
+// `biome-ignore lint/plugin/no-rest-anchor: <reason>` comment.
+CssDeclaration() as $hit where {
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
+  $hit <: r"(?is)^anchor-name\s*:.*",
+  $hit <: not within CssSupportsFeatureDeclaration(),
+  register_diagnostic(span=$hit, message="anchor-name at rest: WebKit keeps every transform of an element holding an anchor off the compositor. Name it only while a box stands on it (core anchor-names nameOn), or tell what follows its size (composer-stack outlineFrom).")
+}

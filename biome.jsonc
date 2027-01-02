@@ -123,6 +123,10 @@
     "./scripts/lint/no-clip-margin.grit",
     // No clip on one axis: WebKit bug 330142 (scripts/lint/clip-both-axes.grit).
     "./scripts/lint/clip-both-axes.grit",
+    // No anchor at rest: WebKit runs no transform of an element holding one
+    // on the compositor (scripts/lint/no-rest-anchor.grit).
+    "./scripts/lint/no-rest-anchor.grit",
+    "./scripts/lint/no-rest-anchor-script.grit",
     // No SVG image: a drawing is an inline `<svg>`, or a PNG; the markup and
     // script half is Golar's (scripts/lint/design/svg-image.mjs).
     "./scripts/lint/no-svg-image.grit",

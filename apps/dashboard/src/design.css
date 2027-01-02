@@ -1643,6 +1643,7 @@
    Where that page is nowhere on the group, the whole of it. */
 @utility anchors-page {
   @supports (anchor-name: --page) {
+    /* biome-ignore lint/plugin/no-rest-anchor: named only where a side pane stands beside the page, never on a phone (page-anchor.ts), and nothing moves a page beside one on the compositor */
     anchor-name: var(--page);
   }
 }

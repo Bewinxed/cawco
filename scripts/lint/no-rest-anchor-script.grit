@@ -1,0 +1,12 @@
+language js
+
+// The script half of no-rest-anchor.grit: no `anchor-name` written by the
+// dashboard's own script, which names an anchor only through core
+// anchor-names `nameOn`, while a box stands on it. The kit's layers name
+// their own seat box (ui/anchored.svelte.ts), a box that only they stand on.
+or { `$_.setProperty($prop, $_)`, `$_.anchorName = $_` } as $hit where {
+  $filename <: r".*apps/dashboard/(?:\.cawco/ui-mocks/)?src/.*",
+  $filename <: not includes "components/ui/anchored.svelte.ts",
+  or { $hit <: `$_.anchorName = $_`, $prop <: r"(?s)^.anchor-name.$" },
+  register_diagnostic(span=$hit, message="anchor-name written by hand: WebKit keeps every transform of an element holding an anchor off the compositor. Name it only while a box stands on it (core anchor-names nameOn).")
+}
