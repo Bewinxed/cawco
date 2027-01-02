@@ -566,6 +566,29 @@ export interface StackNote {
 }
 
 /**
+ * The phone's strip of conversations, as the composer's piles lie on it
+ * (PaneLeaf, ComposerStack): each at its conversation's screen, a share of
+ * the strip's track, as its pane is, so the browser carries it with the
+ * pane in every frame of a swipe.
+ */
+export interface StackStrip {
+  /** Where conversation `id`'s screen starts; undefined for one not on the strip. */
+  left: (id: string) => string | undefined;
+  /** Conversation `id` stands beside the one in front: its pile is drawn, to come into view with its pane. */
+  near: (id: string) => boolean;
+  /** One screen. */
+  width: string;
+}
+
+/**
+ * The pill's width and place in a screen of the composer's dock: its tray
+ * row's, its column's and each window of its stack's (Composer,
+ * ComposerStack), each a grid item of a box a screen wide that centres it.
+ */
+export const PILL_LANE =
+  "not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto w-composer-w";
+
+/**
  * What each conversation the composer can be handed queues on its pile
  * (Composer `stacks`), each built whether shown or not: handed the next
  * conversation, the composer shows that one's pile, built already.

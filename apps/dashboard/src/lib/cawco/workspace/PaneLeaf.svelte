@@ -41,7 +41,10 @@
   import { page } from "$app/state";
   import RailFloat from "../RailFloat.svelte";
   import RegionBoundary from "../RegionBoundary.svelte";
-  import type { StackRow } from "../transcript/composer-stack.svelte";
+  import type {
+    StackRow,
+    StackStrip,
+  } from "../transcript/composer-stack.svelte";
   import TranscriptWaiting from "../transcript/TranscriptWaiting.svelte";
   import {
     type ComposerBinding,
@@ -201,6 +204,19 @@
   const share = $derived(pager ? 100 / Math.max(1, leaf.tabs.length) : 0);
   const firstFront = untrack(() => Math.max(0, leaf.tabs.indexOf(viewId)));
   const stripAt = (index: number): string => `${index * share}%`;
+  /** Where the composer's piles lie on the strip: each at its tab's screen, as its pane is (ComposerStack). */
+  const pileStrip: StackStrip = {
+    left: (id) => {
+      const at = leaf.tabs.indexOf(id);
+      return at < 0 ? undefined : stripAt(at);
+    },
+    get width() {
+      return stripAt(1);
+    },
+    near: (id) =>
+      leaf.tabs.includes(id) &&
+      Math.abs(leaf.tabs.indexOf(id) - leaf.tabs.indexOf(viewId)) === 1,
+  };
   /** The group has its own strip, which the phone's bar floats over, its toggle under the strip. */
   const railFloats = $derived(!(hosted === true || bare));
   /** Whether the reader's keyboard belongs to this group. */
@@ -343,7 +359,9 @@
     get switchDir() {
       return switchDir;
     },
-    stackSwipe: swipe.stack,
+    get strip() {
+      return pager ? pileStrip : undefined;
+    },
   });
 
   /**
@@ -695,16 +713,14 @@
         {/each}
 
         <!-- Over the transcript's share of the group: a side preview beside
-           the transcript keeps the rest. On the phone's strip it stands
-           inside it, still as the strip moves (`pager-composer`), so a
-           sideways drag that starts on it or on a card on its stack moves
+           the transcript keeps the rest. On the phone's strip it lies over
+           the strip's whole track (`pager-composer`): its pill stands still
+           as the strip moves and each pile goes with its pane (Composer's
+           dock), and a sideways drag that starts on it or on a card moves
            the strip as any other does. The composer's root (DockComposer),
            drawn here by the server and hydrated in its pane's task
            (PaneHost), as the pane lends it its binding. -->
-        <div
-          class={pager ? "pager-composer" : "contents"}
-          style:--pager-width={pager ? stripAt(1) : undefined}
-        >
+        <div class={pager ? "pager-composer" : "contents"}>
           <OwnRoot
             about="Group composer"
             boxClass="contents"

@@ -98,7 +98,7 @@
    * (attachments, a line about a send). Its top is the pill's room's; its
    * foot is what the composer's stack measures what it draws from.
    */
-  const PILL = ':scope > [data-slot="composer"]';
+  const PILL = ':scope > [data-slot="dock-lane"] > [data-slot="composer"]';
   /**
    * The sheet folded to its tab: as tall as its grabber's touch area
    * (Drawer.Grab, below), the one part of it a finger
@@ -763,8 +763,8 @@
     const composer = node
       .closest('[data-slot="leaf"]')
       ?.querySelector<HTMLElement>(
-        ':scope > [data-slot="under-strip"] > [data-slot="stack"] > [data-slot="pager-track"] [data-slot="composer-root"] [data-slot="lift"]'
-      )?.parentElement;
+        ':scope > [data-slot="under-strip"] > [data-slot="stack"] > [data-slot="pager-track"] [data-slot="composer-root"] [data-composer-dock]'
+      );
     composerNode = composer ?? undefined;
     const measure = () => {
       const box = node.getBoundingClientRect();

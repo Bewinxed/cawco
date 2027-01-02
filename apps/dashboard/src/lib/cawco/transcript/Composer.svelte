@@ -30,13 +30,13 @@
    * queued edit, recall and the drafts store carry it as text.
    */
   import { type Snippet, tick, untrack } from "svelte";
-  import type { Attachment } from "svelte/attachments";
   import { MediaQuery } from "svelte/reactivity";
   import { Button, sendVariants } from "#lib/components/ui/button/index.js";
   import { whileIdle } from "#lib/components/ui/button/pending-content.svelte";
   import { Unfold } from "#lib/components/ui/collapsible/index.js";
   import * as Command from "#lib/components/ui/command/index.js";
   import { dockShellVariants } from "#lib/components/ui/dock-shell/index.js";
+  import { Elevated } from "#lib/components/ui/elevated/index.js";
   import { GlyphSwap } from "#lib/components/ui/glyph-swap/index.js";
   import { Kbd } from "#lib/components/ui/kbd/index.js";
   import { LiveDot } from "#lib/components/ui/live-dot/index.js";
@@ -94,6 +94,7 @@
     type LayerSurface,
     type NoteSurface,
     type OfferSurface,
+    PILL_LANE,
     rideTray,
     ComposerStack as Stack,
     type StackConversation,
@@ -101,6 +102,7 @@
     type StackNote,
     type StackOffer,
     type StackRow,
+    type StackStrip,
     type StackSurface,
     sameWidened,
     type Widened,
@@ -171,7 +173,7 @@
     boxed = true,
     optional = false,
     sends = "own",
-    stackSwipe,
+    strip,
     fleet,
     find,
     waits = false,
@@ -356,8 +358,8 @@
      * same act (a question's Next); Enter is that act still.
      */
     sends?: "done" | "none" | "own" | "quiet";
-    /** The swipe between conversations, on the composer's stack, each pile travelling with its pane: a group that swipes its panes hands it (gesture.svelte.ts `stack`). */
-    stackSwipe?: Attachment<HTMLElement>;
+    /** The phone's strip of conversations the composer lies over, each pile on it with its pane: a group that swipes its panes hands it (PaneLeaf). */
+    strip?: StackStrip;
     /**
      * What it reads of the fleet, and the parts a conversation's composer
      * shows (composer-fleet.ts): handed in by every composer in the app,
@@ -1155,14 +1157,14 @@
     });
   });
 
-  /** The composer's parts a turn moves. */
-  const turnParts = (box: HTMLElement) => {
+  /** The parts a turn moves in the composer's `dock`. */
+  const turnParts = (dock: HTMLElement) => {
     const cards = [
-      ...box.querySelectorAll<HTMLElement>('[data-slot="stack-card"]'),
+      ...dock.querySelectorAll<HTMLElement>('[data-slot="stack-card"]'),
     ];
     const end: HTMLElement[] = [];
     for (const el of [
-      box.querySelector<HTMLElement>('[data-slot="ctrls"]'),
+      dock.querySelector<HTMLElement>('[data-slot="ctrls"]'),
       lift?.querySelector<HTMLElement>('[data-slot="progress-slot"]'),
     ]) {
       if (el) {
@@ -1172,14 +1174,14 @@
     return {
       /** What draws the shape: scaled across. */
       grounds: [
-        box.querySelector<HTMLElement>('[data-slot="stack-ground"]'),
+        dock.querySelector<HTMLElement>('[data-slot="stack-ground"]'),
         ...cards.map((card) => card.firstElementChild),
       ].filter((el) => el instanceof HTMLElement),
       /** What stands in a card: cut to its ground. */
       bodies: cards
         .map((card) => card.children[1])
         .filter((el) => el instanceof HTMLElement),
-      start: box.querySelector<HTMLElement>('[data-slot="composer-field"]'),
+      start: dock.querySelector<HTMLElement>('[data-slot="composer-field"]'),
       end,
     };
   };
@@ -1208,12 +1210,12 @@
   }
 
   /**
-   * The composer `box`, laid out `across` px wide, drawn turning from
+   * The composer in `dock`, laid out `across` px wide, drawn turning from
    * `before` to `after` px: each part it moves run between where it stands
    * in the one and in the other, all on the stack's clock and curve.
    */
   function drawTurn(
-    box: HTMLElement,
+    dock: HTMLElement,
     { across, after, before }: { across: number; after: number; before: number }
   ): Animation[] {
     const runs: Animation[] = [];
@@ -1232,7 +1234,7 @@
       run.onfinish = () => run.cancel();
       runs.push(run);
     };
-    const parts = turnParts(box);
+    const parts = turnParts(dock);
     /** How far in from each edge of the laid-out width a composer `width` px wide stands. */
     const inset = (width: number) => (across - width) / 2;
     for (const el of parts.grounds) {
@@ -1340,7 +1342,11 @@
       standAt(dockEl, widened);
     }
     // The width its parts are laid out at while it turns, which each is drawn against.
-    turning = drawTurn(box, { across: atOnce ? after : laid, before, after });
+    turning = drawTurn(dockEl, {
+      across: atOnce ? after : laid,
+      before,
+      after,
+    });
     if (!atOnce) {
       landTurn(to);
     }
@@ -1685,7 +1691,8 @@
   data-flush={flush || undefined}
   data-widened={dockWidened}
   data-row={rowDrawn?.of}
-  class="group/dock dock-widened stack-clear pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 justify-items-center not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
+  data-carries={strip ? "" : undefined}
+  class="group/dock dock-widened stack-clear pointer-events-none z-(--layer-dock) grid dock-tracks grid-cols-1 not-data-flush:absolute not-data-flush:inset-x-0 not-data-flush:top-0 not-data-flush:bottom-dock-foot not-data-flush:@container-size data-flush:relative"
   data-composer-dock
   data-keeps-draft
   data-keyboard-rides={flush ? undefined : ""}
@@ -1698,7 +1705,17 @@
     ? `${rowDrawn.widest}px`
     : undefined}
 >
-  <!-- The row standing on a conversation's composer, outside its box, on the
+  <!-- The pill's tray row and its column, a screen wide: on the phone's
+       strip they stand still as the strip moves under them (`strip-still`),
+       while each pile of the stack goes with its pane. The column's last row
+       is the pill's shell, so the dock's row lines say where the pill's top
+       is, which the stack hangs from (`dock-tracks`). -->
+  <div
+    data-slot="dock-lane"
+    class="col-start-1 row-start-2 row-span-3 grid grid-cols-1 grid-rows-subgrid justify-items-center strip-still"
+    style:--pager-width={strip?.width}
+  >
+    <!-- The row standing on a conversation's composer, outside its box, on the
        composer's width and leading edge: one fixed row (design.css
        `--tray-row`) from the first render, whatever stands in it, so a chip
        arriving late fills room already laid out. A transcript keeps it clear
@@ -1707,31 +1724,32 @@
        card stands on the composer's stack, the row rides on the top of the
        pile (`rideTray`); where it cannot (nothing stands in it, or a keyboard
        has taken its room) it steps aside until the last card has folded. -->
-  <div
-    data-slot="lift"
-    data-aside={stack.queued && !trayRides ? arriving : undefined}
-    data-tray-stands={trayStands || undefined}
-    class={[
-      "row-start-2 not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none relative w-composer-w flex-none transition-fade-show aside:invisible aside:opacity-0 aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
-      stacks.length > 0 && "min-h-tray-row",
-    ]}
-    {@attach written("inert", () => stack.queued && !trayRides)}
-    bind:this={lift}
-    {@attach dockFoot.measureLift}
-  >
-    {#if fleet && suggest && suggestions.enabled}
-      <!-- Keyed by conversation: the ranking is of one chat's words, and the
+    <div
+      data-slot="lift"
+      data-aside={stack.queued && !trayRides ? arriving : undefined}
+      data-tray-stands={trayStands || undefined}
+      class={[
+        "row-start-1 pointer-events-none relative flex-none transition-fade-show aside:invisible aside:opacity-0 aside:transition-fade-hide group-data-drawing/dock:invisible group-data-drawing/dock:opacity-0 group-data-drawing/dock:transition-fade-hide",
+        PILL_LANE,
+        stacks.length > 0 && "min-h-tray-row",
+      ]}
+      {@attach written("inert", () => stack.queued && !trayRides)}
+      bind:this={lift}
+      {@attach dockFoot.measureLift}
+    >
+      {#if fleet && suggest && suggestions.enabled}
+        <!-- Keyed by conversation: the ranking is of one chat's words, and the
            shared phone composer must not carry it into the next chat. -->
-      {#key draft}
-        <fleet.SuggestionChips
-          candidates={suggest.candidates}
-          oninsert={insertSuggestion}
-          text={draft.text}
-          bind:this={chips}
-        />
-      {/key}
-    {/if}
-    <!-- The plan's chip (and before it, while anything waits on the
+        {#key draft}
+          <fleet.SuggestionChips
+            candidates={suggest.candidates}
+            oninsert={insertSuggestion}
+            text={draft.text}
+            bind:this={chips}
+          />
+        {/key}
+      {/if}
+      <!-- The plan's chip (and before it, while anything waits on the
            person, the chip of what waits: waiting/WaitingChip), at the tray
            row's trailing end, standing on the tray's line: the step off the
            panel. What they open (PlanPane, WaitingCard) grows out of the
@@ -1742,214 +1760,220 @@
            the transcript keeps for them (design.css `folds-tray-room`), so no
            word is ever under one. Another conversation's chips stand at once
            (keyed): they came while it was away. -->
-    {#key showing}
-      {#if planRing}
-        <div
-          data-slot="progress-slot"
-          class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1"
-        >
-          <Unfold
-            ><div class="flex h-tray-row items-end justify-end pb-items">
-              <div class="pointer-events-auto flex items-end gap-items">
-                {@render planRing()}
-              </div>
-            </div></Unfold
+      {#key showing}
+        {#if planRing}
+          <div
+            data-slot="progress-slot"
+            class="@container/tray pointer-events-none absolute inset-x-0 bottom-0 z-1"
           >
-        </div>
-      {/if}
-    {/key}
-  </div>
-  <!-- Everything in the composer takes the pointer; the composer itself, and
+            <Unfold
+              ><div class="flex h-tray-row items-end justify-end pb-items">
+                <div class="pointer-events-auto flex items-end gap-items">
+                  {@render planRing()}
+                </div>
+              </div></Unfold
+            >
+          </div>
+        {/if}
+      {/key}
+    </div>
+    <!-- Everything in the composer takes the pointer; the composer itself, and
        the canvas's box, do not. It holds the focus itself between two cards
        and after the last one (ComposerStack `handBack`). -->
-  <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the dock's column cannot -->
-  <div
-    data-slot="composer"
-    data-composer-holding={press.holding || undefined}
-    aria-label={fieldHint.label}
-    role="group"
-    tabindex="-1"
-    class="outline-none row-start-3 self-end not-group-data-flush/dock:desk:ms-inside not-group-data-flush/dock:max-desk:justify-self-stretch not-group-data-flush/dock:max-desk:mx-items not-group-data-flush/dock:max-desk:w-auto pointer-events-none steps-in relative flex w-composer-w flex-none flex-col gap-items"
-    bind:this={canvas.column}
-    {@attach attach ? takesFiles(() => draft) : undefined}
-    {@attach dockFoot.measurePanel}
-    {@attach composerStands(
-      () => paneVisible && onScreen(),
-      () => Math.max(dockFoot.clears, stack.openedRise)
-    )}
-    {@attach measureRoom("composer", () => showing)}
-    in:rise
-    out:fades
-  >
-    <p class="sr-only" role="status">{pickHeard}</p>
-    {#if canvas.stands}
-      <!-- The canvas's box over the field: its stage (canvas/) stands on
+    <!-- biome-ignore lint/a11y/useSemanticElements: a fieldset carries the browser's own box and min-width, which the dock's column cannot -->
+    <div
+      data-slot="composer"
+      data-composer-holding={press.holding || undefined}
+      aria-label={fieldHint.label}
+      role="group"
+      tabindex="-1"
+      class="outline-none row-start-2 row-span-2 {PILL_LANE} pointer-events-none steps-in relative grid grid-cols-1 grid-rows-subgrid"
+      bind:this={canvas.column}
+      {@attach attach ? takesFiles(() => draft) : undefined}
+      {@attach dockFoot.measurePanel}
+      {@attach composerStands(
+        () => paneVisible && onScreen(),
+        () => Math.max(dockFoot.clears, stack.openedRise)
+      )}
+      {@attach measureRoom("composer", () => showing)}
+      in:rise
+      out:fades
+    >
+      <p class="sr-only" role="status">{pickHeard}</p>
+      {#if canvas.stands}
+        <!-- The canvas's box over the field: its stage (canvas/) stands on
            it, the grown shape round it and the field. On the composer's top,
            a pixel inside the grown shape's edge; the room writes its height,
            and its left and right when it stands wider than the pill (the
            grown shape's own physical sides). -->
+        <div
+          data-slot="canvas-slot"
+          aria-hidden="true"
+          class="pointer-events-none absolute right-px bottom-full left-px"
+          bind:this={canvas.canvasSlot}
+        ></div>
+      {/if}
+      <!-- What stands over the pill in its column, a step apart and a step
+         over it, all in the column's first row. -->
       <div
-        data-slot="canvas-slot"
-        aria-hidden="true"
-        class="pointer-events-none absolute right-px bottom-full left-px"
-        bind:this={canvas.canvasSlot}
-      ></div>
-    {/if}
-    <!-- The row of attachments is one block above the field, the canvas's
-         chip leading it. In a card it stands in the pill (below): over the
-         pill it was on whatever the card has there, and belonged to neither. -->
-    {#if !flush}
-      <AttachmentChips
-        aside={stack.queued}
-        canvasHidden={canvas.room?.chipHidden}
-        {draft}
-        onopencanvas={() => canvas.room?.open()}
-        onremovecanvas={() => canvas.room?.remove()}
-        bind:canvasChip={canvas.canvasChip}
-      />
-    {/if}
+        class="row-start-1 flex min-w-0 flex-col gap-items has-[>*]:mb-items"
+      >
+        <!-- The row of attachments is one block above the field, the canvas's
+           chip leading it. In a card it stands in the pill (below): over the
+           pill it was on whatever the card has there, and belonged to neither. -->
+        {#if !flush}
+          <AttachmentChips
+            aside={stack.queued}
+            canvasHidden={canvas.room?.chipHidden}
+            {draft}
+            onopencanvas={() => canvas.room?.open()}
+            onremovecanvas={() => canvas.room?.remove()}
+            bind:canvasChip={canvas.canvasChip}
+          />
+        {/if}
 
-    <!-- A send that failed says so right over the field it left; the way
-         back stands on the line that says what failed, after its words.
-         While the canvas stands, it stands in the grown shape over the
-         field, above its surface. -->
-    {#if fleet && start.harnessStart && recallOf}
-      <Unfold
-        ><div
-          data-slot="start-block"
-          class="pointer-events-auto px-inset group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-        >
-          <fleet.HarnessBlock
-            block={start.harnessStart.block}
-            machineId={start.harnessStart.machine.machineId}
-            online={start.harnessStart.machine.status === "online"}
-            relaunch={start.harnessStart.relaunch}
-          />
-        </div></Unfold
-      >
-    {:else if start.relaunchRefused}
-      <!-- Its harness was brought up, and its start again was refused: the
-           machine's words, and the way on. -->
-      <Unfold
-        ><div
-          data-slot="relaunch-error"
-          class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-          role="alert"
-        >
-          <p class="min-w-0">{start.relaunchRefused}</p>
-          <Button
-            label="Retry"
-            onclick={() => start.retryStart()}
-            pending={start.retrying}
-            pendingLabel="Starting…"
-            size="sm"
-            variant="ghost"
-          />
-        </div></Unfold
-      >
-    {:else if sender.sendNotice}
-      <Unfold
-        ><div
-          data-slot="send-error"
-          class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
-          role="alert"
-        >
-          <p class="min-w-0">{sender.sendNotice}</p>
-          {#if sendAgain && sendError === sender.sendNotice}
-            <Button
-              disabled={sender.pending}
-              onclick={() => sender.submit()}
-              size="sm"
-              variant="ghost">{commonWords.sendAgain}</Button
+        <!-- A send that failed says so right over the field it left; the way
+           back stands on the line that says what failed, after its words.
+           While the canvas stands, it stands in the grown shape over the
+           field, above its surface. -->
+        {#if fleet && start.harnessStart && recallOf}
+          <Unfold
+            ><div
+              data-slot="start-block"
+              class="pointer-events-auto px-inset group-data-drawing/dock:relative group-data-drawing/dock:z-2"
             >
-          {:else if sendErrorWays && sendError === sender.sendNotice}
-            {@render sendErrorWays()}
-          {:else if faultAgain && sendError === sender.sendNotice}
-            <TryAgain
-              said={sendError}
-              data-fault-again
-              icon={IconRefresh}
-              onclick={faultAgain}
-              size="sm"
-              variant="ghost"
-            />
-          {/if}
-        </div></Unfold
-      >
-    {:else if sender.signInNote}
-      <Unfold
-        ><p
-          class="pointer-events-auto px-inset type-meta text-tx-2"
-          role="status"
-        >
-          {sender.signInNote}
-        </p></Unfold
-      >
-    {:else if note}
-      <!-- What a message does here that it does nowhere else, said before
-           it is sent (a stored transcript's: it resumes it), on the line a
-           sign-in's note takes. -->
-      <Unfold
-        ><p
-          data-slot="composer-note"
-          class="pointer-events-auto px-inset type-meta text-tx-2"
-        >
-          {note}
-        </p></Unfold
-      >
-    {/if}
+              <fleet.HarnessBlock
+                block={start.harnessStart.block}
+                machineId={start.harnessStart.machine.machineId}
+                online={start.harnessStart.machine.status === "online"}
+                relaunch={start.harnessStart.relaunch}
+              />
+            </div></Unfold
+          >
+        {:else if start.relaunchRefused}
+          <!-- Its harness was brought up, and its start again was refused: the
+             machine's words, and the way on. -->
+          <Unfold
+            ><div
+              data-slot="relaunch-error"
+              class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta wrap-anywhere text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+              role="alert"
+            >
+              <p class="min-w-0">{start.relaunchRefused}</p>
+              <Button
+                label="Retry"
+                onclick={() => start.retryStart()}
+                pending={start.retrying}
+                pendingLabel="Starting…"
+                size="sm"
+                variant="ghost"
+              />
+            </div></Unfold
+          >
+        {:else if sender.sendNotice}
+          <Unfold
+            ><div
+              data-slot="send-error"
+              class="pointer-events-auto flex flex-wrap items-center gap-x-items px-inset type-meta text-danger group-data-drawing/dock:relative group-data-drawing/dock:z-2"
+              role="alert"
+            >
+              <p class="min-w-0">{sender.sendNotice}</p>
+              {#if sendAgain && sendError === sender.sendNotice}
+                <Button
+                  disabled={sender.pending}
+                  onclick={() => sender.submit()}
+                  size="sm"
+                  variant="ghost">{commonWords.sendAgain}</Button
+                >
+              {:else if sendErrorWays && sendError === sender.sendNotice}
+                {@render sendErrorWays()}
+              {:else if faultAgain && sendError === sender.sendNotice}
+                <TryAgain
+                  said={sendError}
+                  data-fault-again
+                  icon={IconRefresh}
+                  onclick={faultAgain}
+                  size="sm"
+                  variant="ghost"
+                />
+              {/if}
+            </div></Unfold
+          >
+        {:else if sender.signInNote}
+          <Unfold
+            ><p
+              class="pointer-events-auto px-inset type-meta text-tx-2"
+              role="status"
+            >
+              {sender.signInNote}
+            </p></Unfold
+          >
+        {:else if note}
+          <!-- What a message does here that it does nowhere else, said before
+             it is sent (a stored transcript's: it resumes it), on the line a
+             sign-in's note takes. -->
+          <Unfold
+            ><p
+              data-slot="composer-note"
+              class="pointer-events-auto px-inset type-meta text-tx-2"
+            >
+              {note}
+            </p></Unfold
+          >
+        {/if}
+      </div>
 
-    <!-- The pill, and what grows up out of it over the transcript: the
+      <!-- The pill, and what grows up out of it over the transcript: the
          recall wheel, or the row that says a queued message is being
          edited. Both stand on the pill's foot, absolutely, so nothing above
          them moves. -->
-    <div
-      data-slot="shell"
-      data-rolling={!!recalling.recall || undefined}
-      class="pointer-events-auto relative"
-      bind:this={shell}
-    >
-      {#if find}
-        <!-- Find's places grow out of the pill's top, at every width, over
+      <div
+        data-slot="shell"
+        data-rolling={!!recalling.recall || undefined}
+        class="row-start-2 pointer-events-auto relative"
+        bind:this={shell}
+      >
+        {#if find}
+          <!-- Find's places grow out of the pill's top, at every width, over
              the transcript's foot: built with the composer and kept in the
              stack's card (`findStand`), shown while they stand, so opening
              them builds nothing. The box is its block's one node, so the
              block takes it away from the card when find goes. -->
-        <div
-          class="data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0"
-          data-away
-          {@attach findStand.keep}
-        >
-          <FindLayer {find} {stack} />
-        </div>
-      {/if}
-      {#if fleet && recalling.recall && shell && recalling.fieldWrap}
-        <fleet.RecallWheel
-          deck={recalling.deckAt}
-          draft={recalling.recall.text}
-          field={recalling.fieldWrap}
-          id={recalling.recallId}
-          keys={recalling.recall.keys}
-          measured={recalling.recall.measured}
-          outline={recalling.outline}
-          more={!!recalled?.cursor}
-          older={() => {
-            if (recallOf) {
-              detach(fleet?.readOlderPage(recallOf), "readOlderPage");
-            }
-          }}
-          onback={recalling.recallBack}
-          ondone={recalling.recallDone}
-          ontake={recalling.recallTake}
-          queuedWord={recalling.queuedWord}
-          sent={recalling.sentHere}
-          {shell}
-          bind:this={recalling.wheel}
-          bind:active={recalling.recallActive}
-        />
-      {/if}
-      {#if queued.edit}
-        <!-- What is happening, and the two ways out: the keys on a desk, a
+          <div
+            class="data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0"
+            data-away
+            {@attach findStand.keep}
+          >
+            <FindLayer {find} {stack} />
+          </div>
+        {/if}
+        {#if fleet && recalling.recall && shell && recalling.fieldWrap}
+          <fleet.RecallWheel
+            deck={recalling.deckAt}
+            draft={recalling.recall.text}
+            field={recalling.fieldWrap}
+            id={recalling.recallId}
+            keys={recalling.recall.keys}
+            measured={recalling.recall.measured}
+            outline={recalling.outline}
+            more={!!recalled?.cursor}
+            older={() => {
+              if (recallOf) {
+                detach(fleet?.readOlderPage(recallOf), "readOlderPage");
+              }
+            }}
+            onback={recalling.recallBack}
+            ondone={recalling.recallDone}
+            ontake={recalling.recallTake}
+            queuedWord={recalling.queuedWord}
+            sent={recalling.sentHere}
+            {shell}
+            bind:this={recalling.wheel}
+            bind:active={recalling.recallActive}
+          />
+        {/if}
+        {#if queued.edit}
+          <!-- What is happening, and the two ways out: the keys on a desk, a
            button on a touch screen, which has no Esc. The row the
            composer grows while a queued message is edited, inset past the
            shoulders' curve, and clear of the fade at the grown top. The
@@ -1961,66 +1985,67 @@
            the label. Keep it is the kit's Button, addressed from the row
            (its own utilities set its display and transition): hidden but
            on a touch screen, which has no Esc. -->
-        <div
-          data-composer-shown={queued.edit.shown || undefined}
-          data-slot="edit-row"
-          class="group/edit pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-items pt-inside type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:transition-fade-slide motion-safe:[&_[data-keep]]:translate-y-2 data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) coarse:[&_[data-keep]]:inline-flex"
-          bind:this={queued.editRow}
-          style:--edit-inset="{queued.edit.inset}px"
-          style:bottom="{queued.edit.base}px"
-          style:height="{queued.edit.row}px"
-        >
-          <span
-            data-slot="what"
-            class="me-auto inline-flex items-center gap-items text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent"
-            >Editing your queued message</span
+          <div
+            data-composer-shown={queued.edit.shown || undefined}
+            data-slot="edit-row"
+            class="group/edit pointer-events-none absolute inset-x-(--edit-inset) z-3 flex items-center gap-items pt-inside type-meta font-medium text-tx-2 [&_[data-keep]]:pointer-events-auto [&_[data-keep]]:hidden [&_[data-keep]]:opacity-0 [&_[data-keep]]:transition-fade-slide motion-safe:[&_[data-keep]]:translate-y-2 data-composer-shown:[&_[data-keep]]:translate-none data-composer-shown:[&_[data-keep]]:opacity-100 data-composer-shown:[&_[data-keep]]:delay-(--duration-fast) coarse:[&_[data-keep]]:inline-flex"
+            bind:this={queued.editRow}
+            style:--edit-inset="{queued.edit.inset}px"
+            style:bottom="{queued.edit.base}px"
+            style:height="{queued.edit.row}px"
           >
-          <!-- A touch screen has no Esc: a button keeps the message as it
+            <span
+              data-slot="what"
+              class="me-auto inline-flex items-center gap-items text-tx opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 before:size-1.5 before:rounded-pill before:bg-accent"
+              >Editing your queued message</span
+            >
+            <!-- A touch screen has no Esc: a button keeps the message as it
              was, and the keys are not shown. -->
-          <span
-            data-slot="hint"
-            class="inline-flex items-center gap-inside whitespace-nowrap opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) max-phone:hidden coarse:hidden"
+            <span
+              data-slot="hint"
+              class="inline-flex items-center gap-inside whitespace-nowrap opacity-0 transition-fade-slide motion-safe:translate-y-2 group-data-composer-shown/edit:translate-none group-data-composer-shown/edit:opacity-100 group-data-composer-shown/edit:delay-(--duration-fast) max-phone:hidden coarse:hidden"
+            >
+              <Kbd>Enter</Kbd>
+              replaces it, <Kbd>Esc</Kbd> keeps it
+            </span>
+            <Button
+              class="hitbox pointer-coarse:hitbox:touch-area"
+              data-keep
+              onclick={() => queued.returnEdit()}
+              size="xs"
+              variant="ghost"
+            >
+              Keep it
+            </Button>
+          </div>
+        {/if}
+        {#if menuFloat}
+          <MenuFloatBox float={menuFloat} on={canvas.column} />
+        {/if}
+        {#if fleet}
+          <!-- The pill's own ground while a card stands on its stack (below),
+             kept for the composer's life: drawn open at its top, so the
+             pill and the card on it read as one shape (the Deck, tsk-721);
+             whole while a swipe carries the conversations past it. -->
+          <div
+            data-slot="stack-ground"
+            data-up={stack.up || narrowing ? arriving : undefined}
+            aria-hidden="true"
+            class="pointer-events-none invisible absolute inset-0 stack-up:visible"
           >
-            <Kbd>Enter</Kbd>
-            replaces it, <Kbd>Esc</Kbd> keeps it
-          </span>
-          <Button
-            class="hitbox pointer-coarse:hitbox:touch-area"
-            data-keep
-            onclick={() => queued.returnEdit()}
-            size="xs"
-            variant="ghost"
-          >
-            Keep it
-          </Button>
-        </div>
-      {/if}
-      {#if menuFloat}
-        <MenuFloatBox float={menuFloat} on={canvas.column} />
-      {/if}
-      {#if fleet}
-        <!-- What waits on the conversation, grown out of the pill's top as
-             one stack (composer-stack.svelte.ts): the ask, its words and its
-             answers, and the away note behind it. The pill under it stays
-             the composer, its words and its Send in reach while the ask
-             waits (the owner, 2026-12-06: "the whole composer disappears").
-             A swipe between conversations starts on a card as on the pane
-             under it, and carries each pile with its own pane
-             (`stackSwipe`). -->
-        <ComposerStack
-          body={stackBody}
-          {held}
-          {trayRides}
-          {narrowing}
-          mark={stackMark}
-          {stack}
-          swipe={stackSwipe}
-        />
-      {/if}
-      <!-- With the keyboard down a touch screen's pill is a control to hold
+            <Elevated
+              look="panel"
+              class="absolute inset-0"
+              joins={held ? undefined : "above"}
+            >
+              {#snippet children()}{/snippet}
+            </Elevated>
+          </div>
+        {/if}
+        <!-- With the keyboard down a touch screen's pill is a control to hold
          (the wheel comes up under it); the field being typed in keeps its
          touches. -->
-      <!-- One shape, always. --radius-lg outside, 8px of inset, and the
+        <!-- One shape, always. --radius-lg outside, 8px of inset, and the
            controls inside carry (panel − inset − edge) so the curves are concentric
            rather than two unrelated roundings stacked. The pill is the
            whole surface of its text field: its caret is its focus, and
@@ -2039,63 +2064,68 @@
            pill is a control to hold and to swipe up from, so only a sideways
            drag pans from it, which moves the strip of conversations as a
            drag anywhere on it does; typed in, its touches are the field's. -->
-      <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
-      <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a press on the pill's padding only hands the field the focus; keys reach the field itself -->
-      <form
-        data-slot="cin"
-        data-grown={stack.grown || narrowing ? arriving : undefined}
-        data-hint-back={!!recalling.hintBack || undefined}
-        data-lead={!!lead ||
-          !!also ||
-          flush ||
-          findDock.finding ||
-          findDock.leaving === "fade" ||
-          barsStand ||
-          !!saidHeld ||
-          undefined}
-        data-recalling={!!recalling.recall || undefined}
-        data-settling={(!!recalling.recall && !recalling.wheeling) || undefined}
-        data-wheeling={recalling.wheeling || undefined}
-        data-over={draft.over || undefined}
-        aria-keyshortcuts={recallOf
-          ? "Meta+Shift+D Control+Shift+D"
-          : undefined}
-        aria-label={fieldHint.label}
-        class={[
-          // Its border goes clear by `border-color` alone (design.css
-          // `border-clear`), never by a `border-*` colour's corner variable.
-          boxed
-            ? dockShellVariants({
-                class:
-                  "p-inset folds-line-items grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none data-over:edge-ink-accent data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none",
-              })
-            : // Its corner, which its controls' are counted from.
-              "rounded-xs",
-          "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-pan-x not-focus-within:touch-callout-none",
-        ]}
-        onclick={(event) => {
-          if (field && besideField(event) && document.activeElement !== field) {
-            field.focus();
-            mentionField?.select(draft.text.length);
-          }
-        }}
-        onclickcapture={press.onholdclick}
-        oncontextmenu={press.onholdnative}
-        onmousedown={(event) => {
-          if (besideField(event)) {
-            event.preventDefault();
-          }
-        }}
-        onpointerdown={press.onholddown}
-        onsubmit={(e) => e.preventDefault()}
-        ontouchend={press.onholdnative}
-        bind:this={pill}
-      >
-        <!-- Above the input, not over it: the sentence being written stays legible
+        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: the press handlers read a touch held on the pill for the recall wheel; everything it leads to is also a key (↑, the field's aria-keyshortcuts) -->
+        <!-- biome-ignore lint/a11y/useKeyWithClickEvents: a press on the pill's padding only hands the field the focus; keys reach the field itself -->
+        <form
+          data-slot="cin"
+          data-grown={stack.grown || narrowing ? arriving : undefined}
+          data-hint-back={!!recalling.hintBack || undefined}
+          data-lead={!!lead ||
+            !!also ||
+            flush ||
+            findDock.finding ||
+            findDock.leaving === "fade" ||
+            barsStand ||
+            !!saidHeld ||
+            undefined}
+          data-recalling={!!recalling.recall || undefined}
+          data-settling={(!!recalling.recall && !recalling.wheeling) ||
+            undefined}
+          data-wheeling={recalling.wheeling || undefined}
+          data-over={draft.over || undefined}
+          aria-keyshortcuts={recallOf
+            ? "Meta+Shift+D Control+Shift+D"
+            : undefined}
+          aria-label={fieldHint.label}
+          class={[
+            // Its border goes clear by `border-color` alone (design.css
+            // `border-clear`), never by a `border-*` colour's corner variable.
+            boxed
+              ? dockShellVariants({
+                  class:
+                    "p-inset folds-line-items grown:bg-transparent grown:border-clear grown:shadow-none grown:backdrop-filter-none data-over:edge-ink-accent data-recalling:bg-transparent data-recalling:border-clear data-recalling:shadow-none data-recalling:backdrop-filter-none",
+                })
+              : // Its corner, which its controls' are counted from.
+                "rounded-xs",
+            "group/cin relative z-2 flex items-end gap-items data-lead:flex-wrap not-focus-within:touch-pan-x not-focus-within:touch-callout-none",
+          ]}
+          onclick={(event) => {
+            if (
+              field &&
+              besideField(event) &&
+              document.activeElement !== field
+            ) {
+              field.focus();
+              mentionField?.select(draft.text.length);
+            }
+          }}
+          onclickcapture={press.onholdclick}
+          oncontextmenu={press.onholdnative}
+          onmousedown={(event) => {
+            if (besideField(event)) {
+              event.preventDefault();
+            }
+          }}
+          onpointerdown={press.onholddown}
+          onsubmit={(e) => e.preventDefault()}
+          ontouchend={press.onholdnative}
+          bind:this={pill}
+        >
+          <!-- Above the input, not over it: the sentence being written stays legible
            while its next word is being chosen. -->
-        <!-- Focus never leaves the field: the menu swallows the mousedown that
+          <!-- Focus never leaves the field: the menu swallows the mousedown that
            would blur it, so a clicked row lands on the message being written. -->
-        <!-- The `/` menu, standing straight on the pill in the stack's
+          <!-- The `/` menu, standing straight on the pill in the stack's
                card (ComposerStack `straight`), which rises out of the pill
                with it and folds back into it: built with the composer and
                kept in the card, every command listed while it is away
@@ -2108,83 +2138,83 @@
                "Skills" and "Commands" read as two kinds of thing; one row is
                the name, its prose, and where it came from, on a single line,
                the highlighted row filled (design.css `row-fill`). -->
-        <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
-        <div
-          data-slot="menu"
-          class={[
-            "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 flex min-h-0 max-h-menu-room flex-col overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
-          ]}
-          data-side="top"
-          data-state="open"
-          id={menuId}
-          style:--stack-room={menuFloat ? undefined : stack.roomLength}
-          onmousedown={(event) => event.preventDefault()}
-          role="presentation"
-          data-away
-          {@attach slashStand.keep}
-        >
-          <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
-            <Command.List bind:ref={menuList}>
-              {#each menu.sections as section (section.key)}
-                <Command.Group heading={section.heading}>
-                  {#each section.entries as entry (entry.id)}
-                    <Command.Item
-                      id={menu.domIds.get(entry.id)}
-                      onSelect={() => menu.choose(entry)}
-                      value={entry.id}
-                    >
-                      <!-- A command, in the code face. -->
-                      <span
-                        data-slot="e-label"
-                        class="flex-none type-code font-medium whitespace-nowrap text-tx"
-                        >{entry.label}</span
+          <!-- biome-ignore lint/a11y/noStaticElementInteractions: role="presentation" is deliberate — this wrapper is never meant to be announced; the mousedown handler only preventDefaults so focus stays on the field, it is not a user interaction target. -->
+          <div
+            data-slot="menu"
+            class={[
+              "data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-0 data-away:top-0 flex min-h-0 max-h-menu-room flex-col overflow-hidden fold-flat p-0 [&_[data-slot=command]]:bg-transparent [&_[data-slot=command-list]]:max-h-menu-room [&_[data-slot=command-list]]:overflow-y-auto [&_[data-slot=command-list]]:py-0 [&_[data-slot=command-group]]:py-inside [&_[data-command-group]+[data-command-group]]:border-t [&_[data-command-group]+[data-command-group]]:border-t-ui [&_[data-slot=command-item]]:flex [&_[data-slot=command-item]]:items-baseline [&_[data-slot=command-item]]:gap-items [&_[data-slot=command-item]]:min-h-control-sm [&_[data-slot=command-item]]:py-inside [&_[data-slot=command-item]]:rounded-sm [&_[data-slot=command-item]]:text-tx coarse:[&_[data-slot=command-item]]:min-h-control-lg",
+            ]}
+            data-side="top"
+            data-state="open"
+            id={menuId}
+            style:--stack-room={menuFloat ? undefined : stack.roomLength}
+            onmousedown={(event) => event.preventDefault()}
+            role="presentation"
+            data-away
+            {@attach slashStand.keep}
+          >
+            <Command.Root loop shouldFilter={false} bind:value={menu.highlight}>
+              <Command.List bind:ref={menuList}>
+                {#each menu.sections as section (section.key)}
+                  <Command.Group heading={section.heading}>
+                    {#each section.entries as entry (entry.id)}
+                      <Command.Item
+                        id={menu.domIds.get(entry.id)}
+                        onSelect={() => menu.choose(entry)}
+                        value={entry.id}
                       >
-                      {#if entry.detail}
+                        <!-- A command, in the code face. -->
                         <span
-                          data-slot="e-detail"
-                          class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
-                          >{entry.detail}</span
+                          data-slot="e-label"
+                          class="flex-none type-code font-medium whitespace-nowrap text-tx"
+                          >{entry.label}</span
                         >
-                      {/if}
-                    </Command.Item>
-                  {/each}
-                </Command.Group>
-              {/each}
-            </Command.List>
-          </Command.Root>
-        </div>
+                        {#if entry.detail}
+                          <span
+                            data-slot="e-detail"
+                            class="min-w-0 flex-auto overflow-clip type-meta text-ellipsis whitespace-nowrap text-tx-2"
+                            >{entry.detail}</span
+                          >
+                        {/if}
+                      </Command.Item>
+                    {/each}
+                  </Command.Group>
+                {/each}
+              </Command.List>
+            </Command.Root>
+          </div>
 
-        {#if find}
-          <!-- The find field, grown on the pill's top: its own line, a
+          {#if find}
+            <!-- The find field, grown on the pill's top: its own line, a
                hairline under it, the message's line where it was. Built
                with the composer and kept in the pill, out of its flow and
                unseen while find is shut (`data-away`), out of its flow
                while it folds away (`data-folding`), at the place it takes
                in it. It unfolds on the pill's cut, as the field's lines do
                (FindDock): a press plays it, a key lands it (motion/keyed). -->
-          <div
-            data-slot="find"
-            data-away={findDock.away || undefined}
-            data-offscreen={findDock.away || undefined}
-            data-finding={findDock.finding || undefined}
-            data-folding={(!findDock.finding && findDock.leaving === "cut") ||
-              undefined}
-            class="min-w-0 basis-full opacity-0 data-finding:opacity-100 transition-[opacity] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-reduce:duration-(--duration-fast) motion-reduce:ease-linear data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-inset data-away:top-inset data-folding:absolute data-folding:inset-x-inset data-folding:top-inset"
-            {@attach holdSkipped(findDock.away, { kept: true })}
-            {@attach (node: HTMLElement) => {
-              findDock.row = node;
-              return () => {
-                if (findDock.row === node) {
-                  findDock.row = null;
-                }
-              };
-            }}
-          >
-            <FindLine {find} />
-          </div>
-        {/if}
-        {#if saidRow && saidHeld}
-          <!-- The conversation's connection, the pill's own first row over
+            <div
+              data-slot="find"
+              data-away={findDock.away || undefined}
+              data-offscreen={findDock.away || undefined}
+              data-finding={findDock.finding || undefined}
+              data-folding={(!findDock.finding && findDock.leaving === "cut") ||
+                undefined}
+              class="min-w-0 basis-full opacity-0 data-finding:opacity-100 transition-[opacity] motion-safe:duration-(--duration-slow) motion-safe:ease-out motion-reduce:duration-(--duration-fast) motion-reduce:ease-linear data-away:clipped-away data-away:content-visibility-hidden data-away:absolute data-away:inset-x-inset data-away:top-inset data-folding:absolute data-folding:inset-x-inset data-folding:top-inset"
+              {@attach holdSkipped(findDock.away, { kept: true })}
+              {@attach (node: HTMLElement) => {
+                findDock.row = node;
+                return () => {
+                  if (findDock.row === node) {
+                    findDock.row = null;
+                  }
+                };
+              }}
+            >
+              <FindLine {find} />
+            </div>
+          {/if}
+          {#if saidRow && saidHeld}
+            <!-- The conversation's connection, the pill's own first row over
                the field, across its whole width, as a minimized question's
                bar is: the dot grid's glyph for the state (hands meeting
                while it reconnects) and its words. It unfolds as the
@@ -2193,38 +2223,38 @@
                glyph holds its rest frame. A live region, so the state is
                heard. Rows that could not be caught up are said here too,
                the way to try again right after the words. -->
-          <Unfold
-            class="basis-full"
-            onoutroend={() => {
-              saidHeld = null;
-            }}
-            ><div
-              data-slot="connection"
-              class="flex min-w-0 items-center gap-items"
-            >
-              <p
-                class="m-0 flex min-h-row-compact min-w-0 items-center mark-inside type-label text-tx-2"
-                role="status"
+            <Unfold
+              class="basis-full"
+              onoutroend={() => {
+                saidHeld = null;
+              }}
+              ><div
+                data-slot="connection"
+                class="flex min-w-0 items-center gap-items"
               >
-                <LiveDot size="md" status={saidHeld.status} />
-                <span class="min-w-0 flex-auto truncate"
-                  ><MorphText text={saidHeld.words} /></span
+                <p
+                  class="m-0 flex min-h-row-compact min-w-0 items-center mark-inside type-label text-tx-2"
+                  role="status"
                 >
-              </p>
-              {#if saidHeld.act}
-                <Button
-                  class="flex-none"
-                  onclick={saidHeld.act.press}
-                  pad="none"
-                  size="xs"
-                  variant="link">{saidHeld.act.label}</Button
-                >
-              {/if}
-            </div></Unfold
-          >
-        {/if}
-        {#if fleet && ((ask && grown.askParks) || noteShown)}
-          <!-- What is folded to its bar, the pill's own first row over the
+                  <LiveDot size="md" status={saidHeld.status} />
+                  <span class="min-w-0 flex-auto truncate"
+                    ><MorphText text={saidHeld.words} /></span
+                  >
+                </p>
+                {#if saidHeld.act}
+                  <Button
+                    class="flex-none"
+                    onclick={saidHeld.act.press}
+                    pad="none"
+                    size="xs"
+                    variant="link">{saidHeld.act.label}</Button
+                  >
+                {/if}
+              </div></Unfold
+            >
+          {/if}
+          {#if fleet && ((ask && grown.askParks) || noteShown)}
+            <!-- What is folded to its bar, the pill's own first row over the
                field: the asks waiting, by the one in front (Caw's needs-you
                face, what it asks, how many wait with it, the chevron it
                comes back up by), and the note he left the person, by its
@@ -2243,63 +2273,63 @@
                it; anywhere else the composer is about to grow into the
                question, and a row that came first stood the cards over it up
                and down again. -->
-          <!-- Each bar is built with its card and kept, out of the row while
+            <!-- Each bar is built with its card and kept, out of the row while
                the card stands (design.css `asked-bar`), so a fold builds
                nothing: mounted at each fold, Caw's face and the row were
                built in the press's frame and taken down at the next. It
                rises once the card's fold is over (`--asked-wait`), at once
                with motion reduced or a fold a hand made. -->
-          <div
-            data-slot="asked"
-            data-shown={barsStand || undefined}
-            data-arriving={barsArrive || undefined}
-            class="@container/asked asked-shown min-w-0 basis-full items-center gap-groups"
-          >
-            {#if ask && grown.askParks}
-              {const summary = $derived(askSummaryOf(ask))}
-              {@render bar({
-                class: "min-w-0 flex-auto text-needs",
-                fold: askFold,
-                label: askShowsOf(ask),
-                mark: askFace,
-                more: ask.run.waiting.length - 1,
-                shown: askedBar,
-                slot: "asked-chip",
-                arriving: !!ask.arriving,
-                words: summary,
-              })}
-            {/if}
-            {#if noteShown}
-              {@render bar({
-                class: askedBar
-                  ? "flex-none text-tx-2"
-                  : "min-w-0 flex-auto text-tx-2",
-                fold: noteFold,
-                label: awayNoteWords.show,
-                mark: noteMoon,
-                shown: noteFolded,
-                slot: "note-chip",
-                words: awayNoteWords.title,
-                wordsFold: askedBar,
-              })}
-            {/if}
-          </div>
-        {/if}
-        {#if lead}
-          <!-- What the words are about, its own row across the pill above
+            <div
+              data-slot="asked"
+              data-shown={barsStand || undefined}
+              data-arriving={barsArrive || undefined}
+              class="@container/asked asked-shown min-w-0 basis-full items-center gap-groups"
+            >
+              {#if ask && grown.askParks}
+                {const summary = $derived(askSummaryOf(ask))}
+                {@render bar({
+                  class: "min-w-0 flex-auto text-needs",
+                  fold: askFold,
+                  label: askShowsOf(ask),
+                  mark: askFace,
+                  more: ask.run.waiting.length - 1,
+                  shown: askedBar,
+                  slot: "asked-chip",
+                  arriving: !!ask.arriving,
+                  words: summary,
+                })}
+              {/if}
+              {#if noteShown}
+                {@render bar({
+                  class: askedBar
+                    ? "flex-none text-tx-2"
+                    : "min-w-0 flex-auto text-tx-2",
+                  fold: noteFold,
+                  label: awayNoteWords.show,
+                  mark: noteMoon,
+                  shown: noteFolded,
+                  slot: "note-chip",
+                  words: awayNoteWords.title,
+                  wordsFold: askedBar,
+                })}
+              {/if}
+            </div>
+          {/if}
+          {#if lead}
+            <!-- What the words are about, its own row across the pill above
                the field, at the field's inset: the pill's top padding over
                it, the pill's gap under it. It steps aside with the rest
                while an ask holds the composer. -->
-          <div data-slot="lead" class="flex min-w-0 basis-full">
-            {@render lead()}
-          </div>
-        {/if}
-        {#if flush}
-          <AttachmentChips class="min-w-0 basis-full" {draft} />
-        {/if}
-        <!-- The pill's padding above and below the 34px field focuses it,
+            <div data-slot="lead" class="flex min-w-0 basis-full">
+              {@render lead()}
+            </div>
+          {/if}
+          {#if flush}
+            <AttachmentChips class="min-w-0 basis-full" {draft} />
+          {/if}
+          <!-- The pill's padding above and below the 34px field focuses it,
          the caret at the end: its touch area is the field's. -->
-        <!-- The field's box. Its custom properties reach the field and the
+          <!-- The field's box. Its custom properties reach the field and the
              autosize twin beside it (a copy of the field, its classes
              included, without its inline style): the field's padding, the
              scroll cue's run, the roll's reach and the folded line's end the
@@ -2321,27 +2351,27 @@
              line's foot. The wheel writes `--roll-y` and `--roll-o` on this
              box while the roll is off the draft; with neither, the roll's
              translate and clip are invalid and so none. -->
-        <div
-          data-folded={fieldFold.folded || undefined}
-          data-slot="composer-field"
-          class={[
-            "group/field hitbox pointer-coarse:hitbox:touch-area relative flex min-w-0 flex-auto",
-            // A second way to send takes the controls' row under the field,
-            // so the words keep the pill's width.
-            also ? "basis-full" : "group-data-lead/cin:basis-0",
-          ]}
-          bind:this={recalling.fieldWrap}
-          style:--roll-move="0 var(--roll-y)"
-          style:--roll-clip={"inset(calc(100vmax * -1) calc(100vmax * -1) var(--roll-y))"}
-          style:--fold-clip={"inset(calc(100vmax * -1) calc(100vmax * -1) calc(var(--field-pad) + var(--roll-y, 0px)))"}
-          style:--cue-top-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run))"}
-          style:--cue-bottom-fade={"linear-gradient(to top, transparent, var(--color-tx) var(--cue-run))"}
-          style:--cue-both-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run), var(--color-tx) calc(100% - var(--cue-run)), transparent)"}
-          style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - var(--spacing) * 18 - var(--spacing) * 8), transparent calc(100% - var(--spacing) * 18))"}
-          style:--field-pad="var(--spacing-composer-field-pad)"
-          style:--cue-run="1lh"
-        >
-          <!-- The field (MentionField's editable box), above the hitbox
+          <div
+            data-folded={fieldFold.folded || undefined}
+            data-slot="composer-field"
+            class={[
+              "group/field hitbox pointer-coarse:hitbox:touch-area relative flex min-w-0 flex-auto",
+              // A second way to send takes the controls' row under the field,
+              // so the words keep the pill's width.
+              also ? "basis-full" : "group-data-lead/cin:basis-0",
+            ]}
+            bind:this={recalling.fieldWrap}
+            style:--roll-move="0 var(--roll-y)"
+            style:--roll-clip={"inset(calc(100vmax * -1) calc(100vmax * -1) var(--roll-y))"}
+            style:--fold-clip={"inset(calc(100vmax * -1) calc(100vmax * -1) calc(var(--field-pad) + var(--roll-y, 0px)))"}
+            style:--cue-top-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run))"}
+            style:--cue-bottom-fade={"linear-gradient(to top, transparent, var(--color-tx) var(--cue-run))"}
+            style:--cue-both-fade={"linear-gradient(to bottom, transparent, var(--color-tx) var(--cue-run), var(--color-tx) calc(100% - var(--cue-run)), transparent)"}
+            style:--fold-fade={"linear-gradient(to right, var(--color-tx) calc(100% - var(--spacing) * 18 - var(--spacing) * 8), transparent calc(100% - var(--spacing) * 18))"}
+            style:--field-pad="var(--spacing-composer-field-pad)"
+            style:--cue-run="1lh"
+          >
+            <!-- The field (MentionField's editable box), above the hitbox
                area, which covers it: a press on the text lands on the field
                itself, so iOS's hold-to-select and its Paste callout reach it;
                the area still takes the pill's padding. It grows with what is
@@ -2355,73 +2385,74 @@
                the text wraps at the field's full width in every state. While another draft's words
                fly in over it, it draws none
                of its own text or caret; while the wheel is up, no caret. -->
-          <!-- Its box stands a pixel past its words either side, so a chip at a
+            <!-- Its box stands a pixel past its words either side, so a chip at a
                line's start or end keeps the ring drawn round it. -->
-          <MentionField
-            aria-activedescendant={recalling.recall
-              ? recalling.recallActive
-              : menu.activeDescendant}
-            aria-controls={recalling.recall ? recalling.recallId : menuId}
-            aria-describedby={recallOf
-              ? `${recalling.recallId}-way`
-              : undefined}
-            aria-expanded={menu.open || !!recalling.recall}
-            aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
-            class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent -mx-px px-px py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-lands:animate-fade-in data-lands:anim-dur-fast before:tracking-tight before:whitespace-nowrap group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
-            data-cue-bottom={(swap.cueBottom && !fieldFold.folded) || undefined}
-            data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
-            data-flying={swap.flight !== null ||
-              !queued.wordsLanded ||
-              undefined}
-            data-lands={fieldLands || undefined}
-            enterkeyhint="send"
-            here={mentionsFrom}
-            label={fieldHint.label}
-            menuStack={menus}
-            names={mentionsFrom !== null}
-            onblur={() => {
-              menu.dismissed = true;
-              fieldFold.focused = false;
-            }}
-            onclick={noteCaret}
-            onanimationend={(event) => {
-              if (event.target === event.currentTarget) {
-                fieldLands = false;
-              }
-            }}
-            onfocus={() => {
-              fieldFold.focused = true;
-            }}
-            oninput={noteCaret}
-            {onkeydown}
-            onkeyup={noteCaret}
-            {onpaste}
-            phone={finger.current}
-            placeholder={fieldHint.short}
-            placeholderFull={fieldHint.full}
-            {skills}
-            tabindex={0}
-            bind:this={mentionField}
-            bind:editor={field}
-            bind:value={draft.text}
-            {@attach autosize(() => draft.text, {
-              cut: pillCut,
-              held: () => swap.holding,
-              fold: fieldFold.folds,
-              measured: (whole) => {
-                fieldFold.natural = whole;
-                recalling.onFit?.(whole);
-              },
-            })}
-            {@attach swap.scrollCue}
-            {@attach !(flush || action) && lendsKeys}
-          />
-          {#if swap.flight}
-            <!-- Each layer is its text and, drawn clear after it, the rest of
+            <MentionField
+              aria-activedescendant={recalling.recall
+                ? recalling.recallActive
+                : menu.activeDescendant}
+              aria-controls={recalling.recall ? recalling.recallId : menuId}
+              aria-describedby={recallOf
+                ? `${recalling.recallId}-way`
+                : undefined}
+              aria-expanded={menu.open || !!recalling.recall}
+              aria-keyshortcuts={recallOf ? "ArrowUp" : undefined}
+              class="relative z-1 hint-fit no-scrollbar h-control-md min-h-control-md min-w-0 flex-auto translate-raw-(--roll-move) overflow-y-auto fold-flat bg-transparent -mx-px px-px py-field-pad type-body text-input-floor text-tx opacity-(--roll-o) clip-path-(--roll-clip) group-data-folded/field:overflow-hidden group-data-folded/field:mask-(--fold-fade) group-data-folded/field:clip-path-(--fold-clip) group-data-wheeling/cin:caret-transparent group-not-data-folded/field:data-cue-bottom:mask-(--cue-bottom-fade) group-not-data-folded/field:data-cue-top:mask-(--cue-top-fade) group-not-data-folded/field:data-cue-top:data-cue-bottom:mask-(--cue-both-fade) data-flying:text-transparent data-flying:caret-transparent data-lands:animate-fade-in data-lands:anim-dur-fast before:tracking-tight before:whitespace-nowrap group-data-hint-back/cin:data-mention-field-empty:before:transition-[color] group-data-hint-back/cin:data-mention-field-empty:before:duration-(--duration-base) group-data-hint-back/cin:data-mention-field-empty:before:ease-out group-data-recalling/cin:data-mention-field-empty:before:text-transparent data-flying:data-mention-field-empty:before:text-transparent"
+              data-cue-bottom={(swap.cueBottom && !fieldFold.folded) ||
+                undefined}
+              data-cue-top={(swap.cueTop && !fieldFold.folded) || undefined}
+              data-flying={swap.flight !== null ||
+                !queued.wordsLanded ||
+                undefined}
+              data-lands={fieldLands || undefined}
+              enterkeyhint="send"
+              here={mentionsFrom}
+              label={fieldHint.label}
+              menuStack={menus}
+              names={mentionsFrom !== null}
+              onblur={() => {
+                menu.dismissed = true;
+                fieldFold.focused = false;
+              }}
+              onclick={noteCaret}
+              onanimationend={(event) => {
+                if (event.target === event.currentTarget) {
+                  fieldLands = false;
+                }
+              }}
+              onfocus={() => {
+                fieldFold.focused = true;
+              }}
+              oninput={noteCaret}
+              {onkeydown}
+              onkeyup={noteCaret}
+              {onpaste}
+              phone={finger.current}
+              placeholder={fieldHint.short}
+              placeholderFull={fieldHint.full}
+              {skills}
+              tabindex={0}
+              bind:this={mentionField}
+              bind:editor={field}
+              bind:value={draft.text}
+              {@attach autosize(() => draft.text, {
+                cut: pillCut,
+                held: () => swap.holding,
+                fold: fieldFold.folds,
+                measured: (whole) => {
+                  fieldFold.natural = whole;
+                  recalling.onFit?.(whole);
+                },
+              })}
+              {@attach swap.scrollCue}
+              {@attach !(flush || action) && lendsKeys}
+            />
+            {#if swap.flight}
+              <!-- Each layer is its text and, drawn clear after it, the rest of
                the text it will be (`data-rest`), so it lays out whole. The
                trailing zero-width space holds a final empty line open, as
                the field does. -->
-            <!-- One draft handing the field to the next, laid exactly over
+              <!-- One draft handing the field to the next, laid exactly over
                  the field's text box: its padding, face, size, leading and
                  wrapping. Both texts stand on the box's foot, where the
                  field's fitted text ends, each dropped (`translate`) by the
@@ -2433,160 +2464,179 @@
                  as far as the pill's inset on the left and the gap to the
                  controls on the right, so nothing paints outside the pill or
                  over its buttons. -->
-            <span
-              data-slot="flight"
-              aria-hidden="true"
-              class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-field-pad type-body text-input-floor wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
-              style:--flight-dir={swap.flight.dir}
-              style:--flight-over="{swap.flightMs}ms"
-              style:--flight-clip={"inset(0 calc(-1 * var(--spacing) * 2) 0 calc(-1 * var(--spacing) * 3))"}
-            >
-              <!-- A draft handed on while one still flies is a flight of its
+              <span
+                data-slot="flight"
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-0 z-2 grid grid-cols-1 content-unsafe-end items-unsafe-end px-0 py-field-pad type-body text-input-floor wrap-break-word whitespace-pre-wrap text-tx clip-path-(--flight-clip) group-data-folded/field:mask-(--fold-fade)"
+                style:--flight-dir={swap.flight.dir}
+                style:--flight-over="{swap.flightMs}ms"
+                style:--flight-clip={"inset(0 calc(-1 * var(--spacing) * 2) 0 calc(-1 * var(--spacing) * 3))"}
+              >
+                <!-- A draft handed on while one still flies is a flight of its
                    own, its words leaving from where they were drawn
                    (`from`): its layers are its own, so both play from the
                    start. -->
-              {#key swap.flight}
-                <span
-                  data-slot="flight-text"
-                  class="col-start-1 row-start-1 justify-self-box-start opacity-0 animate-flight-out after:text-transparent after:content-rest"
-                  data-rest="{swap.flight.outRest}&#8203;"
-                  style:--from-opacity={swap.flight.from.opacity}
-                  style:--from-transform={swap.flight.from.transform}
-                  style:inline-size="{swap.flight.outWrap}px"
-                  style:translate="0 {swap.flight.outDrop}px"
-                  >{swap.flight.out}</span
-                >
-                <span
-                  data-slot="flight-text"
-                  class="col-start-1 row-start-1 justify-self-box-start animate-flight-in after:text-transparent after:content-rest"
-                  data-rest="{swap.flight.text.slice(swap.typed.length)}&#8203;"
-                  bind:this={swap.flightIn}
-                  style:translate="0 {swap.inDrop}px">{swap.typed}</span
-                >
-              {/key}
-            </span>
-          {/if}
-          {#if fieldFold.folded}
-            <!-- What the folded field keeps out of sight, over its faded line
+                {#key swap.flight}
+                  <span
+                    data-slot="flight-text"
+                    class="col-start-1 row-start-1 justify-self-box-start opacity-0 animate-flight-out after:text-transparent after:content-rest"
+                    data-rest="{swap.flight.outRest}&#8203;"
+                    style:--from-opacity={swap.flight.from.opacity}
+                    style:--from-transform={swap.flight.from.transform}
+                    style:inline-size="{swap.flight.outWrap}px"
+                    style:translate="0 {swap.flight.outDrop}px"
+                    >{swap.flight.out}</span
+                  >
+                  <span
+                    data-slot="flight-text"
+                    class="col-start-1 row-start-1 justify-self-box-start animate-flight-in after:text-transparent after:content-rest"
+                    data-rest="{swap.flight.text.slice(
+                      swap.typed.length
+                    )}&#8203;"
+                    bind:this={swap.flightIn}
+                    style:translate="0 {swap.inDrop}px">{swap.typed}</span
+                  >
+                {/key}
+              </span>
+            {/if}
+            {#if fieldFold.folded}
+              <!-- What the folded field keeps out of sight, over its faded line
                end: standing in the field, it takes none of the field's width,
                so the text wraps as it does unfolded. -->
-            <span
-              data-slot="more"
-              aria-hidden="true"
-              class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-control-md w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num"
-              >+{fieldFold.lines - 1}
-              {fieldFold.lines === 2 ? "line" : "lines"}</span
-            >
-          {/if}
-          {#if recallOf}
-            <!-- The way to what you sent here, read with the field: ↑ brings
+              <span
+                data-slot="more"
+                aria-hidden="true"
+                class="pointer-events-none absolute end-0 bottom-0 z-2 flex h-control-md w-18 translate-raw-(--roll-move) items-center justify-end type-meta whitespace-nowrap text-tx-2 opacity-(--roll-o) clip-path-(--roll-clip) num"
+                >+{fieldFold.lines - 1}
+                {fieldFold.lines === 2 ? "line" : "lines"}</span
+              >
+            {/if}
+            {#if recallOf}
+              <!-- The way to what you sent here, read with the field: ↑ brings
                it up (a held press, on a touch screen). -->
-            <span class="sr-only" id="{recalling.recallId}-way"
-              >Press Up to show what you sent</span
-            >
-          {/if}
-        </div>
+              <span class="sr-only" id="{recalling.recallId}-way"
+                >Press Up to show what you sent</span
+              >
+            {/if}
+          </div>
 
-        <!-- While the wheel is up its buttons fold under Send at the pill's
+          <!-- While the wheel is up its buttons fold under Send at the pill's
              trailing end (composer-recall `foldDeck`), Send's glyph the one
              that shows, and the deck is not a control: Esc, ↓ past the draft or
              a press outside put the wheel away. -->
-        <!-- Attach + send, together and bottom-aligned, so they hold their
+          <!-- Attach + send, together and bottom-aligned, so they hold their
              box as the text above them runs on. On a coarse pointer the gap
              opens to a step more (`items`), so each 34px control's touch area
              reaches 44px before meeting its neighbour's: the touch areas' gap
              (`--hit-gap-x`, which the hitbox area reads) switches with it. -->
-        <!-- svelte-ignore a11y_no_static_element_interactions: a press on the controls only keeps the field's focus; the controls are buttons -->
-        <!-- biome-ignore lint/a11y/noStaticElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
-        <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
-        <div
-          data-slot="ctrls"
-          class={[
-            "group/ctrls flex flex-none items-center gap-items hit-gap-x-items",
-            also && "ms-auto",
-          ]}
-          {@attach written("inert", () => !!recalling.recall)}
-          onmousedown={(event) => {
-            // The field keeps the focus through a press here (`focused`):
-            // the draft stays as tall as it is, so the press stays on its button.
-            if (field && document.activeElement === field) {
-              event.preventDefault();
-            }
-          }}
-          bind:this={recalling.ctrls}
-        >
-          {#if attach}
-            <AttachButton
-              {draft}
-              ghost={!!action}
-              ondraw={canvas.room && recallOf
-                ? () => canvas.room?.open()
-                : undefined}
-              onfind={find ? () => find.show() : undefined}
-            />
-          {/if}
-          {@render also?.(() => sender.submit(false, "also"))}
-          {#if sends === "done" || sends === "quiet"}
-            <Button
-              aria-label={action}
-              class="hitbox pointer-coarse:hitbox:touch-area"
-              data-slot={sends === "done" ? "done" : "send"}
-              disabled={sendOff()}
-              icon={sends === "done" ? IconTick : IconSend}
-              onclick={onaction}
-              pending={sender.pending}
-              shape="inset"
-              size="icon-composer"
-              title={action}
-              variant="neutral"
-            />
-          {:else if sends === "own"}
-            <!-- Pending from the press until the hub takes the message: the glyph
+          <!-- svelte-ignore a11y_no_static_element_interactions: a press on the controls only keeps the field's focus; the controls are buttons -->
+          <!-- biome-ignore lint/a11y/noStaticElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
+          <!-- biome-ignore lint/a11y/noNoninteractiveElementInteractions: a press on the controls only keeps the field's focus; the controls are buttons -->
+          <div
+            data-slot="ctrls"
+            class={[
+              "group/ctrls flex flex-none items-center gap-items hit-gap-x-items",
+              also && "ms-auto",
+            ]}
+            {@attach written("inert", () => !!recalling.recall)}
+            onmousedown={(event) => {
+              // The field keeps the focus through a press here (`focused`):
+              // the draft stays as tall as it is, so the press stays on its button.
+              if (field && document.activeElement === field) {
+                event.preventDefault();
+              }
+            }}
+            bind:this={recalling.ctrls}
+          >
+            {#if attach}
+              <AttachButton
+                {draft}
+                ghost={!!action}
+                ondraw={canvas.room && recallOf
+                  ? () => canvas.room?.open()
+                  : undefined}
+                onfind={find ? () => find.show() : undefined}
+              />
+            {/if}
+            {@render also?.(() => sender.submit(false, "also"))}
+            {#if sends === "done" || sends === "quiet"}
+              <Button
+                aria-label={action}
+                class="hitbox pointer-coarse:hitbox:touch-area"
+                data-slot={sends === "done" ? "done" : "send"}
+                disabled={sendOff()}
+                icon={sends === "done" ? IconTick : IconSend}
+                onclick={onaction}
+                pending={sender.pending}
+                shape="inset"
+                size="icon-composer"
+                title={action}
+                variant="neutral"
+              />
+            {:else if sends === "own"}
+              <!-- Pending from the press until the hub takes the message: the glyph
            slot turns to the kit spinner and presses are swallowed. It sends
            only what the hub has whole (`draft.unready`, submit's own rule): off
            while a file is still uploading or has failed, until it is retried
            or removed; Enter on it says which, in the send-error line. -->
-            <!-- Send is the kit's (ui/button `sendVariants`). Optical centring: the
+              <!-- Send is the kit's (ui/button `sendVariants`). Optical centring: the
                send plane's mass sits low-left of its box, so the glyph is
                nudged up and right to look centred rather than measure
                centred. -->
-            <button
-              data-slot="stop"
-              aria-busy={sender.pending || undefined}
-              aria-disabled={sender.pending || held || undefined}
-              aria-label={action ??
-                (stops ? "Stop the agent" : transcriptWords.sendMessage)}
-              class={sendVariants({
-                class:
-                  "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
-              })}
-              title={action}
-              disabled={sendOff()}
-              onclick={whileIdle(() => sender.pending, onaction)}
-              type="button"
-            >
-              <!-- The one control that changes meaning mid-turn: its glyphs
+              <button
+                data-slot="stop"
+                aria-busy={sender.pending || undefined}
+                aria-disabled={sender.pending || held || undefined}
+                aria-label={action ??
+                  (stops ? "Stop the agent" : transcriptWords.sendMessage)}
+                class={sendVariants({
+                  class:
+                    "group/stop select-none hitbox pointer-coarse:hitbox:touch-area",
+                })}
+                title={action}
+                disabled={sendOff()}
+                onclick={whileIdle(() => sender.pending, onaction)}
+                type="button"
+              >
+                <!-- The one control that changes meaning mid-turn: its glyphs
                  give way to one another in the button's one cell, on the
                  house's glyph swap, so send↔stop never moves or resizes the
                  box under a thumb already travelling toward it. The optical
                  nudge is a `translate` round each glyph, inside the swap's
                  own child, which the swap moves. -->
-              <GlyphSwap data-slot="swap" shows={sendGlyph}>
-                {#snippet glyph(key)}
-                  <span
-                    class="group-enabled/stop:-translate-y-optical inline-flex group-enabled/stop:translate-x-optical"
-                    >{#if key === "wait"}<Spinner
-                        aria-hidden="true"
-                        role="presentation"
-                      />{:else if key === "stop"}<IconStop />{:else}<IconSend
-                      />{/if}</span
-                  >
-                {/snippet}
-              </GlyphSwap>
-            </button>
-          {/if}
-        </div>
-      </form>
+                <GlyphSwap data-slot="swap" shows={sendGlyph}>
+                  {#snippet glyph(key)}
+                    <span
+                      class="group-enabled/stop:-translate-y-optical inline-flex group-enabled/stop:translate-x-optical"
+                      >{#if key === "wait"}<Spinner
+                          aria-hidden="true"
+                          role="presentation"
+                        />{:else if key === "stop"}<IconStop />{:else}<IconSend
+                        />{/if}</span
+                    >
+                  {/snippet}
+                </GlyphSwap>
+              </button>
+            {/if}
+          </div>
+        </form>
+      </div>
     </div>
   </div>
+  {#if fleet}
+    <!-- What waits on the conversation, grown out of the pill's top as one
+         stack (composer-stack.svelte.ts): the ask, its words and its
+         answers, and the away note behind it. The pill under it stays the
+         composer, its words and its Send in reach while the ask waits (the
+         owner, 2026-12-06: "the whole composer disappears"). A swipe between
+         conversations starts on a card as on the pane under it, and each
+         pile lies on the strip with its own pane (`strip`). -->
+    <ComposerStack
+      body={stackBody}
+      {trayRides}
+      mark={stackMark}
+      {stack}
+      {strip}
+    />
+  {/if}
 </div>

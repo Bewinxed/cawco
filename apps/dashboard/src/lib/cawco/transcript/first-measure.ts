@@ -124,7 +124,7 @@ function composerOf(dock: HTMLElement): Composer | null {
   const shell = dock.querySelector<HTMLElement>('[data-slot="shell"]');
   const pill = shell?.querySelector<HTMLElement>('[data-slot="cin"]');
   const panel = dock.querySelector<HTMLElement>('[data-slot="composer"]');
-  const pile = shell?.querySelector<HTMLElement>(
+  const pile = dock.querySelector<HTMLElement>(
     `[data-stack-of="${CSS.escape(conversation ?? "")}"]`
   );
   if (!(conversation && shell && pill && panel && pile)) {
