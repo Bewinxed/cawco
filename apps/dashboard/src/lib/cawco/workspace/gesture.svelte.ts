@@ -46,6 +46,7 @@ import { untrack } from "svelte";
 import type { Attachment } from "svelte/attachments";
 import { frameObserver } from "#lib/platform/frame-observer.js";
 import { motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { spokenFor } from "#lib/platform/motion/side-drag.js";
 import { integrate, sampleAt, spring } from "#lib/platform/motion/spring.js";
 import { track } from "#lib/platform/track.js";
 import { holdingBy, swipingBy } from "./swiping.svelte";
@@ -110,8 +111,13 @@ export function createSwipe(
   let width = 0;
   /** The group takes the swipe now. */
   let live = false;
-  /** A finger is down on the strip, and where it landed. */
-  let finger: { x: number; y: number; sideways: boolean } | null = null;
+  /** A finger is down on the strip: where it landed, the landing itself, and whether it set out sideways. */
+  let finger: {
+    x: number;
+    y: number;
+    landing: TouchEvent;
+    sideways: boolean;
+  } | null = null;
   /** The scroll in hand was set going by a finger: the person's, until it lands. */
   let handed = false;
   /** The tab a scroll landed on: its switch is the scroll's own, with no settle. */
@@ -414,10 +420,28 @@ export function createSwipe(
   };
 
   /**
+   * No finger is on the strip: lifted, taken by another drag, or gone with
+   * its lift never heard. What it drew beside the tab in front without
+   * moving the strip goes with it, as a land would take it: a sideways
+   * finger whose pan something else kept (a field's, a row's, a sheet's)
+   * otherwise left its neighbour drawn, built and laid out under the page
+   * until the next swipe landed.
+   */
+  const letGo = () => {
+    finger = null;
+    holdingBy(owner, false);
+    if (!(handed || moving) && drawn.length > 0) {
+      drawn = [];
+    }
+  };
+
+  /**
    * The finger's listeners, all passive: the browser moves the strip, and
    * never waits on the page to start. Heard at the window, as they set out
-   * toward what the finger is on: a touch whose element left the page still
-   * lets go of the strip, and a second finger landing anywhere yields it.
+   * toward what the finger is on, so a second finger landing anywhere
+   * yields the strip. A lift sent to an element no longer on the page
+   * reaches no listener of the page's: the next landing lets that finger
+   * go, so no pane waits unbuilt behind a finger that is not there.
    */
   function listen(node: HTMLElement): () => void {
     const onStart = (event: TouchEvent) => {
@@ -429,8 +453,8 @@ export function createSwipe(
         yieldToPair();
         return;
       }
+      letGo();
       if (!(event.target instanceof Node && node.contains(event.target))) {
-        finger = null;
         return;
       }
       // A settle in flight lands where it is going: the finger takes the
@@ -438,11 +462,23 @@ export function createSwipe(
       if (animations.length > 0) {
         land();
       }
-      finger = { x: touch.clientX, y: touch.clientY, sideways: false };
+      finger = {
+        x: touch.clientX,
+        y: touch.clientY,
+        landing: event,
+        sideways: false,
+      };
     };
     const onMove = (event: TouchEvent) => {
       const [touch] = event.touches;
       if (!(finger && touch) || finger.sideways) {
+        return;
+      }
+      // Another drag took this touch as it landed (side-drag `speakFor`):
+      // the screen's edge pulling the sidebar out, a sheet caught on its
+      // way. The strip neither holds its panes nor draws a neighbour for it.
+      if (spokenFor(finger.landing)) {
+        finger = null;
         return;
       }
       const dx = touch.clientX - finger.x;
@@ -460,8 +496,7 @@ export function createSwipe(
       if (event.touches.length > 0) {
         return;
       }
-      finger = null;
-      holdingBy(owner, false);
+      letGo();
       // A finger that lifted with the strip standing still leaves it so.
       if (handed && root && width > 0) {
         const x = root.scrollLeft / width;
