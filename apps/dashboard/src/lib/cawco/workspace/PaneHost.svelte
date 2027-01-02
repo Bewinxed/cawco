@@ -13,8 +13,11 @@
    * later is mounted into a box of its own.
    *
    * The pen a mounted pane is born in is the surface's full box, hidden
-   * rather than collapsed, so a transcript that measures before its first
-   * dock measures a real viewport and not a zero one.
+   * rather than collapsed, and each pane in it stands over the whole of it
+   * (one grid cell), so a transcript that measures before its first dock
+   * measures a real viewport and not a zero one. As a block, the pen left a
+   * pane its content's height (9px): a pane built there mounted no row,
+   * drew its empty list, and built its rows only once docked.
    */
   import {
     flushSync,
@@ -35,6 +38,7 @@
   import PaneRoot from "./PaneRoot.svelte";
   import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
   import { swipeHeld } from "./swiping.svelte";
+  import { warm } from "./warm.svelte";
   import { workspace } from "./workspace.svelte";
 
   let {
@@ -81,13 +85,26 @@
    * follows it. An ask withdrawn before then (a tab passed over in a burst
    * of switching, or closed) builds nothing. The panes of the first render
    * are taken with it, so a reload's conversation is live at once.
+   *
+   * The conversation a press reaches for before it has a tab (warm
+   * `ahead`) is asked for too, with no slot: built at once, in the pen, the
+   * finger still down, as the press's own frame has long painted; kept
+   * while a sheet leaves, as its tab opens under it; and let go once the
+   * reach has cooled unless its click opened its tab, which keeps it.
    */
   $effect.pre(() => {
     const held = swipeHeld() || surfaceLeaving();
+    const ahead = warm.aheadOf();
     const asked = [...slots.keys()].filter(
       (id) => !held && (paneFronts.get(id)?.shown ?? false)
     );
     const open = new Set(workspace.openIds);
+    if (ahead) {
+      open.add(ahead);
+      if (!held) {
+        asked.push(ahead);
+      }
+    }
     const arriving = untrack(() => {
       const keep = hosted.filter((id) => open.has(id));
       if (
@@ -101,7 +118,7 @@
     if (arriving.length === 0) {
       return;
     }
-    if (!entered) {
+    if (!entered || (arriving.length === 1 && arriving[0] === ahead)) {
       untrack(() => {
         hosted = [...hosted, ...arriving];
       });
@@ -230,5 +247,5 @@
 
 <div
   bind:this={pen}
-  class="pointer-events-none invisible absolute inset-0 overflow-hidden fold-flat"
+  class="pointer-events-none invisible absolute inset-0 grid overflow-hidden fold-flat *:col-start-1 *:row-start-1"
 ></div>

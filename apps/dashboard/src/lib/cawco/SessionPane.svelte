@@ -243,6 +243,7 @@
     browsingCwd,
     browsingHarness,
     visible,
+    reached = false,
     active,
     seen = true,
     focused,
@@ -270,6 +271,8 @@
     /** The stored conversation's harness; its address is none without it. */
     browsingHarness: HarnessKind | undefined;
     visible: boolean;
+    /** A press is reaching for it, still out of sight: its transcript builds now, to be shown by the click (warm `ahead`). */
+    reached?: boolean;
     /** Its group's active tab (PaneHost). */
     active: boolean;
     /** Its group is one the person sees: any on a grid, the one in front on a deck (PaneLeaf). */
@@ -1010,13 +1013,13 @@
    * screen, a history read landing used to build the whole transcript in
    * the task that delivered it — rows, virtualiser, every row's body, one
    * flush of up to 500ms at whatever moment the read came back. A pane
-   * nobody can see builds nothing; it builds the moment it is shown, and
-   * built once, it stays built.
+   * nobody can see builds nothing; it builds the moment it is shown, or a
+   * press reaches for it (`reached`), and built once, it stays built.
    */
-  let turned = $state(untrack(() => visible));
+  let turned = $state(untrack(() => visible || reached));
   const buildable = $derived(visible || turned);
   $effect(() => {
-    if (visible) {
+    if (visible || reached) {
       turned = true;
     }
   });
@@ -2930,6 +2933,7 @@
                     : undefined}
                   {afterRowsAtWork}
                   {visible}
+                  {reached}
                 />
               </RegionBoundary>
             </div>

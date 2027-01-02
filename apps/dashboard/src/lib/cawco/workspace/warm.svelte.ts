@@ -80,6 +80,13 @@ export function afterPaint(then: () => void): () => void {
   };
 }
 
+/**
+ * The conversation with no tab that a press is reaching for, and its wait to
+ * be let go once the press has left it ({@link warm.ahead}).
+ */
+const ahead = $state<{ id: string | null }>({ id: null });
+let unaheading: ReturnType<typeof setTimeout> | undefined;
+
 /** Calls off `leafId`'s reach still waiting for its frame. */
 function callOff(leafId: string): void {
   reaching.get(leafId)?.cancel();
@@ -90,6 +97,31 @@ export const warm = {
   /** Whether `paneId` is the pane its group holds warm. */
   holds(leafId: string, paneId: string): boolean {
     return warmPanes.get(leafId) === paneId;
+  },
+
+  /**
+   * A press reaches for `paneId`, a conversation no group holds a tab of:
+   * PaneHost builds its pane out of sight at once, so the click that opens
+   * its tab docks a pane already built and the frame that answers the click
+   * draws its messages. One at a time; null lets it go once `COOL_MS` has
+   * passed, time enough for the click to open its tab, which keeps it.
+   */
+  ahead(paneId: string | null): void {
+    clearTimeout(unaheading);
+    unaheading = undefined;
+    if (paneId) {
+      ahead.id = paneId;
+      return;
+    }
+    unaheading = setTimeout(() => {
+      unaheading = undefined;
+      ahead.id = null;
+    }, COOL_MS);
+  },
+
+  /** The conversation built ahead of the click that opens it ({@link warm.ahead}), if any. */
+  aheadOf(): string | null {
+    return ahead.id;
   },
 
   /** The panes held warm, one a group at most. Tracked whole: a reader learns of any pane warming. */
