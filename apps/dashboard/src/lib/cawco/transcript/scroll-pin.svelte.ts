@@ -144,6 +144,15 @@ export interface ScrollPinHost {
   };
 }
 
+/** A finger that landed outside a scroller (`#stray`): where it started, where it is, and whether that scroller took it. */
+interface Stray {
+  taken: boolean;
+  x: number;
+  x0: number;
+  y: number;
+  y0: number;
+}
+
 export class ScrollPin {
   readonly #host: ScrollPinHost;
 
@@ -289,6 +298,57 @@ export class ScrollPin {
   finger = $state(false);
 
   /**
+   * The one finger down on the page that landed outside the scroller, where
+   * it started and where it is now: the browser can still give this
+   * scroller its scroll, picking the scroller once the finger has moved
+   * (`#takeStray`). On a phone's first load the strip stands its tab in
+   * front as it first measures, and a finger that landed on the strip in
+   * that moment scrolled the conversation sliding in under it with none of
+   * the scroller's own touch events: read as no one's, the reader's first
+   * scroll was put back to the tail at the next group change.
+   */
+  #stray: Stray | null = null;
+
+  /** A finger is down, the reader's on this scroller. */
+  #fingerOn(): void {
+    if (!this.finger) {
+      this.finger = true;
+      this.unheard = this.list === undefined;
+    }
+    this.fingerInput = true;
+    this.inputBegins();
+  }
+
+  /** The last finger lifted. */
+  #fingerOff(): void {
+    this.finger = false;
+    this.unheard = false;
+    this.inputEnds();
+  }
+
+  /**
+   * The finger that landed outside this scroller scrolls it: what is under
+   * it now is the scroller's (not the composer standing over its foot), and
+   * it has gone further up or down than across (not the strip's swipe).
+   * Read in the scroll's own handler, on the layout it has just read.
+   */
+  #takeStray(scroller: HTMLElement): void {
+    const stray = this.#stray;
+    if (this.inputOn || !stray || stray.taken) {
+      return;
+    }
+    const under = document.elementFromPoint(stray.x, stray.y);
+    if (
+      !(under && scroller.contains(under)) ||
+      Math.abs(stray.y - stray.y0) <= Math.abs(stray.x - stray.x0)
+    ) {
+      return;
+    }
+    stray.taken = true;
+    this.#fingerOn();
+  }
+
+  /**
    * The finger down landed before the list was made: virtua never heard it,
    * and takes a finger that rests for a scroll that has (its scroll end,
    * which writes what it held). Nothing is put in front until it lifts.
@@ -426,20 +486,58 @@ export class ScrollPin {
       );
       this.inputEnds();
     };
-    const touch = (): void => {
-      if (!this.finger) {
-        this.finger = true;
-        this.unheard = this.list === undefined;
-      }
-      this.fingerInput = true;
-      this.inputBegins();
-    };
+    const touch = (): void => this.#fingerOn();
     const lift = (event: TouchEvent): void => {
       if (event.touches.length === 0) {
-        this.finger = false;
-        this.unheard = false;
-        this.inputEnds();
+        this.#fingerOff();
       }
+    };
+    // Every finger on the page: one that lands outside the scroller may
+    // still be given its scroll (`#stray`); a second finger is the deck's.
+    // Followed on the element it landed on, which hears its moves and its
+    // lift even once it has left the page (the window then hears neither).
+    const strayDown = (event: TouchEvent): void => {
+      const [one] = event.touches;
+      const { target } = event;
+      if (
+        !(event.touches.length === 1 && one && target instanceof HTMLElement) ||
+        node.contains(target)
+      ) {
+        this.#stray = null;
+        return;
+      }
+      const stray: Stray = {
+        taken: false,
+        x0: one.clientX,
+        y0: one.clientY,
+        x: one.clientX,
+        y: one.clientY,
+      };
+      this.#stray = stray;
+      const move = (moved: TouchEvent): void => {
+        const [now] = moved.touches;
+        if (now) {
+          stray.x = now.clientX;
+          stray.y = now.clientY;
+        }
+      };
+      const up = (lifted: TouchEvent): void => {
+        if (lifted.touches.length > 0) {
+          return;
+        }
+        target.removeEventListener("touchmove", move);
+        target.removeEventListener("touchend", up);
+        target.removeEventListener("touchcancel", up);
+        if (this.#stray === stray) {
+          this.#stray = null;
+        }
+        if (stray.taken) {
+          this.#fingerOff();
+        }
+      };
+      target.addEventListener("touchmove", move, options);
+      target.addEventListener("touchend", up, options);
+      target.addEventListener("touchcancel", up, options);
     };
     // A finger is read by its touch events: its pointer is cancelled as the
     // scroll takes it over, ahead of the scroll it makes.
@@ -492,7 +590,10 @@ export class ScrollPin {
     addEventListener("pointercancel", release, options);
     addEventListener("keydown", key, options);
     addEventListener("keyup", keyUp, options);
+    const heard = { capture: true, passive: true } as const;
+    addEventListener("touchstart", strayDown, heard);
     return () => {
+      removeEventListener("touchstart", strayDown, heard);
       clearTimeout(this.inputOff);
       node.removeEventListener("wheel", wheel);
       node.removeEventListener("touchstart", touch);
@@ -598,6 +699,7 @@ export class ScrollPin {
       this.#host.jumper.jumpScrolled(this.scroller);
       return;
     }
+    this.#takeStray(this.scroller);
     const whose = this.whoseScroll(offset, clamped, turned);
     // A room held under the reader is theirs to scroll out of. Any other
     // scroll (virtua's for rows measured above the view, the view held for
