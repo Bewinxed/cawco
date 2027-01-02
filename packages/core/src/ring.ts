@@ -91,6 +91,17 @@ export class SessionRing<F = SessionStreamEvent["frame"]> {
   }
 
   /**
+   * Ends every place held up to now: no resume from one replays. One seq is
+   * passed over and the window dropped ({@link forget}), so a client exactly
+   * current is behind too, and a place read after the cut (`head`, the seq
+   * passed over) is one no place from before it holds.
+   */
+  cut(): void {
+    this.#head += 1;
+    this.forget();
+  }
+
+  /**
    * Whether the gap after `afterSeq` can be replayed WHOLE.
    *
    * Three ways it cannot: the first missing event has been overwritten

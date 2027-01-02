@@ -1,19 +1,20 @@
 /**
  * What this page follows (follows.svelte.ts), applied on the socket: a
- * session no longer followed has its stream forgotten, and one followed and
- * held is read again, its page subscribing it. The sessions whose plan alone
- * something reads go to the hub as one set (`plan.follow`).
+ * session no longer followed has its stream let go, its place kept, and one
+ * followed resumes from the place it holds, or is read again, its page
+ * subscribing it. The sessions whose plan alone something reads go to the
+ * hub as one set (`plan.follow`).
  */
 
 import { detach } from "@cawco/core/detach";
 import { untrack } from "svelte";
-import { connectionCount, connectionState, hubRun } from "../hub/socket.svelte";
 import {
-  following,
-  followUnread,
-  forgetUnwatched,
-  resumeHeld,
-} from "../stream";
+  connectionCount,
+  connectionState,
+  hubRun,
+  socketProven,
+} from "../hub/socket.svelte";
+import { following, followUnread, letGoUnwatched, resumeHeld } from "../stream";
 import {
   peek,
   planReaders,
@@ -42,12 +43,12 @@ let lastSubscriptionKey = "";
 
 /**
  * The watched set, applied: every session the dashboard no longer watches
- * has its stream forgotten, and every watched one whose transcript this tab
- * holds and does not follow on this socket is read, the read's page
- * subscribing it ({@link followHeld}). A session a tab, the peek or a
- * delegate card holds nothing of yet is read by what shows it
- * ({@link readTranscript}). A no-op when the set is unchanged since the last
- * sync.
+ * has its stream let go, its place kept, and every watched one whose
+ * transcript this tab holds and does not follow on this socket resumes from
+ * its place, or is read, the read's page subscribing it ({@link followHeld}).
+ * A session a tab, the peek or a delegate card holds nothing of yet is read
+ * by what shows it ({@link readTranscript}). A no-op when the set is
+ * unchanged since the last sync.
  */
 export function syncSubscriptions(): void {
   const ids = subscriptionIds().sort();
@@ -57,31 +58,34 @@ export function syncSubscriptions(): void {
   }
   lastSubscriptionKey = key;
   untrack(() => {
-    dropPlans(forgetUnwatched(streamState, streamHost, watchedIds()));
+    dropPlans(letGoUnwatched(streamState, streamHost, watchedIds()));
     followHeld(ids, "follow");
   });
 }
 
 /**
  * A watched transcript this tab holds (its rows, or a read of it that went
- * out, landed or failed) and does not follow on the socket open now, read
- * again: its page subscribes it from the page's own `seq` ({@link adoptPage}).
- * Held rows stand for everything the session said up to the moment its stream
- * was let go (its tab closed or re-addressed, its read landing while it was
- * not watched, the socket gone), and a reader shown them again with no read
- * behind them sees that moment for good. A read that landed holds the
- * transcript though it held no rows: a session just started is empty, and a
- * page's first visit names its tabs again (workspace `restore`), unwatching
- * the pane's tab while its read is out; landing then, the read follows
- * nothing, and with nothing read again the pane shows that empty moment for
- * good, the agent's every word after it never drawn.
+ * out, landed or failed) and does not follow on the socket open now, followed
+ * from where its rows stand. Held rows stand for everything the session said
+ * up to the moment its stream was let go (its tab closed or re-addressed, its
+ * read landing while it was not watched, as a conversation read ahead of its
+ * press does, the socket gone), and a reader shown them with nothing
+ * following them sees that moment for good.
  *
  * A stream whose place counts in this socket's hub run resumes from it
- * instead ({@link resumeHeld}): a page that landed before the socket's
- * board (or before its tab was named), or the last event a dropped socket
- * applied, when the socket that replaces it reaches the same hub run. The hub
- * replays what came after out of its ring, or resets, and the reset reads the
- * page again. Only a place in another run (the hub restarted) is read again.
+ * ({@link resumeHeld}): the `seq` of the page its rows came from, or the last
+ * event applied to them before the stream was let go or the socket dropped.
+ * The hub replays what came after out of its ring, or resets when it cannot
+ * (the ring moved past it, the hub cut the stream since), and the reset reads
+ * the page again. The rows are read again instead, their page subscribing
+ * them from its own `seq` ({@link adoptPage}), where the place counts in
+ * another run (the hub restarted), where no place is held, and while the
+ * socket is not proved (a page back from a suspension, `socketProven`),
+ * whose resume may go nowhere. A read that landed holds the transcript though
+ * it held no rows: a session just started is empty, and a page's first visit
+ * names its tabs again (workspace `restore`), unwatching the pane's tab while
+ * its read is out; landing then, its place is kept, and followed again it
+ * resumes from it.
  *
  * `reconnect`: the socket is new, and a read in flight was asked of the
  * connection before: it is ended and read again. A page's first connection
@@ -94,9 +98,9 @@ function followHeld(ids: string[], cause: "follow" | "reconnect"): void {
   }
   const fresh = cause === "reconnect" && connectionCount() > 1;
   const first = connectionCount() === 1;
-  const run = hubRun();
+  const run = socketProven() ? hubRun() : null;
   for (const id of ids) {
-    if (run !== null && resumeHeld(streamState, streamHost, id, run)) {
+    if (resumedAt(id, run)) {
       continue;
     }
     const held = sessionsState.sessions[id];
@@ -128,6 +132,17 @@ function followHeld(ids: string[], cause: "follow" | "reconnect"): void {
     }
   }
 }
+
+/**
+ * Whether session `id`'s stream resumed from the place its rows stand at, on
+ * a socket of hub run `run` ({@link resumeHeld}). The place stands for rows
+ * a page brought: with them gone (a session discarded), it stands for
+ * nothing.
+ */
+const resumedAt = (id: string, run: string | null): boolean =>
+  run !== null &&
+  Boolean(sessionsState.sessions[id]?.reads) &&
+  resumeHeld(streamState, streamHost, id, run);
 
 /**
  * The page shown again after it was away, its socket reading open: every
@@ -179,9 +194,10 @@ export function unwatchDelegate(instanceId: string): void {
 }
 
 /**
- * A new connection: every transcript the dashboard follows resumes its
- * stream from the place it holds when that place counts in the board's hub
- * run ({@link followHeld}), and is read again otherwise, merged into the rows
+ * A new connection: every session no longer watched is let go, its place
+ * kept, and every transcript the dashboard follows resumes its stream from
+ * the place it holds when that place counts in the board's hub run
+ * ({@link followHeld}), and is read again otherwise, merged into the rows
  * held ({@link mergeRows}), with this tab's own sends kept in `local` until
  * the hub places them, the read's page subscribing it on this socket
  * ({@link adoptPage}). Never resumed across hub runs: the hub numbers a
@@ -193,13 +209,14 @@ export function unwatchDelegate(instanceId: string): void {
 export function rereadFollowed(): void {
   const ids = subscriptionIds().sort();
   lastSubscriptionKey = ids.join("\u0000");
-  dropPlans(forgetUnwatched(streamState, streamHost, watchedIds()));
+  dropPlans(letGoUnwatched(streamState, streamHost, watchedIds()));
   followHeld(ids, "reconnect");
 }
 
 /** Whether this page follows a session's plan: with its stream, or alone. */
 export const followsPlan = (instanceId: string): boolean =>
-  planReaders.has(instanceId) || instanceId in streamState.cursors;
+  planReaders.has(instanceId) ||
+  streamState.cursors[instanceId]?.subscribed === true;
 
 /** The plans of sessions just let go, dropped where nothing follows them any more. */
 function dropPlans(letGo: string[]): void {

@@ -452,6 +452,16 @@ export function hubRun(): string | null {
 }
 
 /**
+ * Whether what goes out on the open socket is heard: no wake's ask on it
+ * waits for the hub's answer ({@link proveOpen}). A phone hands a page back
+ * a socket it let go that still reads open, and a subscribe sent on it is
+ * answered by nothing.
+ */
+export function socketProven(): boolean {
+  return proving === null;
+}
+
+/**
  * The socket the hub was last reached on ({@link hubReached}). Its end, by
  * either side, by an error or dropped as dead, is a connection lost, which
  * the next attempt answers for (`socketClosed`): a phone lets a suspended

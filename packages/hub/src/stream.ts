@@ -972,9 +972,8 @@ export const createStreamHub = (ports: StreamPorts): StreamHubShape => {
         }
       };
     },
-    forget: (sessionId) => {
-      rings.get(sessionId)?.forget();
-      resetFollowers(sessionId);
+    cut: (sessionId) => {
+      ringOf(sessionId).cut();
     },
     resetFollowers,
     sweepStale,

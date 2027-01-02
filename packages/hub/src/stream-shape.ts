@@ -38,6 +38,13 @@ export interface StreamHubShape {
     sent: DeliveryMark | undefined
   ) => boolean;
   /**
+   * No place a client holds in a session's stream up to now resumes (core
+   * ring.ts `cut`): a resume from one is answered with `stream.reset`, as one
+   * the ring cannot replay is. A follower is not told: its next event comes
+   * past a hole, and the resume it asks for is answered the same way.
+   */
+  readonly cut: (sessionId: string) => void;
+  /**
    * The hub's delivery mark for each instance named, for the register's and
    * every heartbeat's ack: the agent sends again what it has past it, and
    * lets go of what it covers. An instance this hub took nothing of from that
@@ -50,13 +57,6 @@ export interface StreamHubShape {
   readonly dropSocket: (socketId: string) => void;
   /** How many sockets follow a session — for tests and for reasoning about fan-out. */
   readonly followerCount: (sessionId: string) => number;
-  /**
-   * The session is being deleted: its replay window goes, its sequence kept
-   * (as an idle ring's, {@link sweepStale}), and each socket following it is
-   * reset, so a resume and a follower both read its newest page again, which
-   * no longer answers with it.
-   */
-  readonly forget: (sessionId: string) => void;
   /**
    * Handles a message on the dashboard socket that belongs to this protocol.
    * Returns true when it consumed it, so the envelope path never sees a shape

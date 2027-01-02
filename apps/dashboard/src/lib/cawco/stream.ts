@@ -54,7 +54,12 @@ export const SETTLED_COMMAND_TTL_MS = 5 * 60_000;
  */
 const MAX_RESYNC_ATTEMPTS = 3;
 
-/** What the client knows about one session's place in its stream. */
+/**
+ * What the client knows about one session's place in its stream. One neither
+ * subscribed nor reading is a place held: the rows this tab holds of the
+ * session stand at {@link lastSeq}, its stream let go or its socket gone, and
+ * the session followed again resumes from it ({@link resumeHeld}).
+ */
 interface SessionCursor {
   /** The highest seq applied. Meaningless until {@link seen}. */
   lastSeq: number;
@@ -83,7 +88,11 @@ interface SessionCursor {
    * `lastSeq = 0` as a hole back to the beginning of the session.
    */
   seen: boolean;
-  /** A `stream.subscribe` for this session has gone out on the current socket. */
+  /**
+   * A `stream.subscribe` for this session has gone out on the current socket,
+   * and no `stream.unsubscribe` since: what the hub sends of the session is
+   * this tab's only while it is set.
+   */
   subscribed: boolean;
   /** A protocol violation has been reported for this session; don't repeat it. */
   warned: boolean;
@@ -323,37 +332,53 @@ export function subscribeSession(
 }
 
 /**
- * Forgets every session the dashboard no longer watches, cursor and all, so
- * one opened again is read again. A watched session is subscribed by the read
- * that adopts its page ({@link adoptPage}): the pane, peek or card that shows
- * it is what reads it, and a reconnect reads it again. `sessionIds` is every
+ * Lets go every session the dashboard no longer watches ({@link letGo}), its
+ * place kept, so one watched again resumes from it. `sessionIds` is every
  * session anything on this socket shows, so one is let go only when nothing
- * shows it. Returns the sessions let go.
+ * shows it. Returns the sessions this socket followed until now.
  */
-export function forgetUnwatched(
+export function letGoUnwatched(
   state: StreamState,
   host: StreamHost,
   sessionIds: string[]
 ): string[] {
   const wanted = new Set(sessionIds);
-  const unwatched = Object.keys(state.cursors).filter((id) => !wanted.has(id));
-  for (const sessionId of unwatched) {
-    letGo(state, host, sessionId);
-  }
-  return unwatched;
+  return Object.keys(state.cursors).filter(
+    (id) => !wanted.has(id) && letGo(state, host, id)
+  );
 }
 
 /**
- * Drops a session's cursor, and tells the hub when this socket follows it:
- * the hub sends a follower every event until it hears otherwise. Events
- * already on their way find no cursor and are dropped (`unfollowed`).
+ * Stops a session's stream on this socket, telling the hub when this socket
+ * follows it (the hub sends a follower every event until it hears
+ * otherwise), and keeps its place: the rows this tab holds stand at
+ * `lastSeq`, and the session followed again resumes from there
+ * ({@link resumeHeld}). What the hub sent before it heard is dropped
+ * (`unfollowed`): the resume replays it. A read out keeps its cursor
+ * waiting for it, its page the place ({@link adoptPage}); a cursor with no
+ * place and no read goes. Answers whether the hub was told.
  */
-function letGo(state: StreamState, host: StreamHost, sessionId: string): void {
-  const subscribed = state.cursors[sessionId]?.subscribed;
-  delete state.cursors[sessionId];
+function letGo(
+  state: StreamState,
+  host: StreamHost,
+  sessionId: string
+): boolean {
+  const cursor = state.cursors[sessionId];
+  if (!cursor) {
+    return false;
+  }
+  const { subscribed } = cursor;
   if (subscribed) {
     dispatch(host, { type: "stream.unsubscribe", sessionId });
   }
+  if (!(cursor.seen || cursor.reading)) {
+    delete state.cursors[sessionId];
+    return subscribed;
+  }
+  cursor.subscribed = false;
+  cursor.resyncAfter = null;
+  cursor.resyncFailures = 0;
+  return subscribed;
 }
 
 /**
@@ -366,13 +391,16 @@ export function beginRead(state: StreamState, sessionId: string): void {
 
 /**
  * A transcript page landed, read at `seq` in hub run `run`: the session's
- * stream resumes from there when the dashboard follows it. The hub replays
- * what came after out of its ring, or resets honestly when the page took
- * longer than the ring holds. `connected`: the socket's board is in, and
- * names that run. Before it is, or while the open socket names another run
- * (the hub restarted under it), the cursor keeps the place, and the socket
- * resumes from it when its hub is of the same run ({@link resumeHeld}). One it does not follow keeps no cursor, so it is
- * read again when it is followed (stores/subscriptions.svelte.ts `syncSubscriptions`).
+ * place is there, and its stream resumes from it when the dashboard follows
+ * it. The hub replays what came after out of its ring, or resets honestly
+ * when it cannot: the page took longer than the ring holds, or the hub cut
+ * the stream since (its transcript dropped or built again). `connected`:
+ * the socket's board is in, and names that run. Before it is, or while the
+ * open socket names another run (the hub restarted under it), the cursor
+ * keeps the place, and the socket resumes from it when its hub is of the
+ * same run ({@link resumeHeld}). One the dashboard does not follow keeps the
+ * place too ({@link letGo}), and resumes from it once it is followed: a
+ * conversation read ahead of the press that opens it is not read again.
  */
 export function adoptPage(
   state: StreamState,
@@ -380,10 +408,6 @@ export function adoptPage(
   sessionId: string,
   page: { connected: boolean; run: string | null; seq: number }
 ): void {
-  if (!host.follows(sessionId)) {
-    letGo(state, host, sessionId);
-    return;
-  }
   const cursor = cursorFor(state, sessionId);
   cursor.reading = false;
   cursor.lastSeq = page.seq;
@@ -391,6 +415,10 @@ export function adoptPage(
   cursor.run = page.run;
   cursor.resyncFailures = 0;
   cursor.warned = false;
+  if (!host.follows(sessionId)) {
+    letGo(state, host, sessionId);
+    return;
+  }
   if (page.connected) {
     subscribeSession(state, host, sessionId, page.seq);
   } else if (cursor.subscribed) {
@@ -408,7 +436,8 @@ export function adoptPage(
  * this tab whatever became of the history read; the read that lands later
  * resumes the stream from its page's `seq` ({@link adoptPage}), and events
  * that arrive while it is out wait for it ({@link SessionCursor.reading}).
- * A session the tab no longer shows keeps no cursor.
+ * A session the tab no longer shows is let go, with the place it held
+ * before the read, if any ({@link letGo}).
  */
 export function followUnread(
   state: StreamState,
@@ -416,12 +445,15 @@ export function followUnread(
   sessionId: string,
   connected: boolean
 ): void {
+  const held = state.cursors[sessionId];
+  if (held) {
+    held.reading = false;
+  }
   if (!host.follows(sessionId)) {
     letGo(state, host, sessionId);
     return;
   }
   const cursor = cursorFor(state, sessionId);
-  cursor.reading = false;
   if (connected && !cursor.subscribed) {
     subscribeSession(state, host, sessionId);
   }
@@ -430,12 +462,15 @@ export function followUnread(
 /**
  * A session this socket does not follow yet, resumed from the place its
  * cursor holds when that place counts in the socket's hub run (`socketRun`,
- * the board's): the `seq` of a page that landed before the socket's board,
- * or the last event a dropped socket applied. The answer is true then. False
- * when there is no such place (a read still out, none landed, a session this
- * tab started whose run no page named) or its run is another's: the hub
- * numbers streams from 1 again in every run, so that place counts in a
- * numbering this socket does not, and the session is read again.
+ * the board's): the `seq` of a page that landed while nothing followed the
+ * session (read ahead of its press, or before the socket's board), where its
+ * stream was let go, or the last event a dropped socket applied. The answer
+ * is true then, and the hub replays what came after, or resets when it
+ * cannot ({@link applyReset}), which reads the page again. False when there
+ * is no such place (a read still out, none landed, a session this tab
+ * started whose run no page named) or its run is another's: the hub numbers
+ * streams from 1 again in every run, so that place counts in a numbering
+ * this socket does not, and the session is read again.
  */
 export function resumeHeld(
   state: StreamState,
@@ -570,11 +605,10 @@ function applyDelta(
     host.warn("stream: a delta arrived without a sequenced event", message);
     return "malformed";
   }
-  // The hub follows a session for a socket until the socket closes, past the
-  // tab letting it go: what it sends for one this tab keeps no cursor for is
-  // not this tab's, and the read that follows it again starts it afresh.
+  // Sent before the hub heard this tab let the session go: its resume
+  // replays it.
   const cursor = state.cursors[event.sessionId];
-  if (!cursor) {
+  if (!cursor?.subscribed) {
     return "unfollowed";
   }
   // A page read is out: what this event did is in the page, or after its
@@ -626,9 +660,6 @@ function applyEvent(
   }
   cursor.lastSeq = event.seq;
   cursor.seen = true;
-  // A session the hub is streaming to us is one it considers subscribed, even
-  // if this tab has not yet sent the subscribe that says so.
-  cursor.subscribed = true;
 }
 
 /** Asks for the replay, once per hole. */
@@ -661,11 +692,11 @@ function applyBacklog(
 ): void {
   const { sessionId } = message;
   const events = Array.isArray(message.events) ? message.events : [];
+  // An answer to a subscribe the tab has let go since: its resume asks again.
   const cursor = state.cursors[sessionId];
-  if (!cursor) {
+  if (!cursor?.subscribed) {
     return;
   }
-  cursor.subscribed = true;
   // The page being read carries these; the resume that ends the read asks again.
   if (cursor.reading) {
     return;
@@ -737,12 +768,12 @@ function applyReset(
   host: StreamHost,
   message: StreamReset
 ): void {
+  // An answer to a subscribe the tab has let go since: its resume asks again.
   const cursor = state.cursors[message.sessionId];
-  if (!cursor) {
+  if (!cursor?.subscribed) {
     return;
   }
   cursor.reading = true;
-  cursor.subscribed = true;
   cursor.resyncAfter = null;
   cursor.resyncFailures = 0;
   cursor.warned = false;

@@ -114,6 +114,13 @@ export interface TranscriptPorts {
    */
   readonly commands: (instanceId: string) => SessionCommands | undefined;
   /**
+   * No place a client holds in the session's stream now resumes
+   * (stream-shape.ts `cut`): a resume from a page read before is answered
+   * with `stream.reset`, and so is a follower's once its next event comes
+   * past the hole this leaves.
+   */
+  readonly cutStream: (instanceId: string) => void;
+  /**
    * Every turn of the session the hub cut, and why (db `turnCuts`): a
    * transcript built from its stored file says each one's cause where its
    * harness wrote "rejected" or "aborted".
@@ -307,9 +314,9 @@ interface Entry {
 
 export interface TranscriptsShape {
   /**
-   * The session is being deleted, or is gone: what is built of it goes, and
-   * a page of it is read again from what the hub still holds, which answers
-   * it as a session that never was.
+   * The session is being deleted, or is gone: what is built of it goes, its
+   * stream cut with it, and a page of it is read again from what the hub
+   * still holds, which answers it as a session that never was.
    */
   readonly forget: (instanceId: string) => void;
   /** A session frame or a send's record, folded in; its changes go out on the stream. */
@@ -436,6 +443,26 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
   };
 
   /**
+   * What is built of a session goes, while it is what stands (a read that
+   * ends under a transcript forgotten and built again since leaves that one
+   * be), and its stream is cut with it: a page cut from it, followed by the
+   * events after the page's `seq`, is what was built, and no longer what a
+   * build made again from its machine will hold (rows stored since with no
+   * frame, a merge's changes, the places it took out), so no place a page of
+   * it gave resumes ({@link TranscriptPorts.cutStream}). Its followers are
+   * not told: a read of theirs that failed here would be told to read again,
+   * and fail again, with no end. The next event a build sends them comes
+   * past the hole, and the resume it asks for reads the page again.
+   */
+  const drop = (instanceId: string, entry: Entry): void => {
+    if (entries.get(instanceId) !== entry) {
+      return;
+    }
+    entries.delete(instanceId);
+    ports.cutStream(instanceId);
+  };
+
+  /**
    * What `work` folds into `entry`, as events. A law broken in it (laws.ts)
    * leaves what is built half folded, and an update its followers never
    * hear of: what is built is dropped, and each follower is told its stream
@@ -453,9 +480,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     if (events !== undefined) {
       return events;
     }
-    if (entries.get(instanceId) === entry) {
-      entries.delete(instanceId);
-    }
+    drop(instanceId, entry);
     ports.reset(instanceId);
     return [];
   };
@@ -558,6 +583,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
     );
     emit(instanceId, entry.builder.withoutSinceGap());
     entry.builder = builderFor(instanceId);
+    ports.cutStream(instanceId);
     ports.reset(instanceId);
   };
 
@@ -637,7 +663,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
             emit(instanceId, [...events, ...replayHeld(instanceId, entry)]);
           });
         } catch (error) {
-          entries.delete(instanceId);
+          drop(instanceId, entry);
           throw error;
         }
         const builtIn = Date.now() - building;
@@ -652,9 +678,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       // A read that threw is a read that failed: no transcript is left
       // holding frames behind a promise that will never resolve.
       (error: unknown) => {
-        if (entries.get(instanceId) === entry) {
-          entries.delete(instanceId);
-        }
+        drop(instanceId, entry);
         throw error;
       }
     );
@@ -975,8 +999,9 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
 
   /**
    * Drops what nobody follows and nothing writes: idle past {@link IDLE_MS},
-   * or past the newest {@link IDLE_KEEP} such. A live session's transcript is
-   * kept for as long as its process runs, so opening it is never a read.
+   * or past the newest {@link IDLE_KEEP} such ({@link drop}: a page read of it
+   * before resumes no more). A live session's transcript is kept for as long
+   * as its process runs, so opening it is never a read.
    */
   const sweep = (): void => {
     const now = Date.now();
@@ -988,7 +1013,7 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
       .sort(([, a], [, b]) => b.usedAt - a.usedAt);
     idle.forEach(([id, entry], index) => {
       if (index >= IDLE_KEEP || now - entry.usedAt > IDLE_MS) {
-        entries.delete(id);
+        drop(id, entry);
       }
     });
   };
@@ -1013,6 +1038,8 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
   return {
     forget: (instanceId) => {
       entries.delete(instanceId);
+      ports.cutStream(instanceId);
+      ports.reset(instanceId);
     },
     storedMoved,
     ingest,

@@ -9665,6 +9665,7 @@ export const createServer = (
     anchor: (instanceId, lineId, after) =>
       db.anchorLine(instanceId, lineId, after),
     build: (machineId) => db.machineFactsOf(machineId)?.build?.commit,
+    cutStream: (instanceId) => streams.cut(instanceId),
     reset: (instanceId) => streams.resetFollowers(instanceId),
     sequence: (instanceId, frame) => {
       streams.sequence(instanceId, frame);
@@ -13985,13 +13986,12 @@ export const createServer = (
   /**
    * What the hub keeps in memory of a session's conversation, ended as it is
    * deleted (session-lifecycle `deleteBegun`) and again as its row goes: the
-   * transcript built of it, its stream's replay window (its followers reset)
-   * and the plan its followers last heard. Each is read again from the row,
+   * transcript built of it, its stream cut with it (its followers reset) and
+   * the plan its followers last heard. Each is read again from the row,
    * which a delete hides, so the session reads as one that never was.
    */
   const forgetConversation = (id: string): void => {
     transcripts.forget(id);
-    streams.forget(id);
     plans.forget(id);
   };
 

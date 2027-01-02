@@ -93,9 +93,9 @@ export function isSubscribed(instanceId: string): boolean {
 
 /**
  * Every session something on this page shows: the tabs, the peek, the
- * delegate cards, and a project's conversation in its panel. Its streams' places ({@link forgetUnwatched}) are kept
- * for all of them, a tab waiting on its name included, so a page read
- * before the tab was asked keeps its `seq`.
+ * delegate cards, and a project's conversation in its panel. The streams of
+ * all of them are kept on the socket, a tab waiting on its name included;
+ * every other is let go, its place kept (stream.ts `letGoUnwatched`).
  */
 export function watchedIds(): string[] {
   const ids = new Set(openTabs());
