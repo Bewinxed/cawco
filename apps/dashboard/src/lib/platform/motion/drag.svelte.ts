@@ -94,6 +94,7 @@
  * Safari stands it where its anchor is laid out (design.css).
  */
 import { flushSync } from "svelte";
+import { SvelteSet } from "svelte/reactivity";
 import { banded, unbanded } from "./carried";
 import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
@@ -260,6 +261,23 @@ const cameIn = (node: HTMLElement): void => {
     }
   }
 };
+
+/**
+ * The surfaces on their way out: closed by their owner and moving off the
+ * screen, until they land there, are turned back or leave the page. Each of
+ * their steps is drawn by a frame of the page's own (motion/settle), so a
+ * long task meanwhile holds them where they stand.
+ */
+const goingOut = new SvelteSet<HTMLElement>();
+
+/**
+ * Whether a surface is on its way out now. Read in an effect, it is heard
+ * as the last one lands: the work a press sets going behind a sheet it
+ * closes (a conversation's pane built, PaneHost) waits for it, so the
+ * sheet slides off over what the press drew instead of standing over it
+ * for as long as that work runs.
+ */
+export const surfaceLeaving = (): boolean => goingOut.size > 0;
 
 /** Runs `then` once no surface is on its way in: now, where none is. */
 const onceStill = (then: () => void): void => {
@@ -539,6 +557,7 @@ export function dragToDismiss({
 
     /** The run is over. */
     function landed() {
+      goingOut.delete(node);
       if (heading === "home") {
         rest();
         return;
@@ -564,6 +583,7 @@ export function dragToDismiss({
     }
 
     const letGo = () => {
+      goingOut.delete(node);
       waiting.delete(letGo);
       for (const el of outgoing) {
         el.removeAttribute(OUTGOING);
@@ -618,6 +638,7 @@ export function dragToDismiss({
       for (const el of outgoing) {
         el.setAttribute(OUTGOING, "");
       }
+      goingOut.add(node);
       // The frame on screen is its start.
       const since = Number(document.timeline.currentTime ?? performance.now());
       setsOut = requestAnimationFrame(() => {

@@ -15,7 +15,6 @@
 </script>
 
 <script lang="ts">
-  import { detach } from "@cawco/core/detach";
   /**
    * The house hover panel: the delegate tray's chip panel, and the rail's
    * session card. One surface for whichever thing the pointer rests on; when
@@ -66,7 +65,7 @@
     unwatchDelegate,
     watchDelegate,
   } from "./stores/subscriptions.svelte";
-  import { readTranscript } from "./stores/transcript-reads.svelte";
+  import { readAhead } from "./stores/transcript-reads.svelte";
 
   let {
     key,
@@ -207,9 +206,7 @@
         return;
       }
       watchDelegate(id);
-      if (!sessionsStore.session(id)?.messages.length) {
-        detach(readTranscript(id), "readTranscript");
-      }
+      readAhead(id);
     });
     return () => {
       releases.set(

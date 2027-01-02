@@ -38,6 +38,7 @@
   import { tabIcon } from "#lib/cawco/tab-icon/tab-icon.svelte.js";
   import { composersUnder } from "#lib/cawco/transcript/composer-presence.svelte.js";
   import { startUpdateWatch } from "#lib/cawco/updates/update-notice.svelte.js";
+  import { tabOfPath } from "#lib/cawco/workspace/tabs.js";
   import { Toaster } from "#lib/components/ui/sonner/index.js";
   import { NARROW_QUERY } from "#lib/hooks/is-mobile.svelte.js";
   import { restWhenHidden } from "#lib/platform/motion/rest.js";
@@ -183,10 +184,23 @@
     if (!(navigation.from && navigation.to)) {
       return;
     }
+    leaving(navigation.from.url);
+    // Between two addresses the workspace shows (the board, a conversation,
+    // a project's page) no page is swapped (Shell `pageKey`): the surface
+    // shows the tab in place, and a row pressed for it departed with its
+    // own click (share.svelte.ts). Taken here, every shared source's box
+    // and the root's direction laid the page out in the press's task,
+    // restyled since the press (166ms of style at 4x CPU, a phone's sidebar
+    // press), for a swap that never comes.
+    if (
+      tabOfPath(navigation.from.url.pathname) !== undefined &&
+      tabOfPath(navigation.to.url.pathname) !== undefined
+    ) {
+      return;
+    }
     // What the page going away shares with the page arriving hands itself
     // over: its rects are taken now, before the DOM changes.
     departAll();
-    leaving(navigation.from.url);
     route.travel = plan({
       from: navigation.from.url.pathname,
       to: navigation.to.url.pathname,

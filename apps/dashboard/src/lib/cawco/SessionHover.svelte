@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { detach } from "@cawco/core/detach";
   /**
    * The rail's session card: resting the pointer on a session row (Working,
    * Finished, a project's sessions) opens the delegate tray's panel
@@ -34,8 +33,7 @@
   import HoverPanel from "./HoverPanel.svelte";
   import SessionCard from "./SessionCard.svelte";
   import { sessionTitle } from "./session-names.svelte";
-  import { sessionsStore } from "./stores/sessions.svelte";
-  import { readTranscript } from "./stores/transcript-reads.svelte";
+  import { readAhead } from "./stores/transcript-reads.svelte";
   import { focusIsLoose } from "./transcript/composer-stack.svelte";
   import { afterPaint } from "./workspace/warm.svelte";
 
@@ -75,8 +73,8 @@
     reading?.();
     reading = afterPaint(() => {
       reading = undefined;
-      if (fetched === id && !sessionsStore.session(id)?.messages.length) {
-        detach(readTranscript(id), "readTranscript");
+      if (fetched === id) {
+        readAhead(id);
       }
     });
   }

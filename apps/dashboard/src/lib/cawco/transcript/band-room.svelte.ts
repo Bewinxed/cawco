@@ -57,7 +57,12 @@ export class BandRoom {
       track(host.pin.restsAway, host.pin.atBottom);
       const reach = this.#reach;
       untrack(() => {
-        const past = this.height - (host.pin.scroller?.scrollTop ?? 0);
+        // A strip of no room has none to give, and its scroll is not read:
+        // read as a pane is built, it lays the new transcript out in the
+        // middle of the build, which lays it out again as it goes on (127ms
+        // at 4x CPU, a conversation's first open on a phone).
+        const held = this.height;
+        const past = held > 0 ? held - (host.pin.scroller?.scrollTop ?? 0) : 0;
         this.height = Math.max(reach, past, 0);
       });
     });

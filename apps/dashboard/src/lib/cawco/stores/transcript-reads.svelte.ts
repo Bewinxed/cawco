@@ -491,6 +491,27 @@ export function readTranscript(
 }
 
 /**
+ * A conversation read before anything shows it, as the person comes to
+ * what opens it (read-ahead.ts, the session card): its newest page, unless
+ * this page holds its rows, a read of it is out, or its last read failed
+ * and waits on what can answer it (`readFailed`). The read follows nothing
+ * (stream.ts `adoptPage` lets an unwatched stream go): its rows stand as
+ * the conversation's history for the pane that opens on them, and the
+ * tab's own follow reads it again from there (subscriptions `followHeld`).
+ * Answers once the read out for it, if any, has ended.
+ */
+export function readAhead(viewId: string): Promise<unknown> {
+  const held = sessionsState.sessions[viewId];
+  const out = pageReads.get(viewId)?.read;
+  if (out || held?.messages.length || held?.readFault || held?.behind) {
+    return out ?? Promise.resolve();
+  }
+  const read = readTranscript(viewId);
+  detach(read, "readTranscript");
+  return read;
+}
+
+/**
  * The machine a view's conversation is stored on, when the hub holds no row
  * for it and the board lists that machine away: the hub reads such a
  * conversation off its machine alone. A row is read whatever its machine:

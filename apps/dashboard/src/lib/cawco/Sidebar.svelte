@@ -108,6 +108,7 @@
   import { openTrees, type TreeList } from "./open-trees.svelte";
   import PresenceMenu from "./PresenceMenu.svelte";
   import ProjectMark from "./ProjectMark.svelte";
+  import { phoneRail } from "./phone-rail.svelte";
   import { endAtRail } from "./project-end.svelte";
   import { openProjectPress, setRailSheet } from "./project-press";
   import type { ProjectRow } from "./projects";
@@ -124,6 +125,7 @@
     setScreenRows,
     sheetRows,
   } from "./rail-build.svelte";
+  import { readInView } from "./read-ahead";
   import { provideRowCards } from "./row-cards";
   import SessionHover from "./SessionHover.svelte";
   import SessionRow from "./SessionRow.svelte";
@@ -482,6 +484,13 @@
 
   /** The rail's content: what a regroup moves (`data-regroup-root`). */
   let content = $state<HTMLElement | null>(null);
+
+  /** The phone's sheet standing open: the conversations in view are read ahead of a press (read-ahead.ts). */
+  $effect(() => {
+    if (sheet && phoneRail.open && content) {
+      return readInView(content);
+    }
+  });
 
   /** While Projects' menu is open, its rows are read ahead of a press (motion/share). */
   const primeProjects = regroupPrimer(() => content);

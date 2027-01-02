@@ -92,6 +92,7 @@
   import RailToggle from "./RailToggle.svelte";
   import RegionBoundary from "./RegionBoundary.svelte";
   import { RAIL_STAGES } from "./rail-build.svelte";
+  import { readAtLanding } from "./read-ahead";
   import SessionSurface from "./SessionSurface.svelte";
   import ShellCards from "./ShellCards.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -652,6 +653,8 @@
     return runs;
   }
 
+  /** The sheet is leaving for a navigation, which puts the focus where the page it arrives at wants it. */
+  let railLeftByNavigation = false;
   // The sheet is a place you go through, not one you stay in. It leaves as
   // the navigation it started swaps the page, in the same frame, rather than
   // after the new page has arrived.
@@ -659,7 +662,7 @@
     if (shallow) {
       return;
     }
-
+    railLeftByNavigation = phoneRail.open;
     phoneRail.open = false;
   });
 
@@ -1240,6 +1243,9 @@
   // A row or card dragged inside the page never types into a field, and a
   // file let go off a composer never opens in the tab (internal-drag.ts).
   onMount(guardDrops);
+  // A conversation a finger or the pointer lands on the link to is read as
+  // it lands, a tap's length before its click opens it (read-ahead.ts).
+  onMount(() => readAtLanding(document));
 
   /* ── The bar's slot ──────────────────────────────────────────────────
      The hosted tabs, a page's strip, the crumb and Configure's back link
@@ -2140,7 +2146,14 @@
             }}
             onstood={focusRailFirst}
             onCloseAutoFocus={(event) => {
+              // Left for a navigation: SvelteKit puts the focus on the page
+              // it arrives at once it has. Given to the burger first, the
+              // focus restyled the page in the press's task, before its
+              // frame (135ms of style at 4x CPU, a phone's sidebar press).
+              const navigated = railLeftByNavigation;
+              railLeftByNavigation = false;
               if (
+                navigated ||
                 barGlass.open === "jump" ||
                 spawning.open ||
                 continuing.source !== null

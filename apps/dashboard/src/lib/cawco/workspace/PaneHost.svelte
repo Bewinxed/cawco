@@ -24,6 +24,7 @@
     untrack,
   } from "svelte";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
+  import { surfaceLeaving } from "#lib/platform/motion/drag.svelte.js";
   import {
     claimServed,
     type TakenRoot,
@@ -64,6 +65,14 @@
    * bones under the finger (PaneLeaf) and is built once the finger lets go,
    * as its settle runs on the compositor. A slot nobody shows builds nothing.
    *
+   * Nor while a sheet or a dialog is on its way out (drag `surfaceLeaving`):
+   * its slide is drawn by the page's own frames, and a pane built under it
+   * held it where it stood for the whole build (the phone's sidebar over a
+   * conversation pressed in it, 1.3s at 4x CPU in Chromium at 390). The
+   * sheet slides off over the conversation's head, its composer and its
+   * bones, or its pane already built, and a pane still to build is built
+   * as it lands.
+   *
    * A pane asked for after the page is up is built once the frame that
    * answered the ask has painted. Building one is a whole transcript — rows,
    * virtualiser, a first layout, ~100ms on a long one — and done in the
@@ -74,7 +83,7 @@
    * are taken with it, so a reload's conversation is live at once.
    */
   $effect.pre(() => {
-    const held = swipeHeld();
+    const held = swipeHeld() || surfaceLeaving();
     const asked = [...slots.keys()].filter(
       (id) => !held && (paneFronts.get(id)?.shown ?? false)
     );
