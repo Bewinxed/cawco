@@ -387,9 +387,9 @@ export class ListLanding {
       // before then may not be the transcript (transcript-reads `fallBehind`).
       // A page read again over one taken merges into its rows by id, each
       // row kept as it stands (transcripts `mergeRows`), and is not waited
-      // for: a conversation read ahead is read again as its tab opens (its
-      // stream let go unfollowed, subscriptions `followHeld`), and waited
-      // for, a phone stood on its bones for that round trip and its bytes.
+      // for: a held one whose stream cannot resume is read again as its tab
+      // opens (subscriptions `followHeld`), and waited for, a phone stood on
+      // its bones for that round trip and its bytes.
       const store = sessionsStore.session(this.#host.session.instanceId);
 
       const reading =
