@@ -33,6 +33,7 @@
   import { waitWords } from "@cawco/core/words/waits";
   import { untrack } from "svelte";
   import { sectionOf } from "#lib/cawco/config/sections.js";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { CawLead } from "#lib/cawco/project/caw-lead.svelte.js";
   import { listTasks, type TaskSummary } from "#lib/cawco/project-tasks.js";
   import RowFault from "#lib/cawco/RowFault.svelte";
@@ -154,6 +155,7 @@
        section template's paddings (SectionFrame). -->
   <div
     class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset pt-items fold-room-items"
+    {@attach edgePull}
   >
     <!-- The roster's columns, which its skeleton's grid reads too. -->
     <div
@@ -177,6 +179,7 @@
 {:else}
   <div
     class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+    {@attach edgePull}
   >
     <div class="flex flex-col gap-groups" style:--roster-cols={ROSTER_COLS}>
       <SkeletonOf

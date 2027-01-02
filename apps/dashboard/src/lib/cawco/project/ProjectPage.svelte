@@ -65,6 +65,7 @@
   } from "#lib/cawco/blocks/BlockPage.svelte";
   import DecisionsView from "#lib/cawco/decisions/DecisionsView.svelte";
   import { ProjectDecisions } from "#lib/cawco/decisions/decisions.svelte.js";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import RestoreHeldAlert from "#lib/cawco/forgotten/RestoreHeldAlert.svelte";
   import { connectionStore } from "#lib/cawco/hub/socket.svelte.js";
   import CawEmptyBoard from "#lib/cawco/project/CawEmptyBoard.svelte";
@@ -2180,6 +2181,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
+          {@attach edgePull}
           class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-safe-bottom"
         >
           {#key openFile}
@@ -2194,6 +2196,7 @@
           data-slot="project-page"
           data-project-page
           data-safe-bottom
+          {@attach edgePull}
           class="flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-safe-bottom"
         >
           <TaskPane
@@ -2227,6 +2230,7 @@
             data-slot="project-page"
             data-project-page
             data-safe-bottom
+            {@attach edgePull}
             class={[
               "flex h-full min-h-0 flex-1 flex-col overflow-hidden max-phone:@container-size max-phone:overflow-x-hidden max-phone:overflow-y-auto max-phone:fold-room-bar-reach project-page-reach max-phone:scroll-pb-(--reveal-foot) max-phone:fade-inset-end-(--bar-fade-inset)",
               fadeOn === "page" && "kit-edge-fade-block",

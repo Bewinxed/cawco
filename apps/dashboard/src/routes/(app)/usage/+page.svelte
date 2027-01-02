@@ -3,6 +3,7 @@
   import type { LimitWindow, UsageHarness } from "@cawco/core/usage/types";
   import { openedAt } from "@cawco/core/usage/windows";
   import { cawOf, projectsStore } from "#lib/cawco/stores/projects.svelte.js";
+
   /**
    * Usage: will it last, first. The Limits block
    * leads with the window that stops you first and every window under it;
@@ -14,6 +15,7 @@
    * attempt runs under, and the ledger of its attempts and sessions.
    */
 
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { readSpend, usageStore } from "#lib/cawco/stores/usage.svelte.js";
   import History from "#lib/cawco/usage/History.svelte";
   import LimitsBlock from "#lib/cawco/usage/LimitsBlock.svelte";
@@ -177,6 +179,7 @@
      the project page stands on it, the column from that edge. -->
 <div
   class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+  {@attach edgePull}
 >
   <!-- The page's width, to its gutter: as the project page stands, no cap
        of its own leaving a wider margin on the right than any other page. -->

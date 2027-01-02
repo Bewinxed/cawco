@@ -1746,12 +1746,18 @@ export class ComposerStack implements MenuStands {
     // What an opened surface hears of the pointer and the touch, held from
     // the composer's mount, never added as one opens: a press outside the
     // composer or on an outline, the moves and the release of a press it
-    // holds, and the touch a wheel rolls, which pans no page. A touch's moves
-    // go to the element it began on, so the shell's own listener hears every
-    // touch that began on the composer, and only those.
+    // holds, and the touch a wheel rolls, which pans no page. A wheel rolls
+    // under a touch that began on the pill (the hold that brought it up),
+    // the wheel or its halo, and the last two pan nothing (`touch-none`):
+    // the pill's own listener, which holds a scroll (the pill's sideways
+    // drift would move the strip of conversations), hears every touch that
+    // began on it, and the browser waits for the page only over the pill,
+    // where the shell's box takes in the stack's window over the whole
+    // conversation.
     $effect(() => {
       const shell = parts.shell();
-      if (!(shell && this.#raises)) {
+      const pill = parts.pill();
+      if (!(shell && pill && this.#raises)) {
         return;
       }
       const press = (event: PointerEvent) => {
@@ -1779,13 +1785,13 @@ export class ComposerStack implements MenuStands {
       document.addEventListener("pointermove", pointer);
       document.addEventListener("pointerup", pointer);
       document.addEventListener("pointercancel", pointer);
-      shell.addEventListener("touchmove", moved, { passive: false });
+      pill.addEventListener("touchmove", moved, { passive: false });
       return () => {
         document.removeEventListener("pointerdown", press, true);
         document.removeEventListener("pointermove", pointer);
         document.removeEventListener("pointerup", pointer);
         document.removeEventListener("pointercancel", pointer);
-        shell.removeEventListener("touchmove", moved);
+        pill.removeEventListener("touchmove", moved);
       };
     });
     $effect(() => () => {

@@ -41,8 +41,8 @@
         every component that handles it (svelte/internal `delegate`, passive
         only for touchstart and touchmove), every route doing so for the
         five pointer kinds as it starts;
-      - touchmove: not passive, as a side drag hears it on the shell's row,
-        the screen under the bar;
+      - touchmove: not passive, as a side drag, a sheet's drag and the deck
+        hear it on their own elements;
       - pointerleave: not passive, as bits-ui's Slider hears it on the
         document while one is drawn. It can't be cancelled, and a touch's
         `pointerleave` comes with its `pointerup` and `touchend`, which the

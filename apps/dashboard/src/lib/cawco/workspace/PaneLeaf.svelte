@@ -27,6 +27,7 @@
    * and sends to its session.
    */
   import { getAllContexts, tick, untrack } from "svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { LadderRoot } from "#lib/components/ui/ladder-root/index.js";
   import LateModule from "#lib/platform/LateModule.svelte";
   import { dur, motionOk } from "#lib/platform/motion/curves.svelte.js";
@@ -599,6 +600,7 @@
             {@attach land(() => (isActive ? `pane:${paneId}` : undefined), {
               mode: "clip",
             })}
+            {@attach edgePull}
           >
             {#if projectOfTab(paneId)}
               <!-- A project's tab: its page, drawn here while it is shown and

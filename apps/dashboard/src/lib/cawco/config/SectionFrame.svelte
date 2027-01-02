@@ -16,6 +16,7 @@
   import { configureWords } from "@cawco/core/words/configure";
   import { waitWords } from "@cawco/core/words/waits";
   import { type Snippet, untrack } from "svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import * as Alert from "#lib/components/ui/alert/index.js";
   import {
     claimPrimary,
@@ -25,7 +26,6 @@
   import SkeletonOf from "#lib/components/ui/skeleton/skeleton-of.svelte";
   import { morph } from "#lib/platform/motion/morph.svelte.js";
   import { page } from "$app/state";
-
   import RowFault from "../RowFault.svelte";
   import { refusals } from "../refusals.svelte";
   import { hubDown } from "./hub.svelte";
@@ -117,6 +117,7 @@
 
 <div
   class="flex min-h-0 min-w-0 flex-auto flex-col overflow-y-auto px-inset pt-items fold-room-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
+  {@attach edgePull}
 >
   <div
     data-slot="body"

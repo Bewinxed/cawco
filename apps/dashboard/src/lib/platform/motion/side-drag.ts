@@ -167,9 +167,9 @@ export function sideDrag(
   // four, passive or not as here, from before the page is styled
   // (app.html), so adding them to `node` restyles nothing under it; no
   // other engine styles them. The `touchmove` not passive makes `node`'s
-  // whole box one the browser asks before a pan may start there: a finger
-  // is heard only by what it lands on and that thing's ancestors, so the
-  // listener stands on an ancestor of all the page a drag may start on.
+  // box, and all it holds, one the browser asks before a pan may start
+  // there, so `node` is as small as the drag it reads (cawco/edge-pull's
+  // strip, a row).
   const heard = { capture: first };
   node.addEventListener("touchstart", start, { ...heard, passive: true });
   node.addEventListener("touchmove", move, { ...heard, passive: false });

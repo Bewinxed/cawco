@@ -14,6 +14,7 @@
    * status line says the hub is gone.
    */
   import { untrack } from "svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { Button, claimPrimary } from "#lib/components/ui/button/index.js";
   import { IconPlus } from "#lib/icons.js";
   import { crossIn, crossOut } from "#lib/platform/arrives.js";
@@ -169,6 +170,7 @@
   data-chrome
   data-ends={folded ? "folded" : undefined}
   data-home-variant={variant}
+  {@attach variant === "page" ? edgePull : undefined}
   data-flip={variant === "rail" ? "box" : undefined}
   data-regroup-root={variant === "page" || undefined}
   {...reflow({ on: ["data-bare"] })}

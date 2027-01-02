@@ -20,6 +20,7 @@
   import { configureWords } from "@cawco/core/words/configure";
   import { waitWords } from "@cawco/core/words/waits";
   import { onMount, type Snippet } from "svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { BarMore } from "#lib/components/ui/bar-glass/index.js";
   import * as DropdownMenu from "#lib/components/ui/dropdown-menu/index.js";
   import { IconTile } from "#lib/components/ui/icon-tile/index.js";
@@ -28,7 +29,6 @@
   import { IconTrash } from "#lib/icons.js";
   import { land } from "#lib/platform/motion/share.svelte.js";
   import { page } from "$app/state";
-
   import EditorFooter, { type EditorQuestion } from "./EditorFooter.svelte";
   import { hubDown } from "./hub.svelte";
   import { SECTIONS } from "./sections";
@@ -111,6 +111,7 @@
        foot, held at the page's foot while the fields run on under it. -->
   <div
     class="flex flex-auto flex-col min-h-0 overflow-y-auto px-inset pt-items fold-room-items has-data-sticky-foot:scroll-pb-sticky-foot-room"
+    {@attach edgePull}
   >
     <div
       data-slot="body"

@@ -10,6 +10,7 @@
    */
   import { type Snippet, setContext, untrack } from "svelte";
   import { Virtualizer } from "virtua/svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { describeTool } from "#lib/components/features/tool-cards/descriptors.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import { EmptyState } from "#lib/components/ui/empty/index.js";
@@ -904,6 +905,7 @@
   bind:this={pin.scroller}
   {@attach pin.measureView}
   {@attach pin.readerInput}
+  {@attach edgePull}
 >
   <!-- THE BOUNCE AT THE BEGINNING SHOWS THE GROUND. A scroller that bounces
        (iOS, a Mac) pulls what it holds down at its top, and the bones behind

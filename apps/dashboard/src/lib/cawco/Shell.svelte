@@ -80,7 +80,7 @@
   import { connect } from "./connect/installs.svelte";
   import { continuing } from "./continue.svelte";
   import DeskRail from "./DeskRail.svelte";
-  import { edgePull } from "./edge-pull";
+  import { edgePull, pullsOut } from "./edge-pull";
   import { findIn } from "./find/conversation-find.svelte";
   import HubBand from "./HubBand.svelte";
   import { peekBeside } from "./home/peek.svelte";
@@ -1152,25 +1152,21 @@
   }
   /** A finger on the screen's edge may be about to draw the sheet out. */
   let railWarm = $state(false);
-  /** A finger from the screen's left edge draws the sheet out. */
-  const railPull = edgePull({
-    open: () => {
-      phoneRail.open = true;
-    },
-    sheet: () => railSheet,
-    warm: (on) => {
-      railWarm = on;
-    },
+  /** A finger from the screen's left edge draws the sheet out (edge-pull). */
+  $effect(() => {
+    if (railed !== false) {
+      return;
+    }
+    return pullsOut({
+      open: () => {
+        phoneRail.open = true;
+      },
+      sheet: () => railSheet,
+      warm: (on) => {
+        railWarm = on;
+      },
+    });
   });
-  /**
-   * The pull is heard wherever one may start: not while the sheet stands
-   * open with no finger drawing it. Every touch over the row waits on the
-   * page while the pull's listener stands there (motion/side-drag), the
-   * sheet's list and its scrim included.
-   */
-  const pullsFromEdge = $derived(
-    railed === false && !(phoneRail.open && !railWarm)
-  );
   $effect(() => {
     if (railed !== false) {
       railBuild.reset();
@@ -2039,7 +2035,6 @@
       data-slot="shell-row"
       class="relative flex flex-auto min-h-0"
       {@attach railed ? railReach : undefined}
-      {@attach pullsFromEdge ? railPull : undefined}
     >
       <!-- The rail holds the screen's leading edge, so it keeps a landscape
          notch's inset clear inside its own width, in the sidebar's ground:
@@ -2250,6 +2245,7 @@
             }}
             bind:this={content}
             style:--shelf-band-size="100% var(--spacing-top-bar)"
+            {@attach edgePull}
           >
             <!-- The page is keyed on its route, so a navigation swaps one page for
            the next through their own transitions (motion/route.svelte.ts):

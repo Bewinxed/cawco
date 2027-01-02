@@ -7,6 +7,7 @@
    * acts; its preview hands it the hub's records as they were read.
    */
   import type { ComponentProps } from "svelte";
+  import { edgePull } from "#lib/cawco/edge-pull.js";
   import { elevatedVariants } from "#lib/components/ui/elevated/index.js";
   import ForgottenProjects from "./ForgottenProjects.svelte";
 
@@ -16,6 +17,7 @@
 <!-- The pages' one gutter (as Usage stands on it). -->
 <div
   class="min-w-0 flex-auto overflow-y-auto px-inset pt-inset fold-room-inset"
+  {@attach edgePull}
 >
   <div class="flex max-w-245 flex-col gap-groups">
     <h1 class="m-0 type-title text-balance text-tx">
