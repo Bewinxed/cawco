@@ -380,11 +380,18 @@ export class ListLanding {
       // The newest page under way replaces these rows when they are the
       // server's stand-in for it (see `SessionPane`): the store's session takes
       // their place the moment its read is in, with the turn in flight on the
-      // end. Drawn first, they would be moved under the reader.
+      // end. Drawn first, they would be moved under the reader. So is the
+      // first page of a session the store has taken none of: what it holds
+      // before then may not be the transcript (transcript-reads `fallBehind`).
+      // A page read again over one taken merges into its rows by id, each
+      // row kept as it stands (transcripts `mergeRows`), and is not waited
+      // for: a conversation read ahead is read again as its tab opens (its
+      // stream let go unfollowed, subscriptions `followHeld`), and waited
+      // for, a phone stood on its bones for that round trip and its bytes.
       const store = sessionsStore.session(this.#host.session.instanceId);
 
       const reading =
-        this.#host.session.loading ||
+        (this.#host.session.loading && this.#host.session.reads === 0) ||
         (store !== null && store !== this.#host.session && store.loading);
       track(this.#host.seek.asked);
 
