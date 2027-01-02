@@ -387,23 +387,32 @@ export function createSwipe(
     const held = finger;
     finger = null;
     holdingBy(owner, false);
-    if (!(held?.sideways || handed)) {
+    pairing = Boolean(held?.sideways || handed);
+  };
+  /**
+   * Whether the landing {@link yieldToPair} let go was taken by the deck,
+   * asked once that landing has reached every listener under the window
+   * (the window's own bubbling `touchstart`): the deck marks its pair as
+   * the landing bubbles up to it, after the strip's capture listener, and a
+   * microtask queued there runs before the deck's listener does (Chromium
+   * and WebKit alike, for a touch the browser sends).
+   */
+  let pairing = false;
+  const afterLanding = () => {
+    if (!pairing) {
       return;
     }
-    // Once the deck has heard the landing, as it bubbles up to it: with no
-    // deck (one group), two fingers are the strip's like one.
-    queueMicrotask(() => {
-      if (!root?.closest("[data-pair]")) {
-        return;
-      }
-      handed = false;
-      standAt(frontIndex());
-      toward = null;
-      fraction = 0;
-      drawn = [];
-      move(false);
-      placePiles(frontIndex());
-    });
+    pairing = false;
+    if (!root?.closest("[data-pair]")) {
+      return;
+    }
+    handed = false;
+    standAt(frontIndex());
+    toward = null;
+    fraction = 0;
+    drawn = [];
+    move(false);
+    placePiles(frontIndex());
   };
 
   /**
@@ -494,6 +503,7 @@ export function createSwipe(
     };
     const heard = { capture: true, passive: true };
     window.addEventListener("touchstart", onStart, heard);
+    window.addEventListener("touchstart", afterLanding, { passive: true });
     window.addEventListener("touchmove", onMove, heard);
     window.addEventListener("touchend", onEnd, heard);
     window.addEventListener("touchcancel", onEnd, heard);
@@ -501,6 +511,7 @@ export function createSwipe(
     const unrest = onScrollRest(node, onScrollEnd);
     return () => {
       window.removeEventListener("touchstart", onStart, heard);
+      window.removeEventListener("touchstart", afterLanding);
       window.removeEventListener("touchmove", onMove, heard);
       window.removeEventListener("touchend", onEnd, heard);
       window.removeEventListener("touchcancel", onEnd, heard);
