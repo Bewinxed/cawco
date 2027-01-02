@@ -644,7 +644,8 @@ export function startClient(): () => void {
       cancelFleetRead,
       dropFleetFetches,
       // Subscriptions, resumes and unanswered commands all died with the socket,
-      // and the next one reads every followed transcript again (`rereadFollowed`).
+      // and the next one resumes every followed transcript from its place, or
+      // reads it again (`rereadFollowed`).
       // With the host, for the same reason the traffic sweep passes it: a socket
       // that dies mid-command must SAY so, not merely record it.
       () => noteDisconnect(streamState, Date.now(), streamHost),

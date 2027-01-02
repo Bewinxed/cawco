@@ -1072,11 +1072,14 @@ function proveOpen(socket: WebSocket): void {
 let wakeProof: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * A socket a wake could not prove, replaced now: torn down quietly (no
- * close is told, so the conversation says no connection lost) and a new one
- * opened, the hub sending what moved since the board this page holds. The
- * outage's deadline runs from now, as from a close: a replacement that does
- * not reach the hub by then is said unreachable.
+ * A socket a wake could not prove, replaced now: torn down with no lost
+ * connection said (the conversation says none was lost) and a new one
+ * opened, the hub sending what moved since the board this page holds. What
+ * went with the dead socket goes as at any close (`onClose`): the sessions
+ * it followed, each resumed from its place on the new one, the commands it
+ * owed an answer, the fleet fetches it carried. The outage's deadline runs
+ * from now, as from a close: a replacement that does not reach the hub by
+ * then is said unreachable.
  */
 function replaceSocket(why: string): void {
   console.info(`[cawco] hub socket: ${why}`);
@@ -1084,6 +1087,9 @@ function replaceSocket(why: string): void {
   hubHeld.reconnectAttempts = 0;
   connectionState.retryAt = null;
   connectionState.outageAt ??= Date.now() + OUTAGE_GRACE;
+  for (const step of wiring.onClose) {
+    aside(step);
+  }
   connect();
 }
 
