@@ -145,6 +145,12 @@ export interface TranscriptPorts {
    * as its stored file says nothing of it.
    */
   readonly inCall: (instanceId: string) => boolean;
+  /** The session whose stored conversation on `machineId` is `sessionKey`, run by `harness`, if the hub keeps one. */
+  readonly instanceOf: (
+    machineId: string,
+    harness: HarnessKind,
+    sessionKey: string
+  ) => string | undefined;
   /**
    * The hub's laws (laws.ts): a law broken while a frame folds drops what
    * is built ({@link TranscriptPorts.reset}), and while a stored transcript
@@ -412,7 +418,8 @@ export interface TranscriptsShape {
    * from is read again and merged in, so its next page reaches the file's
    * end. A session run outside CawCo, or one whose process is gone, writes
    * its file with no frame to the hub: what was built of it stood at the
-   * end it had when first read, page after page.
+   * end it had when first read, page after page. One a screen follows with
+   * nothing built of it is built.
    */
   readonly storedMoved: (
     machineId: string,
@@ -658,6 +665,13 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
             }
             emit(instanceId, [...events, ...replayHeld(instanceId, entry)]);
           });
+          // Built from nothing under screens that follow it: what they hold
+          // came from a build that no longer stands ({@link drop} cut their
+          // places), and a first read says nothing of itself, so each reads
+          // the newest page again, off this one.
+          if (entry.reads === 1) {
+            ports.reset(instanceId);
+          }
         } catch (error) {
           drop(instanceId, entry);
           throw error;
@@ -1036,6 +1050,23 @@ export const createTranscripts = (ports: TranscriptPorts): TranscriptsShape => {
         !ports.live(instanceId)
       ) {
         missed(instanceId);
+      }
+    }
+    // A session a screen follows with nothing built of it (its last build
+    // failed and was dropped) is built now, and its followers read it once
+    // it is ({@link load}). Paced by the machine's word, as a built one's
+    // read again is: one report per transcript still for two seconds, at
+    // least every ten while it keeps moving (agent session.ts
+    // `#catalogMoved`), so a file that breaks its build reads once a report.
+    for (const { harness, sessionId } of moved) {
+      const instanceId = ports.instanceOf(machineId, harness, sessionId);
+      if (
+        instanceId &&
+        !entries.has(instanceId) &&
+        ports.followed(instanceId) &&
+        !ports.live(instanceId)
+      ) {
+        entryFor(instanceId);
       }
     }
   };
