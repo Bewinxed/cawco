@@ -82,6 +82,7 @@
   import { RecordSeek } from "./record-seek.svelte";
   import { REPLY_FRAME } from "./reply-frame";
   import { RowBuild } from "./row-build.svelte";
+  import { guessedSizes } from "./row-estimate";
   import { RowPresentation } from "./row-presentation.svelte";
   import { RowRails } from "./row-rails.svelte";
   import type { Row } from "./rows";
@@ -1113,7 +1114,13 @@
         {#if served.ready}
           <Virtualizer
             bufferSize={mounted.buffer}
-            cache={served.cache ?? keeper.cache}
+            cache={served.cache ??
+              keeper.cache ??
+              guessedSizes(
+                rowDraw.renderedRows,
+                browser ? innerWidth : undefined,
+                ROW_ESTIMATE
+              )}
             data={rowDraw.renderedRows}
             getKey={(r) => r.key}
             itemProps={mounted.itemAttrs}
