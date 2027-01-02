@@ -178,6 +178,12 @@
    * is, on the side of the narrow line or a touch screen, where it will be.
    */
   const pager = $derived(parks || sides);
+  /**
+   * The server's paint stands the tab in front at the strip's start, which
+   * the strip takes back as it first stands at it (gesture.svelte.ts
+   * `surface`): said once, as the group is first drawn, and never again.
+   */
+  const unscrolled = untrack(() => pager);
   /** The group has its own strip, which the phone's bar floats over, its toggle under the strip. */
   const railFloats = $derived(!(hosted === true || bare));
   /** Whether the reader's keyboard belongs to this group. */
@@ -515,7 +521,7 @@
       data-swipe={parks || undefined}
       data-sides={sides || undefined}
       data-pager={pager || undefined}
-      data-unscrolled={pager || undefined}
+      data-unscrolled={unscrolled || undefined}
       class="group/stack relative flex min-h-0 min-w-0 flex-auto fold-flat pager"
       style:--tabs={pager ? leaf.tabs.length : undefined}
       style:--front={pager ? Math.max(0, leaf.tabs.indexOf(viewId)) : undefined}

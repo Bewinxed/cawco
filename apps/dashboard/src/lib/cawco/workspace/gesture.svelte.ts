@@ -593,11 +593,19 @@ export function createSwipe(
           });
         });
 
+        // Swiped again (its group brought forward): it lays its tabs out
+        // side by side again from the strip's start, so it stands at the
+        // tab in front at once; whatever the server painted is long gone.
         $effect(() => {
+          const was = live;
           live = enabled();
           untrack(() => {
             if (!live && moving) {
               land();
+            } else if (live && !was && !moving) {
+              node.removeAttribute("data-unscrolled");
+              standAt(frontIndex());
+              placePiles(frontIndex());
             }
           });
         });
