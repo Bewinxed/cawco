@@ -234,7 +234,8 @@ export const pressTiming = {
 
   /**
    * A finger landed on a link to conversation `id` on a phone: timed until
-   * its messages are drawn and the sheet it stands in (if any) has left.
+   * its messages are drawn in its slot on screen and the sheet it stands in
+   * (if any) has left.
    * `tab`: the conversation has a tab open already.
    */
   conversation(landing: PointerEvent, id: string, tab: boolean): void {
@@ -248,7 +249,7 @@ export const pressTiming = {
       id,
       { tab: tab ? "open" : "none", sheet: sheet ? "yes" : "no" },
       sheet,
-      sheet ? ["revealed", "there"] : ["revealed"]
+      sheet ? ["revealed", "slot shown", "there"] : ["revealed", "slot shown"]
     );
   },
 

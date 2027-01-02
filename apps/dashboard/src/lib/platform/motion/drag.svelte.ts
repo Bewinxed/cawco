@@ -315,6 +315,20 @@ const goingOut = new SvelteSet<HTMLElement>();
  */
 export const surfaceLeaving = (): boolean => goingOut.size > 0;
 
+/** Answers once every surface's way out has reached the compositor ({@link surfaceLeaving}): at once when none is leaving. */
+export function surfacesSent(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = $effect.root(() => {
+      $effect(() => {
+        if (goingOut.size === 0) {
+          resolve();
+          queueMicrotask(stop);
+        }
+      });
+    });
+  });
+}
+
 /**
  * A place along a surface's axis toward its edge: `px`, and `share` of its
  * own size, which the compositor reads off its box as it plays a run, so a

@@ -8,7 +8,6 @@ import { reportError } from "#lib/platform/error-report.js";
 import type SessionPane from "../SessionPane.svelte";
 import type { ServerTail } from "../stores/transcript-reads.svelte";
 import type { PaneFront } from "./dock.svelte";
-import { warm } from "./warm.svelte";
 import { contextOf } from "./workspace.svelte";
 
 export type PaneProps = ComponentProps<typeof SessionPane>;
@@ -49,9 +48,6 @@ export function paneProps(
     },
     get focused() {
       return !read.held() && (read.front()?.focused ?? false);
-    },
-    get reached() {
-      return warm.aheadOf() === id;
     },
     get seen() {
       return read.front()?.seen ?? false;
