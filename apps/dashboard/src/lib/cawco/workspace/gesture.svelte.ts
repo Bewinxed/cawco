@@ -64,6 +64,48 @@ interface Mover {
   el: HTMLElement;
 }
 
+/** What keeps a sideways drag as its own: a field moves its caret or selection. */
+const FIELD =
+  "input, textarea, select, [contenteditable]:not([contenteditable='false'])";
+
+/**
+ * Whether a box between `target` and the strip pans a finger moving `dx`
+ * sideways itself, so the strip never has the touch: a field, or a box that
+ * scrolls sideways and can still go that way (a slideshow, a code block, a
+ * wide table), or keeps its overscroll (`overscroll-behavior-x`). Read once
+ * a touch, as it sets out sideways.
+ */
+function pansItself(
+  target: EventTarget | null,
+  strip: HTMLElement,
+  dx: number
+): boolean {
+  for (
+    let box = target instanceof Element ? target : null;
+    box && box !== strip;
+    box = box.parentElement
+  ) {
+    if (box.matches(FIELD)) {
+      return true;
+    }
+    if (box.scrollWidth - box.clientWidth <= 1) {
+      continue;
+    }
+    const style = getComputedStyle(box);
+    if (style.overflowX !== "auto" && style.overflowX !== "scroll") {
+      continue;
+    }
+    if (style.overscrollBehaviorX !== "auto") {
+      return true;
+    }
+    const from = Math.abs(box.scrollLeft);
+    if (dx > 0 ? from > 0 : from + box.clientWidth < box.scrollWidth - 1) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * `leafOf` is a getter rather than a value: a group's identity is a prop,
  * and capturing it once would bind the strip to whichever group this
@@ -480,6 +522,12 @@ export function createSwipe(
       const dx = touch.clientX - finger.x;
       const dy = touch.clientY - finger.y;
       if (Math.abs(dx) < SLOP || Math.abs(dx) <= Math.abs(dy)) {
+        return;
+      }
+      // A box under the finger that pans sideways itself takes the touch
+      // whole: the browser latches the gesture to it.
+      if (pansItself(finger.landing.target, node, dx)) {
+        finger = null;
         return;
       }
       // Sideways: the neighbour it sets out toward is drawn before the
