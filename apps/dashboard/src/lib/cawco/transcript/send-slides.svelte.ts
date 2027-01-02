@@ -12,10 +12,10 @@ import {
   frameObserver,
 } from "#lib/platform/frame-observer.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
+import { goesWith, underWay } from "#lib/platform/motion/move-clock.js";
 import { BLEED } from "#lib/platform/motion/rows.svelte.js";
 import type { Handoff, Ticket } from "./arrivals.svelte";
 import type { StackMove } from "./composer-stack.svelte";
-import { goesWith, underWay } from "./move-clock";
 import type { Fold, Row } from "./rows";
 import { rowsBox } from "./rows-box";
 

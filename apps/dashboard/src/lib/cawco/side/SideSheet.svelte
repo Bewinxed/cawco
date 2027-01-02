@@ -25,6 +25,11 @@
   import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { restand, type Stops } from "#lib/platform/motion/drag.svelte.js";
+  import {
+    goesWith,
+    hasSetOut,
+    underWay,
+  } from "#lib/platform/motion/move-clock.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { land, waiting } from "#lib/platform/motion/share.svelte.js";
   import { moveInto } from "#lib/platform/move-node.js";
@@ -38,7 +43,6 @@
     composerStackOf,
     focusIsLoose,
   } from "../transcript/composer-stack.svelte";
-  import { goesWith, hasSetOut, underWay } from "../transcript/move-clock";
   import { slots } from "../workspace/dock.svelte";
 
   let {

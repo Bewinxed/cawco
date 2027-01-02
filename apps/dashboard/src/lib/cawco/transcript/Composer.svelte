@@ -59,6 +59,7 @@
   import { autosize } from "#lib/platform/motion/autosize.svelte.js";
   import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
   import { type GrowTarget, growCut } from "#lib/platform/motion/grow-cut.js";
+  import { goesWith, moveClock } from "#lib/platform/motion/move-clock.js";
   import { holdSkipped } from "#lib/platform/motion/rest.js";
   import { written } from "#lib/platform/written.js";
   import type { ConversationFind } from "../find/conversation-find.svelte";
@@ -127,7 +128,6 @@
   import { HarnessStart } from "./harness-start.svelte";
   import MenuFloatBox from "./MenuFloat.svelte";
   import { MenuFloat } from "./menu-float.svelte";
-  import { goesWith, moveClock } from "./move-clock";
   import { PressHold } from "./press-hold.svelte";
   import { QueuedEdit } from "./queued-edit.svelte";
   import { SlashMenu } from "./slash-menu.svelte";

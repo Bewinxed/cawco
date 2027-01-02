@@ -21,6 +21,12 @@ import { softKeyboard } from "#lib/platform/keyboard.svelte.js";
 import { dur, ease, motionOk } from "#lib/platform/motion/curves.svelte.js";
 import type { GrowChange } from "#lib/platform/motion/grow-cut.js";
 import { keyed } from "#lib/platform/motion/keyed.svelte.js";
+import {
+  goesWith,
+  hasSetOut,
+  layoutClock,
+  underWay,
+} from "#lib/platform/motion/move-clock.js";
 import { holdSkipped } from "#lib/platform/motion/rest.js";
 import type { ReflowClock } from "#lib/platform/motion/rows.svelte.js";
 import { caretToEnd } from "#lib/platform/open-field.js";
@@ -35,7 +41,6 @@ import {
 import { GrownShape, type ShapeOptions, type ShapeSize } from "./grown";
 import type { ComposerAsk } from "./grown-ask.svelte";
 import { type Standing, swipeAway } from "./grown-swipe";
-import { goesWith, hasSetOut, layoutClock, underWay } from "./move-clock";
 import {
   type AskNeeds,
   FLOORS,

@@ -121,6 +121,7 @@ import { SvelteSet } from "svelte/reactivity";
 import { banded, unbanded } from "./carried";
 import { dur, easeIn, motionOk } from "./curves.svelte";
 import { keyed } from "./keyed.svelte";
+import { goesWith, moveClock, onceSent } from "./move-clock";
 import { roomToward, scrollersUnder } from "./scrollers";
 import { speakFor } from "./side-drag";
 import {
@@ -733,13 +734,9 @@ export function dragToDismiss({
 
     /**
      * `run` handed to the compositor: it and its scrim, from the frame on
-     * screen, or `held` at its start through the frame that lays it out.
-     * That frame draws its start; a task queued in its callbacks runs once
-     * it has been drawn and sent, and sets the run going there, for the next
-     * frame to hand to the compositor. Set going in the next frame's own
-     * callbacks, WebKit handed it over an update later still, and a long
-     * task in that time played none of it: the sheet stood, then stood at
-     * its end (Linux WebKit, a 400ms task 50ms in).
+     * screen, or `held` on its clock at its start through the frame that
+     * lays it out (motion/move-clock). Its way out is the compositor's once
+     * the frame that starts it is sent: the work behind it may run from then.
      */
     const composite = (run: Run, held: boolean) => {
       const { clock } = run;
@@ -752,31 +749,15 @@ export function dragToDismiss({
         ...(scrim ? [{ el: scrim, frame: shows }] : []),
       ]);
       written = true;
-      clock.play();
       if (!held) {
+        clock.play();
         clock.startTime = document.timeline.currentTime;
         return;
       }
-      for (const one of [clock, ...run.runs]) {
-        pause(one, 0);
+      for (const one of run.runs) {
+        goesWith(one, clock);
       }
-      const laid = requestAnimationFrame(() => {
-        const going = setTimeout(() => {
-          const now = performance.now();
-          for (const one of [clock, ...run.runs]) {
-            one.startTime = now;
-          }
-          // Its way out is the compositor's once the frame that starts it
-          // is sent: the work behind it may run from then.
-          const starts = requestAnimationFrame(() => {
-            const sent = setTimeout(() => goingOut.delete(node), 0);
-            run.cancel = () => clearTimeout(sent);
-          });
-          run.cancel = () => cancelAnimationFrame(starts);
-        }, 0);
-        run.cancel = () => clearTimeout(going);
-      });
-      run.cancel = () => cancelAnimationFrame(laid);
+      run.cancel = onceSent(clock, () => goingOut.delete(node));
     };
 
     /**
@@ -792,24 +773,27 @@ export function dragToDismiss({
       stopped = null;
       // biome-ignore lint/style/useAtIndex: a path is never empty; .at(-1) would widen it to undefined
       const last = path[path.length - 1];
+      const stepped = rider !== null || anchorsIn(node);
       const run: Run = {
         cancel: () => undefined,
-        clock: new Animation(
-          new KeyframeEffect(null, null, { duration: last.t * 1000 }),
-          document.timeline
-        ),
+        clock:
+          held && !stepped
+            ? moveClock(last.t * 1000, "linear")
+            : new Animation(
+                new KeyframeEffect(null, null, { duration: last.t * 1000 }),
+                document.timeline
+              ),
         follow: 0,
         path,
         runs: [],
         span,
-        stepped:
-          rider !== null || anchorsIn(node)
-            ? {
-                last: Number(document.timeline.currentTime ?? 0),
-                played: 0,
-                steps: 0,
-              }
-            : null,
+        stepped: stepped
+          ? {
+              last: Number(document.timeline.currentTime ?? 0),
+              played: 0,
+              steps: 0,
+            }
+          : null,
         to,
       };
       motion = run;
