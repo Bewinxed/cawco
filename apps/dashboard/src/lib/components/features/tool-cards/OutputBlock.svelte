@@ -18,6 +18,14 @@
 
   let { text, language }: { text: string; language?: string | null } = $props();
 
+  /** `value` as text in markup, in an element or a quoted attribute. */
+  const escaped = (value: string): string =>
+    value
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;");
+
   // Plain until Highlights has loaded; after that every block is tokenized on
   // the frame it has its text, so a streaming block never falls back to plain.
   let ready = $state(highlightsLoaded());
@@ -33,9 +41,29 @@
     }
   });
 
-  const lines = $derived.by(() => {
+  /**
+   * The highlighted block as markup, made once a text: a line a span, a
+   * token a span in its role's colour. Drawn as Svelte elements, every token
+   * was an element with an effect of its own for its colour, some 190 a
+   * block (six tool outputs, 1,153 effects, in one pane's first build).
+   */
+  const highlighted = $derived.by(() => {
     const lang = ready ? agentCodeLanguage(language) : null;
-    return lang ? tokenize(text, lang) : null;
+    if (!lang) {
+      return null;
+    }
+    return tokenize(text, lang)
+      .map(
+        (line) =>
+          `<span data-slot="output-block-ln">${line
+            .map((token) =>
+              token.color
+                ? `<span style="color:${escaped(token.color)}">${escaped(token.content)}</span>`
+                : `<span>${escaped(token.content)}</span>`
+            )
+            .join("")}\n</span>`
+      )
+      .join("");
   });
 </script>
 
@@ -51,14 +79,8 @@
   data-slot="well"
 >
   <div class="kit-edge-fade overflow-x-auto fold-flat no-scrollbar">
-    {#if lines}
-      <pre class="m-0 whitespace-pre"><code
-          >{#each lines as line}<span data-slot="output-block-ln"
-            >{#each line as token}<span style:color={token.color}
-              >{token.content}</span
-            >{/each}{"\n"}</span
-          >{/each}</code
-        ></pre>
+    {#if highlighted !== null}
+      <pre class="m-0 whitespace-pre"><code>{@html highlighted}</code></pre>
     {:else}
       <pre class="m-0 whitespace-pre"><code>{text}</code></pre>
     {/if}
