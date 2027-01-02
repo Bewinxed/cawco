@@ -230,6 +230,7 @@
     servedBindings,
   } from "./workspace/composer-dock.svelte";
   import { settleWhile } from "./workspace/dock.svelte";
+  import { keptDraft } from "./workspace/kept-drafts";
   import { layoutPolicy } from "./workspace/layout-policy.svelte";
   import { workspaceOnScreen } from "./workspace/on-screen";
   import { widthShare } from "./workspace/tree";
@@ -2190,7 +2191,9 @@
   );
 
   /** What this conversation has half-written, whichever composer draws it; docked, the panel's. */
-  const draft = untrack(() => docked?.draft) ?? new ComposerDraft();
+  const draft =
+    untrack(() => docked?.draft) ??
+    (browser ? keptDraft(untrack(() => viewId)) : new ComposerDraft());
 
   // The draft across a reload, under the conversation's id. A pane is
   // mounted once per conversation (PaneHost keys it by id), so the id is

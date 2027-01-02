@@ -35,6 +35,7 @@
   } from "#lib/platform/served-root/served-root.js";
   import type { ServerTail } from "../stores/transcript-reads.svelte";
   import { builtPanes, dock, paneFronts, slots } from "./dock.svelte";
+  import { keptDrafts } from "./kept-drafts";
   import PaneRoot from "./PaneRoot.svelte";
   import { PANE_BOX, paneKey, paneProps, regionFailed } from "./pane-root";
   import { swipeHeld } from "./swiping.svelte";
@@ -60,6 +61,50 @@
     });
     return () => cancelAnimationFrame(frame);
   });
+
+  /**
+   * LET GO OF THE PANES LONGEST OUT OF SIGHT.
+   *
+   * Every conversation opened in a page kept its pane built for the page's
+   * life, put away: each held 4.5 MB of script memory and about a thousand
+   * elements (30 conversations of 80 to 400 turns opened from a phone's
+   * sidebar, Chromium: 42 MB and 2,800 elements with one, 177 MB and 33,300
+   * with thirty), and iOS drops a page that holds too much, reload and all.
+   * So no more than {@link KEPT} panes are built; past that, the one out of
+   * sight longest is let go, its tab standing as it was. Shown again it is
+   * built as a pane opened for the first time is, at the sizes its rows were
+   * measured at (KeptPlace `cache`), at the place its reader left
+   * (first-screen-fit.ts), its draft the one it had (`keptDrafts`) and its
+   * folds as they were (disclosure.svelte.ts), built ahead of the press
+   * that chooses its tab as one with no tab is (read-ahead.ts).
+   *
+   * Six, by what the same thirty cost at 4x CPU: kept to six, they hold
+   * 99 MB and 9,500 elements, and a conversation never opened, pressed
+   * after twenty others, draws in 316-349ms after the click, where with
+   * all twenty built it took 587-2,171ms behind tasks of 0.9s; one let go
+   * is back in 636-783ms (146-161ms at full speed), one kept in 503ms
+   * (163ms).
+   */
+  // @limit measured: memory and press times at 6 against every pane kept, in the comment above
+  const KEPT = 6;
+  /** When each pane was last in sight, `performance.now()`: shown now, or as it went out of sight. */
+  const lastShown = new Map<string, number>();
+  /** The panes in sight as the host last looked. */
+  let inSight = new Set<string>();
+  /** `ids` less the panes out of sight longest past {@link KEPT}, never one `seen` holds. */
+  function lastKept(ids: string[], seen: ReadonlySet<string>): string[] {
+    if (ids.length <= KEPT) {
+      return ids;
+    }
+    const by = (id: string) => lastShown.get(id) ?? 0;
+    const gone = new Set(
+      ids
+        .filter((id) => !seen.has(id))
+        .sort((a, b) => by(a) - by(b))
+        .slice(0, ids.length - KEPT)
+    );
+    return ids.filter((id) => !gone.has(id));
+  }
 
   /**
    * A pane is built only once its slot is shown: the tab in front, or one a
@@ -95,9 +140,10 @@
   $effect.pre(() => {
     const held = swipeHeld() || surfaceLeaving();
     const ahead = warm.aheadOf();
-    const asked = [...slots.keys()].filter(
-      (id) => !held && (paneFronts.get(id)?.shown ?? false)
+    const shown = [...slots.keys()].filter(
+      (id) => paneFronts.get(id)?.shown ?? false
     );
+    const asked = held ? [] : [...shown];
     const open = new Set(workspace.openIds);
     if (ahead) {
       open.add(ahead);
@@ -105,8 +151,23 @@
         asked.push(ahead);
       }
     }
+    const now = performance.now();
+    const sighted = new Set([...shown, ...(ahead ? [ahead] : [])]);
+    for (const id of new Set([...sighted, ...inSight])) {
+      lastShown.set(id, now);
+    }
+    inSight = sighted;
     const arriving = untrack(() => {
-      const keep = hosted.filter((id) => open.has(id));
+      for (const id of [...lastShown.keys()]) {
+        if (!open.has(id)) {
+          lastShown.delete(id);
+          keptDrafts.delete(id);
+        }
+      }
+      const keep = lastKept(
+        hosted.filter((id) => open.has(id)),
+        sighted
+      );
       if (
         keep.length !== hosted.length ||
         keep.some((id, i) => id !== hosted[i])

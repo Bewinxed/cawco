@@ -81,7 +81,7 @@ export function afterPaint(then: () => void): () => void {
 }
 
 /**
- * The conversation with no tab that a press is reaching for, and its wait to
+ * The conversation with no pane built that a press is reaching for, and its wait to
  * be let go once the press has left it ({@link warm.ahead}).
  */
 const ahead = $state<{ id: string | null }>({ id: null });
@@ -100,9 +100,10 @@ export const warm = {
   },
 
   /**
-   * A press reaches for `paneId`, a conversation no group holds a tab of:
-   * PaneHost builds its pane out of sight at once, so the click that opens
-   * its tab docks a pane already built and the frame that answers the click
+   * A press reaches for `paneId`, a conversation with no pane built (no tab
+   * yet, or one whose pane was let go): PaneHost builds its pane out of
+   * sight at once, so the click that opens or chooses its tab docks a pane
+   * already built and the frame that answers the click
    * draws its messages. One at a time; null lets it go once `COOL_MS` has
    * passed, time enough for the click to open its tab, which keeps it.
    */

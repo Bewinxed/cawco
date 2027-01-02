@@ -17,6 +17,7 @@
  */
 
 import { readAhead } from "./stores/transcript-reads.svelte";
+import { builtPanes } from "./workspace/dock.svelte";
 import { layoutPolicy } from "./workspace/layout-policy.svelte";
 import { isSessionTab, tabOfPath } from "./workspace/tabs";
 import { afterPaint, warm } from "./workspace/warm.svelte";
@@ -48,8 +49,9 @@ const STILL_MS = 40;
  * the frame the landing drew (its press tint) has painted. One whose tab is
  * open behind another is reached for as its tab's own press reaches for it
  * (warm.svelte.ts): its pane, built, is laid out in the tap, so the switch
- * the click makes only paints it. On a deck, one no group holds a tab of has
- * its pane built ahead (`warm.ahead`) once the finger has stayed put
+ * the click makes only paints it. On a deck, one with no pane built (no tab
+ * yet, or a tab whose pane was let go, PaneHost `lastKept`) has its pane
+ * built ahead (`warm.ahead`) once the finger has stayed put
  * `STILL_MS`, or lifts sooner, so the click that opens it docks a built pane
  * and its frame draws the messages. A deck's group in front fills the
  * surface, as the pen a pane is built in does (PaneHost), so the pane docks
@@ -70,10 +72,14 @@ export function readAtLanding(doc: Document): () => void {
     }
     afterPaint(() => readAhead(id));
     const leaf = workspace.leafOf(id);
-    if (leaf && leaf.active !== id) {
+    if (leaf?.active === id) {
+      return;
+    }
+    if (leaf) {
       reached = { leafId: leaf.id, id };
       warm.reach(leaf.id, id);
-    } else if (!leaf && layoutPolicy.deck) {
+    }
+    if (layoutPolicy.deck && !builtPanes.has(id)) {
       still = { id, timer: setTimeout(() => warm.ahead(id), STILL_MS) };
     }
   };
