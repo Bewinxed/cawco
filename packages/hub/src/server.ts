@@ -9666,6 +9666,12 @@ export const createServer = (
       db.anchorLine(instanceId, lineId, after),
     build: (machineId) => db.machineFactsOf(machineId)?.build?.commit,
     cutStream: (instanceId) => streams.cut(instanceId),
+    instanceOf: (machineId, harness, sessionKey) => {
+      const row = db.instanceBySessionId(sessionKey);
+      return row?.machineId === machineId && row.harness === harness
+        ? row.id
+        : undefined;
+    },
     reset: (instanceId) => streams.resetFollowers(instanceId),
     sequence: (instanceId, frame) => {
       streams.sequence(instanceId, frame);
