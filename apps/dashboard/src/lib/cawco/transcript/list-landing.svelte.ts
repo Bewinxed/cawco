@@ -8,6 +8,7 @@ import { detach } from "@cawco/core/detach";
  */
 import { tick, untrack } from "svelte";
 import { frameObserver } from "#lib/platform/frame-observer.js";
+import { pressTiming } from "#lib/platform/press-timing.js";
 import { track } from "#lib/platform/track.js";
 import { type SessionState, sessionsStore } from "../stores/sessions.svelte";
 import { afterPaint } from "../workspace/warm.svelte";
@@ -185,6 +186,7 @@ export class ListLanding {
     const refocus = this.#focusInFirst();
     this.#host.older.keepRoom();
     this.#host.shown = true;
+    pressTiming.mark("revealed", this.#host.session.instanceId);
     this.#host.pin.placed();
     if (refocus) {
       detach(tick().then(refocus), "tick");

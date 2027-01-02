@@ -16,6 +16,7 @@
  * a tab's do.
  */
 
+import { pressTiming } from "#lib/platform/press-timing.js";
 import { readAhead } from "./stores/transcript-reads.svelte";
 import { layoutPolicy } from "./workspace/layout-policy.svelte";
 import { isSessionTab, tabOfPath } from "./workspace/tabs";
@@ -63,13 +64,19 @@ const STILL_MS = 40;
 export function readAtLanding(doc: Document): () => void {
   let reached: { leafId: string; id: string } | null = null;
   let still: { id: string; timer: ReturnType<typeof setTimeout> } | null = null;
-  const landed = ({ target }: PointerEvent) => {
-    const id = sessionOf(target);
+  /** The conversation whose press is timed (press-timing.ts), until the finger lifts or scrolls. */
+  let timed: string | null = null;
+  const landed = (event: PointerEvent) => {
+    const id = sessionOf(event.target);
     if (!id) {
       return;
     }
     afterPaint(() => readAhead(id));
     const leaf = workspace.leafOf(id);
+    if (layoutPolicy.deck) {
+      timed = id;
+      pressTiming.conversation(event, id, leaf !== null);
+    }
     if (leaf && leaf.active !== id) {
       reached = { leafId: leaf.id, id };
       warm.reach(leaf.id, id);
@@ -82,6 +89,10 @@ export function readAtLanding(doc: Document): () => void {
       warm.leave(reached.leafId, reached.id);
       reached = null;
     }
+    if (timed !== null && !tapped) {
+      pressTiming.cancelled(timed);
+    }
+    timed = null;
     if (still) {
       clearTimeout(still.timer);
       if (tapped) {

@@ -5,6 +5,7 @@
  * tabs have the bar's start.
  */
 import type { Attachment } from "svelte/attachments";
+import { pressTiming } from "#lib/platform/press-timing.js";
 
 /** The box each toggle stands in. */
 const boxes = new Set<HTMLElement>();
@@ -12,6 +13,15 @@ const boxes = new Set<HTMLElement>();
 export const phoneRail = new (class {
   /** The sheet stands open. */
   open = $state(false);
+
+  /** The sheet's own element (Shell). */
+  sheet: HTMLElement | null = null;
+
+  /** A toggle pressed: the sheet opens, and how it answered is timed (press-timing.ts). */
+  show(click: Event): void {
+    pressTiming.sidebar(click, this.sheet);
+    this.open = true;
+  }
 
   /** Said of the box a toggle stands in. */
   readonly toggle: Attachment<HTMLElement> = (node) => {

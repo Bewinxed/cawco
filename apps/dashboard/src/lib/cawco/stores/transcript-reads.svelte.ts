@@ -30,6 +30,7 @@ import {
   refusalClause,
 } from "#lib/platform/hub-read.js";
 import { whenIdle } from "#lib/platform/idle-build.svelte.js";
+import { pressTiming } from "#lib/platform/press-timing.js";
 import { connectionCount, connectionState, hubRun } from "../hub/socket.svelte";
 import { chatShown } from "../presence";
 import { adoptPage, beginRead, followUnread } from "../stream";
@@ -476,11 +477,13 @@ export function readTranscript(
     return Promise.resolve({ ok: false, ...fault });
   }
   const controller = new AbortController();
+  pressTiming.mark(`read ${cause}`, viewId);
   const read: Promise<TranscriptOutcome> = readNewestPage(
     target,
     cause,
     controller.signal
   ).finally(() => {
+    pressTiming.mark(`answered ${cause}`, viewId);
     // Only this read's own entry: a fresh one may have taken the slot.
     if (pageReads.get(viewId)?.read === read) {
       pageReads.delete(viewId);

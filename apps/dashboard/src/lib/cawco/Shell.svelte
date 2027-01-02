@@ -1772,9 +1772,7 @@
           data-slot="burger"
           icon={IconSidebar}
           label={sidebarWords.openNavigation}
-          onclick={() => {
-            phoneRail.open = true;
-          }}
+          onclick={(event: MouseEvent) => phoneRail.show(event)}
           tip={false}
         />
       </div>
@@ -2134,7 +2132,13 @@
             keep
             narrow
             warm={railWarm}
-            bind:ref={railSheet}
+            bind:ref={
+              () => railSheet,
+              (node) => {
+                railSheet = node;
+                phoneRail.sheet = node;
+              }
+            }
             onOpenAutoFocus={(event) => {
               event.preventDefault();
               focusRailFirst();

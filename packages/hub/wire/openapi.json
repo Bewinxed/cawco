@@ -22793,6 +22793,98 @@
         }
       }
     },
+    "/api/press-timings": {
+      "post": {
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "at": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "type": "number"
+                      }
+                    },
+                    "maxProperties": 40
+                  },
+                  "facts": {
+                    "type": "object",
+                    "patternProperties": {
+                      "^.*$": {
+                        "maxLength": 40,
+                        "type": "string"
+                      }
+                    },
+                    "maxProperties": 8
+                  },
+                  "gaps": {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "additionalItems": false,
+                      "items": [
+                        {
+                          "type": "number"
+                        },
+                        {
+                          "type": "number"
+                        }
+                      ],
+                      "minItems": 2
+                    }
+                  },
+                  "press": {
+                    "type": "string",
+                    "enum": [
+                      "conversation",
+                      "sidebar"
+                    ]
+                  },
+                  "userAgent": {
+                    "maxLength": 400,
+                    "type": "string"
+                  },
+                  "version": {
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "at",
+                  "facts",
+                  "gaps",
+                  "press",
+                  "userAgent",
+                  "version"
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "postApiPressTimings",
+        "responses": {
+          "204": {
+            "description": "postApiPressTimings 204"
+          },
+          "422": {
+            "description": "postApiPressTimings 422",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/postApiPressTimings422"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/preview-reach": {
       "get": {
         "parameters": [
@@ -182731,6 +182823,105 @@
         ]
       },
       "postApiPresenceDeskAck422": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "unknown-fields"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "instance": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "status",
+              "title",
+              "type"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "errors": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": {},
+                  "properties": {
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "expected": {},
+              "found": {},
+              "on": {
+                "type": "string"
+              },
+              "property": {
+                "type": "string"
+              },
+              "status": {
+                "type": "number",
+                "enum": [
+                  422
+                ]
+              },
+              "title": {
+                "type": "string",
+                "enum": [
+                  "Validation Error"
+                ]
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "validation"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "on",
+              "status",
+              "title",
+              "type"
+            ]
+          }
+        ]
+      },
+      "postApiPressTimings422": {
         "anyOf": [
           {
             "type": "object",

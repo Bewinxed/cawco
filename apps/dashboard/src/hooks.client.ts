@@ -8,6 +8,7 @@ import { reportError, reportErrorsTo } from "#lib/platform/error-report.js";
 import { failureWords, misread } from "#lib/platform/hub-read.js";
 import { isLeaving, listenForLeaving } from "#lib/platform/leaving.js";
 import { RETIRED_PREFS } from "#lib/platform/prefs.js";
+import { pressTiming } from "#lib/platform/press-timing.js";
 import { storedKeys, unstore } from "#lib/platform/storage.js";
 import { version } from "$app/env";
 
@@ -31,6 +32,7 @@ export const init: ClientInit = () => {
     }
   }
   reportErrorsTo("dashboard", version);
+  pressTiming.listen();
 };
 
 /**

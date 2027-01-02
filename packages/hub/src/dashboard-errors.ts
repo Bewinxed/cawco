@@ -3,6 +3,7 @@ import {
   type PageFaultReport,
 } from "@cawco/core/page-faults";
 import { Elysia, ElysiaStatus, ParseError, problem, status, t } from "elysia";
+import { pressTimingsRoutes } from "./press-timings";
 
 /** Where the dashboard sends its errors, on its own origin (dashboard lib/platform/error-report.ts). */
 const DASHBOARD_ERRORS_PATH = "/api/dashboard-errors";
@@ -49,10 +50,13 @@ const faultKeepers = new WeakMap<Request, (report: PageFaultReport) => void>();
 /**
  * Bounded telemetry ingestion: the journal is the record of every report,
  * and a page's fault (`fault`, the preview overlay's) is also kept with its
- * artifact for `artifact_read` by whoever handed the request in.
+ * artifact for `artifact_read` by whoever handed the request in. A press's
+ * timing (press-timings.ts) goes to the journal the same way, taken here
+ * with the errors: one more plugin in the server's list ran its type past
+ * TypeScript's instantiation depth (TS2589).
  */
 export const dashboardErrorsRoutes = () =>
-  new Elysia().post(
+  new Elysia().use(pressTimingsRoutes()).post(
     DASHBOARD_ERRORS_PATH,
     {
       error: ({ error }) => {

@@ -25,9 +25,7 @@
       data-slot="burger"
       icon={IconSidebar}
       label={sidebarWords.openNavigation}
-      onclick={() => {
-        phoneRail.open = true;
-      }}
+      onclick={(event: MouseEvent) => phoneRail.show(event)}
       tip={false}
     />
   </BarGlass>

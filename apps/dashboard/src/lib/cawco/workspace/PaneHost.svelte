@@ -28,6 +28,7 @@
   } from "svelte";
   import { firstRender } from "#lib/platform/first-render.svelte.js";
   import { surfaceLeaving } from "#lib/platform/motion/drag.svelte.js";
+  import { pressTiming } from "#lib/platform/press-timing.js";
   import {
     claimServed,
     type TakenRoot,
@@ -171,13 +172,18 @@
       // what it measures as it mounts waits for the next frame's delivery
       // (frameSize).
       $effect(() => {
-        target.toggleAttribute("data-offscreen", !paneFronts.get(id)?.shown);
+        const shown = paneFronts.get(id)?.shown ?? false;
+        target.toggleAttribute("data-offscreen", !shown);
+        if (shown) {
+          pressTiming.mark("slot shown", id);
+        }
       });
       const docked = dock(target, id);
       return () => docked.destroy();
     });
     let root: TakenRoot | null = null;
     const take = () => {
+      pressTiming.mark("pane build", id);
       root = takeRoot(PaneRoot, {
         about: "Conversation pane",
         box: target,
@@ -188,6 +194,7 @@
       });
       held.current = false;
       builtPanes.add(id);
+      pressTiming.mark("pane built", id);
     };
     let task: ReturnType<typeof setTimeout> | undefined;
     let release = (): void => undefined;
