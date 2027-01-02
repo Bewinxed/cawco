@@ -627,7 +627,7 @@
   {main}
   onescape={(event) => previewPane?.parentEscape(event)}
   open={desktopOpen}
-  pageAnchor={pageAnchorOf(viewId)}
+  pageAnchor={phone === false ? pageAnchorOf(viewId) : undefined}
   side={beside}
   {visible}
   bind:expand={splitExpand}
