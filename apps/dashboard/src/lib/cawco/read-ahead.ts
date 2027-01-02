@@ -12,8 +12,8 @@
  * answers' work would hold still). That is a screen of rows, about a
  * dozen newest pages of up to ~130 KB each as sent, so 1-2 MB on the
  * sheet's first opening in a page's life, and afterwards only a row not
- * read yet; the rows stay in the page's memory as a tab's do. A row
- * scrolled to later is read as the finger lands on it.
+ * read yet, one scrolled to included; the rows stay in the page's memory as
+ * a tab's do.
  */
 
 import { readAhead } from "./stores/transcript-reads.svelte";
@@ -106,26 +106,40 @@ export function readAtLanding(doc: Document): () => void {
 
 /**
  * The conversations whose links stand in view in `scroller` read ahead, one
- * after another in the list's order, each once the one before has landed,
- * so a press's own read shares the network with one at most. Found as the
- * list's layout first shows them (an observer, so nothing lays the page out
- * to find them). Answers what stops it: a read out goes on, no other starts.
+ * after another, top first as it opens and then as each is scrolled to, each
+ * once the one before has landed, so a press's own read shares the network
+ * with one at most. One scrolled past before its turn is not read. Found as
+ * the list's layout shows them (an observer, so nothing lays the page out to
+ * find them). Answers what stops it: a read out goes on, no other starts.
  */
 export function readInView(scroller: HTMLElement): () => void {
   let stopped = false;
+  let reading = false;
+  /** In view and not read yet, in the order they came. */
+  const waiting = new Set<string>();
+  const next = (): void => {
+    const [id] = waiting;
+    if (stopped || reading || id === undefined) {
+      return;
+    }
+    waiting.delete(id);
+    reading = true;
+    const ended = () => {
+      reading = false;
+      next();
+    };
+    readAhead(id).then(ended, ended);
+  };
   const observer = new IntersectionObserver(
     (entries) => {
-      observer.disconnect();
-      const ids = entries
-        .filter((entry) => entry.isIntersecting)
-        .map((entry) => sessionOf(entry.target))
-        .filter((id): id is string => id !== null);
-      const next = (): void => {
-        const id = ids.shift();
-        if (!stopped && id) {
-          readAhead(id).then(next, next);
+      for (const { isIntersecting, target } of entries) {
+        const id = sessionOf(target);
+        if (id && isIntersecting) {
+          waiting.add(id);
+        } else if (id) {
+          waiting.delete(id);
         }
-      };
+      }
       next();
     },
     { root: scroller }
