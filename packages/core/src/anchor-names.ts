@@ -9,9 +9,8 @@
  * moves with its default anchor). Two kinds of box stand so: the preview
  * overlay's (a change's ring, overlay/changes.ts; the One Target, page.ts;
  * a row of pins' pills, pins.ts, in the page's document or a same-origin
- * frame's) and the dashboard kit's floating layers, on an element their site
- * names (components/ui/anchored.svelte.ts); a kit trigger renders a name of
- * its own (components/ui/trigger-anchor.ts), and none is given it here.
+ * frame's) and the dashboard kit's floating layers, on their trigger or an
+ * element their site names (components/ui/anchored.svelte.ts).
  *
  * A name is given inline, after the element's own names, and every box's
  * name on one element is held here, so two boxes on it never write over

@@ -64,7 +64,6 @@
 
 <script lang="ts">
   import { Popover as PopoverPrimitive } from "bits-ui";
-  import { triggerAnchor } from "#lib/components/ui/trigger-anchor.js";
   import { cn } from "#lib/utils.js";
 
   let {
@@ -72,15 +71,12 @@
     class: className,
     badge = false,
     look,
-    style,
     ...restProps
   }: PopoverPrimitive.TriggerProps &
     PopoverTriggerLooks & {
       /** A trigger drawn as the kit's Badge. */
       badge?: boolean;
     } = $props();
-
-  const uid = $props.id();
 </script>
 
 <PopoverPrimitive.Trigger
@@ -91,7 +87,6 @@
     className
   )}
   data-slot="popover-trigger"
-  {...triggerAnchor(uid, style)}
   bind:ref
   {...restProps}
 />

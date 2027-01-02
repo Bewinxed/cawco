@@ -10,10 +10,13 @@
  * The layer is a fixed box round the surface (`data-kit-layer`), its anchor
  * the site's element (`customAnchor`), the pointer's point for a context
  * menu (`atPointer`), else the control bits-ui points at the surface while
- * it is open (`aria-controls`, a tooltip's `aria-describedby`). A kit
- * trigger renders its own name (trigger-anchor.ts), which the layer reads;
- * any other element is given one while the layer stands on it (core
- * `nameOn`). It stands on that anchor's part inside its room
+ * it is open (`aria-controls`, a tooltip's `aria-describedby`). Its anchor
+ * is given the layer's name while the layer stands on it, from its open to
+ * the end of its exit, and at no other time (core `nameOn`): WebKit plays
+ * no transform of an element that holds an anchor on the compositor
+ * (KeyframeEffect `computeAnimationIsAcceleratedAndAffectsAnchorGeometry`,
+ * Safari 27.3 too), so a trigger named at rest held every sheet it stood in
+ * to the main thread. It stands on that anchor's part inside its room
  * (`makeSeat`), so an anchor half out of the viewport never carries the
  * layer out with it. It stands on its preferred side
  * (`position-area`), `sideOffset` off its anchor and `collisionPadding`
@@ -76,7 +79,6 @@ import {
   seatUnder,
   topLayer,
 } from "./top-layer.js";
-import { triggerName } from "./trigger-anchor.js";
 
 type LayerSide = "top" | "right" | "bottom" | "left";
 type LayerAlign = "start" | "center" | "end";
@@ -1003,26 +1005,18 @@ const found = (at: Element | string): Element | null =>
 const aimOf = (place: Placement, anchor: DOMRect): DOMRect =>
   (place.pointsAt && found(place.pointsAt)?.getBoundingClientRect()) || anchor;
 
-/**
- * The name `to` goes by, once a layer stands on it and no more on `from`:
- * the one a kit trigger renders on it (trigger-anchor.ts), else `given`, the
- * layer's own, put on it for as long as the layer stands there (core
- * `nameOn`). What it is put on is what the kit does not render: an element
- * a site names, and the boxes made here (a point, a spot's, a pair's).
- */
+/** The layer named `name` stands on `to` from now, and on `from` no more. */
 function nameFrom(
   from: Anchorable | null,
   to: Anchorable | null,
-  given: string
-): string {
+  name: string
+): void {
   if (from) {
-    nameOff(from, given);
+    nameOff(from, name);
   }
-  const rendered = to ? triggerName(to) : "";
-  if (to && !rendered) {
-    nameOn(to, given);
+  if (to) {
+    nameOn(to, name);
   }
-  return rendered || given;
 }
 
 /**
@@ -1058,8 +1052,6 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       };
     });
     let anchor: Anchorable | null = null;
-    /** Its anchor's name: the one its trigger renders, else `name`, given it. */
-    let of = name;
     let point: HTMLElement | null = null;
     let proxy: {
       box: HTMLElement;
@@ -1084,7 +1076,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
     /** How far its seat is moved by its anchor's transforms, and its clamp by its anchor's scroll (`measure`). */
     let seatShift = still.shift;
     let seatGap = still.gap;
-    seat.keep(of, gutter, seatShift, seatGap);
+    seat.keep(name, gutter, seatShift, seatGap);
     layer.before(seat.box);
     const unseat = held(layer) ? null : seatUnder(layer, seat.box);
     let wasOpen = false;
@@ -1240,9 +1232,9 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         glide && anchor && motionOk.current
           ? layer.getBoundingClientRect()
           : null;
-      of = nameFrom(anchor, el, name);
+      nameFrom(anchor, el, name);
       anchor = el;
-      seat.keep(of, gutter, seatShift, seatGap);
+      seat.keep(name, gutter, seatShift, seatGap);
       // A new anchor taken while open: its sight watched.
       if (wasOpen || isOpen(surfaceOf(layer))) {
         inSight();
@@ -1376,17 +1368,17 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       }
       const into = () => seat.box;
       const [shift] = transformShifts(
-        [{ anchor: on, name: of, point: facing[wanted] }],
+        [{ anchor: on, name, point: facing[wanted] }],
         into
       );
-      const [gap] = scrollGaps([{ anchor: on, name: of }], into);
+      const [gap] = scrollGaps([{ anchor: on, name }], into);
       return { shift, gap };
     };
     /** Its seat moved by `move`, none of it under half a pixel. */
     const moveSeat = (move: SeatMove) => {
       seatShift = shiftTranslate(move.shift) === "" ? still.shift : move.shift;
       seatGap = shiftTranslate(move.gap) === "" ? still.gap : move.gap;
-      seat.keep(of, gutter, seatShift, seatGap);
+      seat.keep(name, gutter, seatShift, seatGap);
     };
     /** Whether `move` would move its seat, by half a pixel or more. */
     const movesSeat = (move: SeatMove): boolean =>
@@ -1601,7 +1593,7 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
         }
       }
       gutter = gutterOf(place);
-      seat.keep(of, gutter, seatShift, seatGap);
+      seat.keep(name, gutter, seatShift, seatGap);
     });
 
     // The anchor the site names, again whenever it names another: a layer
@@ -1759,9 +1751,12 @@ function anchored(placement: () => Placement): Attachment<HTMLElement> {
       childList: true,
       subtree: true,
     });
+    // A kept layer at rest, its exit over, stands on nothing: its anchor is
+    // named again as it next opens (`seek`).
     const rests = new MutationObserver(() => {
       if ("offscreen" in layer.dataset) {
         took = null;
+        hold(null);
       }
     });
     rests.observe(layer, { attributeFilter: ["data-offscreen"] });
